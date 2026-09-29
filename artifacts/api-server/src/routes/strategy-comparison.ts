@@ -6,81 +6,167 @@ import {
   type PreviousUsSession,
   type QqqDailyCandle,
 } from "../lib/bertoGoldenSetup";
-import { buildComparisonSnapshot } from "../lib/strategyComparisonLab";
+import {
+  buildComparisonSnapshot,
+  COMPARISON_STRATEGIES,
+  type ComparisonStrategy,
+} from "../lib/strategyComparisonLab";
 import { strategyComparisonStore } from "../lib/strategyComparisonStore";
+import { hasStrategyEntitlement } from "../lib/strategyEntitlements";
 
-const router: IRouter = Router();
+interface StrategyComparisonRouterDependencies {
+  resolveUserId?: (request: Request) => string | undefined;
+  entitlementCheck?: typeof hasStrategyEntitlement;
+  comparisonStore?: Pick<typeof strategyComparisonStore, "list">;
+}
 
-router.get("/strategy-comparison", async (req, res): Promise<void> => {
-  const id = userId(req);
-  if (!id) {
-    res.status(401).json({ error: "Authentication required" });
-    return;
-  }
-  const configured = Number(process.env["STRATEGY_LAB_INITIAL_CAPITAL"]);
-  const initialCapital =
-    Number.isFinite(configured) && configured > 0 ? configured : 5_000;
+function clerkUserId(req: Request): string | undefined {
   try {
-    const trades = await strategyComparisonStore.list(id);
-    const timestamps = trades
-      .flatMap((trade) => [trade.openedAt, trade.closedAt])
-      .sort();
-    res.json({
-      ...buildComparisonSnapshot(initialCapital, trades, {
+    const auth = getAuth(req);
+    const claimUserId = auth?.sessionClaims?.userId;
+    return typeof claimUserId === "string"
+      ? claimUserId
+      : (auth?.userId ?? undefined);
+  } catch {
+    return undefined;
+  }
+}
+
+export function createStrategyComparisonRouter(
+  dependencies: StrategyComparisonRouterDependencies = {},
+): IRouter {
+  const router: IRouter = Router();
+  const resolveUserId = dependencies.resolveUserId ?? clerkUserId;
+  const entitlementCheck = dependencies.entitlementCheck ?? hasStrategyEntitlement;
+  const comparisonStore = dependencies.comparisonStore ?? strategyComparisonStore;
+
+  router.get("/strategy-comparison", async (req, res): Promise<void> => {
+    const id = resolveUserId(req);
+    if (!id) {
+      res.status(401).json({ error: "Authentication required" });
+      return;
+    }
+
+    let grants: Record<ComparisonStrategy, boolean>;
+    try {
+      const enabled = await Promise.all(
+        COMPARISON_STRATEGIES.map((strategy) =>
+          entitlementCheck(id, strategy),
+        ),
+      );
+      grants = {
+        FIVE_BRAINS_STRATEGY: enabled[0] === true,
+        BERTO_GOLDEN_SETUP: enabled[1] === true,
+      };
+    } catch {
+      res.status(503).json({
+        error: "Strategy entitlement service unavailable; access denied.",
+      });
+      return;
+    }
+
+    if (!COMPARISON_STRATEGIES.some((strategy) => grants[strategy])) {
+      res.status(403).json({ error: "A strategy DEMO entitlement is required." });
+      return;
+    }
+
+    const configured = Number(process.env["STRATEGY_LAB_INITIAL_CAPITAL"]);
+    const initialCapital =
+      Number.isFinite(configured) && configured > 0 ? configured : 5_000;
+    try {
+      const storedTrades = await comparisonStore.list(id);
+      const trades = storedTrades.filter((trade) => grants[trade.strategy]);
+      const timestamps = trades
+        .flatMap((trade) => [trade.openedAt, trade.closedAt])
+        .sort();
+      const snapshot = buildComparisonSnapshot(initialCapital, trades, {
         from: timestamps[0],
         to: timestamps.length ? timestamps[timestamps.length - 1] : undefined,
-      }),
-      persistence: { status: "healthy" },
-    });
-  } catch {
-    res.json({
-      ...buildComparisonSnapshot(initialCapital),
-      persistence: {
-        status: "degraded",
-        message: "Migration 0002 non applicata o database non disponibile.",
-      },
-    });
-  }
-});
+      });
+      const strategies = Object.fromEntries(
+        COMPARISON_STRATEGIES
+          .filter((strategy) => grants[strategy])
+          .map((strategy) => [strategy, snapshot.strategies[strategy]]),
+      );
+      res.json({
+        mode: snapshot.mode,
+        executionEnabled: snapshot.executionEnabled,
+        sharedMarketData: snapshot.sharedMarketData,
+        isolatedPortfolios: snapshot.isolatedPortfolios,
+        decisionCrossInfluence: snapshot.decisionCrossInfluence,
+        initialCapital: snapshot.initialCapital,
+        period: snapshot.period,
+        strategies,
+        ...(grants.BERTO_GOLDEN_SETUP ? { bertoRules: snapshot.bertoRules } : {}),
+        verdict: snapshot.verdict,
+        minimumClosedTradesForReview: snapshot.minimumClosedTradesForReview,
+        access: grants,
+        persistence: { status: "healthy" },
+      });
+    } catch {
+      res.status(503).json({
+        error: "Strategy comparison storage is unavailable; access denied.",
+      });
+    }
+  });
 
-router.post("/strategy-comparison/berto/plan", (req, res): void => {
-  if (!userId(req)) {
-    res.status(401).json({ error: "Authentication required" });
-    return;
-  }
+  router.post("/strategy-comparison/berto/plan", async (req, res): Promise<void> => {
+    const id = resolveUserId(req);
+    if (!id) {
+      res.status(401).json({ error: "Authentication required" });
+      return;
+    }
+    if (!(await requireEntitlement(
+      id,
+      "BERTO_GOLDEN_SETUP",
+      entitlementCheck,
+      res,
+    ))) return;
+    try {
+      const qqq = readCandle(req.body?.qqq);
+      const sessionOpen = finiteNumber(
+        req.body?.sp500SessionOpen,
+        "sp500SessionOpen",
+      );
+      const previousSession = readPreviousSession(req.body?.previousSession);
+      const sessionKind = readSessionKind(req.body?.sessionKind);
+      const depth =
+        req.body?.depth === undefined
+          ? 10
+          : finiteInteger(req.body.depth, "depth");
+      res.json(
+        createBertoDailyPlan(qqq, sessionOpen, {
+          previousSession,
+          sessionKind,
+          depth,
+        }),
+      );
+    } catch (error) {
+      res.status(400).json({
+        error:
+          error instanceof Error ? error.message : "Invalid Berto plan input.",
+      });
+    }
+  });
+
+  return router;
+}
+
+async function requireEntitlement(
+  userId: string,
+  strategyId: ComparisonStrategy,
+  entitlementCheck: typeof hasStrategyEntitlement,
+  res: import("express").Response,
+): Promise<boolean> {
   try {
-    const qqq = readCandle(req.body?.qqq);
-    const sessionOpen = finiteNumber(
-      req.body?.sp500SessionOpen,
-      "sp500SessionOpen",
-    );
-    const previousSession = readPreviousSession(req.body?.previousSession);
-    const sessionKind = readSessionKind(req.body?.sessionKind);
-    const depth =
-      req.body?.depth === undefined
-        ? 10
-        : finiteInteger(req.body.depth, "depth");
-    res.json(
-      createBertoDailyPlan(qqq, sessionOpen, {
-        previousSession,
-        sessionKind,
-        depth,
-      }),
-    );
-  } catch (error) {
-    res.status(400).json({
-      error:
-        error instanceof Error ? error.message : "Invalid Berto plan input.",
+    if (await entitlementCheck(userId, strategyId)) return true;
+    res.status(403).json({ error: "Strategy DEMO entitlement required." });
+  } catch {
+    res.status(503).json({
+      error: "Strategy entitlement service unavailable; access denied.",
     });
   }
-});
-
-function userId(req: Request): string | undefined {
-  const auth = getAuth(req);
-  const claimUserId = auth?.sessionClaims?.userId;
-  return typeof claimUserId === "string"
-    ? claimUserId
-    : (auth?.userId ?? undefined);
+  return false;
 }
 
 function readPreviousSession(value: unknown): PreviousUsSession {
@@ -127,4 +213,4 @@ function finiteInteger(value: unknown, label: string): number {
   return parsed;
 }
 
-export default router;
+export default createStrategyComparisonRouter();

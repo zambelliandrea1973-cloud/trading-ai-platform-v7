@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRightLeft,
   Bot,
@@ -59,71 +59,30 @@ type Snapshot = {
   isolatedPortfolios: true;
   decisionCrossInfluence: false;
   initialCapital: number;
-  strategies: {
-    FIVE_BRAINS_STRATEGY: Metrics;
-    BERTO_GOLDEN_SETUP: Metrics;
-  };
-  bertoRules: BertoRules;
+  strategies: Partial<Record<StrategyId, Metrics>>;
+  bertoRules?: BertoRules;
+  access: Record<StrategyId, boolean>;
   verdict: "INSUFFICIENT_DATA";
   minimumClosedTradesForReview: number;
   persistence?: { status: "healthy" | "degraded"; message?: string };
 };
 
-const emptyMetrics = (capital = 5_000): Metrics => ({
-  initialCapital: capital,
-  finalCapital: capital,
-  netPnl: 0,
-  netReturnPct: 0,
-  closedTrades: 0,
-  wins: 0,
-  losses: 0,
-  winRatePct: null,
-  profitFactor: null,
-  expectancyR: null,
-  maxDrawdownPct: 0,
-  totalCosts: 0,
-});
-
-const fallback: Snapshot = {
-  mode: "SHADOW",
-  executionEnabled: false,
-  sharedMarketData: true,
-  isolatedPortfolios: true,
-  decisionCrossInfluence: false,
-  initialCapital: 5_000,
-  strategies: {
-    FIVE_BRAINS_STRATEGY: emptyMetrics(),
-    BERTO_GOLDEN_SETUP: emptyMetrics(),
-  },
-  bertoRules: {
-    version: "4.50.0",
-    signalSymbol: "QQQ",
-    executionSymbol: "US500",
-    timezone: "America/New_York",
-    sessionOpen: "09:30",
-    regularForcedExit: "15:55",
-    halfDayForcedExit: "12:55",
-    breakoutPoints: 8,
-    initialStopPoints: 13,
-    trailingDistancePoints: 25,
-    trailingActivationFromLevelPoints: 20,
-    maximumDistanceFromOpenPoints: 50,
-    maximumPreviousRangePct: 1.3,
-    maximumChasePoints: 2,
-    maximumSpreadPoints: 2,
-    suffixClusterDistance: 10,
-    riskPerTradePct: 2,
-    prudentStartingRiskPct: 1,
-    executionEnabled: false,
-    mode: "SHADOW",
-  },
-  verdict: "INSUFFICIENT_DATA",
-  minimumClosedTradesForReview: 100,
-  persistence: {
-    status: "degraded",
-    message: "Dati persistenti non ancora caricati.",
-  },
+const strategyIds = ["FIVE_BRAINS_STRATEGY", "BERTO_GOLDEN_SETUP"] as const;
+type StrategyId = (typeof strategyIds)[number];
+type DemoStrategyStatus = {
+  strategyId: string;
+  demoEnabled: boolean;
+  state: "WAIT" | "READY" | "DISABLED";
+  reason: string;
 };
+type DemoStatus = {
+  mode: "DEMO";
+  liveEnabled: false;
+  broker: { connected: boolean };
+  strategies: DemoStrategyStatus[];
+};
+type Entitlement = { strategyId: string; demoEnabled: boolean; liveEnabled: false };
+type AdminEntitlement = { strategyId: string; demoEnabled: boolean; liveEnabled: false };
 
 const money = (value: number) =>
   new Intl.NumberFormat("it-IT", {
@@ -138,19 +97,29 @@ const number = (value: number | null, suffix = "") =>
     : `${new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 }).format(value)}${suffix}`;
 
 function StrategyCard({
+  strategyId,
   title,
   subtitle,
   status,
   tone,
   metrics,
   description,
+  demoStatus,
+  demoStatusLoading,
+  demoStatusMissing,
+  entitlement,
 }: {
+  strategyId: StrategyId;
   title: string;
   subtitle: string;
   status: string;
   tone: "positive" | "amber";
-  metrics: Metrics;
+  metrics?: Metrics;
   description: ReactNode;
+  demoStatus?: DemoStrategyStatus;
+  demoStatusLoading: boolean;
+  demoStatusMissing: boolean;
+  entitlement?: Entitlement;
 }) {
   return (
     <section className="rounded-xl border border-border bg-card/70 p-5">
@@ -166,7 +135,21 @@ function StrategyCard({
       <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
         {description}
       </p>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="mb-4 rounded-md border border-border bg-secondary/25 p-3" aria-live="polite" data-testid={`status-demo-strategy-${strategyId}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="eyebrow">Stato DEMO</p>
+          <Badge tone={demoStatus?.state === "READY" ? "positive" : "amber"}>
+            {demoStatusLoading ? "CARICAMENTO" : demoStatus?.state ?? "NON DISPONIBILE"}
+          </Badge>
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+          {demoStatusLoading ? "Verifica in corso…" : demoStatus ? demoStatus.reason || (demoStatus.demoEnabled ? "Permesso DEMO attivo." : "Permesso DEMO disattivato.") : demoStatusMissing ? "Questa strategia non è inclusa nella risposta dello stato DEMO." : "Stato strategia non disponibile."}
+        </p>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          {entitlement ? `Permesso account: DEMO ${entitlement.demoEnabled ? "abilitato" : "disabilitato"}.` : "Permesso account non disponibile."} LIVE disabilitato.
+        </p>
+      </div>
+      {metrics && metrics.closedTrades > 0 ? <div className="grid grid-cols-2 gap-2">
         <div className="rounded-md bg-secondary/45 p-3">
           <WalletCards size={14} className="mb-2 text-primary" />
           <p className="eyebrow">Capitale virtuale</p>
@@ -195,85 +178,239 @@ function StrategyCard({
             {number(metrics.maxDrawdownPct, "%")}
           </p>
         </div>
-      </div>
+      </div> : <p className="rounded-md bg-secondary/25 p-3 text-xs text-muted-foreground">Evidenza ancora insufficiente: nessun trade chiuso restituito per questa strategia. Le metriche non sono mostrate.</p>}
     </section>
   );
 }
 
 export function StrategyComparisonPage() {
-  const [snapshot, setSnapshot] = useState<Snapshot>(fallback);
+  const [snapshot, setSnapshot] = useState<Snapshot>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  const [demoStatus, setDemoStatus] = useState<DemoStatus>();
+  const [demoStatusLoading, setDemoStatusLoading] = useState(true);
+  const [demoStatusError, setDemoStatusError] = useState<string>();
+  const [entitlements, setEntitlements] = useState<Entitlement[]>();
+  const [entitlementsError, setEntitlementsError] = useState<string>();
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminUserId, setAdminUserId] = useState("");
+  const [adminLoadedUserId, setAdminLoadedUserId] = useState<string>();
+  const [adminEntitlements, setAdminEntitlements] = useState<AdminEntitlement[]>();
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminError, setAdminError] = useState<string>();
+  const [adminMessage, setAdminMessage] = useState<string>();
+  const [savingStrategy, setSavingStrategy] = useState<string>();
+  const adminRequestId = useRef(0);
+  const comparisonRequestId = useRef(0);
   const [visibleRules, setVisibleRules] = useState<"berto" | "five-brains">(
     "berto",
   );
 
+  const loadDemoStatus = async () => {
+    setDemoStatusLoading(true);
+    try {
+      const response = await fetch("/api/strategy-demo/status", { credentials: "include" });
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) throw new Error("Non autorizzato: accedi per visualizzare lo stato DEMO.");
+        throw new Error("Stato DEMO non disponibile.");
+      }
+      const data = (await response.json()) as DemoStatus;
+      if (data.mode !== "DEMO" || data.liveEnabled !== false || typeof data.broker?.connected !== "boolean" || !Array.isArray(data.strategies) || data.strategies.some((item) => !item || typeof item.strategyId !== "string" || typeof item.demoEnabled !== "boolean" || !["WAIT", "READY", "DISABLED"].includes(item.state) || typeof item.reason !== "string")) {
+        throw new Error("Risposta dello stato DEMO incompleta o non valida.");
+      }
+      setDemoStatus(data);
+      setDemoStatusError(undefined);
+    } catch (value) {
+      setDemoStatus(undefined);
+      setDemoStatusError(value instanceof Error ? value.message : "Errore caricamento stato DEMO.");
+    } finally {
+      setDemoStatusLoading(false);
+    }
+  };
+
+  const loadEntitlements = async () => {
+    try {
+      const response = await fetch("/api/strategy-entitlements", { credentials: "include" });
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) throw new Error("Non autorizzato: accedi per verificare i permessi strategia.");
+        throw new Error("Permessi strategia non disponibili.");
+      }
+      const data = (await response.json()) as { strategies?: Entitlement[]; isAdmin?: boolean };
+      if (!Array.isArray(data.strategies) || typeof data.isAdmin !== "boolean" || data.strategies.some((item) => !item || typeof item.strategyId !== "string" || typeof item.demoEnabled !== "boolean" || item.liveEnabled !== false)) {
+        throw new Error("Risposta dei permessi incompleta o non valida.");
+      }
+      setEntitlements(data.strategies);
+      setIsAdmin(data.isAdmin);
+      setEntitlementsError(undefined);
+    } catch (value) {
+      setEntitlements(undefined);
+      setIsAdmin(false);
+      setEntitlementsError(value instanceof Error ? value.message : "Errore caricamento permessi strategia.");
+    }
+  };
+
   const load = async () => {
+    const requestId = ++comparisonRequestId.current;
     setLoading(true);
+    setSnapshot(undefined);
     try {
       const response = await fetch("/api/strategy-comparison", {
         credentials: "include",
       });
-      if (!response.ok)
+      if (requestId !== comparisonRequestId.current) return;
+      if (!response.ok) {
+        if (response.status === 401) throw new Error("Accedi per visualizzare il confronto strategie.");
+        if (response.status === 403) throw new Error("Accesso non disponibile: è necessario almeno un permesso DEMO per una strategia.");
         throw new Error("Laboratorio strategie non disponibile.");
-      setSnapshot((await response.json()) as Snapshot);
+      }
+      const data = (await response.json()) as Snapshot;
+      if (requestId !== comparisonRequestId.current) return;
+      if (
+        !data.strategies ||
+        !data.access ||
+        typeof data.access.FIVE_BRAINS_STRATEGY !== "boolean" ||
+        typeof data.access.BERTO_GOLDEN_SETUP !== "boolean" ||
+        !strategyIds.some((strategyId) => data.access[strategyId])
+      ) {
+        throw new Error("Risposta del confronto incompleta o senza strategie autorizzate.");
+      }
+      setSnapshot(data);
       setError(undefined);
     } catch (value) {
+      if (requestId !== comparisonRequestId.current) return;
+      setSnapshot(undefined);
       setError(
         value instanceof Error
           ? value.message
           : "Errore caricamento confronto.",
       );
     } finally {
-      setLoading(false);
+      if (requestId === comparisonRequestId.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     void load();
+    void loadDemoStatus();
+    void loadEntitlements();
   }, []);
 
-  const ai = snapshot.strategies.FIVE_BRAINS_STRATEGY;
-  const berto = snapshot.strategies.BERTO_GOLDEN_SETUP;
-  const rows: Array<[string, string, string]> = [
+  const fetchAdminEntitlements = async (userId = adminUserId): Promise<boolean> => {
+    const target = userId.trim();
+    if (!target) {
+      setAdminError("Inserisci il Clerk user ID da verificare.");
+      return false;
+    }
+    const requestId = ++adminRequestId.current;
+    setAdminLoading(true);
+    setAdminError(undefined);
+    setAdminMessage(undefined);
+    try {
+      const response = await fetch(`/api/admin/strategy-entitlements?userId=${encodeURIComponent(target)}`, { credentials: "include" });
+      if (requestId !== adminRequestId.current) return false;
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) throw new Error("Non autorizzato: solo un amministratore può gestire i permessi.");
+        throw new Error("Permessi dell'utente non disponibili.");
+      }
+      const data = (await response.json()) as { userId?: string; strategies?: AdminEntitlement[] };
+      if (requestId !== adminRequestId.current) return false;
+      if (data.userId !== target || !Array.isArray(data.strategies) || data.strategies.some((item) => !item || typeof item.strategyId !== "string" || typeof item.demoEnabled !== "boolean")) throw new Error("Risposta permessi incompleta o non valida.");
+      setAdminEntitlements(data.strategies);
+      setAdminLoadedUserId(target);
+      return true;
+    } catch (value) {
+      if (requestId !== adminRequestId.current) return false;
+      setAdminEntitlements(undefined);
+      setAdminLoadedUserId(undefined);
+      setAdminError(value instanceof Error ? value.message : "Errore caricamento permessi utente.");
+      return false;
+    } finally {
+      if (requestId === adminRequestId.current) setAdminLoading(false);
+    }
+  };
+
+  const updateAdminEntitlement = async (strategyId: string, enabled: boolean) => {
+    const target = adminLoadedUserId;
+    if (!target) return;
+    const requestId = adminRequestId.current;
+    setSavingStrategy(strategyId);
+    setAdminError(undefined);
+    setAdminMessage(undefined);
+    try {
+      const response = await fetch(`/api/admin/strategy-entitlements/${encodeURIComponent(strategyId)}`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: target, enabled }),
+      });
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) throw new Error("Non autorizzato: la modifica è stata rifiutata.");
+        throw new Error("Modifica del permesso non riuscita.");
+      }
+      if (requestId === adminRequestId.current) {
+        const refreshed = await fetchAdminEntitlements(target);
+        if (refreshed) setAdminMessage("Permesso aggiornato e verificato con i dati restituiti dal server.");
+      }
+      await Promise.all([loadEntitlements(), loadDemoStatus(), load()]);
+    } catch (value) {
+      if (requestId === adminRequestId.current) setAdminError(value instanceof Error ? value.message : "Errore aggiornamento permesso.");
+    } finally {
+      setSavingStrategy(undefined);
+    }
+  };
+
+  const access = snapshot?.access;
+  const ai = access?.FIVE_BRAINS_STRATEGY ? snapshot?.strategies.FIVE_BRAINS_STRATEGY : undefined;
+  const berto = access?.BERTO_GOLDEN_SETUP ? snapshot?.strategies.BERTO_GOLDEN_SETUP : undefined;
+  const aiHasEvidence = Boolean(ai && ai.closedTrades > 0);
+  const bertoHasEvidence = Boolean(berto && berto.closedTrades > 0);
+  const rules = access?.BERTO_GOLDEN_SETUP ? snapshot?.bertoRules : undefined;
+  const canShowFiveBrainsRules = Boolean(access?.FIVE_BRAINS_STRATEGY);
+  const canShowBertoRules = Boolean(access?.BERTO_GOLDEN_SETUP && rules);
+  const displayedRules = visibleRules === "berto" && canShowBertoRules
+    ? "berto"
+    : canShowFiveBrainsRules
+      ? "five-brains"
+      : "berto";
+  const rows: Array<[string, string, string]> = aiHasEvidence && bertoHasEvidence ? [
     [
       "Capitale iniziale",
-      money(ai.initialCapital),
-      money(berto.initialCapital),
+      money(ai!.initialCapital),
+      money(berto!.initialCapital),
     ],
-    ["Capitale finale", money(ai.finalCapital), money(berto.finalCapital)],
+    ["Capitale finale", money(ai!.finalCapital), money(berto!.finalCapital)],
     [
       "Rendimento netto",
-      number(ai.netReturnPct, "%"),
-      number(berto.netReturnPct, "%"),
+      number(ai!.netReturnPct, "%"),
+      number(berto!.netReturnPct, "%"),
     ],
-    ["Win rate", number(ai.winRatePct, "%"), number(berto.winRatePct, "%")],
-    ["Profit factor", number(ai.profitFactor), number(berto.profitFactor)],
+    ["Win rate", number(ai!.winRatePct, "%"), number(berto!.winRatePct, "%")],
+    ["Profit factor", number(ai!.profitFactor), number(berto!.profitFactor)],
     [
       "Expectancy",
-      number(ai.expectancyR, " R"),
-      number(berto.expectancyR, " R"),
+      number(ai!.expectancyR, " R"),
+      number(berto!.expectancyR, " R"),
     ],
     [
       "Max drawdown",
-      number(ai.maxDrawdownPct, "%"),
-      number(berto.maxDrawdownPct, "%"),
+      number(ai!.maxDrawdownPct, "%"),
+      number(berto!.maxDrawdownPct, "%"),
     ],
-    ["Trade chiusi", String(ai.closedTrades), String(berto.closedTrades)],
-    ["Costi + slippage", money(ai.totalCosts), money(berto.totalCosts)],
-  ];
-  const rules = snapshot.bertoRules;
+    ["Trade chiusi", String(ai!.closedTrades), String(berto!.closedTrades)],
+    ["Costi + slippage", money(ai!.totalCosts), money(berto!.totalCosts)],
+  ] : [];
 
   return (
     <div className="content-wrap">
       <PageHeader
-        eyebrow="STRATEGY COMPARISON LAB / SHADOW"
+        eyebrow="STRATEGY COMPARISON LAB / DEMO"
         title="5 Cervelli vs Berto"
-        subtitle="Due strategie autonome, stesso capitale iniziale, stesso feed Axi e stesso periodo. Nessun segnale, veto o risultato passa da un motore all'altro."
+        subtitle="Stato indipendente per ciascuna strategia. Le metriche sono mostrate solo quando restituite dal registro del confronto."
         action={
           <button
-            onClick={() => void load()}
+            onClick={() => { void load(); void loadDemoStatus(); void loadEntitlements(); }}
             disabled={loading}
+            data-testid="button-refresh-strategy-comparison"
             className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground"
           >
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
@@ -289,7 +426,7 @@ export function StrategyComparisonPage() {
           </Notice>
         </div>
       )}
-      {snapshot.persistence?.status === "degraded" && (
+      {snapshot?.persistence?.status === "degraded" && (
         <div className="mb-4">
           <Notice tone="negative">
             <span>
@@ -299,34 +436,47 @@ export function StrategyComparisonPage() {
           </Notice>
         </div>
       )}
+      {demoStatusError && <div className="my-4"><Notice tone="negative"><span>{demoStatusError}</span></Notice></div>}
+      {entitlementsError && <div className="my-4"><Notice tone="negative"><span>{entitlementsError}</span></Notice></div>}
       <Notice tone="teal">
         <span>
-          <strong>Separazione attiva.</strong> Portafogli, P&amp;L, drawdown,
-          ordini virtuali e cronologie sono indipendenti. LIVE è disabilitato
-          per entrambi.
+          <strong>Modalità DEMO.</strong> LIVE è disabilitato per entrambe le strategie.
+          Lo stato DEMO non conferma la generazione di operazioni virtuali: i risultati compaiono solo quando restituiti dal registro.
         </span>
       </Notice>
+      {demoStatus && <div className="mt-3" data-testid="status-demo-broker"><Notice tone="teal"><span>Broker {demoStatus.broker.connected ? "connesso" : "non connesso"} · Modalità {demoStatus.mode} · LIVE disabilitato.</span></Notice></div>}
+      {snapshot && access && (!access.FIVE_BRAINS_STRATEGY || !access.BERTO_GOLDEN_SETUP) && <div className="mt-3"><Notice tone="amber"><span>Permessi DEMO parziali: sono mostrate solo le strategie autorizzate. I dettagli delle altre strategie sono omessi.</span></Notice></div>}
 
-      <div className="my-5 grid gap-4 lg:grid-cols-2">
-        <StrategyCard
+      {snapshot && <div className="my-5 grid gap-4 lg:grid-cols-2">
+        {access?.FIVE_BRAINS_STRATEGY && <StrategyCard
+          strategyId={strategyIds[0]}
           title="5 Cervelli"
           subtitle="STRATEGIA A · LOGICA AI"
-          status="SHADOW"
+          status="DEMO"
           tone="positive"
           metrics={ai}
           description="Motore tecnico, macro, fondamentale, statistico e Risk Brain con parametri propri. Non usa livelli o conferme Berto."
-        />
-        <StrategyCard
+          demoStatus={demoStatus?.strategies.find((item) => item.strategyId === strategyIds[0])}
+          demoStatusLoading={demoStatusLoading}
+          demoStatusMissing={!demoStatusLoading && !demoStatusError && !demoStatus?.strategies.some((item) => item.strategyId === strategyIds[0])}
+          entitlement={entitlements?.find((item) => item.strategyId === strategyIds[0])}
+        />}
+        {access?.BERTO_GOLDEN_SETUP && <StrategyCard
+          strategyId={strategyIds[1]}
           title="Berto Breakout QQQ v4.50"
           subtitle="STRATEGIA B · REGOLE FISSE"
-          status="REGOLE CARICATE"
+          status="DEMO"
           tone="amber"
           metrics={berto}
           description="Segnale QQQ e livelli US500 deterministici. Non riceve punteggi, pesi, conferme o veto dai cinque cervelli."
-        />
-      </div>
+          demoStatus={demoStatus?.strategies.find((item) => item.strategyId === strategyIds[1])}
+          demoStatusLoading={demoStatusLoading}
+          demoStatusMissing={!demoStatusLoading && !demoStatusError && !demoStatus?.strategies.some((item) => item.strategyId === strategyIds[1])}
+          entitlement={entitlements?.find((item) => item.strategyId === strategyIds[1])}
+        />}
+      </div>}
 
-      <section className="mb-5 panel p-5 md:p-6">
+      {aiHasEvidence && bertoHasEvidence ? <section className="mb-5 panel p-5 md:p-6">
         <SectionLabel
           aside={
             <Badge tone="neutral">
@@ -360,12 +510,12 @@ export function StrategyComparisonPage() {
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
           Nessun vincitore viene indicato prima di almeno{" "}
-          {snapshot.minimumClosedTradesForReview} trade chiusi per strategia e
+          {snapshot?.minimumClosedTradesForReview} trade chiusi per strategia e
           di una verifica fuori campione.
         </p>
-      </section>
+      </section> : snapshot && access && (!access.FIVE_BRAINS_STRATEGY || !access.BERTO_GOLDEN_SETUP) ? <div className="mb-5"><Notice tone="teal"><span>Confronto affiancato non disponibile con permessi parziali; le metriche delle strategie non accessibili non vengono mostrate.</span></Notice></div> : snapshot ? <div className="mb-5"><Notice tone="teal"><span>Confronto non ancora supportato da evidenza sufficiente. Le metriche compaiono solo per strategie autorizzate con almeno un trade chiuso; i dati mancanti non vengono sostituiti con zeri.</span></Notice></div> : <div className="mb-5"><Notice tone={loading ? "teal" : "negative"}><span>{loading ? "Caricamento metriche reali del confronto…" : "Metriche non disponibili: non vengono mostrati valori di esempio o inventati."}</span></Notice></div>}
 
-      <section
+      {snapshot && (canShowBertoRules || canShowFiveBrainsRules) && <section
         className="mb-5 panel p-5 md:p-6"
         aria-labelledby="rules-summary-title"
       >
@@ -375,18 +525,16 @@ export function StrategyComparisonPage() {
             className="grid grid-cols-1 gap-2 sm:grid-cols-2"
             aria-label="Strategia di cui leggere le regole"
           >
-            {(
-              [
-                ["berto", "REGOLE BERTO"],
-                ["five-brains", "REGOLE 5 CERVELLI"],
-              ] as const
-            ).map(([value, label]) => (
+            {([
+              ...(canShowBertoRules ? [["berto", "REGOLE BERTO"] as const] : []),
+              ...(canShowFiveBrainsRules ? [["five-brains", "REGOLE 5 CERVELLI"] as const] : []),
+            ]).map(([value, label]) => (
               <label key={value} className="relative cursor-pointer">
                 <input
                   type="radio"
                   name="visible-strategy-rules"
                   value={value}
-                  checked={visibleRules === value}
+                  checked={displayedRules === value}
                   onChange={() => setVisibleRules(value)}
                   aria-controls="strategy-rules-summary"
                   className="peer sr-only"
@@ -403,7 +551,7 @@ export function StrategyComparisonPage() {
           </p>
         </fieldset>
         <div id="strategy-rules-summary" aria-live="polite">
-          {visibleRules === "berto" ? (
+          {displayedRules === "berto" && rules ? (
             <>
               <div id="rules-summary-title">
                 <SectionLabel
@@ -455,7 +603,7 @@ export function StrategyComparisonPage() {
                 />
               </div>
             </>
-          ) : (
+          ) : canShowFiveBrainsRules ? (
             <>
               <div id="rules-summary-title">
                 <SectionLabel
@@ -514,9 +662,42 @@ export function StrategyComparisonPage() {
                 </p>
               </div>
             </>
-          )}
+          ) : <p className="text-xs text-muted-foreground">Regole non disponibili per le strategie autorizzate.</p>}
         </div>
-      </section>
+      </section>}
+
+      {isAdmin && (
+        <section className="my-5 panel p-5 md:p-6" aria-labelledby="admin-entitlements-title">
+          <SectionLabel aside={<Badge tone="amber">AMMINISTRAZIONE</Badge>}>
+            <span id="admin-entitlements-title">Permessi DEMO per utente</span>
+          </SectionLabel>
+          <form className="mb-4 flex flex-col gap-3 sm:flex-row" onSubmit={(event) => { event.preventDefault(); void fetchAdminEntitlements(); }}>
+            <label className="flex-1 text-xs font-semibold text-muted-foreground" htmlFor="admin-clerk-user-id">
+              Clerk user ID
+              <input id="admin-clerk-user-id" data-testid="input-admin-clerk-user-id" value={adminUserId} onChange={(event) => { adminRequestId.current += 1; setAdminLoading(false); setAdminUserId(event.target.value); setAdminEntitlements(undefined); setAdminLoadedUserId(undefined); setAdminMessage(undefined); setAdminError(undefined); }} autoComplete="off" className="mt-1 min-h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground" />
+            </label>
+            <button type="submit" data-testid="button-fetch-user-entitlements" disabled={adminLoading} className="self-end rounded-md border border-border px-4 py-2.5 text-xs font-semibold text-foreground disabled:opacity-50">
+              {adminLoading ? "Caricamento…" : "Carica permessi"}
+            </button>
+          </form>
+          {adminError && <div className="mb-3"><Notice tone="negative"><span>{adminError}</span></Notice></div>}
+          {adminMessage && <div className="mb-3"><Notice tone="teal"><span>{adminMessage}</span></Notice></div>}
+          {adminEntitlements && <div className="space-y-3">
+            {strategyIds.map((strategyId) => {
+              const current = adminEntitlements.find((item) => item.strategyId === strategyId);
+              return <div key={strategyId} className="flex flex-col justify-between gap-3 rounded-md border border-border bg-secondary/25 p-3 sm:flex-row sm:items-center">
+                <div><p className="text-xs font-bold text-foreground">{strategyId}</p><p className="mt-1 text-[11px] text-muted-foreground">Permesso DEMO: {current ? current.demoEnabled ? "abilitato" : "disabilitato" : "dato non restituito"}. LIVE sempre disabilitato.</p></div>
+                <button type="button" data-testid={`button-toggle-entitlement-${strategyId}`} disabled={!current || savingStrategy === strategyId || adminLoading} aria-pressed={current?.demoEnabled ?? false} onClick={() => current && void updateAdminEntitlement(strategyId, !current.demoEnabled)} className="rounded-md border border-border px-3 py-2 text-xs font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-50">
+                  {savingStrategy === strategyId ? "Salvataggio…" : current?.demoEnabled ? "Disabilita DEMO" : "Abilita DEMO"}
+                </button>
+              </div>;
+            })}
+            <button type="button" data-testid="button-refresh-admin-entitlements" onClick={() => void fetchAdminEntitlements()} disabled={adminLoading} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground disabled:opacity-50">
+              <RefreshCw size={14} className={adminLoading ? "animate-spin" : ""} /> Aggiorna dal server
+            </button>
+          </div>}
+        </section>
+      )}
 
       <section className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-border bg-card/60 p-5">

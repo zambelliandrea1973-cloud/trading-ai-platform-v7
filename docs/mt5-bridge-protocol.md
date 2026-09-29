@@ -37,10 +37,65 @@ The Windows/VPS service exposes these read-only JSON endpoints below
 | `GET account` | `{ "account": { "externalAccountId": "…", "balance": 0, "equity": 0, "currency": "USD" } }` |
 | `GET positions` | `{ "positions": [{ "ticket": "…", "symbol": "EUR/USD", "type": "buy", "volume": 0.01, "openPrice": 1.08, "openTime": "…" }] }` |
 | `GET history?from=<ISO>&to=<ISO>` | `{ "history": [{ "ticket": "…", "symbol": "EUR/USD", "type": "sell", "volume": 0.01, "openPrice": 1.08, "openTime": "…", "status": "closed" }] }` |
+| `GET rates/m1?accountId=<externalAccountId>&symbol=US500&from=<UTC ISO>&to=<UTC ISO>&limit=<positive integer>` | Native MT5 M1 rates; exact contract below |
 
 The adapter accepts `externalId`, `ticket`, or `id` as the external identifier;
 it accepts `side` or MT5-style `type` for direction. It rejects missing,
 non-finite, or malformed values rather than silently guessing.
+
+### Native US500 M1 rates (read-only)
+
+The M1 adapter requests native MT5 rates only; it never constructs candles from
+quotes. The bridge endpoint is `GET rates/m1` relative to `MT5_BRIDGE_URL` and
+must accept these query parameters (all required):
+
+```text
+accountId=<MT5 external account id>
+symbol=US500
+from=2026-08-24T12:00:00.000Z
+to=2026-08-24T13:00:00.000Z
+limit=1000
+```
+
+`from` and `to` are UTC ISO timestamps ending in `Z`, with `from < to`.
+Returned candle timestamps must be UTC, aligned to the minute, and within the
+requested inclusive time range. `limit` is a positive integer maximum; the
+bridge must return the complete native rates set available for that range up
+to the limit (not a partial page). An empty candle array is treated as
+incomplete. Callers must request a range/limit large enough for their task, and
+the bridge/terminal must have loaded that history; no synthetic bars are
+acceptable. If the requested range exceeds available terminal history or the
+limit would truncate it, the bridge must return an explicit non-success error
+instead of a partial success response.
+
+The successful JSON response has this exact envelope and candle shape:
+
+```json
+{
+  "accountId": "12345678",
+  "symbol": "US500",
+  "brokerSymbol": "US500.cash",
+  "timeframe": "M1",
+  "candles": [
+    {
+      "timestamp": "2026-08-24T12:00:00.000Z",
+      "open": 6500.1,
+      "high": 6501.4,
+      "low": 6499.8,
+      "close": 6500.9
+    }
+  ]
+}
+```
+
+`accountId` must match the bridge's `GET account` response
+`externalAccountId`, and `symbol` must exactly match the requested normalized
+symbol. `brokerSymbol` is the exact broker/terminal instrument name (for
+example, `US500.cash`). The adapter rejects a missing endpoint (HTTP 404),
+another account or symbol, any timeframe other than `M1`, empty/incomplete
+responses, unordered/out-of-range timestamps, and missing, non-finite, or
+internally inconsistent OHLC values. Every rate must be a complete native M1
+OHLC bar. This endpoint is read-only and adds no order or LIVE capability.
 
 The normalized data endpoints are internal operator endpoints. Each needs
 `x-broker-read-key` and a source address in `BROKER_READ_ALLOWED_IPS`; do not

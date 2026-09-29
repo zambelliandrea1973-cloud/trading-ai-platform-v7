@@ -14,6 +14,22 @@ export interface BrokerAccountScope {
 }
 
 export interface NormalizedQuote { symbol: string; bid: number; ask: number; timestamp: string; spreadPoints?: number; }
+export interface M1CandleRequest {
+  accountId: string;
+  symbol: string;
+  from: string;
+  to: string;
+  limit: number;
+}
+export interface NormalizedM1Candle {
+  symbol: string;
+  brokerSymbol: string;
+  timestamp: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
 export interface NormalizedPosition { externalId: string; symbol: string; side: "buy" | "sell"; volume: number; openPrice: number; stopLoss?: number; takeProfit?: number; openedAt: string; }
 export interface AccountSnapshot { externalAccountId?: string; balance: number; equity: number; margin?: number; freeMargin?: number; currency: string; }
 export interface NormalizedHistoryEntry { externalId: string; symbol: string; side: "buy" | "sell"; volume: number; openPrice: number; closePrice?: number; profit?: number; currency?: string; openedAt: string; closedAt?: string; status: "open" | "closed" | "cancelled"; }

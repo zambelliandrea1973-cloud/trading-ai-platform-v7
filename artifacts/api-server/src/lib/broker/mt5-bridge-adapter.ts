@@ -8,6 +8,8 @@ import {
   type BrokerDataReadStatus,
   type BrokerOrderRequest,
   type BrokerStatus,
+  type M1CandleRequest,
+  type NormalizedM1Candle,
   type NormalizedHistoryEntry,
   type NormalizedPosition,
   type NormalizedQuote,
@@ -224,6 +226,49 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     return readArray(payload, "history").map(normalizeHistoryEntry);
   }
 
+  async getM1Candles(
+    request: M1CandleRequest,
+  ): Promise<NormalizedM1Candle[]> {
+    const accountId = requireString(request.accountId, "accountId");
+    const symbol = requireString(request.symbol, "symbol");
+    const from = requireUtcDate(request.from, "from");
+    const to = requireUtcDate(request.to, "to");
+    if (Date.parse(from) >= Date.parse(to)) {
+      throw new BrokerProtocolError("from must be earlier than to.");
+    }
+    if (!Number.isInteger(request.limit) || request.limit < 1) {
+      throw new BrokerProtocolError("limit must be a positive integer.");
+    }
+
+    const account = await this.getAccountSnapshot();
+    if (!account.externalAccountId) {
+      throw new BrokerProtocolError(
+        "Bridge account.externalAccountId is required for M1 rates account binding.",
+      );
+    }
+    if (account.externalAccountId !== accountId) {
+      throw new BrokerProtocolError(
+        "Requested M1 rates account does not match the connected MT5 account.",
+      );
+    }
+
+    const params = new URLSearchParams({
+      accountId,
+      symbol,
+      from,
+      to,
+      limit: String(request.limit),
+    });
+    const payload = await this.request<unknown>(`rates/m1?${params.toString()}`);
+    return normalizeM1Rates(payload, {
+      accountId,
+      symbol,
+      from,
+      to,
+      limit: request.limit,
+    });
+  }
+
   async submitOrder(_request: BrokerOrderRequest): Promise<never> {
     throw new BrokerUnavailableError(
       "Order execution is disabled. PAPER validation must complete before any separately reviewed LIVE capability can be enabled.",
@@ -326,6 +371,11 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
 
     if (response.status === 401 || response.status === 403) {
       throw new BrokerProtocolError("Bridge authentication was rejected.");
+    }
+    if (response.status === 404 && path.startsWith("rates/m1?")) {
+      throw new BrokerUnavailableError(
+        "Bridge M1 rates endpoint is not available (HTTP 404).",
+      );
     }
     if (!response.ok) {
       throw new BrokerUnavailableError(`Bridge returned HTTP ${response.status}.`);
@@ -494,6 +544,97 @@ function normalizeHistoryEntry(value: unknown): NormalizedHistoryEntry {
   };
 }
 
+function normalizeM1Rates(
+  payload: unknown,
+  request: Pick<M1CandleRequest, "accountId" | "symbol" | "from" | "to" | "limit">,
+): NormalizedM1Candle[] {
+  const envelope = requireRecord(payload, "M1 rates response");
+  if (requireString(envelope.accountId, "rates.accountId") !== request.accountId) {
+    throw new BrokerProtocolError(
+      "Bridge M1 rates response belongs to a different MT5 account.",
+    );
+  }
+  if (requireString(envelope.symbol, "rates.symbol") !== request.symbol) {
+    throw new BrokerProtocolError(
+      "Bridge M1 rates response symbol does not match the requested symbol.",
+    );
+  }
+  const brokerSymbol = requireString(envelope.brokerSymbol, "rates.brokerSymbol");
+  if (envelope.timeframe !== "M1") {
+    throw new BrokerProtocolError('rates.timeframe must be "M1".');
+  }
+  if (!Array.isArray(envelope.candles) || envelope.candles.length === 0) {
+    throw new BrokerProtocolError(
+      "Bridge M1 rates response must contain at least one candle.",
+    );
+  }
+  if (envelope.candles.length > request.limit) {
+    throw new BrokerProtocolError(
+      "Bridge M1 rates response contains more candles than the requested limit.",
+    );
+  }
+
+  const fromTime = Date.parse(request.from);
+  const toTime = Date.parse(request.to);
+  let previousTime = -1;
+  return envelope.candles.map((value) => {
+    const row = requireRecord(value, "M1 candle");
+    if (
+      row.symbol !== undefined &&
+      requireString(row.symbol, "rates.candle.symbol") !== request.symbol
+    ) {
+      throw new BrokerProtocolError(
+        "Bridge M1 candle symbol does not match the requested symbol.",
+      );
+    }
+    const timestamp = requireUtcDate(row.timestamp, "rates.candle.timestamp");
+    const time = Date.parse(timestamp);
+    if (time % 60_000 !== 0) {
+      throw new BrokerProtocolError(
+        "rates.candle.timestamp must be aligned to a UTC minute.",
+      );
+    }
+    if (time < fromTime || time > toTime) {
+      throw new BrokerProtocolError(
+        "Bridge M1 rates response contains a candle outside the requested range.",
+      );
+    }
+    if (time <= previousTime) {
+      throw new BrokerProtocolError(
+        "Bridge M1 rates candles must be strictly ordered by timestamp.",
+      );
+    }
+    previousTime = time;
+
+    const open = requireFiniteNumber(row.open, "rates.candle.open");
+    const high = requireFiniteNumber(row.high, "rates.candle.high");
+    const low = requireFiniteNumber(row.low, "rates.candle.low");
+    const close = requireFiniteNumber(row.close, "rates.candle.close");
+    if (
+      open <= 0 ||
+      high <= 0 ||
+      low <= 0 ||
+      close <= 0 ||
+      high < low ||
+      high < Math.max(open, close) ||
+      low > Math.min(open, close)
+    ) {
+      throw new BrokerProtocolError(
+        "M1 candle OHLC values are inconsistent or non-positive.",
+      );
+    }
+    return {
+      symbol: request.symbol,
+      brokerSymbol,
+      timestamp,
+      open,
+      high,
+      low,
+      close,
+    };
+  });
+}
+
 function normalizeSide(value: unknown, field: string): "buy" | "sell" {
   const normalized = String(value ?? "").toLowerCase();
   if (normalized === "buy" || normalized === "0" || normalized === "long") {
@@ -561,6 +702,28 @@ function requireIsoDate(value: unknown, field: string): string {
   const result = optionalIsoDate(value);
   if (!result) throw new BrokerProtocolError(`${field} must be a valid ISO date.`);
   return result;
+}
+
+function requireUtcDate(value: unknown, field: string): string {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)
+  ) {
+    throw new BrokerProtocolError(`${field} must be a UTC ISO date ending in Z.`);
+  }
+  const date = new Date(value);
+  const expectedIso = value.replace(/Z$/, "").replace(
+    /\.(\d{1,3})$/,
+    (_match, fraction: string) => `.${fraction.padEnd(3, "0")}`,
+  );
+  if (
+    Number.isNaN(date.getTime()) ||
+    `${expectedIso}${expectedIso.includes(".") ? "" : ".000"}Z` !==
+      date.toISOString()
+  ) {
+    throw new BrokerProtocolError(`${field} must be a valid UTC ISO date.`);
+  }
+  return date.toISOString();
 }
 
 function optionalIsoDate(value: unknown): string | undefined {

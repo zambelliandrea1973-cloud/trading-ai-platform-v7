@@ -15,6 +15,12 @@ Bridge security history is a PostgreSQL audit trail. If that persistence layer i
 
 **How to apply:** Read recent bridge events from durable storage for operator views; record authenticated heartbeats, health failures, and rejected key or allowlist checks. Keep the broker mode PAPER and `executionEnabled` false regardless of audit-store health.
 
+For the initial comparison of Berto and Five Brains, DEMO means simulations inside the app using verified MT5 market data, not orders sent to an MT5 demo account. If native US500 M1 history is unavailable, Berto waits; do not synthesize M1 candles from spot quotes or count unverified fills as performance.
+
+**Why:** The user chose in-app simulation to compare the two strategies before deciding whether either should ever trade automatically. Spot quotes cannot establish the historical candle sequence or execution costs required for a credible comparison.
+
+**How to apply:** Keep strategy permissions independent per account and strategy, mark missing feed or execution evidence explicitly, and require a separately approved LIVE transition after a meaningful DEMO track record.
+
 The MT5 heartbeat is machine-to-machine traffic: it may bypass the user session only when its dedicated bridge key and source-IP allowlist both pass. Every broker read remains behind the user session, with additional read-key/IP controls where defined.
 
 **Why:** A Windows/VPS bridge cannot carry a browser Clerk session, but widening the bypass to broker reads would expose account and market data.
