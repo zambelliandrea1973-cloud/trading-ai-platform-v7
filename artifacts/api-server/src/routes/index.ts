@@ -9,6 +9,7 @@ import strategyControlRouter from "./strategy-control";
 import strategyComparisonRouter from "./strategy-comparison";
 import strategyEntitlementsRouter from "./strategy-entitlements";
 import strategyDemoRouter from "./strategy-demo";
+import strategyDemoCycleRouter from "./strategy-demo-cycle";
 import { requireAuth } from "../middlewares/require-auth";
 
 const router: IRouter = Router();
@@ -26,6 +27,7 @@ router.use(strategyControlRouter);
 router.use(strategyComparisonRouter);
 router.use(strategyEntitlementsRouter);
 router.use(strategyDemoRouter);
+router.use(strategyDemoCycleRouter);
 router.use(brokerRouter);
 
 export default router;

@@ -102,6 +102,26 @@ test("Berto evaluates only complete supplied inputs and makes no simulated fill"
   assert.equal(bertoResult.fillSimulation.simulated, false);
 });
 
+test("public Berto evaluation cannot accept client-asserted verified provenance", () => {
+  const fakeVerifiedProvenance = {
+    source: "INVESTING_COM",
+    provider: "client-claimed",
+    sourceId: "untrusted",
+    verified: true,
+    evidence: "client supplied",
+  };
+  const result = evaluateBertoDemo({
+    ...bertoInput,
+    qqqProvenance: fakeVerifiedProvenance,
+    previousSessionProvenance: {
+      ...fakeVerifiedProvenance,
+      source: "MT5_NATIVE_M1",
+    },
+  }, sessionCandles);
+  assert.equal(result.state, "WAIT");
+  assert.match(result.reason, /verified Investing provenance/i);
+});
+
 test("Five Brains waits for explicit validated brain and market inputs", () => {
   const missing = evaluateFiveBrainsDemo({
     horizon: "intraday",
@@ -187,7 +207,7 @@ test("status reports disabled grants and DB failures fail closed", async () => {
     assert.equal(status.mode, "DEMO");
     assert.equal(status.liveEnabled, false);
     assert.equal(status.broker.connected, false);
-    assert.equal(status.strategies.find((row) => row.strategyId === DEMO_STRATEGIES.berto)?.state, "DISABLED");
+    assert.equal(status.strategies.find((row) => row.strategyId === DEMO_STRATEGIES.berto), undefined);
   });
 
   const outageRouter = createStrategyDemoRouter({
@@ -203,4 +223,60 @@ test("status reports disabled grants and DB failures fail closed", async () => {
     });
     assert.equal(response.status, 503);
   });
+});
+
+test("strategy-demo status honors current grants when redacting persisted cycle data", async () => {
+  let reads = 0;
+  const router = createStrategyDemoRouter({
+    resolveUserId: () => "user-1",
+    entitlementCheck: async (_user, strategyId) => strategyId === DEMO_STRATEGIES.berto,
+    adapter: { getStatus: async () => ({ connected: true }) },
+    cycleStatusReader: async () => {
+      reads += 1;
+      return {
+        accountBinding: { accountId: "account-1" },
+        latestCycle: {
+          accountId: "account-1",
+          marketSnapshot: { balance: 10_000 },
+          strategies: [
+            { strategyId: DEMO_STRATEGIES.berto, result: { signal: "allowed" } },
+            { strategyId: DEMO_STRATEGIES.fiveBrains, result: { signal: "revoked" } },
+          ],
+        },
+        strategyStates: [
+          { strategy_id: DEMO_STRATEGIES.berto },
+          { strategy_id: DEMO_STRATEGIES.fiveBrains },
+        ],
+        virtualPortfolios: [],
+        schedule: null,
+      };
+    },
+  });
+  await withRouter(router, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/strategy-demo/status`);
+    const body = await response.json() as {
+      cycle: { latestCycle: { strategies: Array<{ strategyId: string }> } };
+    };
+    assert.deepEqual(body.cycle.latestCycle.strategies.map((item) => item.strategyId), [
+      DEMO_STRATEGIES.berto,
+    ]);
+  });
+  assert.equal(reads, 1);
+
+  let deniedReads = 0;
+  const deniedRouter = createStrategyDemoRouter({
+    resolveUserId: () => "user-2",
+    entitlementCheck: async () => false,
+    cycleStatusReader: async () => {
+      deniedReads += 1;
+      return { accountBinding: { accountId: "must-not-leak" } };
+    },
+  });
+  await withRouter(deniedRouter, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/strategy-demo/status`);
+    const body = await response.json() as { cycle: { accountBinding: unknown; latestCycle: unknown } };
+    assert.equal(body.cycle.accountBinding, null);
+    assert.equal(body.cycle.latestCycle, null);
+  });
+  assert.equal(deniedReads, 0);
 });

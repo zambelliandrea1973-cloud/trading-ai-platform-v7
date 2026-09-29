@@ -11,3 +11,4 @@
 - [Encoded asset path parameters](encoded-asset-path-parameters.md) — generated client path parameters are not URL-encoded; encode slash-bearing symbols before calling asset hooks.
 - [BERTO session-close behavior](berto-session-close.md) — after 21:55 Rome time, reject new fills on started setups without changing their recorded state.
 - [BERTO strategy identifier](berto-strategy-identifier.md) — keep the historical strategy ID stable when changing execution rules; version the rules instead.
+- [Managed DB publish schema](managed-db-publish-schema.md) — rely on the schema diff for publishing; custom SQL triggers and dev-only migrations must not be assumed in production.

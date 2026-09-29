@@ -6,6 +6,8 @@ import { publishableKeyFromHost } from "@clerk/shared/keys";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { refreshAxiRules } from "./lib/axiRulesSentinel";
+import { strategyDemoCycleService } from "./lib/strategyDemoCycle";
+import { StrategyDemoScheduler } from "./lib/strategyDemoScheduler";
 import {
   CLERK_PROXY_PATH,
   clerkProxyMiddleware,
@@ -48,6 +50,11 @@ app.use(
 );
 
 app.use("/api", router);
+
+if (process.env.NODE_ENV !== "test" && process.env.STRATEGY_DEMO_SCHEDULER_ENABLED !== "false") {
+  const demoScheduler = new StrategyDemoScheduler(strategyDemoCycleService);
+  demoScheduler.start();
+}
 
 // Axi Select engagement parameters are checked periodically against trusted primary/support pages.
 // Auto-activation occurs only when at least two sources agree; conflicts keep the last verified rules.

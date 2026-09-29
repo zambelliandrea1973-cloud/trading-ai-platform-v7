@@ -82,6 +82,22 @@ export function evaluateBertoDemo(
   input: unknown,
   candles: NormalizedM1Candle[],
 ): StrategyDemoEvaluation {
+  return evaluateBertoDemoCore(input, candles, false);
+}
+
+/** Internal verified-feed entry point. Public request routes use evaluateBertoDemo. */
+export function evaluateVerifiedBertoDemo(
+  input: unknown,
+  candles: NormalizedM1Candle[],
+): StrategyDemoEvaluation {
+  return evaluateBertoDemoCore(input, candles, true);
+}
+
+function evaluateBertoDemoCore(
+  input: unknown,
+  candles: NormalizedM1Candle[],
+  allowVerifiedProvenance: boolean,
+): StrategyDemoEvaluation {
   const strategyId = DEMO_STRATEGIES.berto;
   if (!isRecord(input)) return waitForStrategy(strategyId, "Berto inputs are required.");
   const { accountId, symbol, from, to, sessionDate } = input;
@@ -115,11 +131,11 @@ export function evaluateBertoDemo(
 
   const qqq = readQqq(input.qqq);
   const previousSession = readPreviousSession(input.previousSession);
-  if (!qqq || input.qqqProvenance !== "USER_SUPPLIED") {
-    return waitForStrategy(strategyId, "A valid previous QQQ daily candle with provenance USER_SUPPLIED is required; it is not verified Investing data.");
+  if (!qqq || !isAllowedProvenance(input.qqqProvenance, "INVESTING_COM", "USER_SUPPLIED", allowVerifiedProvenance)) {
+    return waitForStrategy(strategyId, "A valid previous QQQ daily candle with verified Investing provenance is required.");
   }
-  if (!previousSession || input.previousSessionProvenance !== "USER_SUPPLIED") {
-    return waitForStrategy(strategyId, "A complete previous US session with provenance USER_SUPPLIED is required.");
+  if (!previousSession || !isAllowedProvenance(input.previousSessionProvenance, "MT5_NATIVE_M1", "USER_SUPPLIED", allowVerifiedProvenance)) {
+    return waitForStrategy(strategyId, "A complete previous US session with verified native M1 provenance is required.");
   }
   const sessionKind = readSessionKind(input.sessionKind);
   if (!sessionKind) return waitForStrategy(strategyId, "sessionKind must be REGULAR or HALF_DAY.");
@@ -155,9 +171,9 @@ export function evaluateBertoDemo(
       touches: levelStates,
       source: {
         m1: "MT5_NATIVE_M1",
-        qqq: "USER_SUPPLIED",
-        previousSession: "USER_SUPPLIED",
-        qqqVerifiedInvesting: false,
+        qqq: provenanceSource(input.qqqProvenance),
+        previousSession: provenanceSource(input.previousSessionProvenance),
+        qqqVerifiedInvesting: provenanceSource(input.qqqProvenance) === "INVESTING_COM",
       },
       fillSimulation: {
         simulated: false,
@@ -205,6 +221,12 @@ export function evaluateFiveBrainsDemo(input: unknown): StrategyDemoEvaluation {
     technical,
     macroNews,
     safety,
+    fundamentals: isRecord(input.fundamentals)
+      ? input.fundamentals as unknown as MasterDecisionInput["fundamentals"]
+      : undefined,
+    statistical: isRecord(input.statistical)
+      ? input.statistical as unknown as MasterDecisionInput["statistical"]
+      : undefined,
   };
   const proposal = evaluateMasterDecision(masterInput);
   return {
@@ -310,7 +332,7 @@ function readSafety(value: unknown): SafetyContext | undefined {
   return value as SafetyContext;
 }
 
-function readMarket(value: unknown): { symbol: string; observedAt: string; price: number; provenance: "USER_SUPPLIED" } | undefined {
+function readMarket(value: unknown): { symbol: string; observedAt: string; price: number; provenance: string } | undefined {
   if (!isRecord(value)
     || !nonEmptyString(value.symbol)
     || !isUtcIso(value.observedAt)
@@ -319,8 +341,30 @@ function readMarket(value: unknown): { symbol: string; observedAt: string; price
     symbol: value.symbol,
     observedAt: value.observedAt,
     price: value.price,
-    provenance: "USER_SUPPLIED",
+    provenance: value.provenance === "VERIFIED_BROKER_QUOTE"
+      ? "VERIFIED_BROKER_QUOTE"
+      : "USER_SUPPLIED",
   };
+}
+
+function isAllowedProvenance(
+  value: unknown,
+  verifiedSource: string,
+  legacySource: string,
+  allowVerified: boolean,
+): boolean {
+  if (value === legacySource) return true;
+  if (!allowVerified) return false;
+  return isRecord(value) && value.verified === true
+    && value.source === verifiedSource
+    && nonEmptyString(value.provider)
+    && nonEmptyString(value.sourceId)
+    && nonEmptyString(value.evidence);
+}
+
+function provenanceSource(value: unknown): string {
+  if (typeof value === "string") return value;
+  return isRecord(value) && typeof value.source === "string" ? value.source : "UNVERIFIED";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

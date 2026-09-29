@@ -80,9 +80,229 @@ type DemoStatus = {
   liveEnabled: false;
   broker: { connected: boolean };
   strategies: DemoStrategyStatus[];
+  cycle?: unknown;
+  sourceReadiness?: unknown;
 };
 type Entitlement = { strategyId: string; demoEnabled: boolean; liveEnabled: false };
 type AdminEntitlement = { strategyId: string; demoEnabled: boolean; liveEnabled: false };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const readableValue = (value: unknown) => {
+  if (typeof value === "string") return value.replace(/_/g, " ");
+  if (typeof value === "boolean") return value ? "Sì" : "No";
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (isRecord(value)) {
+    const detail = value.state ?? value.status ?? value.reason;
+    if (typeof detail === "string") {
+      const reason = typeof value.reason === "string" && detail !== value.reason ? `: ${value.reason}` : "";
+      return `${detail.replace(/_/g, " ")}${reason}`;
+    }
+    return "Dettaglio disponibile";
+  }
+  return "Non disponibile";
+};
+
+const formatTimestamp = (value: unknown) => {
+  if (typeof value !== "string" || !value) return "Non disponibile";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeStyle: "medium" }).format(date);
+};
+
+const formatMoneyValue = (value: unknown) => {
+  const amount = typeof value === "number"
+    ? value
+    : typeof value === "string" && value.trim()
+      ? Number(value)
+      : Number.NaN;
+  return Number.isFinite(amount) ? money(amount) : "—";
+};
+
+const sourceLabels: Record<string, string> = {
+  accountSnapshot: "Snapshot conto",
+  nativeM1: "Candele native M1",
+  qqqPreviousDaily: "QQQ giornaliero precedente",
+  macroNews: "Macro e notizie",
+  fundamentals: "Fondamentali",
+  statistical: "Dati statistici",
+  executableHistoricalCosts: "Costi storici eseguibili",
+};
+const sourceUpdateNames: Record<string, string> = {
+  accountSnapshot: "MT5_ACCOUNT_SNAPSHOT",
+  nativeM1: "MT5_NATIVE_M1",
+  previousSessionM1: "MT5_NATIVE_M1",
+  qqqPreviousDaily: "INVESTING_COM",
+};
+
+function DemoCyclePanel({
+  status,
+  loading,
+}: {
+  status?: DemoStatus;
+  loading: boolean;
+}) {
+  const cycle = isRecord(status?.cycle) ? status.cycle : undefined;
+  const latestCycle = isRecord(cycle?.latestCycle) ? cycle.latestCycle : undefined;
+  const schedule = isRecord(cycle?.schedule) ? cycle.schedule : undefined;
+  const quality = isRecord(latestCycle?.inputQuality) ? latestCycle.inputQuality : undefined;
+  const readiness = isRecord(status?.sourceReadiness) ? status.sourceReadiness : undefined;
+  const updates = isRecord(quality?.latestUpdatesBySource) ? quality.latestUpdatesBySource : undefined;
+  const issues = Array.isArray(quality?.issues) ? quality.issues.filter(isRecord) : [];
+  const strategyResults = Array.isArray(latestCycle?.strategies)
+    ? latestCycle.strategies.filter(isRecord)
+    : [];
+  const persistedStates = Array.isArray(cycle?.strategyStates)
+    ? cycle.strategyStates.filter(isRecord)
+    : [];
+  const portfolios = Array.isArray(cycle?.virtualPortfolios)
+    ? cycle.virtualPortfolios.filter(isRecord)
+    : [];
+  const cycleState = typeof latestCycle?.state === "string"
+    ? latestCycle.state
+    : typeof cycle?.state === "string"
+      ? cycle.state
+      : "Non ancora eseguito";
+  const lastCycleAt = latestCycle?.cycleAt;
+  const lastAttemptAt = schedule?.last_attempt_at ?? schedule?.lastAttemptAt;
+  const qualityState = typeof quality?.state === "string" ? quality.state : undefined;
+
+  return (
+    <section className="my-5 panel p-5 md:p-6" aria-labelledby="demo-cycle-title" data-testid="status-demo-cycle">
+      <SectionLabel aside={<Badge tone={cycleState === "EVALUATED" ? "positive" : "amber"}>{loading ? "AGGIORNAMENTO" : readableValue(cycleState)}</Badge>}>
+        <span id="demo-cycle-title">Salute fonti e ciclo DEMO automatico</span>
+      </SectionLabel>
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <div className="rounded-md border border-border bg-secondary/25 p-3">
+          <p className="eyebrow">Ciclo automatico</p>
+          <p className="mt-2 text-xs text-foreground">
+            Pianificazione: {schedule ? (schedule.enabled === true ? "abilitata" : schedule.enabled === false ? "disabilitata" : "stato non restituito") : "non configurata"}.
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">Ultimo stato: {readableValue(schedule?.last_state ?? schedule?.lastState ?? latestCycle?.state ?? cycle?.state)}.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Ultimo tentativo: {formatTimestamp(lastAttemptAt)}.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Ultimo ciclo registrato: {formatTimestamp(lastCycleAt)}.</p>
+          {(typeof schedule?.last_reason === "string" || typeof schedule?.lastReason === "string") && (
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Dettaglio: {String(schedule.last_reason ?? schedule.lastReason)}</p>
+          )}
+        </div>
+        <div className="rounded-md border border-border bg-secondary/25 p-3">
+          <p className="eyebrow">Prontezza input del ciclo</p>
+          <p className="mt-2 text-xs text-foreground" aria-label="Stato qualità degli input">
+            {qualityState ? readableValue(qualityState) : latestCycle ? "Qualità input non restituita" : "Nessun ciclo disponibile"}
+          </p>
+          {issues.length > 0 ? (
+            <ul className="mt-2 space-y-1 text-xs text-muted-foreground" aria-label="Problemi che impediscono l'elaborazione">
+              {issues.map((issue, index) => (
+                <li key={`${String(issue.input ?? "input")}-${String(issue.code ?? index)}-${index}`}>
+                  <strong>{readableValue(issue.input ?? issue.source ?? "Input")}:</strong>{" "}
+                  {typeof issue.message === "string" && issue.message.trim()
+                    ? issue.message
+                    : `Dato in attesa (${readableValue(issue.code)}).`}
+                </li>
+              ))}
+            </ul>
+          ) : qualityState === "WAIT_DATA" ? (
+            <p className="mt-2 text-xs text-muted-foreground">WAIT_DATA: il ciclo attende dati verificati; il dettaglio delle cause non è stato restituito.</p>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="mt-4">
+        <h3 className="eyebrow mb-2">Prontezza per fonte</h3>
+        {readiness ? (
+          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3" aria-label="Stato di prontezza di ciascuna fonte dati">
+            {Object.entries(readiness).map(([source, value]) => {
+              const update = updates?.[sourceUpdateNames[source] ?? source];
+              const blocked = issues.some((issue) => issue.input === source);
+              const previousSession = isRecord(latestCycle?.provenance)
+                ? latestCycle.provenance.previousSession
+                : undefined;
+              const present = source !== "previousSessionM1" || (isRecord(previousSession) && isRecord(previousSession.value));
+              const ready = isRecord(update) && update.stale === false && !blocked && present;
+              return (
+                <li key={source} className="rounded-md border border-border bg-background/35 p-3" data-testid={`status-source-${source}`}>
+                  <p className="text-xs font-semibold text-foreground">{sourceLabels[source] ?? readableValue(source)}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{ready ? "READY · verificato nell'ultimo ciclo" : readableValue(value)}</p>
+                  {isRecord(update) && (
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      Ultimo aggiornamento: {formatTimestamp(update.latestUpdateAt)}
+                      {typeof update.stale === "boolean" ? ` · ${update.stale ? "obsoleto" : "recente"}` : ""}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="rounded-md bg-secondary/25 p-3 text-xs text-muted-foreground">La risposta non include ancora lo stato di prontezza delle fonti.</p>
+        )}
+        {updates && Object.entries(updates).some(([source]) => !readiness || !(source in readiness)) && (
+          <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3" aria-label="Ultimi aggiornamenti delle fonti rilevati nel ciclo">
+            {Object.entries(updates).filter(([source]) => !readiness || !(source in readiness)).map(([source, update]) => (
+              <li key={source} className="rounded-md border border-border bg-background/35 p-3">
+                <p className="text-xs font-semibold text-foreground">{sourceLabels[source] ?? readableValue(source)}</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Ultimo aggiornamento: {isRecord(update) ? formatTimestamp(update.latestUpdateAt) : "Non disponibile"}
+                  {isRecord(update) && typeof update.stale === "boolean" ? ` · ${update.stale ? "obsoleto" : "recente"}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {(strategyResults.length > 0 || persistedStates.length > 0) && (
+        <div className="mt-4">
+          <h3 className="eyebrow mb-2">Stato per strategia</h3>
+          <div className="grid gap-2 md:grid-cols-2">
+            {strategyIds.map((strategyId) => {
+              const result = strategyResults.find((item) => item.strategyId === strategyId);
+              const persisted = persistedStates.find((item) => item.strategy_id === strategyId || item.strategyId === strategyId);
+              const entry = result ?? persisted;
+              if (!entry) return null;
+              return (
+                <div key={strategyId} className="rounded-md border border-border bg-secondary/25 p-3" data-testid={`status-cycle-strategy-${strategyId}`} aria-label={`Stato ciclo ${strategyId}`}>
+                  <p className="text-xs font-semibold text-foreground">{strategyId}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Stato: {readableValue(entry.state)}.</p>
+                  {typeof entry.reason === "string" && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{entry.reason}</p>}
+                  {typeof (persisted?.updated_at ?? persisted?.updatedAt) === "string" && (
+                    <p className="mt-1 text-[11px] text-muted-foreground">Aggiornato: {formatTimestamp(persisted?.updated_at ?? persisted?.updatedAt)}.</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {portfolios.length > 0 && (
+        <div className="mt-4">
+          <h3 className="eyebrow mb-2">Portafogli virtuali</h3>
+          <div className="overflow-x-auto rounded-md border border-border">
+            <table className="w-full min-w-[540px] text-left text-xs" aria-label="Saldi dei portafogli virtuali, non metriche di performance">
+              <thead className="bg-secondary/45 text-muted-foreground"><tr><th className="px-3 py-2">Strategia</th><th className="px-3 py-2">Simbolo</th><th className="px-3 py-2">Stato</th><th className="px-3 py-2">Liquidità virtuale</th><th className="px-3 py-2">P&L realizzato</th><th className="px-3 py-2">P&L non realizzato</th></tr></thead>
+              <tbody>
+                {portfolios.map((portfolio, index) => (
+                  <tr key={`${String(portfolio.strategy_id ?? portfolio.strategyId ?? index)}-${String(portfolio.symbol ?? index)}`} className="border-t border-border">
+                    <td className="px-3 py-2">{readableValue(portfolio.strategy_id ?? portfolio.strategyId)}</td>
+                    <td className="px-3 py-2">{readableValue(portfolio.symbol)}</td>
+                    <td className="px-3 py-2">{readableValue(portfolio.state)}</td>
+                    <td className="px-3 py-2 mono">{formatMoneyValue(portfolio.cash)}</td>
+                    <td className="px-3 py-2 mono">{formatMoneyValue(portfolio.realized_pnl)}</td>
+                    <td className="px-3 py-2 mono">{formatMoneyValue(portfolio.unrealized_pnl)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-[11px] text-muted-foreground">Saldi di simulazione; non sono rendimenti verificati. Le metriche di performance restano nascoste finché non sono restituiti trade reali chiusi.</p>
+        </div>
+      )}
+    </section>
+  );
+}
 
 const money = (value: number) =>
   new Intl.NumberFormat("it-IT", {
@@ -293,6 +513,13 @@ export function StrategyComparisonPage() {
     void load();
     void loadDemoStatus();
     void loadEntitlements();
+    let pollCount = 0;
+    const pollTimer = window.setInterval(() => {
+      pollCount += 1;
+      void loadDemoStatus();
+      if (pollCount >= 10) window.clearInterval(pollTimer);
+    }, 30_000);
+    return () => window.clearInterval(pollTimer);
   }, []);
 
   const fetchAdminEntitlements = async (userId = adminUserId): Promise<boolean> => {
@@ -445,6 +672,7 @@ export function StrategyComparisonPage() {
         </span>
       </Notice>
       {demoStatus && <div className="mt-3" data-testid="status-demo-broker"><Notice tone="teal"><span>Broker {demoStatus.broker.connected ? "connesso" : "non connesso"} · Modalità {demoStatus.mode} · LIVE disabilitato.</span></Notice></div>}
+      <DemoCyclePanel status={demoStatus} loading={demoStatusLoading} />
       {snapshot && access && (!access.FIVE_BRAINS_STRATEGY || !access.BERTO_GOLDEN_SETUP) && <div className="mt-3"><Notice tone="amber"><span>Permessi DEMO parziali: sono mostrate solo le strategie autorizzate. I dettagli delle altre strategie sono omessi.</span></Notice></div>}
 
       {snapshot && <div className="my-5 grid gap-4 lg:grid-cols-2">

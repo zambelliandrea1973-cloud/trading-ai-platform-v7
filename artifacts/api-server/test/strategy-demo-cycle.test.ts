@@ -1,0 +1,410 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  StrategyDemoCycleService,
+  type DemoCycleComputation,
+  type DemoCycleAdapter,
+  type DemoCycleRecord,
+  type DemoCycleRepository,
+  type DemoCycleRequest,
+  redactDemoCycleStatusForEntitlements,
+  derivePreviousSession,
+  hasConfirmedBreakoutCandle,
+  readBertoBreakout,
+  confirmBertoExecutableFill,
+} from "../src/lib/strategyDemoCycle";
+import { calculateVerifiedVirtualRoundTrip } from "../src/lib/demoVirtualExecution";
+
+const cycleAt = "2025-06-03T14:30:00.000Z";
+const request: DemoCycleRequest = {
+  symbol: "US500",
+  from: "2025-06-03T14:29:00.000Z",
+  to: "2025-06-03T14:30:00.000Z",
+  sessionDate: "2025-06-03",
+  previousSessionDate: "2025-06-02",
+  previousSessionKind: "REGULAR",
+  previousSessionFrom: "2025-06-02T13:30:00.000Z",
+  previousSessionTo: "2025-06-02T19:59:00.000Z",
+  sessionKind: "REGULAR",
+};
+
+class MemoryCycleRepository implements DemoCycleRepository {
+  binding: string | undefined = "account-1";
+  readonly cycles = new Map<string, DemoCycleRecord>();
+  processors = 0;
+
+  async bindAccount(_userId: string, accountId: string): Promise<void> {
+    this.binding = accountId;
+  }
+  async getBinding(): Promise<string | undefined> {
+    return this.binding;
+  }
+  async getStatus(): Promise<Record<string, unknown>> {
+    return {};
+  }
+  async runOnce(
+    _userId: string,
+    accountId: string,
+    input: DemoCycleRequest,
+    timestamp: string,
+    processor: (cycleAt: string) => Promise<DemoCycleComputation>,
+  ): Promise<DemoCycleRecord> {
+    const key = `${accountId}:${input.symbol}:${timestamp.slice(0, 16)}`;
+    const previous = this.cycles.get(key);
+    if (previous) return { ...previous, idempotent: true };
+    this.processors += 1;
+    const output = await processor(timestamp);
+    const { virtualTrades, ...saved } = output;
+    void virtualTrades;
+    const record = { ...saved, cycleId: this.processors, idempotent: false };
+    this.cycles.set(key, record);
+    return record;
+  }
+}
+
+function makeAdapter(accountId = "account-1"): DemoCycleAdapter {
+  return {
+    getStatus: async () => ({ connected: true }),
+    getAccountSnapshot: async () => ({
+      externalAccountId: accountId,
+      balance: 10_000,
+      equity: 10_000,
+      currency: "USD",
+    }),
+    getQuotes: async () => [{
+      symbol: "US500",
+      bid: 5_200,
+      ask: 5_200.1,
+      timestamp: cycleAt,
+    }],
+    getNativeCandles: async () => [{
+      accountId: "account-1",
+      ordersCreated: 4,
+      virtualTradesCreated: 2,
+      symbol: "US500",
+      brokerSymbol: "US500.cash",
+      timeframe: "M1",
+      timestamp: "2025-06-03T14:29:00.000Z",
+      open: 5_199,
+      high: 5_201,
+      low: 5_198,
+      close: 5_200,
+      volume: 12,
+      provenance: {
+        source: "mt5-terminal",
+        dataType: "native-rates",
+        retrievedAt: cycleAt,
+      },
+    }],
+  };
+}
+
+const readyQqqSource = {
+  getPreviousDaily: async () => ({
+    state: "READY" as const,
+    data: {
+      symbol: "QQQ" as const,
+      sessionDate: "2025-06-02",
+      publicationTime: "2025-06-02T20:00:00.000Z",
+      candle: { open: 500, high: 505, low: 499, close: 503 },
+      provenance: {
+        source: "INVESTING_COM",
+        provider: "Investing.com",
+        sourceId: "qqq-daily",
+        verified: true,
+        evidence: "Licensed verified feed",
+        timeframe: "1d",
+        sessionDate: "2025-06-02",
+      },
+    },
+    qualityInput: {
+      value: {
+        symbol: "QQQ" as const,
+        sessionDate: "2025-06-02",
+        publicationTime: "2025-06-02T20:00:00.000Z",
+        candle: { open: 500, high: 505, low: 499, close: 503 },
+        provenance: {
+          source: "INVESTING_COM",
+          provider: "Investing.com",
+          sourceId: "qqq-daily",
+          verified: true,
+          evidence: "Licensed verified feed",
+          timeframe: "1d",
+          sessionDate: "2025-06-02",
+        },
+      },
+      source: "INVESTING_COM",
+      symbol: "QQQ",
+      observedAt: "2025-06-02T20:00:00.000Z",
+      provenance: {
+        source: "INVESTING_COM",
+        provider: "Investing.com",
+        sourceId: "qqq-daily",
+        verified: true,
+        evidence: "Licensed verified feed",
+        timeframe: "1d",
+      },
+    },
+    cached: false,
+    cacheExpiresAt: "2025-06-03T14:31:00.000Z",
+  }),
+};
+
+test("shared DEMO cycle is idempotent within its cycle minute", async () => {
+  const repository = new MemoryCycleRepository();
+  const service = new StrategyDemoCycleService({
+    adapter: makeAdapter(),
+    repository,
+    now: () => new Date(cycleAt),
+    qqqSource: readyQqqSource,
+  });
+  const entitlements = {
+    BERTO_GOLDEN_SETUP: true,
+    FIVE_BRAINS_STRATEGY: true,
+  };
+  const first = await service.run("user-1", request, entitlements);
+  const again = await service.run("user-1", request, entitlements);
+  assert.equal(repository.processors, 1);
+  assert.equal(first.idempotent, false);
+  assert.equal(again.idempotent, true);
+  assert.equal(first.cycleId, again.cycleId);
+  assert.equal(first.cycleAt, again.cycleAt);
+  assert.deepEqual(first.strategies.map((row) => row.strategyId), [
+    "BERTO_GOLDEN_SETUP",
+    "FIVE_BRAINS_STRATEGY",
+  ]);
+  assert.equal(first.strategies[1]?.state, "WAIT_DATA");
+  assert.match(first.strategies[1]?.reason ?? "", /verified technical, macro\/news/i);
+  assert.equal(first.inputQuality.ready, false);
+  assert.equal(first.executionEnabled, false);
+  assert.equal(first.ordersCreated, 0);
+});
+
+test("cycle fails closed on account mismatch and records no virtual trade", async () => {
+  const repository = new MemoryCycleRepository();
+  const service = new StrategyDemoCycleService({
+    adapter: makeAdapter("different-account"),
+    repository,
+    now: () => new Date(cycleAt),
+    qqqSource: readyQqqSource,
+  });
+  const result = await service.run("user-1", request, {
+    BERTO_GOLDEN_SETUP: true,
+    FIVE_BRAINS_STRATEGY: true,
+  });
+  assert.equal(result.state, "WAIT_DATA");
+  assert.equal(result.marketSnapshot, null);
+  assert.equal(result.executionEnabled, false);
+  assert.equal(result.ordersCreated, 0);
+  assert.equal(result.strategies.every((strategy) => strategy.state === "WAIT_DATA"), true);
+  assert.equal(result.inputQuality.ready, false);
+  assert.match(
+    result.inputQuality.issues.map((issue) => issue.message).join(" "),
+    /account snapshot does not match/i,
+  );
+});
+
+test("account binding fails closed outside the administrator self-binding allowlist", async () => {
+  const repository = new MemoryCycleRepository();
+  let statusReads = 0;
+  const service = new StrategyDemoCycleService({
+    repository,
+    accountBindingAdminUserIds: ["admin-1"],
+    adapter: {
+      ...makeAdapter(),
+      getStatus: async () => {
+        statusReads += 1;
+        return { connected: true };
+      },
+    },
+  });
+  await assert.rejects(
+    service.bindAccount("user-1", "account-1"),
+    /allowlisted administrator self-binding/i,
+  );
+  assert.equal(statusReads, 0);
+  await service.bindAccount("admin-1", "account-1");
+  assert.equal(repository.binding, "account-1");
+});
+
+test("status redacts all account and cycle data without current grants and filters revoked strategies", () => {
+  const status = {
+    accountBinding: { accountId: "account-1" },
+    latestCycle: {
+      accountId: "account-1",
+      ordersCreated: 4,
+      virtualTradesCreated: 2,
+      marketSnapshot: { balance: 100_000 },
+      inputQuality: { state: "READY", ready: true, issues: [{ message: "sensitive" }] },
+      provenance: { accountId: "account-1" },
+      strategies: [
+        { strategyId: "BERTO_GOLDEN_SETUP", result: { signal: "allowed" } },
+        { strategyId: "FIVE_BRAINS_STRATEGY", result: { signal: "revoked" } },
+      ],
+    },
+    strategyStates: [
+      { strategy_id: "BERTO_GOLDEN_SETUP" },
+      { strategy_id: "FIVE_BRAINS_STRATEGY" },
+    ],
+    virtualPortfolios: [
+      { strategy_id: "BERTO_GOLDEN_SETUP", realized_pnl: 10 },
+      { strategy_id: "FIVE_BRAINS_STRATEGY", realized_pnl: 20 },
+    ],
+    schedule: { account_id: "account-1" },
+  };
+  const denied = redactDemoCycleStatusForEntitlements(status, {
+    BERTO_GOLDEN_SETUP: false,
+    FIVE_BRAINS_STRATEGY: false,
+  });
+  assert.equal(denied["accountBinding"], null);
+  assert.equal(denied["latestCycle"], null);
+  assert.deepEqual(denied["virtualPortfolios"], []);
+  assert.equal(denied["schedule"], null);
+
+  const partial = redactDemoCycleStatusForEntitlements(status, {
+    BERTO_GOLDEN_SETUP: true,
+    FIVE_BRAINS_STRATEGY: false,
+  });
+  const latest = partial["latestCycle"] as {
+    strategies: Array<{ strategyId: string }>;
+    provenance?: unknown;
+    ordersCreated?: number;
+    virtualTradesCreated?: number;
+    inputQuality?: unknown;
+  };
+  assert.deepEqual(latest.strategies.map((strategy) => strategy.strategyId), ["BERTO_GOLDEN_SETUP"]);
+  assert.equal(latest.provenance, undefined);
+  assert.equal(latest.ordersCreated, undefined);
+  assert.equal(latest.virtualTradesCreated, undefined);
+  assert.equal(latest.inputQuality, undefined);
+  assert.deepEqual((partial["strategyStates"] as Array<{ strategy_id: string }>).map((row) => row.strategy_id), [
+    "BERTO_GOLDEN_SETUP",
+  ]);
+});
+
+test("previous-session coverage rejects caller-specified partial windows", () => {
+  const candle = {
+    accountId: "account-1",
+    symbol: "US500",
+    brokerSymbol: "US500",
+    timeframe: "M1",
+    timestamp: "2025-06-02T13:30:00.000Z",
+    open: 5000,
+    high: 5001,
+    low: 4999,
+    close: 5000,
+    provenance: { retrievedAt: "2025-06-03T14:30:00.000Z" },
+  } as unknown as import("../src/lib/broker/contract").NormalizedNativeCandle;
+  const result = derivePreviousSession(
+    [candle, { ...candle, timestamp: "2025-06-02T13:31:00.000Z" }],
+    "2025-06-02T13:30:00.000Z",
+    "2025-06-02T13:31:00.000Z",
+    "2025-06-02",
+    "REGULAR",
+  );
+  assert.equal(result.value, undefined);
+  assert.match(result.reason ?? "", /through the explicit regular close/i);
+});
+
+test("Berto PENDING_BREAKOUT does not count as confirmation without a later stop crossing", () => {
+  const breakout = readBertoBreakout({
+    plan: { direction: "LONG" },
+    touches: [{
+      price: 5000,
+      state: "PENDING_BREAKOUT",
+      firstTouchedAt: "2025-06-03T14:30:00.000Z",
+      order: {
+        direction: "LONG",
+        kind: "STOP",
+        entryStop: 5008,
+        stopLoss: 4995,
+        trailingDistancePoints: 25,
+        riskPercent: 2,
+      },
+    }],
+  });
+  assert(breakout);
+  const noCrossing = [{
+    accountId: "account-1",
+    symbol: "US500",
+    brokerSymbol: "US500",
+    timeframe: "M1",
+    timestamp: "2025-06-03T14:31:00.000Z",
+    open: 5002,
+    high: 5007,
+    low: 5001,
+    close: 5006,
+    provenance: { retrievedAt: cycleAt },
+  }] as unknown as import("../src/lib/broker/contract").NormalizedNativeCandle[];
+  assert.equal(hasConfirmedBreakoutCandle(noCrossing, breakout), false);
+  assert.equal(hasConfirmedBreakoutCandle([{
+    ...noCrossing[0]!,
+    high: 5008,
+  }], breakout), true);
+  const crossing = { ...noCrossing[0]!, high: 5009 };
+  const quoteAt = "2025-06-03T14:31:02.000Z";
+  assert.equal(confirmBertoExecutableFill(breakout.pending, crossing, quoteAt, 5007.9, 1, "REGULAR"), false);
+  assert.equal(confirmBertoExecutableFill(breakout.pending, crossing, quoteAt, 5011, 1, "REGULAR"), false);
+  assert.equal(confirmBertoExecutableFill(breakout.pending, crossing, quoteAt, 5009, 2.1, "REGULAR"), false);
+  assert.equal(confirmBertoExecutableFill(breakout.pending, crossing, quoteAt, 5009, 1, "REGULAR"), true);
+});
+
+test("virtual execution requires verified open and close bid/ask and explicit costs", () => {
+  const evidence = (observedAt: string, bid: number, ask: number) => ({
+    accountId: "account-1",
+    symbol: "US500",
+    bid,
+    ask,
+    spread: ask - bid,
+    slippage: 0.1,
+    fees: 0.25,
+    observedAt,
+    provenance: {
+      source: "mt5-terminal",
+      provider: "verified-bridge",
+      sourceId: `account-1:US500:${observedAt}`,
+      verified: true as const,
+      evidence: "Authenticated quote and cost evidence",
+    },
+  });
+  const input = {
+    accountId: "account-1",
+    signalKey: "signal-1",
+    symbol: "US500",
+    side: "BUY" as const,
+    quantity: 2,
+    openedAt: "2025-06-03T14:30:00.000Z",
+    closedAt: "2025-06-03T14:31:00.000Z",
+    openEvidence: evidence("2025-06-03T14:30:00.000Z", 5200, 5200.2),
+    closeEvidence: evidence("2025-06-03T14:31:00.000Z", 5201, 5201.2),
+  };
+  const result = calculateVerifiedVirtualRoundTrip(input);
+  assert.equal(result.state, "READY");
+  if (result.state === "READY") {
+    assert.equal(result.trade.openPrice, 5200.3);
+    assert.equal(result.trade.closePrice, 5200.9);
+    assert.equal(result.trade.netPnl, 0.7);
+  }
+  const unverifiedEvidence = {
+    ...input.closeEvidence,
+    provenance: { ...input.closeEvidence.provenance, verified: false },
+  };
+  const unverified = calculateVerifiedVirtualRoundTrip({
+    ...input,
+    closeEvidence: unverifiedEvidence as unknown as typeof input.closeEvidence,
+  });
+  assert.equal(unverified.state, "WAIT_DATA");
+  if (unverified.state === "WAIT_DATA") assert.match(unverified.reason, /verified source provenance/i);
+  const wrongAccount = calculateVerifiedVirtualRoundTrip({
+    ...input,
+    openEvidence: { ...input.openEvidence, accountId: "another-account" },
+  });
+  assert.equal(wrongAccount.state, "WAIT_DATA");
+  if (wrongAccount.state === "WAIT_DATA") assert.match(wrongAccount.reason, /account or symbol/i);
+  const stale = calculateVerifiedVirtualRoundTrip({
+    ...input,
+    openEvidence: evidence("2025-06-03T14:29:54.000Z", 5200, 5200.2),
+  });
+  assert.equal(stale.state, "WAIT_DATA");
+  if (stale.state === "WAIT_DATA") assert.match(stale.reason, /stale by more than 5 seconds/i);
+});

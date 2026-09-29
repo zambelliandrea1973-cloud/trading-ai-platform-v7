@@ -1,0 +1,158 @@
+export interface VerifiedExecutionQuote {
+  accountId: string;
+  symbol: string;
+  bid: number;
+  ask: number;
+  spread: number;
+  slippage: number;
+  fees: number;
+  observedAt: string;
+  provenance: {
+    source: string;
+    provider: string;
+    sourceId: string;
+    verified: true;
+    evidence: string;
+  };
+}
+
+export interface VirtualRoundTripInput {
+  accountId: string;
+  signalKey: string;
+  symbol: string;
+  side: "BUY" | "SELL";
+  quantity: number;
+  openedAt: string;
+  closedAt: string;
+  openEvidence: VerifiedExecutionQuote;
+  closeEvidence: VerifiedExecutionQuote;
+}
+
+export interface VirtualRoundTrip {
+  accountId: string;
+  signalKey: string;
+  symbol: string;
+  side: "BUY" | "SELL";
+  quantity: number;
+  openedAt: string;
+  closedAt: string;
+  openPrice: number;
+  closePrice: number;
+  spread: number;
+  slippage: number;
+  fees: number;
+  netPnl: number;
+  openEvidence: VerifiedExecutionQuote;
+  closeEvidence: VerifiedExecutionQuote;
+}
+
+export type VirtualExecutionResult =
+  | { state: "READY"; trade: VirtualRoundTrip }
+  | { state: "WAIT_DATA"; reason: string };
+
+/**
+ * Pure fail-closed virtual round trip calculation. Both entry and exit require
+ * independently verified executable quotes and explicit transaction costs.
+ */
+export function calculateVerifiedVirtualRoundTrip(
+  input: VirtualRoundTripInput,
+): VirtualExecutionResult {
+  if (!nonEmpty(input.signalKey) || !nonEmpty(input.symbol)) {
+    return { state: "WAIT_DATA", reason: "A unique signal key and symbol are required." };
+  }
+  if (!["BUY", "SELL"].includes(input.side) || !positive(input.quantity)) {
+    return { state: "WAIT_DATA", reason: "A valid side and positive finite quantity are required." };
+  }
+  const opened = Date.parse(input.openedAt);
+  const closed = Date.parse(input.closedAt);
+  if (!Number.isFinite(opened) || !Number.isFinite(closed) || closed <= opened) {
+    return { state: "WAIT_DATA", reason: "Valid ordered open and close timestamps are required." };
+  }
+  if (!nonEmpty(input.accountId)) {
+    return { state: "WAIT_DATA", reason: "A verified bound DEMO account is required." };
+  }
+  const openProblem = validateQuote(input.openEvidence, input.accountId, input.symbol, opened);
+  if (openProblem) return { state: "WAIT_DATA", reason: `Open evidence: ${openProblem}` };
+  const closeProblem = validateQuote(input.closeEvidence, input.accountId, input.symbol, closed);
+  if (closeProblem) return { state: "WAIT_DATA", reason: `Close evidence: ${closeProblem}` };
+
+  const openFill = input.side === "BUY"
+    ? input.openEvidence.ask + input.openEvidence.slippage
+    : input.openEvidence.bid - input.openEvidence.slippage;
+  const closeFill = input.side === "BUY"
+    ? input.closeEvidence.bid - input.closeEvidence.slippage
+    : input.closeEvidence.ask + input.closeEvidence.slippage;
+  if (!positive(openFill) || !positive(closeFill)) {
+    return { state: "WAIT_DATA", reason: "Verified costs produce a non-positive executable fill." };
+  }
+  const direction = input.side === "BUY" ? 1 : -1;
+  const gross = (closeFill - openFill) * direction * input.quantity;
+  const fees = input.openEvidence.fees + input.closeEvidence.fees;
+  const netPnl = gross - fees;
+  if (![gross, fees, netPnl].every(Number.isFinite)) {
+    return { state: "WAIT_DATA", reason: "Virtual P&L calculation is not finite." };
+  }
+  return {
+    state: "READY",
+    trade: {
+      accountId: input.accountId,
+      signalKey: input.signalKey,
+      symbol: input.symbol,
+      side: input.side,
+      quantity: input.quantity,
+      openedAt: input.openedAt,
+      closedAt: input.closedAt,
+      openPrice: openFill,
+      closePrice: closeFill,
+      spread: input.openEvidence.spread + input.closeEvidence.spread,
+      slippage: input.openEvidence.slippage + input.closeEvidence.slippage,
+      fees,
+      netPnl: Number(netPnl.toFixed(8)),
+      openEvidence: input.openEvidence,
+      closeEvidence: input.closeEvidence,
+    },
+  };
+}
+
+function validateQuote(
+  quote: VerifiedExecutionQuote,
+  expectedAccountId: string,
+  expectedSymbol: string,
+  noLaterThan: number,
+): string | undefined {
+  if (!quote || quote.accountId !== expectedAccountId || quote.symbol !== expectedSymbol) {
+    return "quote account or symbol does not match the explicitly bound signal scope.";
+  }
+  if (!positive(quote.bid) || !positive(quote.ask) || quote.ask < quote.bid) {
+    return "bid/ask are not positive executable prices.";
+  }
+  if (![quote.spread, quote.slippage, quote.fees].every(Number.isFinite)
+    || quote.spread < 0 || quote.slippage < 0 || quote.fees < 0
+    || Math.abs((quote.ask - quote.bid) - quote.spread) > Math.max(1e-8, quote.spread * 1e-6)) {
+    return "explicit spread, slippage and fees are missing or inconsistent with bid/ask.";
+  }
+  const observed = Date.parse(quote.observedAt);
+  if (!Number.isFinite(observed) || observed > noLaterThan || noLaterThan - observed > 5_000) {
+    return "quote timestamp is invalid, stale by more than 5 seconds, or occurs after the associated fill.";
+  }
+  const provenance = quote.provenance;
+  if (!provenance || provenance.verified !== true
+    || !nonEmpty(provenance.source)
+    || !nonEmpty(provenance.provider)
+    || !nonEmpty(provenance.sourceId)
+    || !nonEmpty(provenance.evidence)) {
+    return "verified source provenance and evidence are required.";
+  }
+  if (!provenance.sourceId.startsWith(`${expectedAccountId}:${expectedSymbol}`)) {
+    return "verified source identifier is not scoped to the bound account and symbol.";
+  }
+  return undefined;
+}
+
+function positive(value: number): boolean {
+  return Number.isFinite(value) && value > 0;
+}
+
+function nonEmpty(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}

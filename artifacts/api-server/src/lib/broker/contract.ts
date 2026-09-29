@@ -21,6 +21,57 @@ export interface M1CandleRequest {
   to: string;
   limit: number;
 }
+
+export interface NativeCandleRangeRequest {
+  accountId: string;
+  symbol: string;
+  timeframe: string;
+  from: string;
+  to: string;
+  count?: never;
+}
+
+export interface NativeCandleCountRequest {
+  accountId: string;
+  symbol: string;
+  timeframe: string;
+  count: number;
+  from?: never;
+  to?: never;
+}
+
+export type NativeCandleRequest =
+  | NativeCandleRangeRequest
+  | NativeCandleCountRequest;
+
+export interface VerifiedBrokerSymbol {
+  accountId: string;
+  symbol: string;
+  brokerSymbol: string;
+  timeframes: string[];
+}
+
+export interface NativeCandleProvenance {
+  source: "mt5-terminal";
+  dataType: "native-rates";
+  retrievedAt: string;
+  bridgeVersion?: string;
+}
+
+export interface NormalizedNativeCandle {
+  accountId: string;
+  symbol: string;
+  brokerSymbol: string;
+  timeframe: string;
+  timestamp: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  provenance: NativeCandleProvenance;
+}
+
 export interface NormalizedM1Candle {
   symbol: string;
   brokerSymbol: string;

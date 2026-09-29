@@ -9,10 +9,13 @@ import {
   type BrokerOrderRequest,
   type BrokerStatus,
   type M1CandleRequest,
+  type NativeCandleRequest,
+  type NormalizedNativeCandle,
   type NormalizedM1Candle,
   type NormalizedHistoryEntry,
   type NormalizedPosition,
   type NormalizedQuote,
+  type VerifiedBrokerSymbol,
 } from "./contract";
 import {
   bridgeAuditStore,
@@ -229,44 +232,139 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
   async getM1Candles(
     request: M1CandleRequest,
   ): Promise<NormalizedM1Candle[]> {
-    const accountId = requireString(request.accountId, "accountId");
-    const symbol = requireString(request.symbol, "symbol");
-    const from = requireUtcDate(request.from, "from");
-    const to = requireUtcDate(request.to, "to");
-    if (Date.parse(from) >= Date.parse(to)) {
-      throw new BrokerProtocolError("from must be earlier than to.");
-    }
     if (!Number.isInteger(request.limit) || request.limit < 1) {
       throw new BrokerProtocolError("limit must be a positive integer.");
     }
-
-    const account = await this.getAccountSnapshot();
-    if (!account.externalAccountId) {
+    const candles = await this.getNativeCandles({
+      accountId: request.accountId,
+      symbol: request.symbol,
+      timeframe: "M1",
+      from: request.from,
+      to: request.to,
+    });
+    if (candles.length > request.limit) {
       throw new BrokerProtocolError(
-        "Bridge account.externalAccountId is required for M1 rates account binding.",
+        "Bridge M1 rates response contains more candles than the requested limit.",
       );
     }
-    if (account.externalAccountId !== accountId) {
+    return candles.map(({ symbol, brokerSymbol, timestamp, open, high, low, close }) => ({
+      symbol,
+      brokerSymbol,
+      timestamp,
+      open,
+      high,
+      low,
+      close,
+    }));
+  }
+
+  async resolveBrokerSymbol(
+    accountIdValue: string,
+    symbolValue: string,
+    timeframeValue: string,
+  ): Promise<VerifiedBrokerSymbol> {
+    const accountId = requireString(accountIdValue, "accountId");
+    const symbol = requireString(symbolValue, "symbol");
+    const timeframe = requireTimeframe(timeframeValue);
+    await this.assertConnectedAccount(accountId);
+
+    const params = new URLSearchParams({ accountId });
+    const payload = await this.request<unknown>(`symbols?${params.toString()}`);
+    const envelope = requireRecord(payload, "symbols response");
+    if (requireString(envelope.accountId, "symbols.accountId") !== accountId) {
       throw new BrokerProtocolError(
-        "Requested M1 rates account does not match the connected MT5 account.",
+        "Bridge symbols response belongs to a different MT5 account.",
       );
     }
+    const rows = readArray(envelope, "symbols");
+    const matches = rows
+      .map((value) => normalizeVerifiedSymbol(value, accountId))
+      .filter((entry) => entry.symbol === symbol);
+    if (matches.length === 0) {
+      throw new BrokerProtocolError(
+        `Bridge has no verified broker symbol mapping for "${symbol}" on account "${accountId}".`,
+      );
+    }
+    if (matches.length !== 1) {
+      throw new BrokerProtocolError(
+        `Bridge symbol mapping for "${symbol}" is ambiguous on account "${accountId}".`,
+      );
+    }
+    const match = matches[0];
+    if (!match.timeframes.includes(timeframe)) {
+      throw new BrokerProtocolError(
+        `Bridge symbol "${symbol}" does not report timeframe "${timeframe}" as available.`,
+      );
+    }
+    return match;
+  }
 
+  async getNativeCandles(
+    request: NativeCandleRequest,
+  ): Promise<NormalizedNativeCandle[]> {
+    const accountId = requireString(request.accountId, "accountId");
+    const symbol = requireString(request.symbol, "symbol");
+    const timeframe = requireTimeframe(request.timeframe);
+    let from: string | undefined;
+    let to: string | undefined;
+    const count = request.count;
+    const hasCount = count !== undefined;
+    const hasFrom = request.from !== undefined;
+    const hasTo = request.to !== undefined;
+    if (
+      (hasCount && (hasFrom || hasTo)) ||
+      (!hasCount && (!hasFrom || !hasTo))
+    ) {
+      throw new BrokerProtocolError(
+        "Specify either count or both from and to, but not both selectors.",
+      );
+    }
+    if (count !== undefined) {
+      if (!Number.isInteger(count) || count < 1) {
+        throw new BrokerProtocolError("count must be a positive integer.");
+      }
+    } else {
+      from = requireUtcDate(request.from, "from");
+      to = requireUtcDate(request.to, "to");
+      if (Date.parse(from) >= Date.parse(to)) {
+        throw new BrokerProtocolError("from must be earlier than to.");
+      }
+    }
+
+    const verifiedSymbol = await this.resolveBrokerSymbol(
+      accountId,
+      symbol,
+      timeframe,
+    );
     const params = new URLSearchParams({
       accountId,
-      symbol,
-      from,
-      to,
-      limit: String(request.limit),
+      symbol: verifiedSymbol.brokerSymbol,
+      normalizedSymbol: symbol,
+      timeframe,
     });
-    const payload = await this.request<unknown>(`rates/m1?${params.toString()}`);
-    return normalizeM1Rates(payload, {
-      accountId,
-      symbol,
-      from,
-      to,
-      limit: request.limit,
-    });
+    if (from && to) {
+      params.set("from", from);
+      params.set("to", to);
+    } else if (count !== undefined) {
+      params.set("count", String(count));
+    }
+    const payload = await this.request<unknown>(`rates?${params.toString()}`);
+    return normalizeNativeRates(
+      payload,
+      {
+        accountId,
+        symbol,
+        brokerSymbol: verifiedSymbol.brokerSymbol,
+        timeframe,
+        from,
+        to,
+        count: "count" in request ? request.count : undefined,
+      },
+      {
+        retrievedAt: this.now().toISOString(),
+        bridgeVersion: this.bridgeVersion,
+      },
+    );
   }
 
   async submitOrder(_request: BrokerOrderRequest): Promise<never> {
@@ -372,9 +470,14 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     if (response.status === 401 || response.status === 403) {
       throw new BrokerProtocolError("Bridge authentication was rejected.");
     }
-    if (response.status === 404 && path.startsWith("rates/m1?")) {
+    if (
+      response.status === 404 &&
+      (path.startsWith("rates?") ||
+        path.startsWith("rates/m1?") ||
+        path.startsWith("symbols?"))
+    ) {
       throw new BrokerUnavailableError(
-        "Bridge M1 rates endpoint is not available (HTTP 404).",
+        `Bridge read endpoint is not available (HTTP 404): ${path.split("?")[0]}.`,
       );
     }
     if (!response.ok) {
@@ -388,6 +491,20 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
       throw new BrokerProtocolError("Bridge returned invalid JSON.");
     }
     return body as T;
+  }
+
+  private async assertConnectedAccount(accountId: string): Promise<void> {
+    const account = await this.getAccountSnapshot();
+    if (!account.externalAccountId) {
+      throw new BrokerProtocolError(
+        "Bridge account.externalAccountId is required for account-bound symbol and rates reads.",
+      );
+    }
+    if (account.externalAccountId !== accountId) {
+      throw new BrokerProtocolError(
+        "Requested M1 rates account does not match the connected MT5 account.",
+      );
+    }
   }
 
   private status(
@@ -544,64 +661,124 @@ function normalizeHistoryEntry(value: unknown): NormalizedHistoryEntry {
   };
 }
 
-function normalizeM1Rates(
+function normalizeVerifiedSymbol(
+  value: unknown,
+  accountId: string,
+): VerifiedBrokerSymbol {
+  const row = requireRecord(value, "broker symbol");
+  if (row.accountId !== undefined &&
+      requireString(row.accountId, "symbols.entry.accountId") !== accountId) {
+    throw new BrokerProtocolError(
+      "Bridge symbol entry belongs to a different MT5 account.",
+    );
+  }
+  if (!Array.isArray(row.timeframes)) {
+    throw new BrokerProtocolError(
+      "symbols entry must contain an array of supported timeframes.",
+    );
+  }
+  const timeframes = row.timeframes.map((timeframe) =>
+    requireTimeframe(timeframe),
+  );
+  return {
+    accountId,
+    symbol: requireString(row.symbol, "symbols.entry.symbol"),
+    brokerSymbol: requireString(row.brokerSymbol, "symbols.entry.brokerSymbol"),
+    timeframes: [...new Set(timeframes)],
+  };
+}
+
+function normalizeNativeRates(
   payload: unknown,
-  request: Pick<M1CandleRequest, "accountId" | "symbol" | "from" | "to" | "limit">,
-): NormalizedM1Candle[] {
-  const envelope = requireRecord(payload, "M1 rates response");
+  request: {
+    accountId: string;
+    symbol: string;
+    brokerSymbol: string;
+    timeframe: string;
+    from?: string;
+    to?: string;
+    count?: number;
+  },
+  read: { retrievedAt: string; bridgeVersion?: string },
+): NormalizedNativeCandle[] {
+  const envelope = requireRecord(payload, "native rates response");
   if (requireString(envelope.accountId, "rates.accountId") !== request.accountId) {
     throw new BrokerProtocolError(
-      "Bridge M1 rates response belongs to a different MT5 account.",
+      "Bridge native rates response belongs to a different MT5 account.",
     );
   }
-  if (requireString(envelope.symbol, "rates.symbol") !== request.symbol) {
+  if (requireString(envelope.normalizedSymbol, "rates.normalizedSymbol") !== request.symbol) {
     throw new BrokerProtocolError(
-      "Bridge M1 rates response symbol does not match the requested symbol.",
+      "Bridge native rates response symbol does not match the requested symbol.",
     );
   }
-  const brokerSymbol = requireString(envelope.brokerSymbol, "rates.brokerSymbol");
-  if (envelope.timeframe !== "M1") {
-    throw new BrokerProtocolError('rates.timeframe must be "M1".');
+  if (requireString(envelope.brokerSymbol, "rates.brokerSymbol") !== request.brokerSymbol) {
+    throw new BrokerProtocolError(
+      "Bridge native rates broker symbol does not match the verified account mapping.",
+    );
   }
+  if (requireString(envelope.timeframe, "rates.timeframe") !== request.timeframe) {
+    throw new BrokerProtocolError(
+      "Bridge native rates timeframe does not match the requested timeframe.",
+    );
+  }
+  const bridgeProvenance = requireRecord(envelope.provenance, "rates.provenance");
+  if (
+    bridgeProvenance.source !== "mt5-terminal" ||
+    bridgeProvenance.dataType !== "native-rates"
+  ) {
+    throw new BrokerProtocolError(
+      'rates.provenance must identify "mt5-terminal" native rates.',
+    );
+  }
+  const provenance = {
+    source: "mt5-terminal" as const,
+    dataType: "native-rates" as const,
+    retrievedAt: read.retrievedAt,
+    bridgeVersion: read.bridgeVersion,
+  };
   if (!Array.isArray(envelope.candles) || envelope.candles.length === 0) {
     throw new BrokerProtocolError(
-      "Bridge M1 rates response must contain at least one candle.",
+      "Bridge native rates response must contain at least one candle.",
     );
   }
-  if (envelope.candles.length > request.limit) {
+  if (request.count !== undefined && envelope.candles.length > request.count) {
     throw new BrokerProtocolError(
-      "Bridge M1 rates response contains more candles than the requested limit.",
+      "Bridge native rates response contains more candles than the requested count.",
     );
   }
 
-  const fromTime = Date.parse(request.from);
-  const toTime = Date.parse(request.to);
+  const fromTime = request.from ? Date.parse(request.from) : undefined;
+  const toTime = request.to ? Date.parse(request.to) : undefined;
   let previousTime = -1;
   return envelope.candles.map((value) => {
-    const row = requireRecord(value, "M1 candle");
+    const row = requireRecord(value, "native candle");
     if (
-      row.symbol !== undefined &&
-      requireString(row.symbol, "rates.candle.symbol") !== request.symbol
+      row.brokerSymbol !== undefined &&
+      requireString(row.brokerSymbol, "rates.candle.brokerSymbol") !== request.brokerSymbol
     ) {
       throw new BrokerProtocolError(
-        "Bridge M1 candle symbol does not match the requested symbol.",
+        "Bridge native candle broker symbol does not match the verified mapping.",
       );
     }
     const timestamp = requireUtcDate(row.timestamp, "rates.candle.timestamp");
     const time = Date.parse(timestamp);
-    if (time % 60_000 !== 0) {
+    if (request.timeframe === "M1" && time % 60_000 !== 0) {
       throw new BrokerProtocolError(
-        "rates.candle.timestamp must be aligned to a UTC minute.",
+        "M1 candle timestamp must be aligned to a UTC minute.",
       );
     }
-    if (time < fromTime || time > toTime) {
+    if (
+      (fromTime !== undefined && time < fromTime) ||
+      (toTime !== undefined && time > toTime)
+    ) {
       throw new BrokerProtocolError(
-        "Bridge M1 rates response contains a candle outside the requested range.",
+        "Bridge native rates response contains a candle outside the requested range.",
       );
     }
     if (time <= previousTime) {
       throw new BrokerProtocolError(
-        "Bridge M1 rates candles must be strictly ordered by timestamp.",
+        "Bridge native rates candles must be strictly ordered by timestamp.",
       );
     }
     previousTime = time;
@@ -610,29 +787,51 @@ function normalizeM1Rates(
     const high = requireFiniteNumber(row.high, "rates.candle.high");
     const low = requireFiniteNumber(row.low, "rates.candle.low");
     const close = requireFiniteNumber(row.close, "rates.candle.close");
+    const volume = requireFiniteNumber(
+      row.volume ?? row.tickVolume,
+      "rates.candle.volume",
+    );
     if (
       open <= 0 ||
       high <= 0 ||
       low <= 0 ||
       close <= 0 ||
+      volume < 0 ||
       high < low ||
       high < Math.max(open, close) ||
       low > Math.min(open, close)
     ) {
       throw new BrokerProtocolError(
-        "M1 candle OHLC values are inconsistent or non-positive.",
+        "Native candle OHLC values are inconsistent or non-positive, or volume is negative.",
       );
     }
     return {
+      accountId: request.accountId,
       symbol: request.symbol,
-      brokerSymbol,
+      brokerSymbol: request.brokerSymbol,
+      timeframe: request.timeframe,
       timestamp,
       open,
       high,
       low,
       close,
+      volume,
+      provenance,
     };
   });
+}
+
+function requireTimeframe(value: unknown): string {
+  if (
+    typeof value !== "string" ||
+    !/^(M|H|D|W|MN)\d+$/.test(value) ||
+    Number(value.replace(/^\D+/, "")) < 1
+  ) {
+    throw new BrokerProtocolError(
+      'timeframe must be a supported MT5 interval such as "M1".',
+    );
+  }
+  return value;
 }
 
 function normalizeSide(value: unknown, field: string): "buy" | "sell" {

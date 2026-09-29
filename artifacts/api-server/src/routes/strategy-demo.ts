@@ -9,6 +9,11 @@ import {
   waitForStrategy,
 } from "../lib/strategyDemo";
 import { hasStrategyEntitlement } from "../lib/strategyEntitlements";
+import {
+  DEMO_CYCLE_STRATEGIES,
+  redactDemoCycleStatusForEntitlements,
+  strategyDemoCycleService,
+} from "../lib/strategyDemoCycle";
 
 type M1Reader = {
   getM1Candles?: (request: {
@@ -25,6 +30,7 @@ interface StrategyDemoRouterDependencies {
   adapter?: M1Reader;
   entitlementCheck?: typeof hasStrategyEntitlement;
   resolveUserId?: (request: Request) => string | undefined;
+  cycleStatusReader?: (userId: string) => Promise<Record<string, unknown>>;
 }
 
 function clerkUserId(req: Request): string | undefined {
@@ -53,10 +59,9 @@ export function createStrategyDemoRouter(
     }
     let entitlements: Record<string, boolean>;
     try {
-      const grants = await Promise.all([
-        entitlementCheck(userId, DEMO_STRATEGIES.berto),
-        entitlementCheck(userId, DEMO_STRATEGIES.fiveBrains),
-      ]);
+      const grants = await Promise.all(DEMO_CYCLE_STRATEGIES.map((strategy) =>
+        entitlementCheck(userId, strategy),
+      ));
       entitlements = {
         [DEMO_STRATEGIES.berto]: grants[0] === true,
         [DEMO_STRATEGIES.fiveBrains]: grants[1] === true,
@@ -65,13 +70,66 @@ export function createStrategyDemoRouter(
       res.status(503).json({ error: "Strategy entitlement service unavailable; DEMO access denied." });
       return;
     }
+    const entitlementMap = {
+      BERTO_GOLDEN_SETUP: entitlements[DEMO_STRATEGIES.berto] === true,
+      FIVE_BRAINS_STRATEGY: entitlements[DEMO_STRATEGIES.fiveBrains] === true,
+    };
+    const hasAnyEntitlement = Object.values(entitlementMap).some(Boolean);
     let connected = false;
-    try {
-      connected = (await adapter.getStatus()).connected === true;
-    } catch {
-      connected = false;
+    if (hasAnyEntitlement) {
+      try {
+        connected = (await adapter.getStatus()).connected === true;
+      } catch {
+        connected = false;
+      }
     }
-    res.json(buildStrategyDemoStatus(connected, entitlements));
+    let cycleState: Record<string, unknown> | undefined;
+    try {
+      if (!hasAnyEntitlement) {
+        cycleState = redactDemoCycleStatusForEntitlements({}, entitlementMap);
+      } else if (dependencies.cycleStatusReader) {
+        cycleState = await dependencies.cycleStatusReader(userId);
+      } else if (!dependencies.adapter) {
+        cycleState = await strategyDemoCycleService.getStatus(userId);
+      }
+      if (cycleState) {
+        cycleState = redactDemoCycleStatusForEntitlements(cycleState, entitlementMap);
+      }
+    } catch {
+      cycleState = {
+        state: "WAIT_DATA",
+        persistence: "unavailable",
+        executionEnabled: false,
+        decisionInfluence: false,
+        liveEnabled: false,
+      };
+    }
+    const publicStatus = buildStrategyDemoStatus(connected, entitlements);
+    res.json({
+      ...publicStatus,
+      strategies: publicStatus.strategies.filter((strategy) =>
+        entitlements[strategy.strategyId] === true),
+      cycle: cycleState ?? {
+        state: "WAIT_DATA",
+        accountBinding: null,
+        latestCycle: null,
+        strategyStates: [],
+        virtualPortfolios: [],
+        executionEnabled: false,
+        decisionInfluence: false,
+        liveEnabled: false,
+      },
+      sourceReadiness: {
+        accountSnapshot: "requires_explicit_account_binding",
+        nativeM1: "requires_verified_bridge_symbol_and_recent_candles",
+        previousSessionM1: "requires_complete_continuous_native_M1_from_explicit_NY_open_through_regular_or_half_day_close",
+        qqqPreviousDaily: "requires_explicit_licensed_verified_feed_configuration",
+        macroNews: "WAIT_DATA_NOT_CONFIGURED",
+        fundamentals: "WAIT_DATA_NOT_CONFIGURED",
+        statistical: "WAIT_DATA_NOT_CONFIGURED",
+        executableHistoricalCosts: "WAIT_DATA",
+      },
+    });
   });
 
   router.post("/strategy-demo/berto/evaluate", async (req, res): Promise<void> => {
