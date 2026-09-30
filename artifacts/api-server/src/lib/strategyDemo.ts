@@ -7,6 +7,7 @@ import {
   type QqqDailyCandle,
 } from "./bertoGoldenSetup";
 import type { NormalizedM1Candle } from "./broker/contract";
+import type { FeedSnapshot } from "./fiveBrainsFeeds";
 import {
   evaluateMasterDecision,
   type MasterDecisionInput,
@@ -244,6 +245,25 @@ export function evaluateFiveBrainsDemo(input: unknown): StrategyDemoEvaluation {
   };
 }
 
+/** A verified-feed proposal is paper-only. Bid/ask are indicative, not a broker fill. */
+export function evaluateVerifiedFiveBrainsDemo(snapshot: FeedSnapshot): StrategyDemoEvaluation {
+  const proposal = evaluateMasterDecision({ ...snapshot.input, feedEvidence: snapshot.evidence });
+  const eligible = snapshot.ready && (proposal.decision === "BUY" || proposal.decision === "SELL");
+  const indicativeEntry = eligible && snapshot.market
+    ? (proposal.decision === "BUY" ? snapshot.market.ask : snapshot.market.bid) : null;
+  return {
+    strategyId: DEMO_STRATEGIES.fiveBrains, mode: "DEMO", liveEnabled: false,
+    state: snapshot.ready ? "EVALUATED" : "WAIT",
+    reason: snapshot.ready ? "Verified feeds evaluated; indicative virtual entry only, no broker fill."
+      : "One or more required feeds are unavailable, invalid or stale; no virtual entry.",
+    result: {
+      proposal, market: snapshot.market, evidence: snapshot.evidence,
+      execution: { simulatedFill: false, status: "NOT_EXECUTED", virtualEntry: indicativeEntry,
+        direction: eligible ? proposal.decision : null, observedAt: eligible ? snapshot.market?.observedAt : null },
+      profitability: { calculated: false, reason: "Awaiting a subsequent fresh broker quote; no realized P&L." },
+    },
+  };
+}
 function hasCompleteM1Coverage(
   candles: NormalizedM1Candle[],
   to: string,

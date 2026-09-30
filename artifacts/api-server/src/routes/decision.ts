@@ -3,6 +3,11 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { evaluateMasterDecision } from "../lib/masterDecisionEngine";
 import { evaluateStatistical } from "../lib/statisticalBrain";
 import { hasStrategyEntitlement } from "../lib/strategyEntitlements";
+import { collectFiveBrainsFeeds } from "../lib/fiveBrainsFeeds";
+import { evaluateVerifiedFiveBrainsDemo } from "../lib/strategyDemo";
+import { db, fiveBrainsEvaluationsTable, fiveBrainsVirtualMarksTable } from "@workspace/db";
+import { and, desc, eq } from "drizzle-orm";
+import { mt5BridgeAdapter } from "../lib/broker/mt5-bridge-adapter";
 
 interface DecisionRouterDependencies {
   resolveUserId?: (request: Request) => string | undefined;
@@ -52,6 +57,12 @@ export function createDecisionRouter(
         sellAtOrBelow: 34,
         otherwise: "WAIT",
       },
+      verifiedFeeds: {
+        refreshIntervalSeconds: 60,
+        macroFeed: "FIVE_BRAINS_MACRO_FEED_URL (HTTPS JSON: symbol, observedAt, sourceUrl, events: [{at, impact}])",
+        fundamentalsFeed: "FIVE_BRAINS_FUNDAMENTALS_FEED_URL (HTTPS JSON: symbol, observedAt, sourceUrl, metrics)",
+        policy: "All six verified inputs must be fresh for an indicative virtual entry. LIVE is disabled.",
+      },
     });
   });
 
@@ -89,6 +100,103 @@ export function createDecisionRouter(
       res.json(evaluateMasterDecision(req.body));
     } catch (error) {
       res.status(400).json({ error: error instanceof Error ? error.message : "Input decisionale non valido" });
+    }
+  });
+
+  router.post("/decision/verified/evaluate", async (req, res): Promise<void> => {
+    const userId = resolveUserId(req);
+    if (!userId) { res.status(401).json({ error: "Authentication required" }); return; }
+    if (!(await requireEntitlement(userId, entitlementCheck, res))) return;
+    const { accountId, symbol, comparisonSymbol, horizon } = req.body ?? {};
+    if (typeof accountId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(accountId)
+      || typeof symbol !== "string" || !/^[A-Za-z0-9._-]{2,24}$/.test(symbol)
+      || typeof comparisonSymbol !== "string" || !/^[A-Za-z0-9._-]{2,24}$/.test(comparisonSymbol)
+      || symbol === comparisonSymbol || !["intraday", "swing", "position"].includes(horizon)) {
+      res.status(400).json({ error: "Valid accountId, symbol, distinct comparisonSymbol and horizon required." });
+      return;
+    }
+    try {
+      const snapshot = await collectFiveBrainsFeeds({ accountId, symbol, comparisonSymbol, horizon });
+      const evaluation = evaluateVerifiedFiveBrainsDemo(snapshot);
+      // Do not claim a successful assessment if the append-only ledger cannot save it.
+      const [row] = await db.insert(fiveBrainsEvaluationsTable).values({
+        userId, accountId, symbol, evidence: evaluation,
+      }).returning({ id: fiveBrainsEvaluationsTable.id });
+      res.json({ id: row!.id, ...evaluation });
+    } catch (error) {
+      req.log?.error({ error }, "Verified Five Brains evaluation failed");
+      res.status(503).json({ error: "Feed evaluation or durable ledger unavailable; no virtual proposal was recorded." });
+    }
+  });
+
+  router.get("/decision/verified/evaluations", async (req, res): Promise<void> => {
+    const userId = resolveUserId(req);
+    if (!userId) { res.status(401).json({ error: "Authentication required" }); return; }
+    if (!(await requireEntitlement(userId, entitlementCheck, res))) return;
+    try {
+      const rows = await db.select().from(fiveBrainsEvaluationsTable)
+        .where(eq(fiveBrainsEvaluationsTable.userId, userId))
+        .orderBy(desc(fiveBrainsEvaluationsTable.createdAt)).limit(100);
+      const marks = await db.select().from(fiveBrainsVirtualMarksTable)
+        .where(eq(fiveBrainsVirtualMarksTable.userId, userId))
+        .orderBy(desc(fiveBrainsVirtualMarksTable.quoteAt)).limit(500);
+      const latest = new Map<number, typeof marks[number]>();
+      for (const mark of marks) if (!latest.has(mark.evaluationId)) latest.set(mark.evaluationId, mark);
+      const outcomes = rows.flatMap((row) => {
+        const mark = latest.get(row.id);
+        return mark ? [{ evaluationId: row.id, returnPct: Number(mark.returnPct), quoteAt: mark.quoteAt }] : [];
+      });
+      res.json({ mode: "DEMO", liveEnabled: false, evaluations: rows,
+        indicativePerformance: {
+          markedCount: outcomes.length,
+          positiveCount: outcomes.filter((outcome) => outcome.returnPct > 0).length,
+          averageReturnPct: outcomes.length
+            ? Number((outcomes.reduce((sum, outcome) => sum + outcome.returnPct, 0) / outcomes.length).toFixed(4)) : null,
+          note: "Latest observed mark per proposal; not realized profit, fees or slippage.",
+        }, outcomes });
+    } catch {
+      res.status(503).json({ error: "Evaluation ledger unavailable." });
+    }
+  });
+
+  router.post("/decision/verified/evaluations/:id/mark", async (req, res): Promise<void> => {
+    const userId = resolveUserId(req);
+    if (!userId) { res.status(401).json({ error: "Authentication required" }); return; }
+    if (!(await requireEntitlement(userId, entitlementCheck, res))) return;
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) { res.status(400).json({ error: "Invalid evaluation id" }); return; }
+    try {
+      const [row] = await db.select().from(fiveBrainsEvaluationsTable)
+        .where(and(eq(fiveBrainsEvaluationsTable.id, id), eq(fiveBrainsEvaluationsTable.userId, userId))).limit(1);
+      if (!row) { res.status(404).json({ error: "Evaluation not found" }); return; }
+      const recorded = row.evidence as {
+        result?: { execution?: { virtualEntry?: number | null; direction?: string | null; observedAt?: string | null } };
+      };
+      const execution = recorded.result?.execution;
+      if (!execution?.virtualEntry || !execution.observedAt || !["BUY", "SELL"].includes(execution.direction ?? "")) {
+        res.json({ status: "NO_VIRTUAL_ENTRY", realized: false }); return;
+      }
+      const account = await mt5BridgeAdapter.getAccountSnapshot();
+      if (account.externalAccountId !== row.accountId) {
+        res.status(409).json({ error: "Connected account does not match recorded account." }); return;
+      }
+      const quote = (await mt5BridgeAdapter.getQuotes([row.symbol])).find((q) => q.symbol === row.symbol);
+      if (!quote || Date.parse(quote.timestamp) <= Date.parse(execution.observedAt)
+        || Date.now() - Date.parse(quote.timestamp) > 60_000 || !Number.isFinite(quote.bid)
+        || !Number.isFinite(quote.ask) || quote.bid <= 0 || quote.ask < quote.bid) {
+        res.json({ status: "WAIT_FOR_FRESH_QUOTE", realized: false }); return;
+      }
+      const exit = execution.direction === "BUY" ? quote.bid : quote.ask;
+      const returnPct = (execution.direction === "BUY" ? 1 : -1) * (exit / execution.virtualEntry - 1) * 100;
+      await db.insert(fiveBrainsVirtualMarksTable).values({
+        evaluationId: row.id, userId, quoteAt: new Date(quote.timestamp),
+        exitPrice: String(exit), returnPct: returnPct.toFixed(6),
+      }).onConflictDoNothing();
+      res.json({ status: "MARK_TO_MARKET", realized: false, entry: execution.virtualEntry,
+        exit, quoteAt: quote.timestamp, returnPct: Number(returnPct.toFixed(4)),
+        note: "Indicative bid/ask return before fees and slippage; not an actual or simulated fill." });
+    } catch {
+      res.status(503).json({ error: "Broker quote or evaluation ledger unavailable." });
     }
   });
 

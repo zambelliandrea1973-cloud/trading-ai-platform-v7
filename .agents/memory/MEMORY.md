@@ -12,3 +12,4 @@
 - [BERTO session-close behavior](berto-session-close.md) — after 21:55 Rome time, reject new fills on started setups without changing their recorded state.
 - [BERTO strategy identifier](berto-strategy-identifier.md) — keep the historical strategy ID stable when changing execution rules; version the rules instead.
 - [Managed DB publish schema](managed-db-publish-schema.md) — rely on the schema diff for publishing; custom SQL triggers and dev-only migrations must not be assumed in production.
+- [Five Brains feed policy](five-brains-feed-policy.md) — verified proposals require all six fresh sources; manual exploration stays separate and virtual marks are not fills.

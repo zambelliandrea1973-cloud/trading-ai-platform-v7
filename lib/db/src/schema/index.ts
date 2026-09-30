@@ -21,3 +21,4 @@ export * from "./trading";
 export * from "./broker";
 export * from "./strategy-entitlements";
 export * from "./strategy-demo-cycle";
+export * from "./five-brains-evaluations";

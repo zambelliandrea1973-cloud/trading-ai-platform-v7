@@ -7,6 +7,7 @@ import {
   DEMO_STRATEGIES,
   evaluateBertoDemo,
   evaluateFiveBrainsDemo,
+  evaluateVerifiedFiveBrainsDemo,
 } from "../src/lib/strategyDemo";
 import { createStrategyDemoRouter } from "../src/routes/strategy-demo";
 
@@ -151,6 +152,26 @@ test("Five Brains waits for explicit validated brain and market inputs", () => {
     simulatedFill: false,
     status: "NOT_SIMULATED",
   });
+});
+
+test("verified Five Brains records a virtual indicative entry only for complete evidence", () => {
+  const names = ["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"] as const;
+  const evidence = Object.fromEntries(names.map((name) => [name, {
+    source: name, observedAt: "2026-09-29T12:00:00Z", checkedAt: "2026-09-29T12:00:00Z", health: "OK",
+  }])) as Parameters<typeof evaluateVerifiedFiveBrainsDemo>[0]["evidence"];
+  const snapshot = {
+    evidence, ready: true,
+    input: { horizon: "intraday" as const, technical: { score: 90, confidence: 90 },
+      macroNews: { score: 90, confidence: 90 }, safety: { brokerConnected: true, dataHealth: "OK" as const } },
+    market: { symbol: "QQQ", bid: 100, ask: 100.1, observedAt: "2026-09-29T12:00:00Z" },
+  };
+  const result = evaluateVerifiedFiveBrainsDemo(snapshot);
+  assert.equal(result.liveEnabled, false);
+  assert.equal((result.result as { execution: { virtualEntry: number } }).execution.virtualEntry, 100.1);
+  const waiting = evaluateVerifiedFiveBrainsDemo({ ...snapshot, ready: false,
+    evidence: { ...evidence, account: { ...evidence.account, health: "UNAVAILABLE" } } });
+  assert.equal(waiting.state, "WAIT");
+  assert.equal((waiting.result as { execution: { virtualEntry: null } }).execution.virtualEntry, null);
 });
 
 test("routes require Clerk identity and deny absent entitlement before any M1 read", async () => {

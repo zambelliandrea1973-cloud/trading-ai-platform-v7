@@ -1,6 +1,7 @@
 import { evaluateFundamentals, type FundamentalInput } from "./fundamentalBrain";
 import { evaluateStatistical, type StatisticalInput } from "./statisticalBrain";
 import { evaluateInstitutionalContext, type InstitutionalContextInput } from "./institutionalContext";
+import type { FeedEvidence } from "./fiveBrainsFeeds";
 
 export type TradingHorizon = "intraday" | "swing" | "position";
 
@@ -32,6 +33,8 @@ export type MasterDecisionInput = {
   safety?: SafetyContext | null;
   /** Recorded for comparison only. It cannot affect decision or size while mode is SHADOW. */
   institutionalContext?: InstitutionalContextInput | null;
+  /** Verified-feed path only; manual evaluation does not imply external verification. */
+  feedEvidence?: Record<"technical" | "macroCalendar" | "news" | "fundamentals" | "statistical" | "account", FeedEvidence>;
 };
 
 export type MasterDecisionResult = {
@@ -143,6 +146,21 @@ function evaluateSafety(safety: SafetyContext | null | undefined) {
 }
 
 export function evaluateMasterDecision(input: MasterDecisionInput): MasterDecisionResult {
+  if (input.feedEvidence) {
+    const required = ["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"] as const;
+    const missing = required.filter((name) => input.feedEvidence?.[name]?.health !== "OK")
+      .map((name) => [name, input.feedEvidence?.[name]?.health ?? "UNAVAILABLE"] as const);
+    if (missing.length) {
+      const reasons = missing.map(([name, health]) => `${name}: ${health}`);
+      return {
+        finalScore: null, confidence: 0, decision: "NO_TRADE", sizeMultiplier: 0, hardVeto: true,
+        hardVetoReasons: reasons, softGuards: [], weightsUsed: {},
+        brainScores: { technical: null, macroNews: null, fundamental: null, statistical: null },
+        fundamental: null, statistical: null, institutionalContext: null,
+        rationale: "Input esterni non verificati, mancanti o scaduti: nessuna proposta operativa.",
+      };
+    }
+  }
   const fundamental = input.fundamentals ? evaluateFundamentals(input.fundamentals) : null;
   const statistical = input.statistical ? evaluateStatistical(input.statistical) : null;
   const institutionalContext = input.institutionalContext ? evaluateInstitutionalContext(input.institutionalContext) : null;

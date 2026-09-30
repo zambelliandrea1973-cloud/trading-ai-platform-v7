@@ -232,6 +232,10 @@ function xmlValue(item: string, tag: string) {
 function classifyLiveHeadline(title: string, summary: string, locale: Locale) {
   const text = `${title} ${summary}`.toLowerCase();
   const symbols = new Set<string>();
+  // ETF tickers must appear explicitly in the publisher headline. Broad
+  // Nasdaq/S&P 500 stories do not establish QQQ/SPY instrument specificity.
+  if (/\bQQQ\b/.test(title)) symbols.add("QQQ");
+  if (/\bSPY\b/.test(title)) symbols.add("SPY");
   if (/bitcoin|crypto|token|digital asset/.test(text)) symbols.add("BTC/USD");
   if (/\bgold\b|precious metal|bullion/.test(text)) symbols.add("XAU/USD");
   if (/(euro.{0,40}dollar|dollar.{0,40}euro|eur\/usd|forex)/.test(text)) symbols.add("EUR/USD");
@@ -464,7 +468,7 @@ export async function fetchNewsSource(config: NewsSourceConfig, locale: Locale, 
   }
 }
 
-async function getNewsSnapshot(locale: Locale): Promise<NewsSnapshot> {
+export async function getNewsSnapshot(locale: Locale): Promise<NewsSnapshot> {
   const cached = cachedNewsSnapshots[locale];
   if (cached && cached.expiresAt > Date.now()) return cached.value;
   const results = await Promise.all(newsSourceConfigs.map((config) => fetchNewsSource(config, locale)));

@@ -84,3 +84,21 @@ test("high impact event reduces size but does not automatically veto", () => {
   assert.ok(result.sizeMultiplier > 0);
   assert.ok(result.sizeMultiplier <= 0.5);
 });
+
+test("verified-feed path fails closed when a source is stale or missing", () => {
+  const evidence = Object.fromEntries(["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"]
+    .map((name) => [name, { source: name, observedAt: new Date().toISOString(), checkedAt: new Date().toISOString(), health: "OK" }]));
+  evidence.news!.health = "STALE";
+  const result = evaluateMasterDecision({
+    horizon: "intraday", technical: { score: 98 }, macroNews: { score: 98 },
+    feedEvidence: evidence as NonNullable<Parameters<typeof evaluateMasterDecision>[0]["feedEvidence"]>,
+  });
+  assert.equal(result.decision, "NO_TRADE");
+  assert.equal(result.sizeMultiplier, 0);
+  assert.match(result.hardVetoReasons.join(", "), /news: STALE/);
+  delete evidence.account;
+  assert.match(evaluateMasterDecision({
+    horizon: "intraday", technical: { score: 98 }, macroNews: { score: 98 },
+    feedEvidence: evidence as NonNullable<Parameters<typeof evaluateMasterDecision>[0]["feedEvidence"]>,
+  }).hardVetoReasons.join(", "), /account: UNAVAILABLE/);
+});
