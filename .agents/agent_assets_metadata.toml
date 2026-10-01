@@ -22,3 +22,17 @@ mtime_ms = 1790851802123
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/b3e426c0-6aa6-4232-a99f-5ed653d47cf4/434ae408-f64d-4747-8f45-a0359927ce8d"
 storage_version_token = "1790851876660581"
 content_type = "text/html"
+
+[[outputs]]
+id = "C8FuldjJ-v_JmVC95ILnf"
+uri = "file://.agents/outputs/berto-guidelines/source-addendum.html"
+type = "html"
+title = "BERTO — indicazioni aggiuntive dal sorgente MT4 v4.50"
+description = "Confronto completo con la guida: regole precisate, riferimenti alle righe originali, divergenze e rischi da risolvere prima delle prove DEMO."
+logical_id = "08f99518-52e6-4698-bda4-1204a3b6cf1e"
+content_hash = "sha256:5ffe8e9e10ccac990d14731b1dea528cc785aa8d2d2491505bead5c4d8306645"
+size = 8379
+mtime_ms = 1790859654399
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/08f99518-52e6-4698-bda4-1204a3b6cf1e/79ccca83-8d8f-4809-a651-31f3a019ebe7"
+storage_version_token = "1790859757242940"
+content_type = "text/html"

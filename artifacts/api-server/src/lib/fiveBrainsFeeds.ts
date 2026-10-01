@@ -4,6 +4,13 @@ import { getNewsSnapshot } from "../routes/trading";
 import type { FundamentalInput } from "./fundamentalBrain";
 import type { MasterDecisionInput } from "./masterDecisionEngine";
 import { logger } from "./logger";
+import {
+  fetchBlsReleaseCalendar,
+  fetchFederalReserveCalendar,
+  fetchJsonGateway,
+  ProviderFetchError,
+  selectFiveBrainsProvider,
+} from "./fiveBrainsFeedProviders";
 
 export type FeedHealth = "OK" | "DEGRADED" | "STALE" | "INVALID" | "UNAVAILABLE";
 export type FeedEvidence = {
@@ -15,6 +22,21 @@ export type FeedEvidence = {
   sourceUrl?: string;
 };
 type FeedName = "technical" | "macroCalendar" | "news" | "fundamentals" | "statistical" | "account";
+export type FiveBrainsProviderReadiness = {
+  providers: Record<"macroCalendar" | "fundamentals" | "news" | "nativeM1" | "statistical" | "account", {
+    providerId: string;
+    displayName: string;
+    configured: boolean;
+    applicable?: boolean;
+    authenticationConfigured: boolean;
+    sourceUrl: string | null;
+    health: FeedHealth | "NOT_CHECKED" | "REQUEST_SCOPED";
+    checkedAt?: string;
+    observedAt?: string | null;
+    detail: string;
+  }>;
+  complete: false;
+};
 export type FeedSnapshot = {
   input: MasterDecisionInput;
   market: { symbol: string; observedAt: string; bid: number; ask: number } | null;
@@ -22,50 +44,150 @@ export type FeedSnapshot = {
   ready: boolean;
 };
 type RemoteFeed = { symbol: string; observedAt: string; sourceUrl: string; [key: string]: unknown };
+type MacroEvent = { at: string; impact?: "HIGH" | "MEDIUM" | "LOW"; title?: string };
 type BrokerReader = Pick<typeof mt5BridgeAdapter, "getM1Candles" | "getQuotes" | "getAccountSnapshot" | "getPositions" | "getHistory" | "getStatus">;
-const remoteCache = new Map<string, { at: number; value: RemoteFeed | null; error?: string }>();
+const remoteCache = new Map<string, { at: number; value: RemoteFeed | null; error?: string; health?: FeedHealth }>();
 const activeSymbols = new Set<string>();
 const REFRESH_MS = 60_000;
 const trustedUrl = (value: string) => {
   const url = new URL(value);
-  if (url.protocol !== "https:" || url.username || url.password || url.port) throw new Error("HTTPS source required");
+  if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash
+    || [...url.searchParams.keys()].some((key) => /token|secret|api.?key|auth/i.test(key))) {
+    throw new Error("HTTPS source required without credentials or secret query parameters");
+  }
   return url;
 };
+const isIndexLikeInstrument = (symbol: string): boolean =>
+  /^(?:QQQ|QQQM|SPY|US500|USA500|SPX|SPX500|SP500|NAS100|NDX)$/i.test(symbol.trim());
 function currentEvidence(source: string, checkedAt: string, observedAt: unknown, ttlMs: number, now: number, sourceUrl?: string): FeedEvidence {
   const time = typeof observedAt === "string" ? Date.parse(observedAt) : NaN;
-  return { source, checkedAt, observedAt: Number.isFinite(time) ? new Date(time).toISOString() : null,
+  return { source, checkedAt, observedAt: Number.isFinite(time) ? observedAt as string : null,
     health: !Number.isFinite(time) || time > now + 60_000 ? "INVALID" : now - time > ttlMs ? "STALE" : "OK", sourceUrl };
 }
 const unavailable = (source: string, checkedAt: string, detail: string): FeedEvidence =>
   ({ source, checkedAt, observedAt: null, health: "UNAVAILABLE", detail });
 
-async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, now: number): Promise<{ value: RemoteFeed | null; error?: string }> {
+async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, now: number): Promise<{
+  value: RemoteFeed | null;
+  error?: string;
+  health?: FeedHealth;
+}> {
   const key = `${kind}:${symbol}`;
   const cached = remoteCache.get(key);
   if (cached && now - cached.at < REFRESH_MS) return cached;
-  const configured = process.env[kind === "macroCalendar" ? "FIVE_BRAINS_MACRO_FEED_URL" : "FIVE_BRAINS_FUNDAMENTALS_FEED_URL"];
-  if (!configured) return { value: null, error: "Server feed URL not configured" };
+  if (kind === "fundamentals" && isIndexLikeInstrument(symbol)) {
+    const result = {
+      value: null,
+      error: "Company-style EPS and fundamentals are not applicable to an ETF or index/CFD.",
+      health: "UNAVAILABLE" as const,
+    };
+    remoteCache.set(key, { at: now, ...result });
+    return result;
+  }
+  const provider = selectFiveBrainsProvider(kind);
   try {
-    const url = trustedUrl(configured);
-    url.searchParams.set("symbol", symbol);
-    const response = await fetch(url, { signal: AbortSignal.timeout(5_000), redirect: "error", headers: { accept: "application/json" } });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    if (Number(response.headers.get("content-length")) > 100_000) throw new Error("Feed too large");
-    const data: unknown = await response.json();
-    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Malformed feed");
-    const item = data as RemoteFeed;
-    if (item.symbol !== symbol || typeof item.sourceUrl !== "string" ||
-      trustedUrl(item.sourceUrl).host !== url.host || typeof item.observedAt !== "string" ||
-      !Number.isFinite(Date.parse(item.observedAt))) throw new Error("Feed provenance or symbol mismatch");
+    let item: RemoteFeed;
+    if (kind === "macroCalendar" && provider.mode === "public" && provider.providerId === "federal-reserve-calendar") {
+      const calendar = await fetchFederalReserveCalendar(now);
+      item = { symbol, observedAt: calendar.observedAt, sourceUrl: calendar.sourceUrl, events: calendar.events };
+    } else if (kind === "macroCalendar" && provider.mode === "public" && provider.providerId === "bls-release-calendar") {
+      const calendar = await fetchBlsReleaseCalendar(now);
+      item = { symbol, observedAt: calendar.observedAt, sourceUrl: calendar.sourceUrl, events: calendar.events };
+    } else if (provider.mode === "gateway") {
+      const { payload, endpoint } = await fetchJsonGateway(kind, symbol);
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        throw new ProviderFetchError("Configured provider returned a malformed feed object.", "INVALID");
+      }
+      item = payload as RemoteFeed;
+      let citationHost: string;
+      try {
+        citationHost = typeof item.sourceUrl === "string" ? trustedUrl(item.sourceUrl).host : "";
+      } catch {
+        throw new ProviderFetchError("Provider citation URL is invalid.", "INVALID");
+      }
+      if (item.symbol !== symbol || citationHost !== endpoint.host || typeof item.observedAt !== "string" ||
+        !Number.isFinite(Date.parse(item.observedAt))) {
+        throw new ProviderFetchError("Provider provenance, symbol or observation timestamp did not validate.", "INVALID");
+      }
+    } else {
+      throw new ProviderFetchError(provider.detail,
+        provider.providerId === "none" ? "UNAVAILABLE" : "INVALID");
+    }
     const result = { value: item };
     remoteCache.set(key, { at: now, ...result });
     return result;
   } catch (error) {
-    const result = { value: null, error: error instanceof Error ? error.message : "Feed unavailable" };
+    const result = {
+      value: null,
+      error: error instanceof ProviderFetchError ? error.message : "Provider request failed.",
+      health: error instanceof ProviderFetchError ? error.health : "UNAVAILABLE" as const,
+    };
     remoteCache.set(key, { at: now, ...result });
     return result;
   }
 }
+
+export function getFiveBrainsFeedReadiness(
+  symbol?: string,
+  now = Date.now(),
+): FiveBrainsProviderReadiness {
+  const macroProvider = selectFiveBrainsProvider("macroCalendar");
+  const fundamentalProvider = selectFiveBrainsProvider("fundamentals");
+  const cachedFor = (kind: "macroCalendar" | "fundamentals") => {
+    if (symbol) return remoteCache.get(`${kind}:${symbol}`);
+    return [...remoteCache.entries()]
+      .filter(([key]) => key.startsWith(`${kind}:`))
+      .sort((a, b) => b[1].at - a[1].at)[0]?.[1];
+  };
+  const toReadiness = (provider: ReturnType<typeof selectFiveBrainsProvider>) => {
+    const notApplicable = provider.kind === "fundamentals" && !!symbol && isIndexLikeInstrument(symbol);
+    const cached = cachedFor(provider.kind);
+    const evidence = cached?.value
+      ? currentEvidence(provider.providerId, new Date(now).toISOString(), cached.value.observedAt,
+        provider.kind === "macroCalendar" ? 24 * 60 * 60_000 : 7 * 24 * 60 * 60_000, now)
+      : null;
+    return {
+      providerId: provider.providerId,
+      displayName: provider.displayName,
+      configured: provider.configured,
+      ...(symbol ? { applicable: !notApplicable } : {}),
+      authenticationConfigured: provider.authenticationConfigured,
+      sourceUrl: provider.sourceUrl,
+      health: notApplicable ? "UNAVAILABLE" as const
+        : evidence?.health ?? cached?.health ?? (provider.configured ? "NOT_CHECKED" as const : "UNAVAILABLE" as const),
+      ...(cached ? { checkedAt: new Date(cached.at).toISOString(), observedAt: cached.value?.observedAt ?? null } : {}),
+      detail: notApplicable ? "Company-style EPS and fundamentals do not describe this ETF or index/CFD; no metrics are requested or synthesized."
+        : cached?.error ?? (evidence?.health === "STALE"
+          ? "The last publisher observation is outside the unchanged source freshness policy."
+          : provider.detail),
+    };
+  };
+  const requestScoped = (providerId: string, displayName: string, detail: string) => ({
+    providerId,
+    displayName,
+    configured: true,
+    authenticationConfigured: false,
+    sourceUrl: null,
+    health: "REQUEST_SCOPED" as const,
+    detail,
+  });
+  return {
+    providers: {
+      macroCalendar: toReadiness(macroProvider),
+      fundamentals: toReadiness(fundamentalProvider),
+      news: requestScoped("publisher-rss-verification", "Publisher RSS source-verification pipeline",
+        "Health is evaluated per request from fresh publisher-cited headlines naming the requested ticker."),
+      nativeM1: requestScoped("axi-mt5-native-m1", "Bound MT5 bridge native M1 history",
+        "Request-scoped; only validated continuous broker-native M1 is used. Connection and symbol mapping are not assumed."),
+      statistical: requestScoped("axi-mt5-native-m1-statistical", "Statistics derived from bound native M1",
+        "Request-scoped and unavailable until at least 20 returns are derived from a validated continuous aligned native-M1 window."),
+      account: requestScoped("axi-mt5-bound-account", "Bound MT5 account, quote and safety context",
+        "Request-scoped; connectivity, account binding, quote, positions and history must all validate."),
+    },
+    complete: false,
+  };
+}
+
 // Refresh public source data independently of requests. The account and broker reads remain request-scoped.
 const refreshTimer = setInterval(() => {
   for (const symbol of activeSymbols) for (const kind of ["macroCalendar", "fundamentals"] as const) {
@@ -86,17 +208,35 @@ function validCandles(candles: NormalizedM1Candle[], symbol: string, from: numbe
     && [c.open, c.high, c.low, c.close].every(validPrice) && c.high >= Math.max(c.open, c.close)
     && c.low <= Math.min(c.open, c.close));
 }
-function correlation(a: NormalizedM1Candle[], b: NormalizedM1Candle[]): number | null {
-  const right = new Map(b.map((c) => [c.timestamp, c.close]));
-  const pairs = a.slice(1).map((c, i) => [c.close / a[i]!.close - 1, right.has(c.timestamp) && right.has(a[i]!.timestamp)
-    ? right.get(c.timestamp)! / right.get(a[i]!.timestamp)! - 1 : NaN]).filter((p) => p.every(Number.isFinite));
+function correlation(a: NormalizedM1Candle[], b: NormalizedM1Candle[]): { value: number; observedAt: string } | null {
+  const right = new Map(b.map((c) => [Date.parse(c.timestamp), c.close]));
+  const aligned = a.flatMap((c) => {
+    const timestamp = Date.parse(c.timestamp);
+    const comparisonClose = right.get(timestamp);
+    return comparisonClose !== undefined ? [{ timestamp, close: c.close, comparisonClose, sourceTimestamp: c.timestamp }] : [];
+  });
+  const pairs: Array<[number, number]> = [];
+  for (let i = 1; i < aligned.length; i++) {
+    const previous = aligned[i - 1]!;
+    const current = aligned[i]!;
+    if (current.timestamp - previous.timestamp !== 60_000) {
+      pairs.length = 0;
+      continue;
+    }
+    pairs.push([
+      current.close / previous.close - 1,
+      current.comparisonClose / previous.comparisonClose - 1,
+    ]);
+  }
   if (pairs.length < 20) return null;
   const mx = pairs.reduce((s, p) => s + p[0]!, 0) / pairs.length;
   const my = pairs.reduce((s, p) => s + p[1]!, 0) / pairs.length;
   const covariance = pairs.reduce((s, p) => s + (p[0]! - mx) * (p[1]! - my), 0);
   const sx = pairs.reduce((s, p) => s + (p[0]! - mx) ** 2, 0);
   const sy = pairs.reduce((s, p) => s + (p[1]! - my) ** 2, 0);
-  return sx > 0 && sy > 0 ? covariance / Math.sqrt(sx * sy) : null;
+  return sx > 0 && sy > 0
+    ? { value: covariance / Math.sqrt(sx * sy), observedAt: aligned.at(-1)!.sourceTimestamp }
+    : null;
 }
 
 export async function collectFiveBrainsFeeds(
@@ -144,18 +284,24 @@ export async function collectFiveBrainsFeeds(
   }
   const corr = validHistory && validCandles(comparison, comparisonSymbol, now - 24 * 60 * 60_000, now)
     ? correlation(candles, comparison) : null;
-  evidence.statistical = corr === null ? unavailable("MT5_NATIVE_M1", checkedAt, "Insufficient aligned comparison history") :
-    currentEvidence("MT5_NATIVE_M1", checkedAt, comparison.at(-1)!.timestamp, 15 * 60_000, now);
-  if (corr !== null && evidence.statistical.health === "OK") input.statistical = { correlation: corr, directionalBias: "NEUTRAL" };
+  evidence.statistical = corr === null ? unavailable("MT5_NATIVE_M1", checkedAt, "Insufficient validated continuous aligned comparison history") :
+    currentEvidence("MT5_NATIVE_M1", checkedAt, corr.observedAt, 15 * 60_000, now);
+  if (corr !== null && evidence.statistical.health === "OK") {
+    input.statistical = { correlation: corr.value, directionalBias: "NEUTRAL" };
+  }
 
-  const macroEvidence = macro.value ? currentEvidence("CONFIGURED_MACRO_FEED", checkedAt, macro.value.observedAt, 24 * 60 * 60_000, now, macro.value.sourceUrl)
-    : unavailable("CONFIGURED_MACRO_FEED", checkedAt, macro.error ?? "No macro calendar");
+  const macroProvider = selectFiveBrainsProvider("macroCalendar");
+  const macroEvidence = macro.value ? currentEvidence(macroProvider.providerId, checkedAt, macro.value.observedAt, 24 * 60 * 60_000, now, macro.value.sourceUrl)
+    : { source: macroProvider.providerId, checkedAt, observedAt: null, health: macro.health ?? "UNAVAILABLE", detail: macro.error };
   const events = macro.value?.events;
   const validEvents = Array.isArray(events) && events.length > 0 && events.every((event) => event && typeof event === "object"
-    && typeof event.at === "string" && Number.isFinite(Date.parse(event.at)) && ["HIGH", "MEDIUM", "LOW"].includes(event.impact));
+    && typeof event.at === "string" && Number.isFinite(Date.parse(event.at))
+    && (event.impact === undefined || ["HIGH", "MEDIUM", "LOW"].includes(event.impact))
+    && (event.title === undefined || typeof event.title === "string"));
   evidence.macroCalendar = validEvents ? macroEvidence : { ...macroEvidence, health: macro.value ? "INVALID" : macroEvidence.health };
   if (evidence.macroCalendar.health === "OK" && Array.isArray(events)) {
-    const upcoming = events.filter((event) => event.impact === "HIGH" && Date.parse(event.at) >= now)
+    const macroEvents = events as MacroEvent[];
+    const upcoming = macroEvents.filter((event) => event.impact === "HIGH" && Date.parse(event.at) >= now)
       .map((event) => (Date.parse(event.at) - now) / 60_000).sort((a, b) => a - b)[0];
     if (upcoming !== undefined) input.safety = { minutesToHighImpactEvent: upcoming };
   }
@@ -168,16 +314,23 @@ export async function collectFiveBrainsFeeds(
     const weighted = articles.reduce((sum, item) => sum + (item.sentiment === "supportive" ? 1 : item.sentiment === "adverse" ? -1 : 0), 0);
     input.macroNews = { score: Math.max(0, Math.min(100, 50 + weighted * 8)), confidence: Math.min(75, 40 + articles.length * 5) };
   }
+  const fundamentalProvider = selectFiveBrainsProvider("fundamentals");
   const metrics = fundamentals.value?.metrics;
   const numericMetrics = ["epsTtm", "epsForward", "expectedEpsGrowthPct", "revenueGrowthPct", "operatingMarginPct", "roePct", "debtToEquity", "sectorPeMedian"];
-  const validMetrics = metrics && typeof metrics === "object" && !Array.isArray(metrics) &&
+  const indexLikeInstrument = isIndexLikeInstrument(symbol);
+  const validMetrics = !indexLikeInstrument && metrics && typeof metrics === "object" && !Array.isArray(metrics) &&
     numericMetrics.some((key) => validPrice((metrics as Record<string, unknown>)[key])) &&
     numericMetrics.every((key) => (metrics as Record<string, unknown>)[key] == null || typeof (metrics as Record<string, unknown>)[key] === "number"
       && Number.isFinite((metrics as Record<string, number>)[key]));
-  evidence.fundamentals = fundamentals.value
-    ? { ...currentEvidence("CONFIGURED_FUNDAMENTALS_FEED", checkedAt, fundamentals.value.observedAt, 7 * 24 * 60 * 60_000, now, fundamentals.value.sourceUrl),
-      ...(!validMetrics ? { health: "INVALID" as const } : {}) }
-    : unavailable("CONFIGURED_FUNDAMENTALS_FEED", checkedAt, fundamentals.error ?? "No fundamentals");
+  evidence.fundamentals = indexLikeInstrument
+    ? { source: fundamentalProvider.providerId, checkedAt, observedAt: fundamentals.value?.observedAt ?? null,
+      health: "UNAVAILABLE", detail: "Company EPS, revenue and margin fields do not describe an ETF or index/CFD; no constituent aggregate is inferred.",
+      ...(fundamentals.value?.sourceUrl ? { sourceUrl: fundamentals.value.sourceUrl } : {}) }
+    : fundamentals.value
+      ? { ...currentEvidence(fundamentalProvider.providerId, checkedAt, fundamentals.value.observedAt, 7 * 24 * 60 * 60_000, now, fundamentals.value.sourceUrl),
+        ...(!validMetrics ? { health: "INVALID" as const } : {}) }
+      : { source: fundamentalProvider.providerId, checkedAt, observedAt: null, health: fundamentals.health ?? "UNAVAILABLE",
+        detail: fundamentals.error ?? "No compatible verified fundamentals provider is configured." };
   if (evidence.fundamentals.health === "OK" && market) input.fundamentals = { ...(metrics as FundamentalInput), price: (market.bid + market.ask) / 2 };
   const account = accountResult.status === "fulfilled" ? accountResult.value : null;
   const positions = positionsResult.status === "fulfilled" ? positionsResult.value : null;

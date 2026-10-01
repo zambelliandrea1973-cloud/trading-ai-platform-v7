@@ -6,6 +6,7 @@ import test from "node:test";
 process.env["DATABASE_URL"] ??= "postgres://comparison-test:unused@127.0.0.1:1/comparison";
 const { mapVerifiedDemoTrade, mergeComparisonLedgerRows, stableDemoExternalTradeId } =
   await import("../src/lib/strategyComparisonStore");
+const { calculateVerifiedVirtualRoundTrip } = await import("../src/lib/demoVirtualExecution");
 const { calculateMetrics, buildComparisonSnapshot } =
   await import("../src/lib/strategyComparisonLab");
 
@@ -66,8 +67,14 @@ const base = {
       currency: "USD",
       pointValuePerUnit: 10,
       initialCapital: 5_000,
+      accountBalanceAtSizing: 5_000,
       initialStopPrice: 90.25,
       riskAmount: 65,
+      riskPercent: 2,
+      fixedLots: 0.5,
+      maximumLots: 50,
+      minimumLot: 0.1,
+      stopPoints: 13,
       experimentId: "five-vs-berto-v1",
       exitReason: "TRAILING_STOP",
       evidence: "Provider stop-event record EXIT-1",
@@ -122,7 +129,7 @@ test("scope, currency, capital, risk, and closure status are revalidated", () =>
     [{ ...base, closeEvidence: { ...base.closeEvidence, measurement: { ...base.closeEvidence.measurement, pointValuePerUnit: 20, riskAmount: 130 } } }, "INITIAL_RISK_EXCEEDS_CAP"],
     [{ ...base, closeEvidence: { ...base.closeEvidence, measurement: { ...base.closeEvidence.measurement, initialStopPrice: 0 } } }, "INVALID_INITIAL_STOP_PRICE"],
     [{ ...base, closeEvidence: { ...base.closeEvidence, measurement: { ...base.closeEvidence.measurement, initialStopPrice: 104 } } }, "INVALID_INITIAL_STOP_DIRECTION"],
-    [{ ...base, quantity: 50.01 }, "QUANTITY_EXCEEDS_LIMIT"],
+    [{ ...base, quantity: 50.01 }, "QUANTITY_EXCEEDS_MAXIMUM_LOTS"],
     [{ ...base, closeEvidence: { ...base.closeEvidence, measurement: { ...base.closeEvidence.measurement, initialStopPrice: 87.25, riskAmount: 80 } } }, "INITIAL_STOP_DOES_NOT_MATCH_BERTO_RULE"],
     [{ ...base, closeEvidence: { ...base.closeEvidence, measurement: { ...base.closeEvidence.measurement, closureVerified: false } } }, "CLOSE_OR_CLOSURE_NOT_VERIFIED"],
     [{ ...base, netPnl: 87 }, "PNL_DOES_NOT_MATCH_VERIFIED_FILLS_AND_COSTS"],
@@ -148,6 +155,103 @@ test("verified stop at the maximum two-point Berto chase remains measurable", ()
   });
   assert.equal(result.state, "INCLUDED");
   if (result.state === "INCLUDED") assert.equal(result.trade.riskAmount, 75);
+});
+
+test("experiment baseline stays independent from current USD sizing balance", () => {
+  const result = validMapping({
+    ...base,
+    closeEvidence: {
+      ...base.closeEvidence,
+      measurement: {
+        ...base.closeEvidence.measurement,
+        initialCapital: 5_000,
+        accountBalanceAtSizing: 10_000,
+        riskPercent: 1,
+      },
+    },
+  });
+  assert.equal(result.state, "INCLUDED");
+  if (result.state === "INCLUDED") {
+    assert.equal(result.trade.initialCapital, 5_000);
+    assert.equal(result.trade.riskAmount, 65);
+  }
+});
+
+test("fixed-lot zero-risk mode validates configured lots without a percentage risk cap", () => {
+  const fixed = validMapping({
+    ...base,
+    closeEvidence: {
+      ...base.closeEvidence,
+      measurement: {
+        ...base.closeEvidence.measurement,
+        accountBalanceAtSizing: 100,
+        riskPercent: 0,
+        fixedLots: 0.5,
+      },
+    },
+  });
+  assert.equal(fixed.state, "INCLUDED");
+  if (fixed.state === "INCLUDED") assert.equal(fixed.trade.riskAmount, 65);
+
+  const exceeded = validMapping({
+    ...base,
+    closeEvidence: {
+      ...base.closeEvidence,
+      measurement: {
+        ...base.closeEvidence.measurement,
+        riskPercent: 0,
+        fixedLots: 0.49,
+      },
+    },
+  });
+  assert.equal(exceeded.state, "EXCLUDED");
+  if (exceeded.state === "EXCLUDED") assert.equal(exceeded.reason, "FIXED_LOTS_EXCEEDED");
+});
+
+test("custom stopPoints and zero-mode TAKE_PROFIT survive virtual and comparison ledgers", () => {
+  const customStop = validMapping({
+    ...base,
+    closeEvidence: {
+      ...base.closeEvidence,
+      measurement: {
+        ...base.closeEvidence.measurement,
+        initialStopPrice: 88.25,
+        riskAmount: 75,
+        stopPoints: 15,
+      },
+    },
+  });
+  assert.equal(customStop.state, "INCLUDED");
+
+  const fixedTpInput = {
+    ...base,
+    closeEvidence: {
+      ...base.closeEvidence,
+      measurement: {
+        ...base.closeEvidence.measurement,
+        accountBalanceAtSizing: 100,
+        riskPercent: 0,
+        fixedLots: 0.5,
+        exitReason: "TAKE_PROFIT",
+      },
+    },
+  };
+  const roundTrip = calculateVerifiedVirtualRoundTrip({
+    accountId: fixedTpInput.accountId,
+    signalKey: fixedTpInput.signalKey,
+    symbol: fixedTpInput.symbol,
+    side: "BUY",
+    quantity: fixedTpInput.quantity,
+    openedAt: fixedTpInput.openedAt,
+    closedAt: fixedTpInput.closedAt,
+    measurement: fixedTpInput.closeEvidence.measurement as never,
+    openEvidence: fixedTpInput.openEvidence as never,
+    closeEvidence: fixedTpInput.closeEvidence as never,
+  });
+  assert.equal(roundTrip.state, "READY");
+  const ledger = validMapping(fixedTpInput);
+  assert.equal(ledger.state, "INCLUDED");
+  if (ledger.state === "INCLUDED") assert.equal(ledger.trade.netPnl, 18.5);
 });
 
 test("SELL risk is measured from the correct stop side and executable open fill", () => {

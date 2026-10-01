@@ -7,7 +7,7 @@
     "dev": "export NODE_ENV=development && pnpm run build && pnpm run start",
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
-    "test": "tsx --test test/mt5-bridge-audit.test.ts test/mt5-bridge-m1-candles.test.ts test/broker-routes.test.ts test/news-verification-audit.test.ts test/fundamental-brain.test.ts test/master-decision-engine.test.ts test/v72-performance-resilience.test.ts test/institutional-context.test.ts test/strategy-mode-manager.test.ts test/axi-mcp-shadow.test.ts test/strategy-comparison-lab.test.ts test/strategy-entitlements.test.ts test/strategy-demo.test.ts test/strategy-demo-cycle.test.ts test/strategy-demo-scheduler.test.ts test/demo-input-quality.test.ts test/five-brains-feeds.test.ts test/berto-execution-evidence.test.ts test/strategy-comparison-demo-ledger.test.ts",
+    "test": "tsx --test test/mt5-bridge-audit.test.ts test/mt5-bridge-m1-candles.test.ts test/mt4-bridge-adapter.test.ts test/mt5-demo-order-safety.test.ts test/demo-readiness.test.ts test/demo-bound-trial-progress.test.ts test/broker-routes.test.ts test/news-verification-audit.test.ts test/fundamental-brain.test.ts test/master-decision-engine.test.ts test/v72-performance-resilience.test.ts test/institutional-context.test.ts test/strategy-mode-manager.test.ts test/axi-mcp-shadow.test.ts test/strategy-comparison-lab.test.ts test/strategy-entitlements.test.ts test/strategy-demo.test.ts test/strategy-demo-cycle.test.ts test/strategy-demo-scheduler.test.ts test/demo-input-quality.test.ts test/five-brains-feeds.test.ts test/berto-execution-evidence.test.ts test/strategy-comparison-demo-ledger.test.ts",
     "test:postgres": "tsx --test test/postgres-audit.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

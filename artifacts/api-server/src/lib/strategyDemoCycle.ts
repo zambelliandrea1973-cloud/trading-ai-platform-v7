@@ -1,7 +1,7 @@
 import { pool, type PoolClient } from "@workspace/db";
 import {
+  createConfiguredGuideQqqSource,
   createQqqPreviousDailySource,
-  type InvestingQqqFeedConfiguration,
   type QqqPreviousDailyResult,
 } from "./qqqPreviousDailySource";
 import {
@@ -17,9 +17,21 @@ import type {
 } from "./broker/contract";
 import { mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
 import { evaluateVerifiedBertoDemo, evaluateFiveBrainsDemo } from "./strategyDemo";
-import { BERTO_RULES, fillBertoPending, type BertoLevelState } from "./bertoGoldenSetup";
+import {
+  BERTO_RULES,
+  fillBertoPending,
+  type BertoLevelState,
+  type BertoOrders,
+  type BertoSettings,
+} from "./bertoGoldenSetup";
 import { replayBertoExecutionHistory } from "./bertoExecutionEvidenceReplay";
 import { createConfiguredBertoExecutionHistorySource } from "./bertoExecutionHistorySource";
+import { getBertoSettings } from "./bertoSettingsStore";
+import {
+  nyseCalendarReadInfo,
+  resolveNyseSessions,
+  sessionLastM1At,
+} from "./nyseCalendar";
 import {
   calculateVerifiedVirtualRoundTrip,
   type VirtualRoundTrip,
@@ -36,6 +48,10 @@ type BertoExecutionHistoryProvider = Pick<
   ReturnType<typeof createConfiguredBertoExecutionHistorySource>,
   "getHistory"
 >;
+type QqqPreviousDailyProvider = Pick<
+  ReturnType<typeof createQqqPreviousDailySource>,
+  "getPreviousDaily"
+> & Partial<Pick<ReturnType<typeof createQqqPreviousDailySource>, "getSettings">>;
 
 export function redactDemoCycleStatusForEntitlements(
   status: Record<string, unknown>,
@@ -542,9 +558,10 @@ export interface DemoCycleServiceDependencies {
   adapter: DemoCycleAdapter;
   repository?: DemoCycleRepository;
   now?: () => Date;
-  qqqSource?: Pick<ReturnType<typeof createQqqPreviousDailySource>, "getPreviousDaily">;
+  qqqSource?: QqqPreviousDailyProvider;
   fiveBrainsInputProvider?: FiveBrainsInputProvider;
   bertoExecutionHistoryProvider?: BertoExecutionHistoryProvider;
+  bertoSettingsProvider?: (userId: string) => Promise<Partial<BertoSettings> | undefined>;
   accountBindingAdminUserIds?: string[];
 }
 
@@ -563,8 +580,9 @@ export interface FiveBrainsInputProvider {
 export class StrategyDemoCycleService {
   private readonly repository: DemoCycleRepository;
   private readonly now: () => Date;
-  private readonly qqqSource: Pick<ReturnType<typeof createQqqPreviousDailySource>, "getPreviousDaily">;
+  private readonly qqqSource: QqqPreviousDailyProvider;
   private readonly bertoExecutionHistoryProvider: BertoExecutionHistoryProvider;
+  private readonly bertoSettingsProvider: NonNullable<DemoCycleServiceDependencies["bertoSettingsProvider"]>;
   private readonly accountBindingAdminUserIds: Set<string>;
 
   constructor(private readonly dependencies: DemoCycleServiceDependencies) {
@@ -573,6 +591,7 @@ export class StrategyDemoCycleService {
     this.qqqSource = dependencies.qqqSource ?? createConfiguredQqqSource();
     this.bertoExecutionHistoryProvider = dependencies.bertoExecutionHistoryProvider
       ?? createConfiguredBertoExecutionHistorySource();
+    this.bertoSettingsProvider = dependencies.bertoSettingsProvider ?? getBertoSettings;
     this.accountBindingAdminUserIds = new Set(
       dependencies.accountBindingAdminUserIds ?? parseBindingAdminAllowlist(),
     );
@@ -602,7 +621,14 @@ export class StrategyDemoCycleService {
     entitlements: Record<DemoCycleStrategy, boolean>,
     options?: { commitGuard?: (client: PoolClient) => Promise<void> },
   ): Promise<DemoCycleRecord> {
-    validateDemoCycleRequest(request);
+    let calendarWaitReason: string | undefined;
+    try {
+      validateDemoCycleRequest(request);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (!message.startsWith("WAIT_DATA:")) throw error;
+      calendarWaitReason = message.slice("WAIT_DATA:".length).trim();
+    }
     const accountId = await this.repository.getBinding(userId);
     if (!accountId) throw new Error("Explicit DEMO account binding is required before a cycle can run.");
     const cycleAt = this.now().toISOString();
@@ -611,9 +637,55 @@ export class StrategyDemoCycleService {
       accountId,
       request,
       cycleAt,
-      (timestamp) => this.collectAndEvaluate(userId, accountId, request, entitlements, timestamp),
+      (timestamp) => calendarWaitReason
+        ? Promise.resolve(this.calendarWaitComputation(accountId, request, entitlements, timestamp, calendarWaitReason!))
+        : this.collectAndEvaluate(userId, accountId, request, entitlements, timestamp),
       options?.commitGuard,
     );
+  }
+
+  private calendarWaitComputation(
+    accountId: string,
+    request: DemoCycleRequest,
+    entitlements: Record<DemoCycleStrategy, boolean>,
+    cycleAt: string,
+    reason: string,
+  ): DemoCycleComputation {
+    return {
+      cycleAt,
+      state: "WAIT_DATA",
+      accountId,
+      symbol: request.symbol,
+      marketSnapshot: null,
+      inputQuality: {
+        state: "WAIT_DATA",
+        ready: false,
+        issues: [{ input: "nyseCalendar", code: "MISSING", message: reason }],
+        missingOptional: [],
+        latestUpdatesBySource: {},
+      },
+      strategies: DEMO_CYCLE_STRATEGIES.map((strategyId) => entitlements[strategyId]
+        ? { strategyId, state: "WAIT_DATA", reason: `NYSE calendar is unavailable: ${reason}` }
+        : { strategyId, state: "DISABLED", reason: "DEMO entitlement is not enabled for this strategy." }),
+      provenance: {
+        cycleAt,
+        nyseCalendar: nyseCalendarReadInfo(request.sessionDate),
+        execution: {
+          enabled: false,
+          liveEnabled: false,
+          decisionInfluence: false,
+          blocker: reason,
+          ordersCreated: 0,
+          virtualTradesCreated: 0,
+        },
+      },
+      executionEnabled: false,
+      decisionInfluence: false,
+      liveEnabled: false,
+      ordersCreated: 0,
+      virtualTradesCreated: 0,
+      virtualTrades: [],
+    };
   }
 
   private async collectAndEvaluate(
@@ -629,6 +701,8 @@ export class StrategyDemoCycleService {
       cycleAt,
       inputSources: ["MT5_ACCOUNT_SNAPSHOT", "MT5_BID_ASK_QUOTE", "MT5_NATIVE_M1"],
       qqqDailyFeed: "WAIT_DATA",
+      qqqSettings: this.qqqSource.getSettings?.() ?? { provider: "UNAVAILABLE", ready: false },
+      nyseCalendar: nyseCalendarReadInfo(request.sessionDate),
       statisticalFeed: "WAIT_DATA",
       macroNewsFeed: "WAIT_DATA",
       fundamentalFeed: "WAIT_DATA",
@@ -681,6 +755,19 @@ export class StrategyDemoCycleService {
     let previousSession: ReturnType<typeof derivePreviousSession>["value"];
     let previousSessionIssue: string | undefined;
     const failures: string[] = [];
+    let bertoSettings: Partial<BertoSettings> | undefined;
+    if (entitlements["BERTO_GOLDEN_SETUP"]) {
+      try {
+        bertoSettings = await this.bertoSettingsProvider(userId);
+      } catch (error) {
+        failures.push(error instanceof Error
+          ? `Berto settings are unavailable: ${error.message}`
+          : "Berto settings are unavailable.");
+      }
+    }
+    provenance["bertoSettings"] = bertoSettings
+      ? { state: "READY", settings: bertoSettings }
+      : { state: "WAIT_DATA", reason: "Persisted Berto settings are unavailable; no settings were inferred." };
     try {
       if (!(await this.dependencies.adapter.getStatus()).connected) {
         throw new Error("Connected MT5 bridge is unavailable.");
@@ -705,6 +792,9 @@ export class StrategyDemoCycleService {
         this.qqqSource.getPreviousDaily({
           sessionDate: request.sessionDate,
           previousSessionDate: request.previousSessionDate,
+          sessionKind: request.sessionKind,
+          previousSessionKind: request.previousSessionKind,
+          dataSource: bertoSettings?.dataSource,
           now: cycleAt,
         }),
       ]);
@@ -905,11 +995,11 @@ export class StrategyDemoCycleService {
         continue;
       }
       if (strategyId === "BERTO_GOLDEN_SETUP") {
-        if (!bertoQuality.ready || !candles?.length || !previousSession || qqq?.state !== "READY") {
+        if (!bertoSettings || !bertoQuality.ready || !candles?.length || !previousSession || qqq?.state !== "READY") {
           strategies.push({
             strategyId,
             state: "WAIT_DATA",
-            reason: "Berto waits for verified account, quote, complete native session/prior-session M1 and verified previous QQQ daily data.",
+            reason: "Berto waits for persisted settings, verified account, quote, complete native session/prior-session M1 and verified previous QQQ daily data.",
           });
           continue;
         }
@@ -922,6 +1012,15 @@ export class StrategyDemoCycleService {
           sessionKind: request.sessionKind,
           qqq: qqq.data.candle,
           qqqProvenance: qqq.data.provenance,
+          qqqDailyEvidence: {
+            symbol: qqq.data.symbol,
+            sessionDate: qqq.data.sessionDate,
+            sourceTimestamp: "sourceTimestamp" in qqq.data ? qqq.data.sourceTimestamp : qqq.data.publicationTime,
+            retrievedAt: "retrievedAt" in qqq.data ? qqq.data.retrievedAt : qqq.data.publicationTime,
+            publicationTime: qqq.data.publicationTime,
+            cached: qqq.cached,
+          },
+          settings: bertoSettings,
           previousSession,
           previousSessionProvenance: {
             source: "MT5_NATIVE_M1",
@@ -931,46 +1030,97 @@ export class StrategyDemoCycleService {
             evidence: "Derived only from complete continuous native M1 coverage of the explicitly dated prior session.",
           },
         }, toM1Candles(candles));
-        const breakout = readBertoBreakout(evaluation.result);
+        const conformityBlockers = readBertoConformityBlockers(evaluation.result);
+        if (conformityBlockers.length > 0) {
+          strategies.push({
+            strategyId,
+            state: "WAIT_DATA",
+            reason: `Berto is waiting for guide/source precedence approval: ${conformityBlockers.join(" ")}`,
+            ...(evaluation.result ? { result: evaluation.result } : {}),
+          });
+          continue;
+        }
+        const breakouts = readBertoBreakouts(evaluation.result);
         let state: DemoCycleStrategyState = evaluation.state === "EVALUATED" ? "EVALUATED" : "WAIT_DATA";
         let reason = evaluation.reason;
         let strategyResult = evaluation.result;
-        if (breakout) {
-          if (!hasConfirmedBreakoutCandle(candles, breakout)) {
-            strategies.push({
-              strategyId,
-              state: "WAIT_DATA",
-              reason: "A PENDING_BREAKOUT touch is not a fill; waiting for a later verified M1 candle to cross the breakout stop.",
-              result: evaluation.result,
+        if (breakouts.length) {
+          const levelExecutions: Array<Record<string, unknown>> = [];
+          const completedTrades: VirtualRoundTrip[] = [];
+          for (const breakout of breakouts) {
+            const levelKey = createBertoVirtualTradeSignalKey({
+              accountId,
+              sessionDate: request.sessionDate,
+              sessionKind: request.sessionKind,
+              symbol: request.symbol,
+              side: breakout.side,
+              level: breakout.pending.price,
+              firstTouchedAt: breakout.pending.firstTouchedAt!,
             });
-            continue;
-          }
-          const execution = await this.getVirtualTrade({
-            userId,
-            strategyId,
-            accountId,
-            symbol: request.symbol,
-            side: breakout.side,
-            cycleAt,
-            request,
-            bertoBreakout: breakout,
-            nativeM1Candles: candles,
-          });
-          if (execution.state === "READY") {
-            const trade = execution.trade;
-            virtualTrades.push({ strategyId, trade });
-            state = "EVALUATED";
-            reason = "Berto breakout evaluated with a verified virtual open/close round trip.";
-            if (isRecord(evaluation.result)) {
-              strategyResult = {
-                ...evaluation.result,
-                verifiedVirtualExecution: virtualTradeSummary(trade),
-              };
+            if (!hasConfirmedBreakoutCandle(candles, breakout)) {
+              levelExecutions.push({
+                level: breakout.pending.price,
+                signalKey: createBertoVirtualTradeSignalKey({
+                  accountId,
+                  sessionDate: request.sessionDate,
+                  sessionKind: request.sessionKind,
+                  symbol: request.symbol,
+                  side: breakout.side,
+                  level: breakout.pending.price,
+                  firstTouchedAt: breakout.pending.firstTouchedAt!,
+                }),
+                state: "WAIT_DATA",
+                reason: "This level is pending; a later verified M1 candle has not crossed its breakout stop.",
+              });
+              continue;
+            }
+            const execution = await this.getVirtualTrade({
+              userId,
+              strategyId,
+              accountId,
+              symbol: request.symbol,
+              side: breakout.side,
+              cycleAt,
+              request,
+              bertoBreakout: breakout,
+              nativeM1Candles: candles,
+              settings: breakout.settings,
+              accountSnapshot: snapshot,
+              accountObservedAt,
+            });
+            if (execution.state === "READY") {
+              virtualTrades.push({ strategyId, trade: execution.trade });
+              completedTrades.push(execution.trade);
+              levelExecutions.push({
+                level: breakout.pending.price,
+                signalKey: execution.trade.signalKey,
+                state: "EVALUATED",
+                reason: "Verified virtual open/close round trip recorded for this level.",
+                verifiedVirtualExecution: virtualTradeSummary(
+                  execution.trade,
+                  readSizingAccountContext(snapshot, accountId, accountObservedAt),
+                  bertoSettings,
+                ),
+              });
+            } else {
+              levelExecutions.push({
+                level: breakout.pending.price,
+                signalKey: levelKey,
+                state: "WAIT_DATA",
+                reason: execution.reason,
+              });
             }
           }
-          else {
-            state = "WAIT_DATA";
-            reason = execution.reason;
+          state = completedTrades.length > 0 ? "EVALUATED" : "WAIT_DATA";
+          reason = completedTrades.length > 0
+            ? `Verified Berto executions were evaluated for ${completedTrades.length} of ${breakouts.length} pending level(s); each other level retains its own status.`
+            : "Berto has pending levels; each level is awaiting its own verified breakout and execution evidence.";
+          if (isRecord(evaluation.result)) {
+            strategyResult = {
+              ...evaluation.result,
+              levelExecutions,
+              verifiedVirtualExecutions: completedTrades.map((trade) => virtualTradeSummary(trade)),
+            };
           }
         }
         strategies.push({
@@ -1033,10 +1183,32 @@ export class StrategyDemoCycleService {
     provenance["previousSession"] = previousSession
       ? { date: request.previousSessionDate, value: previousSession, source: "MT5_NATIVE_M1" }
       : { date: request.previousSessionDate, state: "WAIT_DATA", reason: previousSessionIssue };
+    const verifiedSizingContext = readSizingAccountContext(snapshot, accountId, accountObservedAt);
+    provenance["accountContext"] = verifiedSizingContext
+      ? {
+          state: "READY",
+          ...verifiedSizingContext,
+          source: "MT5_ACCOUNT_SNAPSHOT",
+          evidence: "Current bridge snapshot identity and account mode were verified with balance, currency, free margin and observation time.",
+        }
+      : {
+          state: "WAIT_DATA",
+          reason: "Current verified DEMO account context is incomplete or stale; no static capital was used.",
+        };
     provenance["execution"] = {
       enabled: false,
       liveEnabled: false,
       decisionInfluence: false,
+      accountContext: verifiedSizingContext
+        ? {
+            accountId: verifiedSizingContext.accountId,
+            currency: verifiedSizingContext.currency,
+            balance: verifiedSizingContext.balance,
+            freeMargin: verifiedSizingContext.freeMargin,
+            observedAt: verifiedSizingContext.timestamp,
+            verified: true,
+          }
+        : { state: "WAIT_DATA" },
       blocker: virtualTrades.length > 0
         ? null
         : "No verified licensed historical Berto executable bid/ask and USD contract closed round trip was recorded.",
@@ -1077,6 +1249,9 @@ export class StrategyDemoCycleService {
     request: DemoCycleRequest;
     bertoBreakout?: BertoBreakoutCandidate;
     nativeM1Candles: NormalizedNativeCandle[];
+    settings?: Partial<BertoSettings>;
+    accountSnapshot?: AccountSnapshot;
+    accountObservedAt?: string;
   }): Promise<
     { state: "READY"; trade: VirtualRoundTrip }
     | { state: "WAIT_DATA"; reason: string }
@@ -1089,6 +1264,17 @@ export class StrategyDemoCycleService {
     }
     if (input.symbol !== "US500") {
       return { state: "WAIT_DATA", reason: "Berto executable-history replay is restricted to US500." };
+    }
+    const accountContext = readSizingAccountContext(
+      input.accountSnapshot,
+      input.accountId,
+      input.accountObservedAt,
+    );
+    if (!accountContext) {
+      return {
+        state: "WAIT_DATA",
+        reason: "Berto sizing requires a freshly verified current account balance, USD currency, free margin and timestamp; initial-capital fallback is prohibited.",
+      };
     }
     const signalKey = createBertoVirtualTradeSignalKey({
       accountId: input.accountId,
@@ -1114,6 +1300,8 @@ export class StrategyDemoCycleService {
         from: breakout.pending.firstTouchedAt!,
         to: input.request.to,
         now: input.cycleAt,
+        accountContext,
+        settings: input.settings,
       });
     } catch {
       return { state: "WAIT_DATA", reason: "Configured Berto historical execution source failed closed." };
@@ -1134,6 +1322,8 @@ export class StrategyDemoCycleService {
       now: input.cycleAt,
       signalKey,
       pending: breakout.pending,
+      accountContext,
+      settings: input.settings,
       initialCapital: sourceResult.initialCapital,
     });
     if (replay.state !== "READY") return replay;
@@ -1331,47 +1521,91 @@ function verifiedProviderValuesMatch(
 interface BertoBreakoutCandidate {
   side: "BUY" | "SELL";
   pending: BertoLevelState;
+  settings?: Partial<BertoSettings>;
 }
 
 export function readBertoBreakout(
   result: object | undefined,
 ): BertoBreakoutCandidate | undefined {
-  if (!result || !isRecord(result)) return undefined;
+  return readBertoBreakouts(result)[0];
+}
+
+export function readBertoConformityBlockers(result: object | undefined): string[] {
+  if (!result || !isRecord(result)) return [];
+  const plan = result["plan"];
+  if (!isRecord(plan) || !Array.isArray(plan["conformityBlockers"])) return [];
+  return plan["conformityBlockers"]
+    .filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+}
+
+export function readBertoBreakouts(
+  result: object | undefined,
+): BertoBreakoutCandidate[] {
+  if (!result || !isRecord(result)) return [];
   const touches = result["touches"];
   const plan = result["plan"];
-  if (!Array.isArray(touches) || !isRecord(plan)) return undefined;
+  if (!Array.isArray(touches) || !isRecord(plan)
+    || readBertoConformityBlockers(result).length > 0) return [];
   const direction = plan["direction"];
-  if (direction !== "LONG" && direction !== "SHORT") return undefined;
-  const touch = touches.find((candidate) =>
-    isRecord(candidate) && candidate["state"] === "PENDING_BREAKOUT",
-  );
-  if (!isRecord(touch) || !positive(touch["price"] as number)
-    || typeof touch["firstTouchedAt"] !== "string"
-    || !Number.isFinite(Date.parse(touch["firstTouchedAt"]))
-    || !isRecord(touch["order"])) return undefined;
-  const order = touch["order"];
-  if (order["direction"] !== direction || order["kind"] !== "STOP"
-    || !positive(order["entryStop"] as number)
-    || !positive(order["stopLoss"] as number)
-    || !positive(order["trailingDistancePoints"] as number)
-    || !positive(order["riskPercent"] as number)) return undefined;
-  return {
-    side: direction === "LONG" ? "BUY" : "SELL",
-    pending: {
-      price: touch["price"] as number,
-      state: "PENDING_BREAKOUT",
-      firstTouchedAt: touch["firstTouchedAt"],
-      order: {
-        direction,
-        kind: "STOP",
-        entryStop: order["entryStop"] as number,
-        stopLoss: order["stopLoss"] as number,
-        takeProfit: null,
-        trailingDistancePoints: order["trailingDistancePoints"] as number,
-        riskPercent: order["riskPercent"] as number,
+  if (direction !== "LONG" && direction !== "SHORT") return [];
+  const settings = isRecord(plan["settings"])
+    ? plan["settings"] as Partial<BertoSettings>
+    : undefined;
+  const candidates: BertoBreakoutCandidate[] = [];
+  const seenPrices = new Set<number>();
+  for (const touch of touches) {
+    if (!isRecord(touch) || touch["state"] !== "PENDING_BREAKOUT"
+      || !positive(touch["price"] as number)
+      || typeof touch["firstTouchedAt"] !== "string"
+      || !Number.isFinite(Date.parse(touch["firstTouchedAt"]))
+      || !isRecord(touch["order"])) continue;
+    const order = touch["order"];
+    if (seenPrices.has(touch["price"] as number)
+      || order["direction"] !== direction || order["kind"] !== "STOP"
+      || !positive(order["entryStop"] as number)
+      || !positive(order["stopLoss"] as number)
+      || !nonNegative(order["trailingDistancePoints"] as number)
+      || typeof order["riskPercent"] !== "number"
+      || !Number.isFinite(order["riskPercent"])
+      || order["riskPercent"] < 0
+      || order["riskPercent"] > BERTO_RULES.riskPerTradePct
+      || !positive(order["fixedLots"] as number)
+      || !positive(order["maximumLots"] as number)
+      || !positive(order["stopPoints"] as number)
+      || !(order["takeProfit"] === null || positive(order["takeProfit"] as number))) continue;
+    const sign = direction === "LONG" ? 1 : -1;
+    const expectedEntry = (touch["price"] as number) + sign * BERTO_RULES.breakoutPoints;
+    const stopPoints = order["stopPoints"] as number;
+    if (Math.abs((order["entryStop"] as number) - expectedEntry) > 1e-8
+      || (order["trailingDistancePoints"] === 0
+        ? Math.abs((order["takeProfit"] as number) - ((touch["price"] as number) + sign * 30)) > 1e-8
+        : order["takeProfit"] !== null)
+      || Math.abs((order["stopLoss"] as number) - ((order["entryStop"] as number) - sign * stopPoints)) > 1e-8) continue;
+    seenPrices.add(touch["price"] as number);
+    const validatedOrder: BertoOrders = {
+      direction,
+      kind: "STOP",
+      entryStop: order["entryStop"] as number,
+      stopLoss: order["stopLoss"] as number,
+      takeProfit: order["takeProfit"] as number | null,
+      trailingDistancePoints: order["trailingDistancePoints"] as number,
+      riskPercent: order["riskPercent"] as number,
+      fixedLots: order["fixedLots"] as number,
+      maximumLots: order["maximumLots"] as number,
+      stopPoints,
+    };
+    candidates.push({
+      side: direction === "LONG" ? "BUY" : "SELL",
+      pending: {
+        price: touch["price"] as number,
+        state: "PENDING_BREAKOUT",
+        firstTouchedAt: touch["firstTouchedAt"],
+        order: validatedOrder,
       },
-    },
-  };
+      settings,
+    });
+  }
+  return candidates;
 }
 
 export function hasConfirmedBreakoutCandle(
@@ -1380,9 +1614,11 @@ export function hasConfirmedBreakoutCandle(
 ): boolean {
   const order = breakout.pending.order!;
   const firstTouchAt = Date.parse(breakout.pending.firstTouchedAt!);
+  if (!Number.isFinite(firstTouchAt)) return false;
+  const firstTouchMinute = Math.floor(firstTouchAt / 60_000) * 60_000;
   return candles.some((candle) => {
     const candleAt = Date.parse(candle.timestamp);
-    if (!Number.isFinite(candleAt) || candleAt <= firstTouchAt) return false;
+    if (!Number.isFinite(candleAt) || candleAt < firstTouchMinute) return false;
     return order.direction === "LONG"
       ? candle.high >= order.entryStop
       : candle.low <= order.entryStop;
@@ -1465,7 +1701,11 @@ function isNySessionWithinBertoWindow(
   return Number.isFinite(minute) && minute >= 570 && minute < (kind === "HALF_DAY" ? 775 : 955);
 }
 
-function virtualTradeSummary(trade: VirtualRoundTrip): Record<string, unknown> {
+function virtualTradeSummary(
+  trade: VirtualRoundTrip,
+  accountContext?: ReturnType<typeof readSizingAccountContext>,
+  settings?: Partial<BertoSettings>,
+): Record<string, unknown> {
   return {
     state: "RECORDED",
     signalKey: trade.signalKey,
@@ -1480,33 +1720,32 @@ function virtualTradeSummary(trade: VirtualRoundTrip): Record<string, unknown> {
     fees: trade.fees,
     netPnl: trade.netPnl,
     measurement: trade.measurement,
+    sizingContext: {
+      accountId: accountContext?.accountId,
+      currency: trade.measurement.currency,
+      balanceAtSizing: trade.measurement.accountBalanceAtSizing,
+      freeMarginAtSizing: accountContext?.freeMargin,
+      observedAt: accountContext?.timestamp,
+      verified: accountContext?.verified === true,
+      riskAmount: trade.measurement.riskAmount,
+      settings,
+    },
     priceEvidence: "PERSISTED_VERIFIED_OPEN_AND_CLOSE",
     brokerOrderSubmitted: false,
   };
 }
 
 function createConfiguredQqqSource() {
-  const endpoint = process.env["DEMO_QQQ_DAILY_ENDPOINT"];
-  const evidence = process.env["DEMO_QQQ_VERIFICATION_EVIDENCE"];
-  const configured = endpoint && evidence
-    && process.env["DEMO_QQQ_LICENSED"] === "true"
-    && process.env["DEMO_QQQ_VERIFIED"] === "true"
-    ? {
-        endpoint,
-        source: "INVESTING_COM" as const,
-        licensed: true as const,
-        verified: true as const,
-        verificationEvidence: evidence,
-        cacheTtlMs: positiveInteger(process.env["DEMO_QQQ_CACHE_TTL_MS"], 60_000),
-      } satisfies InvestingQqqFeedConfiguration
-    : undefined;
-  return createQqqPreviousDailySource(configured, async (explicitEndpoint) => {
+  return createConfiguredGuideQqqSource(async (explicitEndpoint) => {
     const response = await fetch(explicitEndpoint, {
       headers: { accept: "application/json" },
       redirect: "error",
       signal: AbortSignal.timeout(5_000),
     });
-    if (!response.ok) throw new Error(`Configured feed returned HTTP ${response.status}.`);
+    if (!response.ok) throw new Error(`Selected provider returned HTTP ${response.status}.`);
+    if (["stooq.com", "www.alphavantage.co"].includes(new URL(explicitEndpoint).hostname)) {
+      return response.text();
+    }
     return response.json() as Promise<unknown>;
   });
 }
@@ -1534,6 +1773,24 @@ export function validateDemoCycleRequest(request: DemoCycleRequest): void {
   }
   if (request.previousSessionKind !== "REGULAR" && request.previousSessionKind !== "HALF_DAY") {
     throw new Error("Explicit previousSessionKind must be REGULAR or HALF_DAY.");
+  }
+  const sessions = resolveNyseSessions(request.sessionDate);
+  if (sessions.state !== "READY") {
+    throw new Error(`WAIT_DATA: ${sessions.reason}`);
+  }
+  if (sessions.current.kind !== request.sessionKind) {
+    throw new Error(`sessionKind does not match NYSE calendar (${sessions.current.kind}).`);
+  }
+  if (sessions.previous.date !== request.previousSessionDate
+    || sessions.previous.kind !== request.previousSessionKind) {
+    throw new Error(
+      `Previous-session fields do not match NYSE calendar; expected ${sessions.previous.date} ${sessions.previous.kind}.`,
+    );
+  }
+  const expectedFrom = sessions.previous.openAt;
+  const expectedTo = sessionLastM1At(sessions.previous);
+  if (request.previousSessionFrom !== expectedFrom || request.previousSessionTo !== expectedTo) {
+    throw new Error("previousSessionFrom/previousSessionTo must match the calendar's complete NYSE M1 session, including New York DST.");
   }
 }
 
@@ -1592,8 +1849,41 @@ function positiveInteger(value: string | undefined, fallback: number): number {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function readSizingAccountContext(
+  snapshot: AccountSnapshot | undefined,
+  accountId: string,
+  checkedAt?: string,
+): { accountId: string; currency: string; balance: number; freeMargin: number; timestamp: string; verified: true } | undefined {
+  if (!snapshot
+    || snapshot.externalAccountId !== accountId
+    || snapshot.accountIdentityVerified !== true
+    || snapshot.currency !== "USD"
+    || !positive(snapshot.balance)
+    || typeof snapshot.freeMargin !== "number"
+    || !Number.isFinite(snapshot.freeMargin)
+    || snapshot.freeMargin < 0
+    || typeof snapshot.observedAt !== "string"
+    || !isUtcIso(snapshot.observedAt)) return undefined;
+  const observedAt = Date.parse(snapshot.observedAt);
+  const checkedAtMs = checkedAt ? Date.parse(checkedAt) : NaN;
+  if (!Number.isFinite(checkedAtMs) || observedAt > checkedAtMs
+    || checkedAtMs - observedAt > 60_000) return undefined;
+  return {
+    accountId,
+    currency: snapshot.currency,
+    balance: snapshot.balance,
+    freeMargin: snapshot.freeMargin,
+    timestamp: snapshot.observedAt,
+    verified: true,
+  };
+}
+
 function positive(value: number): boolean {
   return Number.isFinite(value) && value > 0;
+}
+
+function nonNegative(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

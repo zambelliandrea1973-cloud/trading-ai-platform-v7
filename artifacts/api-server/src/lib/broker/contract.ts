@@ -1,6 +1,8 @@
 export type BrokerProvider = "axi";
-export type BrokerVenue = "mt5";
+export type BrokerVenue = "mt4" | "mt5";
 export type TradingMode = "paper" | "live";
+export type BrokerAccountEnvironment = "DEMO" | "REAL" | "UNKNOWN";
+export type BrokerTerminalType = "MT4" | "MT5" | "UNKNOWN";
 
 export type BrokerCapability = "quotes" | "account" | "positions" | "orders" | "history";
 export type BrokerDataEndpoint = "quotes" | "account" | "positions" | "history";
@@ -52,10 +54,24 @@ export interface VerifiedBrokerSymbol {
 }
 
 export interface NativeCandleProvenance {
-  source: "mt5-terminal";
+  source: "mt4-terminal" | "mt5-terminal";
   dataType: "native-rates";
   retrievedAt: string;
   bridgeVersion?: string;
+}
+
+export interface AccountQuoteProvenance {
+  source: "mt4-terminal" | "mt5-terminal";
+  dataType: "executable-quote";
+  retrievedAt: string;
+}
+
+export interface NormalizedAccountScopedQuote extends NormalizedQuote {
+  accountId: string;
+  brokerSymbol: string;
+  terminalType: "MT4" | "MT5";
+  accountEnvironment: BrokerAccountEnvironment;
+  provenance: AccountQuoteProvenance;
 }
 
 export interface NormalizedNativeCandle {
@@ -82,7 +98,21 @@ export interface NormalizedM1Candle {
   close: number;
 }
 export interface NormalizedPosition { externalId: string; symbol: string; side: "buy" | "sell"; volume: number; openPrice: number; stopLoss?: number; takeProfit?: number; openedAt: string; }
-export interface AccountSnapshot { externalAccountId?: string; balance: number; equity: number; margin?: number; freeMargin?: number; currency: string; }
+export interface AccountSnapshot {
+  externalAccountId?: string;
+  balance: number;
+  equity: number;
+  margin?: number;
+  freeMargin?: number;
+  currency: string;
+  /** UNKNOWN unless the terminal freshly attests identity, terminal and account mode. */
+  accountEnvironment?: BrokerAccountEnvironment;
+  terminalType?: BrokerTerminalType;
+  accountIdentityVerified?: boolean;
+  observedAt?: string;
+  pointValuePerUnit?: number;
+  pointValueCurrency?: string;
+}
 export interface NormalizedHistoryEntry { externalId: string; symbol: string; side: "buy" | "sell"; volume: number; openPrice: number; closePrice?: number; profit?: number; currency?: string; openedAt: string; closedAt?: string; status: "open" | "closed" | "cancelled"; }
 
 export interface BrokerOrderRequest extends BrokerAccountScope {
@@ -93,6 +123,42 @@ export interface BrokerOrderRequest extends BrokerAccountScope {
   takeProfit?: number;
   clientProposalId: string;
 }
+
+export interface DemoBrokerOrderRequest extends BrokerOrderRequest {
+  requestedMode: "DEMO";
+  expectedAccountId: string;
+  expectedTerminalType: "MT4" | "MT5";
+  expectedPrice: number;
+}
+
+export interface VerifiedDemoOrderContext {
+  accountId: string;
+  brokerSymbol: string;
+  bid: number;
+  ask: number;
+  quoteAt: string;
+  pointValuePerUnit: number;
+  currency: string;
+  marginRequiredPerLot: number;
+  minimumLot: number;
+  lotStep: number;
+  maximumLot: number;
+}
+
+export interface DemoOrderAuthorization {
+  authorized: true;
+  authorizationId: string;
+  settingsHash: string;
+  maxPriceDeviation: number;
+  authorizedAt: string;
+  expiresAt: string;
+}
+
+export type DemoOrderAuthorizer = (
+  request: DemoBrokerOrderRequest,
+  freshAccount: AccountSnapshot,
+  verifiedContext: VerifiedDemoOrderContext,
+) => Promise<DemoOrderAuthorization | undefined>;
 
 export interface BrokerAdapter {
   readonly provider: BrokerProvider;

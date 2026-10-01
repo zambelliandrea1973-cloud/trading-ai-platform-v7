@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   BERTO_RULES,
+  DEFAULT_BERTO_SETTINGS,
   buildBertoOrders,
   buildLevels,
   calculateRiskSizedLots,
@@ -12,6 +13,7 @@ import {
   evaluateBertoPositionExit,
   evaluateFirstTouch,
   fillBertoPending,
+  validateBertoSettings,
 } from "../src/lib/bertoGoldenSetup";
 import {
   buildComparisonSnapshot,
@@ -30,6 +32,7 @@ test("v4.50 keeps the existing QQQ source and SHADOW-only configuration", () => 
   assert.equal(BERTO_RULES.regularForcedExit, "15:55");
   assert.equal(BERTO_RULES.halfDayForcedExit, "12:55");
   assert.equal(BERTO_RULES.initialStopPoints, 13);
+  assert.equal(BERTO_RULES.trailingMinimumStepPoints, 0.2);
   assert.equal(BERTO_RULES.maximumDistanceFromOpenPoints, 50);
   assert.equal(BERTO_RULES.mode, "SHADOW");
   assert.equal(BERTO_RULES.executionEnabled, false);
@@ -59,6 +62,13 @@ test("suffix extraction and direction-aware circular de-clustering match v4.50",
   assert.deepEqual(declusterSuffixes([61, 69], "SHORT"), [69]);
   assert.deepEqual(declusterSuffixes([98, 3], "LONG"), [3]);
   assert.deepEqual(declusterSuffixes([98, 3], "SHORT"), [98]);
+  const sourceConfirmedRule = createBertoDailyPlan(
+    { open: 724, high: 737.69, low: 724.61, close: 735 },
+    7_529.55,
+    { previousSession: calm },
+  );
+  assert.deepEqual(sourceConfirmedRule.validSuffixes, [61]);
+  assert.deepEqual(sourceConfirmedRule.conformityBlockers, []);
 });
 
 test("level grid retains only levels within fifty points of the US500 open", () => {
@@ -70,7 +80,7 @@ test("level grid retains only levels within fifty points of the US500 open", () 
   assert(levels.every((x) => x.distanceFromOpen <= 50));
 });
 
-test("previous-session range is fail-closed and 1.3 percent is blocked", () => {
+test("previous-session range blocks only above 1.3 percent and can be disabled", () => {
   const missing = createBertoDailyPlan(green, 7_529.55, {
     previousSession: { ...calm, complete: false },
   });
@@ -79,7 +89,18 @@ test("previous-session range is fail-closed and 1.3 percent is blocked", () => {
     previousSession: { high: 5_065, low: 5_000, close: 5_000, complete: true },
   });
   assert.equal(threshold.previousSessionRangePct, 1.3);
-  assert.equal(threshold.suspensionReason, "PREVIOUS_SESSION_RANGE_TOO_HIGH");
+  assert.equal(threshold.active, true);
+  assert.equal(threshold.conformityBlockers.some((item) => item.includes("exact 1.3%")), true);
+  const above = createBertoDailyPlan(green, 7_529.55, {
+    previousSession: { high: 5_065.01, low: 5_000, close: 5_000, complete: true },
+  });
+  assert.equal(above.suspensionReason, "PREVIOUS_SESSION_RANGE_TOO_HIGH");
+  const disabled = createBertoDailyPlan(green, 7_529.55, {
+    previousSession: { ...calm, complete: false },
+    settings: { maximumPreviousRangePct: 0, maximumDistanceFromOpenPoints: 0 },
+  });
+  assert.equal(disabled.active, true);
+  assert.ok(disabled.levels.some((level) => level.distanceFromOpen > 50));
   assert.equal(
     createBertoDailyPlan(green, 7_529.55, { previousSession: calm }).active,
     true,
@@ -133,8 +154,27 @@ test("opening-minute touch is discarded; valid approach arms breakout at plus ei
     stopLoss: 7_513,
     takeProfit: null,
     trailingDistancePoints: 25,
-    riskPercent: 2,
+    riskPercent: 1,
+    fixedLots: 0.01,
+    maximumLots: 50,
+    stopPoints: 13,
   });
+});
+
+test("canonical Berto settings are prudent by default and optional modes validate", () => {
+  assert.equal(DEFAULT_BERTO_SETTINGS.riskPercent, 1);
+  assert.equal(DEFAULT_BERTO_SETTINGS.maximumLots, 50);
+  const fixedTp = buildBertoOrders(7_518, "LONG", {
+    riskPercent: 0,
+    fixedLots: 0.2,
+    trailingDistancePoints: 0,
+  });
+  assert.equal(fixedTp.stopLoss, 7_513);
+  assert.equal(fixedTp.takeProfit, 7_548);
+  assert.equal(fixedTp.riskPercent, 0);
+  assert.equal(validateBertoSettings({ maximumLots: 50.01 }).valid, false);
+  assert.equal(validateBertoSettings({ dataSource: "INVENTED" }).valid, false);
+  assert.equal(validateBertoSettings({ confirmedSuffixes: [1, 2] }).valid, false);
 });
 
 test("SHORT approach must come from above and a breakout cannot fill on the touch candle", () => {
@@ -234,6 +274,18 @@ test("trailing uses closed M1 candles, activates beyond level plus twenty and ha
     at: "2026-09-24T13:34:00Z",
   });
   assert.equal(trailed.currentStop, 7_518);
+  const smallImprovement = evaluateBertoPositionExit(open, {
+    low: 7_520,
+    high: 7_539,
+    at: "2026-09-24T13:33:00Z",
+  });
+  assert.equal(smallImprovement.currentStop, 7_514);
+  const belowSourceStep = evaluateBertoPositionExit(open, {
+    low: 7_520,
+    high: 7_538.1,
+    at: "2026-09-24T13:33:00Z",
+  });
+  assert.equal(belowSourceStep.currentStop, 7_513);
   const stopped = evaluateBertoPositionExit(trailed, {
     low: 7_518,
     high: 7_540,
@@ -243,10 +295,50 @@ test("trailing uses closed M1 candles, activates beyond level plus twenty and ha
   assert.equal(stopped.pnlPoints, -8);
 });
 
-test("risk sizing uses strategy balance, floors to lot step and rejects dangerous minimum lot", () => {
+test("TrailDistPts zero restores TP30 beyond the level and disables trailing", () => {
+  const settings = { trailingDistancePoints: 0 };
+  const pending = evaluateFirstTouch(
+    { price: 7_518, state: "ARMED" },
+    {
+      low: 7_517,
+      high: 7_519,
+      previousClose: 7_516,
+      at: "2026-09-24T13:31:00Z",
+    },
+    "LONG",
+    "REGULAR",
+    settings,
+  );
+  const open = fillBertoPending(pending, {
+    low: 7_518,
+    high: 7_526,
+    at: "2026-09-24T13:32:00Z",
+  });
+  assert.equal(open.order?.takeProfit, 7_548);
+  const closed = evaluateBertoPositionExit(open, {
+    low: 7_530,
+    high: 7_548,
+    at: "2026-09-24T13:33:00Z",
+  });
+  assert.equal(closed.state, "CLOSED_TAKE_PROFIT");
+  assert.equal(closed.exitPrice, 7_548);
+});
+
+test("risk sizing defaults to one percent, floors to lot step and rejects dangerous minimum lot", () => {
   assert.equal(
     calculateRiskSizedLots({
       balance: 5_000,
+      riskPerLot: 50,
+      minimumLot: 0.01,
+      lotStep: 0.01,
+      brokerMaximumLot: 100,
+    }),
+    1,
+  );
+  assert.equal(
+    calculateRiskSizedLots({
+      balance: 5_000,
+      riskPercent: 2,
       riskPerLot: 50,
       minimumLot: 0.01,
       lotStep: 0.01,

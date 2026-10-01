@@ -1,0 +1,852 @@
+//+------------------------------------------------------------------+
+//|                                        BreakoutQQQ_v450.mq4       |
+//|  Strategia Breakout QQQ - v4.50: filtro volatilità, trailing stop, |
+//|  size calcolata sul rischio % del conto                            |
+//|  VERSIONE AUTOMATICA: scarica da internet i dati giornalieri QQQ   |
+//|                                                                    |
+//|  Ogni sera dopo la chiusura USA (dalle 23:00 italiane) scarica la  |
+//|  candela giornaliera del QQQ e la usa per la seduta successiva.    |
+//|  Orari agganciati a Wall Street: dall'apertura (09:30 New York =    |
+//|  15:30 italiane, 14:30 nelle settimane di sfasamento dell'ora      |
+//|  legale) fino a 5 minuti prima della chiusura (21:55 italiane,     |
+//|  20:55 nelle settimane di sfasamento, 5 minuti prima della chiusura |
+//|  anticipata nelle mezze giornate). Lunedì-venerdì, festività USA   |
+//|  escluse.                                                          |
+//|                                                                    |
+//|  Regole: long solo se la candela QQQ è verde, short solo se rossa.  |
+//|  Livelli = prezzi S&P 500 che finiscono con i centesimi di High e   |
+//|  Low del QQQ, ogni 100 pt. Se distano < 10: il più basso nei giorni |
+//|  LONG, il più alto nei giorni SHORT.                               |
+//|  Dall'apertura USA primo tocco del livello (tocco nella prima       |
+//|  candela della seduta = livello scartato). Arrivo dal basso -> long, dall'alto ->  |
+//|  short. Ingresso quando il prezzo supera il livello di 8 punti,     |
+//|  stop a StopPts punti dall'ingresso (13 = backtest).               |
+//|  v4.50 - uscita: nessun take profit fisso; trailing stop sulle     |
+//|  candele M1 chiuse: lo stop segue il massimo (long) / minimo       |
+//|  (short) raggiunto a TrailDistPts punti (25). Lo stop iniziale     |
+//|  resta fermo finché il prezzo non supera il livello di +20 punti.  |
+//|  Con TrailDistPts = 0 torna il TP fisso a 30 punti come v4.41.     |
+//|  v4.50 - filtro volatilità: nessun trade se il range della seduta  |
+//|  USA di ieri (massimo - minimo, 09:30-16:00 New York) supera       |
+//|  MaxPrevRangePct % della chiusura (1,3). Calcolato dalle candele M1|
+//|  del grafico.                                                      |
+//|  v4.50 - size: RiskPercent % del saldo rischiato sullo stop di     |
+//|  ogni trade (lotti = saldo x rischio / (stop + spread) / valore    |
+//|  del punto). Con RiskPercent = 0 usa i lotti fissi "Lots".         |
+//|  Un trade per livello. Chiusura forzata 5 minuti prima della chiusura USA. |
+//|  Filtro distanza: solo livelli entro MaxDistPts punti dal prezzo   |
+//|  di apertura della seduta USA (50 = backtest).                      |
+//|  Connessione: stop e take profit stanno sul server del broker; dopo |
+//|  un'interruzione il bot attende 90 secondi, ricostruisce la giornata|
+//|  dallo storico e NON insegue rotture avvenute mentre era offline.   |
+//|                                                                    |
+//|  IMPORTANTE: in MT4 abilitare Strumenti > Opzioni > Expert         |
+//|  Advisors > "Consenti WebRequest per gli URL elencati" e aggiungere |
+//|  l'indirizzo del sito dati: https://query1.finance.yahoo.com       |
+//|                                                                    |
+//|  Da usare su un grafico M1 dell'S&P 500 (es. US500 / SPX500).      |
+//|  v4.41: corretto il download all'avvio tra le 21:55 e le 22:00      |
+//|  italiane (poteva salvare una candela QQQ non ancora definitiva).   |
+//|  v4.50: filtro range di ieri, trailing stop, size a rischio %.     |
+//|  Nota: il range di ieri usa l'orario del server convertito con lo  |
+//|  scarto attuale; nella prima seduta dopo il cambio d'ora del broker|
+//|  la finestra di ieri può risultare spostata di un'ora (effetto     |
+//|  trascurabile, pochi giorni l'anno).                               |
+//|  PRIMA DI USARLO CON SOLDI VERI: prova in demo.                    |
+//+------------------------------------------------------------------+
+#property strict
+#property copyright "Strategia Breakout QQQ"
+#property version   "4.50"
+#property description "Dati QQQ automatici - filtro volatilità, trailing stop, rischio %"
+
+//--- OPERATIVITA'
+input double RiskPercent = 2.0;    // Rischio per trade in % del saldo (0 = usa i lotti fissi qui sotto)
+input double Lots        = 1.0;    // Lotti fissi per trade (usati solo se RiskPercent = 0)
+input double MaxLots     = 50.0;   // Limite massimo di lotti per trade (sicurezza)
+input double StopPts     = 13.0;   // Stop loss in punti dall'ingresso (13 = come nel backtest)
+input double TrailDistPts= 25.0;   // Trailing: distanza dello stop dal massimo/minimo raggiunto (0 = TP fisso a 30 punti come v4.41)
+input double MaxPrevRangePct = 1.3;// Nessun trade se il range della seduta USA di ieri supera questa % della chiusura (0 = nessun filtro)
+input double MaxDistPts  = 50.0;   // Opera solo sui livelli entro X punti dall'apertura USA (0 = nessun filtro)
+
+//--- FONTE DATI QQQ
+input int    DataSource  = 0;      // Fonte dati: 0 = Yahoo Finance, 1 = Stooq, 2 = Alpha Vantage (serve chiave gratuita)
+input string AlphaVantageKey = ""; // Chiave Alpha Vantage (solo se DataSource = 2)
+input string US_Holidays = "2026.11.26;2026.12.25;2027.01.01;2027.01.18;2027.02.15;2027.03.26;2027.05.31;2027.06.18;2027.07.05;2027.09.06;2027.11.25;2027.12.24"; // Festività borsa USA (AAAA.MM.GG separate da ;)
+input string US_HalfDays = "2026.11.27;2026.12.24;2027.11.26"; // Mezze giornate USA, chiusura alle 13:00 New York (AAAA.MM.GG separate da ;)
+
+//--- Parametri fissi della strategia (modificabili solo nel codice)
+#define BreakoutPts          8.0    // ingresso quando il prezzo supera il livello di 8 punti
+#define TargetPts            30.0   // take profit (solo con TrailDistPts = 0): 30 punti oltre il livello (+22 dall'ingresso)
+#define TrailMinStepPts      0.2    // trailing: sposta lo stop solo se migliora di almeno 0,2 punti
+#define StartHourET          9      // inizio operatività: apertura USA 09:30 New York
+#define StartMinuteET        30
+#define EndHourET            15     // chiusura forzata: 15:55 New York (5 minuti prima della chiusura)
+#define EndMinuteET          55
+#define HalfEndHourET        12     // mezze giornate: 12:55 New York (5 minuti prima della chiusura delle 13:00)
+#define HalfEndMinuteET      55
+#define FetchHourET          17     // download dei dati QQQ dalle 17:00 New York (= 23:00 italiane)
+#define RetryMinutes         15     // se i dati non sono ancora aggiornati riprova ogni 15 minuti
+#define Magic                260926
+#define SlippagePoints       30     // slippage massimo (Point del broker)
+#define MaxChasePts          2.0    // non entrare se il prezzo è già oltre 2 punti dall'ingresso
+#define MaxSpreadPts         2.0    // non entrare se lo spread supera 2 punti
+#define AutoTimeZone         true   // orari calcolati dall'ora del server (ora legale EU e USA)
+#define ServerMinusCET_Hours 1      // usato solo nello Strategy Tester (ora server - ora italiana)
+
+//+------------------------------------------------------------------+
+#define MAXLV 64
+double   gLevel[MAXLV];
+bool     gUsed[MAXLV];     // livello già toccato oggi
+int      gSide[MAXLV];     // 0 nessun setup, 1 long in attesa, -1 short in attesa
+bool     gDone[MAXLV];     // ingresso eseguito o annullato
+int      gNLv      = 0;
+
+datetime gDayKey   = 0;    // giorno di borsa (data New York) per cui sono costruiti i livelli
+double   gOpenPx   = 0;    // prezzo di apertura della seduta USA di oggi (open della prima candela M1)
+bool     gDataOK   = false;
+int      gColor    = 0;    // 1 verde (solo long), -1 rossa (solo short), 0 nessun trade
+int      gSfx[2];
+int      gNSfx     = 0;
+string   gMsg      = "";
+
+// ultima candela QQQ scaricata
+datetime qDate=0; double qO=0,qC=0,qH=0,qL=0;
+datetime gLastFetch=0;     // ultimo tentativo di download (ora server)
+string   gFetchMsg="nessun download ancora";
+datetime gHol[64]; int gNHol=0;
+datetime gHalf[32]; int gNHalf=0;
+bool     gAlerted=false;
+bool     gForceFetch=true;  // primo download subito dopo l'avvio (per verificare che funzioni)
+datetime gLastTickLocal=0; // ora del PC dell'ultimo tick ricevuto
+datetime gResyncAt=0;      // se >0: risincronizzazione in corso, nessun nuovo trade fino a quest'ora (ora PC)
+bool     gWasOffline=false;
+#define ResyncSeconds 90   // attesa dopo una riconnessione per scaricare lo storico mancante
+// v4.50: filtro range della seduta USA precedente
+double   gPrevH=0, gPrevL=0, gPrevC=0, gPrevRangePct=-1;   // -1 = non calcolabile (storico M1 insufficiente)
+datetime gPrevDay=0;
+bool     gRangeOK=false;
+datetime gLastTrailBar=0;  // ultima candela M1 su cui è stato aggiornato il trailing
+
+//+------------------------------------------------------------------+
+//| Tempo                                                             |
+//+------------------------------------------------------------------+
+datetime MakeTime(int y,int m,int d,int h,int mi)
+{
+   return StrToTime(StringFormat("%04d.%02d.%02d %02d:%02d",y,m,d,h,mi));
+}
+datetime LastSunday(int y,int m)
+{
+   datetime nextMonth = (m==12) ? MakeTime(y+1,1,1,0,0) : MakeTime(y,m+1,1,0,0);
+   datetime lastDay   = nextMonth - 86400;
+   return lastDay - TimeDayOfWeek(lastDay)*86400;
+}
+bool IsEUDst(datetime gmt)
+{
+   int y = TimeYear(gmt);
+   return (gmt >= LastSunday(y,3)+3600 && gmt < LastSunday(y,10)+3600);
+}
+datetime ServerToCET(datetime srv)
+{
+   if(!AutoTimeZone || IsTesting())
+      return srv - ServerMinusCET_Hours*3600;
+   int off = (int)(MathRound((double)(TimeCurrent()-TimeGMT())/900.0)*900.0); // server - GMT
+   datetime gmt = srv - off;
+   return gmt + (IsEUDst(gmt) ? 7200 : 3600);
+}
+datetime FirstSunday(int y,int m)
+{
+   datetime d=MakeTime(y,m,1,0,0);
+   return d + ((7-TimeDayOfWeek(d))%7)*86400;
+}
+// ora legale USA: dalla 2a domenica di marzo (07:00 UTC) alla 1a domenica di novembre (06:00 UTC)
+bool IsUSDst(datetime gmt)
+{
+   int y=TimeYear(gmt);
+   return (gmt >= FirstSunday(y,3)+7*86400+7*3600 && gmt < FirstSunday(y,11)+6*3600);
+}
+datetime ServerToET(datetime srv)
+{
+   if(!AutoTimeZone || IsTesting())
+      return srv - ServerMinusCET_Hours*3600 - 6*3600;   // nel tester: ora italiana - 6 ore
+   int off = (int)(MathRound((double)(TimeCurrent()-TimeGMT())/900.0)*900.0);
+   datetime gmt = srv - off;
+   return gmt + (IsUSDst(gmt) ? -4*3600 : -5*3600);
+}
+datetime NowCET()                 { return ServerToCET(TimeCurrent()); }
+datetime NowET()                  { return ServerToET(TimeCurrent()); }
+int      MinutesOfDay(datetime t) { return TimeHour(t)*60 + TimeMinute(t); }
+datetime DayOf(datetime t)        { return t - (t % 86400); }
+
+//+------------------------------------------------------------------+
+//| Calendario borsa USA                                              |
+//+------------------------------------------------------------------+
+void LoadHolidays()
+{
+   gNHol=0;
+   string parts[];
+   int n=StringSplit(US_Holidays,';',parts);
+   for(int i=0;i<n && gNHol<64;i++)
+   {
+      string p=parts[i]; StringTrimLeft(p); StringTrimRight(p);
+      datetime d=StrToTime(p);
+      if(d>0) gHol[gNHol++]=DayOf(d);
+   }
+}
+void LoadHalfDays()
+{
+   gNHalf=0;
+   string parts[];
+   int n=StringSplit(US_HalfDays,';',parts);
+   for(int i=0;i<n && gNHalf<32;i++)
+   {
+      string p=parts[i]; StringTrimLeft(p); StringTrimRight(p);
+      datetime d=StrToTime(p);
+      if(d>0) gHalf[gNHalf++]=DayOf(d);
+   }
+}
+bool IsHalfDay(datetime day)
+{
+   for(int i=0;i<gNHalf;i++) if(gHalf[i]==day) return true;
+   return false;
+}
+int SessionStartMin()            { return StartHourET*60+StartMinuteET; }
+int SessionEndMin(datetime day)  { return IsHalfDay(day) ? HalfEndHourET*60+HalfEndMinuteET : EndHourET*60+EndMinuteET; }
+// converte un orario New York (minuti) di oggi nell'orario italiano, per il pannello
+string ETminToCET(int mET)
+{
+   int d=(int)((NowCET()-NowET())/60);   // differenza in minuti (6 ore, 5 nelle settimane di sfasamento)
+   int m=mET+d;
+   return StringFormat("%02d:%02d",m/60,m%60);
+}
+
+bool IsUSTradingDay(datetime day)
+{
+   int w=TimeDayOfWeek(day);
+   if(w==0 || w==6) return false;
+   for(int i=0;i<gNHol;i++) if(gHol[i]==day) return false;
+   return true;
+}
+datetime PrevTradingDay(datetime day)
+{
+   datetime d=day-86400;
+   for(int k=0;k<15 && !IsUSTradingDay(d);k++) d-=86400;
+   return d;
+}
+datetime NextTradingDay(datetime day)
+{
+   datetime d=day+86400;
+   for(int k=0;k<15 && !IsUSTradingDay(d);k++) d+=86400;
+   return d;
+}
+// seduta per cui servono i dati: oggi se non è ancora finita, altrimenti la prossima (date New York)
+datetime TargetSession(datetime et)
+{
+   datetime today=DayOf(et);
+   if(IsUSTradingDay(today) && MinutesOfDay(et)<SessionEndMin(today)) return today;
+   return NextTradingDay(today);
+}
+
+//+------------------------------------------------------------------+
+//| Download dati QQQ                                                 |
+//+------------------------------------------------------------------+
+string DataURL()
+{
+   if(DataSource==0) return "https://query1.finance.yahoo.com/v8/finance/chart/QQQ?range=1mo&interval=1d";
+   if(DataSource==2) return "https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=QQQ&datatype=csv&apikey="+AlphaVantageKey;
+   return "https://stooq.com/q/d/l/?s=qqq.us&i=d";
+}
+
+int ColIndex(string &cols[],string name1,string name2)
+{
+   for(int i=0;i<ArraySize(cols);i++)
+   {
+      string c=cols[i]; StringTrimLeft(c); StringTrimRight(c); StringToLower(c);
+      if(c==name1 || c==name2) return i;
+   }
+   return -1;
+}
+
+// estrae un array numerico JSON "key":[n1,n2,...] a partire da 'from'; null -> -1
+int JsonArray(string txt,string key,int from,double &out[])
+{
+   ArrayResize(out,0);
+   int p=StringFind(txt,"\""+key+"\":[",from);
+   if(p<0) return -1;
+   p+=StringLen(key)+4;
+   int e=StringFind(txt,"]",p);
+   if(e<0) return -1;
+   string body=StringSubstr(txt,p,e-p);
+   string parts[]; int n=StringSplit(body,',',parts);
+   ArrayResize(out,n);
+   for(int i=0;i<n;i++) { string v=parts[i]; StringTrimLeft(v); StringTrimRight(v); out[i]=(v=="null"||v=="")?-1:StringToDouble(v); }
+   return n;
+}
+
+double R2(double x) { return MathRound(x*100.0)/100.0; }   // Yahoo restituisce decimali "sporchi" (es. 742.6599731)
+
+// candele scaricate
+datetime cD[]; double cO[],cH[],cL[],cC[];
+
+bool ParseYahoo(string txt)
+{
+   double ts[],o[],h[],l[],c[];
+   int n=JsonArray(txt,"timestamp",0,ts);
+   int q=StringFind(txt,"\"quote\":[");
+   if(n<=0 || q<0) return false;
+   if(JsonArray(txt,"open",q,o)!=n || JsonArray(txt,"high",q,h)!=n || JsonArray(txt,"low",q,l)!=n || JsonArray(txt,"close",q,c)!=n) return false;
+   ArrayResize(cD,n); ArrayResize(cO,n); ArrayResize(cH,n); ArrayResize(cL,n); ArrayResize(cC,n);
+   for(int i=0;i<n;i++)
+   {
+      cD[i]=DayOf((datetime)(long)ts[i]);   // apertura USA in UTC (13:30/14:30) -> stessa data di New York
+      cO[i]=R2(o[i]); cH[i]=R2(h[i]); cL[i]=R2(l[i]); cC[i]=R2(c[i]);
+   }
+   return true;
+}
+
+bool ParseCSV(string txt)
+{
+   string lines[]; int n=StringSplit(txt,'\n',lines);
+   if(n<2) return false;
+   string head[]; StringSplit(lines[0],',',head);
+   int iD=ColIndex(head,"date","timestamp"), iO=ColIndex(head,"open","open"), iH=ColIndex(head,"high","high"),
+       iL=ColIndex(head,"low","low"), iC=ColIndex(head,"close","close");
+   if(iD<0||iO<0||iH<0||iL<0||iC<0) return false;
+   int mx=(int)MathMax(MathMax(iD,iO),MathMax(MathMax(iH,iL),iC));
+   ArrayResize(cD,0); ArrayResize(cO,0); ArrayResize(cH,0); ArrayResize(cL,0); ArrayResize(cC,0);
+   for(int k=1;k<n;k++)
+   {
+      string f[]; if(StringSplit(lines[k],',',f)<=mx) continue;
+      string ds=f[iD]; StringReplace(ds,"-",".");
+      int j=ArraySize(cD);
+      ArrayResize(cD,j+1); ArrayResize(cO,j+1); ArrayResize(cH,j+1); ArrayResize(cL,j+1); ArrayResize(cC,j+1);
+      cD[j]=DayOf(StrToTime(ds)); cO[j]=R2(StringToDouble(f[iO])); cH[j]=R2(StringToDouble(f[iH]));
+      cL[j]=R2(StringToDouble(f[iL])); cC[j]=R2(StringToDouble(f[iC]));
+   }
+   return ArraySize(cD)>0;
+}
+
+// scarica i dati e prende la candela della data richiesta
+bool FetchQQQ(datetime wanted)
+{
+   gLastFetch=TimeCurrent();
+   char post[], result[]; string headers;
+   string reqHeaders="User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)\r\nAccept: */*\r\n";
+   ResetLastError();
+   int code=WebRequest("GET",DataURL(),reqHeaders,15000,post,result,headers);
+   if(code==-1)
+   {
+      int err=GetLastError();
+      gFetchMsg=(err==4060) ? "WebRequest non abilitato: aggiungi l'URL in Strumenti > Opzioni > Expert Advisors"
+                            : "download fallito, errore "+IntegerToString(err);
+      Print("BreakoutQQQ: ",gFetchMsg," URL: ",DataURL());
+      return false;
+   }
+   string txt=CharArrayToString(result,0,WHOLE_ARRAY,CP_UTF8);
+   StringReplace(txt,"\r","");
+   if(code!=200)
+   {
+      gFetchMsg="download fallito, risposta HTTP "+IntegerToString(code);
+      Print("BreakoutQQQ: ",gFetchMsg," - risposta: ",StringSubstr(txt,0,200));
+      return false;
+   }
+   bool ok=(DataSource==0) ? ParseYahoo(txt) : ParseCSV(txt);
+   if(!ok)
+   {
+      gFetchMsg="formato dati non riconosciuto";
+      Print("BreakoutQQQ: ",gFetchMsg," - inizio risposta: ",StringSubstr(txt,0,200));
+      return false;
+   }
+   int bi=-1; datetime best=0;
+   for(int i=0;i<ArraySize(cD);i++)
+      if(cD[i]>0 && cD[i]<=wanted && cD[i]>best && cO[i]>0 && cH[i]>0 && cL[i]>0 && cC[i]>0) { best=cD[i]; bi=i; }
+   if(bi<0) { gFetchMsg="nessuna candela valida trovata"; return false; }
+   if(best!=wanted)
+   {
+      gFetchMsg="dati del "+TimeToString(wanted,TIME_DATE)+" non ancora disponibili (ultimo: "+TimeToString(best,TIME_DATE)+")";
+      return false;
+   }
+   double bo=cO[bi],bh=cH[bi],bl=cL[bi],bc=cC[bi];
+   if(bh<MathMax(bo,bc) || bl>MathMin(bo,bc) || (bh-bl)>0.15*bc)
+      { gFetchMsg="dati scaricati incoerenti, ignorati"; return false; }
+   qDate=best; qO=bo; qH=bh; qL=bl; qC=bc;
+   gFetchMsg="OK - candela QQQ del "+TimeToString(qDate,TIME_DATE)+" scaricata";
+   Print("BreakoutQQQ: ",gFetchMsg," O ",qO," H ",qH," L ",qL," C ",qC);
+   GlobalVariableSet("BQ4_date",(double)qDate); GlobalVariableSet("BQ4_O",qO); GlobalVariableSet("BQ4_H",qH);
+   GlobalVariableSet("BQ4_L",qL); GlobalVariableSet("BQ4_C",qC);
+   return true;
+}
+
+void LoadSaved()
+{
+   if(!GlobalVariableCheck("BQ4_date")) return;
+   qDate=(datetime)GlobalVariableGet("BQ4_date"); qO=GlobalVariableGet("BQ4_O"); qH=GlobalVariableGet("BQ4_H");
+   qL=GlobalVariableGet("BQ4_L"); qC=GlobalVariableGet("BQ4_C");
+}
+
+// controlla (ogni minuto) se servono dati nuovi e li scarica dopo la chiusura USA o prima della seduta
+void CheckDownload()
+{
+   datetime et=NowET();
+   datetime need=PrevTradingDay(TargetSession(et));       // candela QQQ necessaria
+   if(gForceFetch)                                         // all'avvio: un tentativo immediato
+   {
+      gForceFetch=false;
+      // v4.41: non scaricare la candela di oggi prima delle 17:00 New York (tra le 15:55 e le 16:00 non è ancora definitiva)
+      bool safe=(need<DayOf(et) || MinutesOfDay(et)>=FetchHourET*60);
+      if(safe && FetchQQQ(need)) gDayKey=0;                // anche se già presenti, verifica che il download funzioni
+      return;
+   }
+   if(qDate==need) return;                                 // già aggiornati
+   int m=MinutesOfDay(et);
+   bool window = (m>=FetchHourET*60) || (DayOf(et)==TargetSession(et) && m<SessionEndMin(DayOf(et)));
+   if(!window) return;
+   int retry=(DataSource==2) ? 60 : RetryMinutes;          // Alpha Vantage gratuito: max 25 richieste al giorno
+   if(gLastFetch>0 && TimeCurrent()-gLastFetch < retry*60) return;
+   if(FetchQQQ(need)) gDayKey=0;                           // ricostruisci i livelli con i dati nuovi
+}
+
+//+------------------------------------------------------------------+
+//| Suffissi e livelli                                                |
+//+------------------------------------------------------------------+
+int Suffix(double p) { return (int)MathMod(MathRound(p*100.0),100.0); }
+
+void BuildLevels()
+{
+   gNLv=0;
+   int A=Suffix(qL), B=Suffix(qH);
+   int dist=(int)MathAbs(A-B); if(100-dist<dist) dist=100-dist;
+   // suffissi vicini (< 10): giornata LONG -> tieni il più basso, giornata SHORT -> tieni il più alto
+   if(dist<10) { gSfx[0]=(gColor==-1) ? (int)MathMax(A,B) : (int)MathMin(A,B); gNSfx=1; }
+   else        { gSfx[0]=A; gSfx[1]=B; gNSfx=2; }
+   double ref  = (Bid>0) ? Bid : iClose(NULL,PERIOD_M1,0);
+   double base = MathFloor(ref/100.0)*100.0;
+   for(int s=0;s<gNSfx;s++)
+      for(int k=-10;k<=10 && gNLv<MAXLV;k++)
+      {
+         gLevel[gNLv]=base+gSfx[s]+100.0*k;
+         gUsed[gNLv]=false; gSide[gNLv]=0; gDone[gNLv]=false;
+         gNLv++;
+      }
+}
+
+//+------------------------------------------------------------------+
+//| Lotti e ordini                                                    |
+//+------------------------------------------------------------------+
+// valore in valuta del conto di 1 punto (1,00 di prezzo) per 1 lotto
+double PointValuePerLot()
+{
+   double tv=MarketInfo(Symbol(),MODE_TICKVALUE), ts=MarketInfo(Symbol(),MODE_TICKSIZE);
+   if(tv<=0 || ts<=0) return 0;
+   return tv/ts;
+}
+// perdita per 1 lotto se scatta lo stop iniziale (stop + spread attuale)
+double RiskPerLot()
+{
+   double spread=MathMax(Ask-Bid,0.0);
+   return (StopPts+spread)*PointValuePerLot();
+}
+string gLotsMsg="";
+// lotti per il prossimo trade: rischio % del saldo (v4.50) oppure lotti fissi
+double TradeLots()
+{
+   double step=MarketInfo(Symbol(),MODE_LOTSTEP), mn=MarketInfo(Symbol(),MODE_MINLOT), mx=MarketInfo(Symbol(),MODE_MAXLOT);
+   if(step<=0) step=0.01;
+   double want=Lots;
+   gLotsMsg="lotti fissi";
+   if(RiskPercent>0)
+   {
+      double rpl=RiskPerLot();
+      if(rpl<=0) { gLotsMsg="valore del punto non disponibile dal broker"; return 0; }
+      double risk=AccountBalance()*RiskPercent/100.0;
+      want=risk/rpl;
+      gLotsMsg=StringFormat("rischio %.1f%% = %.2f %s, %.2f %s per lotto sullo stop",RiskPercent,risk,AccountCurrency(),rpl,AccountCurrency());
+      if(want<mn)
+      {
+         // lotto minimo più grande della size calcolata: si opera solo se il rischio non supera il doppio del voluto
+         if(mn*rpl<=2.0*risk) { gLotsMsg+=" -> lotto minimo"; want=mn; }
+         else { gLotsMsg+=" -> lotto minimo troppo grande, trade saltato"; return 0; }
+      }
+   }
+   double l=MathFloor(want/step+1e-9)*step;
+   if(l<mn) l=mn;
+   if(MaxLots>0 && l>MaxLots) l=MathFloor(MaxLots/step+1e-9)*step;
+   if(l>mx) l=mx;
+   if(l<mn) { gLotsMsg+=" -> MaxLots inferiore al lotto minimo"; return 0; }
+   return NormalizeDouble(l,2);
+}
+string Tag(double lv) { return "BQ "+DoubleToString(lv,0); }
+
+bool HasTradeForLevelToday(double lv)
+{
+   for(int i=OrdersTotal()-1;i>=0;i--)
+      if(OrderSelect(i,SELECT_BY_POS,MODE_TRADES) && OrderMagicNumber()==Magic && OrderSymbol()==Symbol()
+         && StringFind(OrderComment(),Tag(lv))==0) return true;
+   for(int i=OrdersHistoryTotal()-1;i>=0;i--)
+      if(OrderSelect(i,SELECT_BY_POS,MODE_HISTORY) && OrderMagicNumber()==Magic && OrderSymbol()==Symbol()
+         && StringFind(OrderComment(),Tag(lv))==0 && DayOf(ServerToET(OrderOpenTime()))==gDayKey) return true;
+   return false;
+}
+
+bool OpenTrade(int side,double lv)
+{
+   RefreshRates();
+   if(MaxSpreadPts>0 && (Ask-Bid)>MaxSpreadPts) { Print("Spread troppo alto, ingresso saltato su ",lv); return false; }
+   double e  = lv+side*BreakoutPts;
+   double sl = e-side*StopPts;
+   double tp = (TrailDistPts>0) ? 0 : ((side==1) ? lv+TargetPts : lv-TargetPts);   // v4.50: con il trailing nessun TP fisso
+   double price = (side==1) ? Ask : Bid;
+   int type = (side==1) ? OP_BUY : OP_SELL;
+   double lots = TradeLots();
+   if(lots<=0) { Print("Lotti non validi (",gLotsMsg,"): trade saltato su ",lv); return false; }
+   ResetLastError();
+   double fm=AccountFreeMarginCheck(Symbol(),type,lots);
+   if(fm<=0 || GetLastError()==134)
+   { Print("Margine insufficiente per ",DoubleToString(lots,2)," lotti: trade saltato su ",lv); return false; }
+   int ticket = OrderSend(Symbol(),type,lots,NormalizeDouble(price,Digits),SlippagePoints,
+                          NormalizeDouble(sl,Digits),NormalizeDouble(tp,Digits),Tag(lv),Magic,0,
+                          (side==1)?clrDodgerBlue:clrOrangeRed);
+   if(ticket<0)
+   {
+      // alcuni broker non accettano SL/TP nell'ordine a mercato: apri e poi imposta SL/TP
+      ticket = OrderSend(Symbol(),type,lots,NormalizeDouble(price,Digits),SlippagePoints,0,0,Tag(lv),Magic,0,clrNONE);
+      if(ticket<0) { Print("OrderSend fallito, errore ",GetLastError()); return false; }
+      if(OrderSelect(ticket,SELECT_BY_TICKET))
+         if(!OrderModify(ticket,OrderOpenPrice(),NormalizeDouble(sl,Digits),NormalizeDouble(tp,Digits),0,clrNONE))
+         {
+            Print("ATTENZIONE: SL/TP non impostati, errore ",GetLastError());
+            Alert("BreakoutQQQ: SL/TP non impostati sul trade ",ticket," - controlla subito!");
+         }
+   }
+   Print("Aperto ",(side==1)?"LONG":"SHORT"," livello ",lv," lotti ",lots," (",gLotsMsg,") SL ",sl,
+         (tp>0)?" TP "+DoubleToString(tp,Digits):" trailing "+DoubleToString(TrailDistPts,1)+" punti");
+   return true;
+}
+
+//+------------------------------------------------------------------+
+//| v4.50 - Trailing stop sulle candele M1 chiuse                     |
+//| lo stop (sul server del broker) segue il massimo (long) o il      |
+//| minimo (short) raggiunto dall'ingresso, a TrailDistPts punti;     |
+//| si muove solo a favore. Aggiornato a ogni nuova candela M1.       |
+//+------------------------------------------------------------------+
+void ManageTrailing()
+{
+   if(TrailDistPts<=0) return;
+   datetime bar=iTime(NULL,PERIOD_M1,0);
+   bool newBar=(bar!=gLastTrailBar);
+   static int fails=0;                                  // tentativi falliti nella candela corrente
+   static datetime failBar=0;
+   if(bar!=failBar) { failBar=bar; fails=0; }
+   if(fails>=3) return;                                 // max 3 tentativi per candela
+   double minDist=MathMax(MarketInfo(Symbol(),MODE_STOPLEVEL),MarketInfo(Symbol(),MODE_FREEZELEVEL))*Point;
+   bool allOK=true;
+   for(int i=OrdersTotal()-1;i>=0;i--)
+   {
+      if(!OrderSelect(i,SELECT_BY_POS,MODE_TRADES)) continue;
+      if(OrderMagicNumber()!=Magic || OrderSymbol()!=Symbol()) continue;
+      int type=OrderType();
+      if(type!=OP_BUY && type!=OP_SELL) continue;
+      double cur=OrderStopLoss();
+      if(!newBar && cur>0) continue;                    // trailing una volta per candela; senza stop si ripara subito
+      RefreshRates();
+      // base: lo stop attuale; se manca (broker che ha rifiutato lo stop) lo stop iniziale dal prezzo d'ingresso
+      double base=(cur>0) ? cur : ((type==OP_BUY) ? OrderOpenPrice()-StopPts : OrderOpenPrice()+StopPts);
+      double nsl=base;
+      int sh=iBarShift(NULL,PERIOD_M1,OrderOpenTime(),false);     // candela d'ingresso
+      if(sh>=1)                                                   // candele chiuse dall'ingresso
+      {
+         int ix=(type==OP_BUY) ? iHighest(NULL,PERIOD_M1,MODE_HIGH,sh,1) : iLowest(NULL,PERIOD_M1,MODE_LOW,sh,1);
+         if(ix<0) { allOK=false; if(cur>0) continue; }           // storico non pronto: riprova (senza stop: metti quello iniziale)
+         else
+         {
+            double ext=(type==OP_BUY) ? iHigh(NULL,PERIOD_M1,ix) : iLow(NULL,PERIOD_M1,ix);
+            if(ext<=0) { allOK=false; if(cur>0) continue; }
+            else nsl=(type==OP_BUY) ? MathMax(base,ext-TrailDistPts) : MathMin(base,ext+TrailDistPts);
+         }
+      }
+      nsl=NormalizeDouble(nsl,Digits);
+      if(cur>0)
+      {
+         if(type==OP_BUY  && nsl<cur+TrailMinStepPts) continue;  // lo stop si muove solo a favore
+         if(type==OP_SELL && nsl>cur-TrailMinStepPts) continue;
+      }
+      // prezzo già oltre il nuovo stop: chiusura a mercato
+      bool beyond=(type==OP_BUY) ? (nsl>=Bid-minDist) : (nsl<=Ask+minDist);
+      if(beyond)
+      {
+         double px=(type==OP_BUY) ? Bid : Ask;
+         if(OrderClose(OrderTicket(),OrderLots(),px,SlippagePoints,clrNONE))
+            Print("Trailing: ",(type==OP_BUY)?"LONG":"SHORT"," chiuso a mercato (prezzo oltre lo stop ",DoubleToString(nsl,Digits),")");
+         else { Print("Trailing: chiusura fallita, errore ",GetLastError()); allOK=false; }
+         continue;
+      }
+      if(OrderModify(OrderTicket(),OrderOpenPrice(),nsl,OrderTakeProfit(),0,clrNONE))
+         Print("Trailing: stop del trade ",OrderTicket()," spostato a ",DoubleToString(nsl,Digits),(cur<=0)?" (stop mancante ripristinato)":"");
+      else { Print("Trailing: modifica stop fallita, errore ",GetLastError()); allOK=false; }
+   }
+   if(allOK) gLastTrailBar=bar;
+   else { fails++; gLastTrailBar=0; }                   // riprova al prossimo tick (max 3 per candela)
+}
+
+void CloseAll()
+{
+   for(int i=OrdersTotal()-1;i>=0;i--)
+   {
+      if(!OrderSelect(i,SELECT_BY_POS,MODE_TRADES)) continue;
+      if(OrderMagicNumber()!=Magic || OrderSymbol()!=Symbol()) continue;
+      RefreshRates();
+      bool ok=true;
+      if(OrderType()==OP_BUY)       ok=OrderClose(OrderTicket(),OrderLots(),Bid,SlippagePoints,clrNONE);
+      else if(OrderType()==OP_SELL) ok=OrderClose(OrderTicket(),OrderLots(),Ask,SlippagePoints,clrNONE);
+      else                          ok=OrderDelete(OrderTicket());
+      if(!ok) Print("Chiusura fallita, errore ",GetLastError());
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Primo tocco dei livelli su una candela M1                         |
+//+------------------------------------------------------------------+
+// cerca il prezzo di apertura della seduta USA di oggi (prima candela M1 dalle 09:30 New York)
+void FindOpen()
+{
+   if(gOpenPx>0) return;
+   int st=SessionStartMin();
+   for(int sh=(int)MathMin(iBars(NULL,PERIOD_M1)-1,1000); sh>=0; sh--)
+   {
+      datetime et=ServerToET(iTime(NULL,PERIOD_M1,sh));
+      if(DayOf(et)!=gDayKey) continue;
+      if(MinutesOfDay(et)>=st) { gOpenPx=iOpen(NULL,PERIOD_M1,sh); return; }
+   }
+}
+bool DistOK(double lv)
+{
+   if(MaxDistPts<=0) return true;
+   if(gOpenPx<=0) FindOpen();
+   if(gOpenPx<=0) return false;
+   return MathAbs(lv-gOpenPx)<=MaxDistPts;
+}
+
+void CheckTouch(int shift)
+{
+   datetime et = ServerToET(iTime(NULL,PERIOD_M1,shift));
+   int m  = MinutesOfDay(et);
+   int st = SessionStartMin();
+   int en = SessionEndMin(DayOf(et));
+   if(m<st || m>=en) return;
+   double hi=iHigh(NULL,PERIOD_M1,shift), lo=iLow(NULL,PERIOD_M1,shift), prevC=iClose(NULL,PERIOD_M1,shift+1);
+   for(int i=0;i<gNLv;i++)
+   {
+      if(gUsed[i]) continue;
+      double lv=gLevel[i];
+      if(lo<=lv && hi>=lv)
+      {
+         gUsed[i]=true;                                   // primo tocco: il livello si usa una sola volta
+         if(m==st) { gDone[i]=true; continue; }           // tocco nella prima candela della seduta USA -> scartato
+         int side = (prevC<lv) ? 1 : (prevC>lv ? -1 : 0); // dal basso -> long, dall'alto -> short
+         if(side==0 || side!=gColor) { gDone[i]=true; continue; }
+         if(!DistOK(lv)) { gDone[i]=true; continue; }      // livello troppo lontano dall'apertura USA
+         gSide[i]=side;                                   // setup valido: attesa della rottura di 8 punti
+      }
+   }
+}
+
+// se l'EA parte a sessione iniziata, ricostruisce la giornata
+void Rebuild()
+{
+   int bars=iBars(NULL,PERIOD_M1);
+   for(int sh=(int)MathMin(bars-2,1000); sh>=1; sh--)
+   {
+      if(DayOf(ServerToET(iTime(NULL,PERIOD_M1,sh)))!=gDayKey) continue;
+      CheckTouch(sh);
+      for(int i=0;i<gNLv;i++)
+         if(gSide[i]!=0 && !gDone[i])
+         {
+            double e=gLevel[i]+gSide[i]*BreakoutPts;
+            if((gSide[i]==1 && iHigh(NULL,PERIOD_M1,sh)>=e) || (gSide[i]==-1 && iLow(NULL,PERIOD_M1,sh)<=e))
+               gDone[i]=true;                             // rottura già avvenuta: non inseguire
+         }
+   }
+}
+
+//+------------------------------------------------------------------+
+//| v4.50 - range della seduta USA precedente (09:30-16:00 New York,  |
+//| 09:30-13:00 nelle mezze giornate) dalle candele M1 del grafico    |
+//+------------------------------------------------------------------+
+void CalcPrevRange(datetime today)
+{
+   gPrevDay=PrevTradingDay(today); gPrevH=0; gPrevL=0; gPrevC=0; gPrevRangePct=-1;
+   int st=SessionStartMin(), en=IsHalfDay(gPrevDay) ? 13*60 : 16*60;
+   int n=0; datetime lastT=0;
+   int bars=iBars(NULL,PERIOD_M1);
+   for(int sh=1; sh<=(int)MathMin(bars-1,8000); sh++)
+   {
+      datetime t=iTime(NULL,PERIOD_M1,sh);
+      datetime et=ServerToET(t);
+      if(DayOf(et)<gPrevDay) break;                     // candele più vecchie della seduta di ieri
+      if(DayOf(et)!=gPrevDay) continue;
+      int m=MinutesOfDay(et);
+      if(m<st || m>=en) continue;
+      double h=iHigh(NULL,PERIOD_M1,sh), l=iLow(NULL,PERIOD_M1,sh);
+      if(n==0) { gPrevH=h; gPrevL=l; }
+      else { gPrevH=MathMax(gPrevH,h); gPrevL=MathMin(gPrevL,l); }
+      if(t>lastT) { lastT=t; gPrevC=iClose(NULL,PERIOD_M1,sh); }
+      n++;
+   }
+   if(n>=(en-st)-30 && gPrevC>0) gPrevRangePct=(gPrevH-gPrevL)/gPrevC*100.0;   // servono quasi tutte le candele della seduta
+   gRangeOK=(MaxPrevRangePct<=0) || (gPrevRangePct>0 && gPrevRangePct<MaxPrevRangePct);
+   if(MaxPrevRangePct>0)
+      Print("BreakoutQQQ: range seduta USA del ",TimeToString(gPrevDay,TIME_DATE)," = ",
+            (gPrevRangePct>0)?DoubleToString(gPrevRangePct,2)+"%":"non calcolabile ("+IntegerToString(n)+" candele M1)",
+            gRangeOK?" -> si opera":" -> oggi nessun trade");
+}
+
+// prepara la giornata di oggi: dati validi solo se la candela QQQ è quella del giorno di borsa precedente
+void PrepareDay(datetime today)
+{
+   gDayKey=today; gOpenPx=0; gDataOK=false; gColor=0; gNLv=0; gNSfx=0; gMsg=""; gAlerted=false;
+   if(!IsUSTradingDay(today)) { gMsg="Oggi borsa USA chiusa (weekend o festività): nessun trade"; return; }
+   CalcPrevRange(today);
+   datetime need=PrevTradingDay(today);
+   if(qDate!=need) { gMsg="In attesa dei dati QQQ del "+TimeToString(need,TIME_DATE); return; }
+   gDataOK=true;
+   gColor=(qC>qO)?1:((qC<qO)?-1:0);
+   BuildLevels();
+   Rebuild();
+}
+
+//+------------------------------------------------------------------+
+int OnInit()
+{
+   if(Period()!=PERIOD_M1) Print("Consiglio: usa l'EA su un grafico M1.");
+   LoadHolidays();
+   LoadHalfDays();
+   LoadSaved();
+   gDayKey=0; gLastFetch=0; gForceFetch=true;
+   EventSetTimer(60);          // controllo download ogni minuto (primo controllo entro 1 minuto)
+   return(INIT_SUCCEEDED);
+}
+void OnDeinit(const int reason) { EventKillTimer(); Comment(""); }
+void OnTimer()
+{
+   // controllo connessione ogni minuto (funziona anche senza tick)
+   if(!IsConnected()) gWasOffline=true;
+   else if(gWasOffline)
+   {
+      gWasOffline=false;
+      gResyncAt=TimeLocal()+ResyncSeconds;
+      Print("BreakoutQQQ: connessione ripristinata, risincronizzazione tra ",ResyncSeconds," secondi");
+   }
+   CheckDownload();
+   // v4.50: se all'inizio della giornata lo storico M1 di ieri non era completo, riprova ogni 10 minuti
+   static datetime lastRangeTry=0;
+   if(MaxPrevRangePct>0 && gDayKey>0 && IsUSTradingDay(gDayKey) && gPrevRangePct<0 && TimeCurrent()-lastRangeTry>=600)
+   {
+      lastRangeTry=TimeCurrent();
+      CalcPrevRange(gDayKey);
+   }
+}
+
+void OnTick()
+{
+   datetime cetNow=NowCET();
+   datetime etNow=NowET();                  // tutti gli orari operativi sono agganciati a New York
+   datetime today=DayOf(etNow);
+   int mNow=MinutesOfDay(etNow);
+   int st=SessionStartMin(), en=SessionEndMin(today);
+
+   //--- interruzione: nessun tick per più di 2 minuti (disconnessione, standby del PC, blocco)
+   if(gLastTickLocal>0 && TimeLocal()-gLastTickLocal>120 && gResyncAt==0)
+   {
+      gResyncAt=TimeLocal()+ResyncSeconds;
+      Print("BreakoutQQQ: interruzione rilevata, risincronizzazione tra ",ResyncSeconds," secondi");
+   }
+   gLastTickLocal=TimeLocal();
+   if(gResyncAt>0 && TimeLocal()>=gResyncAt)
+   {
+      // ricostruisce la giornata dallo storico: i livelli toccati mentre il bot era offline risultano usati,
+      // le rotture già avvenute non vengono inseguite, i setup ancora validi restano attivi
+      gResyncAt=0;
+      PrepareDay(today);
+      Print("BreakoutQQQ: giornata ricostruita dallo storico dopo l'interruzione");
+   }
+   bool resyncing=(gResyncAt>0);
+
+   if(today!=gDayKey) PrepareDay(today);
+   // dati arrivati in mattinata: prepara la giornata
+   if(!gDataOK && IsUSTradingDay(today) && qDate==PrevTradingDay(today) && mNow<en) PrepareDay(today);
+   // prezzo di apertura della seduta USA (per il filtro distanza)
+   if(IsUSTradingDay(today) && mNow>=st && gOpenPx<=0) FindOpen();
+
+   // avviso se 30 minuti prima dell'apertura USA i dati della seduta non ci sono ancora
+   if(!gDataOK && !gAlerted && IsUSTradingDay(today) && mNow>=st-30 && mNow<en)
+   {
+      gAlerted=true;
+      Alert("BreakoutQQQ: dati QQQ non disponibili per la seduta di oggi (",gFetchMsg,"). Nessun trade.");
+   }
+
+   //--- fuori dall'orario operativo nessuna posizione aperta: chiusura forzata 5 minuti prima della chiusura USA
+   //    (e chiusura immediata di posizioni rimaste aperte, es. per una disconnessione alle 21:55)
+   if(mNow>=en || mNow<st)
+   {
+      CloseAll();
+      for(int i=0;i<gNLv;i++) if(gSide[i]!=0) gDone[i]=true;
+   }
+
+   //--- v4.50: trailing stop delle posizioni aperte (a ogni nuova candela M1, durante la seduta)
+   if(mNow>=st && mNow<en) ManageTrailing();
+
+   //--- operatività: apertura USA -> 5 minuti prima della chiusura (v4.50: solo se il range di ieri è sotto il limite)
+   if(gDataOK && gColor!=0 && !resyncing && mNow>=st && mNow<en)
+   {
+      CheckTouch(0);
+      for(int i=0;i<gNLv;i++)
+      {
+         if(gSide[i]==0 || gDone[i]) continue;
+         double lv=gLevel[i], e=lv+gSide[i]*BreakoutPts;
+         bool trig=(gSide[i]==1) ? (Ask>=e) : (Bid<=e);
+         if(!trig) continue;
+         gDone[i]=true;
+         double chase=(gSide[i]==1) ? Ask-e : e-Bid;
+         if(chase>MaxChasePts) { Print("Prezzo troppo oltre l'ingresso (",DoubleToString(chase,2),"), trade saltato su ",lv); continue; }
+         if(!gRangeOK) { Print("Filtro volatilità: range di ieri oltre il limite o non calcolabile, trade saltato su ",lv); continue; }
+         if(!HasTradeForLevelToday(lv)) OpenTrade(gSide[i],lv);
+      }
+   }
+
+   //--- pannello
+   string s="BREAKOUT QQQ v4.50 (dati automatici, filtro volatilità, trailing, rischio %)\n";
+   if(resyncing) s+=StringFormat("RISINCRONIZZAZIONE dopo un'interruzione: nessun nuovo trade per %d secondi\n",(int)(gResyncAt-TimeLocal()));
+   if(!IsConnected()) s+="!!! PIATTAFORMA NON CONNESSA: stop e take profit restano attivi sul server del broker !!!\n";
+   s+="Ora italiana: "+TimeToString(cetNow,TIME_DATE|TIME_MINUTES)+"   (New York "+TimeToString(etNow,TIME_MINUTES)+")\n";
+   if(IsUSTradingDay(today))
+      s+="Seduta di oggi (ora italiana): "+ETminToCET(st)+" - "+ETminToCET(en)+(IsHalfDay(today)?"  MEZZA GIORNATA":"")+"\n";
+   double nl=TradeLots();
+   s+=StringFormat("Saldo: %.2f %s   Lotti prossimo trade: %.2f (%s)\n",AccountBalance(),AccountCurrency(),nl,gLotsMsg);
+   if(TrailDistPts>0)
+      s+=StringFormat("Stop iniziale: %.1f punti dall'ingresso   Uscita: trailing a %.1f punti dal massimo/minimo (nessun TP)\n",StopPts,TrailDistPts);
+   else
+      s+=StringFormat("Stop: %.1f punti dall'ingresso   TP: +%.1f punti\n",StopPts,TargetPts-BreakoutPts);
+   if(MaxPrevRangePct>0 && IsUSTradingDay(today))
+      s+=(gPrevRangePct>0) ? StringFormat("Range seduta USA del %s: %.2f%% (max %.2f%%) -> %s\n",TimeToString(gPrevDay,TIME_DATE),gPrevRangePct,MaxPrevRangePct,gRangeOK?"OGGI SI OPERA":"OGGI NESSUN TRADE (volatilità alta)")
+                           : "Range seduta USA di ieri: non calcolabile (storico M1 incompleto) -> nessun trade finché non è disponibile\n";
+   if(MaxDistPts>0)
+      s+=(gOpenPx>0) ? StringFormat("Apertura USA: %.2f  -> livelli validi tra %.0f e %.0f (entro %.0f punti)\n",gOpenPx,gOpenPx-MaxDistPts,gOpenPx+MaxDistPts,MaxDistPts)
+                     : StringFormat("Filtro distanza: livelli entro %.0f punti dall'apertura USA (in attesa dell'apertura)\n",MaxDistPts);
+   s+="Download QQQ: "+gFetchMsg+"\n";
+   if(qDate>0) s+=StringFormat("Ultima candela QQQ %s:  O %.2f  C %.2f  H %.2f  L %.2f\n",TimeToString(qDate,TIME_DATE),qO,qC,qH,qL);
+   if(!gDataOK) s+="Stato: "+gMsg+"\n";
+   else
+   {
+      if(mNow<st)       s+="Stato: in attesa dell'apertura USA ("+ETminToCET(st)+" ora italiana)\n";
+      else if(mNow<en)  s+="Stato: ATTIVO fino alle "+ETminToCET(en)+" ora italiana\n";
+      else              s+="Stato: seduta conclusa, bot fermo fino alla prossima seduta\n";
+      s+="Oggi: "+((gColor==1)?"VERDE -> solo LONG":(gColor==-1)?"ROSSA -> solo SHORT":"apertura = chiusura -> nessun trade")+"\n";
+      s+="Suffissi: "; for(int k=0;k<gNSfx;k++) s+=IntegerToString(gSfx[k],2,'0')+" ";
+      s+="\nLivelli vicini: ";
+      for(int i=0;i<gNLv;i++) if(MathAbs(gLevel[i]-Bid)<=150) s+=DoubleToString(gLevel[i],0)+(gUsed[i]?"(usato) ":" ");
+      s+="\nIn attesa di rottura: ";
+      for(int i=0;i<gNLv;i++) if(gSide[i]!=0 && !gDone[i])
+         s+=DoubleToString(gLevel[i],0)+((gSide[i]==1)?" BUY a ":" SELL a ")+DoubleToString(gLevel[i]+gSide[i]*BreakoutPts,0)+"   ";
+   }
+   Comment(s);
+}
+//+------------------------------------------------------------------+

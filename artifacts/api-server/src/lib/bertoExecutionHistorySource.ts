@@ -1,12 +1,14 @@
 import { BERTO_RULES } from "./bertoGoldenSetup";
 import {
   MAX_BERTO_EXECUTION_GAP_MS,
+  type BertoCurrencyConversion,
   type BertoExecutionHistory,
   type BertoExecutionHistoryConfiguration,
   type BertoExecutionHistoryFetcher,
   type BertoExecutionHistoryRequest,
   type BertoExecutableTick,
 } from "./bertoExecutionEvidenceTypes";
+import { resolveBertoSettings } from "./bertoGoldenSetup";
 
 const MAX_RESPONSE_BYTES = 1_000_000;
 const MAX_TICKS = 50_000;
@@ -34,13 +36,22 @@ export function createBertoExecutionHistorySource(
 ) {
   return {
     async getHistory(request: BertoExecutionHistoryRequest): Promise<
-      { state: "READY"; history: BertoExecutionHistory; initialCapital: number }
+      {
+        state: "READY";
+        history: BertoExecutionHistory;
+        accountContext: NonNullable<BertoExecutionHistoryRequest["accountContext"]>;
+        settings: ReturnType<typeof resolveBertoSettings>;
+        /** Configured USD experiment baseline, independent from accountContext.balance. */
+        initialCapital: number;
+      }
       | { state: "WAIT_DATA"; reason: string }
     > {
       const configurationIssue = validateConfiguration(configuration);
       if (configurationIssue) return { state: "WAIT_DATA", reason: configurationIssue };
       const requestIssue = validateRequest(request);
       if (requestIssue) return { state: "WAIT_DATA", reason: requestIssue };
+      const settingsResult = resolveRequestedSettings(request.settings);
+      if ("reason" in settingsResult) return { state: "WAIT_DATA", reason: settingsResult.reason };
 
       let payload: unknown;
       try {
@@ -57,10 +68,16 @@ export function createBertoExecutionHistorySource(
       if (!history) {
         return {
           state: "WAIT_DATA",
-          reason: "Execution history lacks complete verified USD costs, scope, contract metadata, or continuous quotes.",
+          reason: "Execution history lacks complete verified account-currency costs, scope, contract metadata, FX evidence, or continuous quotes.",
         };
       }
-      return { state: "READY", history, initialCapital: configuration!.initialCapital };
+      return {
+        state: "READY",
+        history,
+        accountContext: request.accountContext!,
+        settings: settingsResult.settings,
+        initialCapital: request.initialCapital ?? configuredExperimentInitialCapital(),
+      };
     },
   };
 }
@@ -73,7 +90,6 @@ export function createConfiguredBertoExecutionHistorySource() {
   const licensed = process.env["DEMO_BERTO_EXECUTION_HISTORY_LICENSED"] === "true";
   const verified = process.env["DEMO_BERTO_EXECUTION_HISTORY_VERIFIED"] === "true";
   const maxGapMs = positiveInteger(process.env["DEMO_BERTO_EXECUTION_HISTORY_MAX_GAP_MS"]);
-  const initialCapital = parseInitialCapital(process.env["STRATEGY_LAB_INITIAL_CAPITAL"]);
   const config: BertoExecutionHistoryConfiguration | undefined = endpoint
     && source
     && verificationEvidence
@@ -81,7 +97,6 @@ export function createConfiguredBertoExecutionHistorySource() {
     && licensed
     && verified
     && maxGapMs !== undefined
-    && initialCapital !== undefined
     ? {
         endpoint,
         source,
@@ -92,7 +107,6 @@ export function createConfiguredBertoExecutionHistorySource() {
         maxGapMs,
         timeoutMs: MAX_TIMEOUT_MS,
         maxBodyBytes: MAX_RESPONSE_BYTES,
-        initialCapital,
       }
     : undefined;
   return createBertoExecutionHistorySource(config);
@@ -123,10 +137,22 @@ function validateConfiguration(
     || config.timeoutMs > MAX_TIMEOUT_MS
     || !Number.isInteger(config.maxBodyBytes) || config.maxBodyBytes < 1
     || config.maxBodyBytes > MAX_RESPONSE_BYTES
-    || !positive(config.initialCapital) || config.initialCapital > 1_000_000_000) {
-    return "Berto history body, timeout, quote-gap and initial-capital limits are invalid.";
+    ) {
+    return "Berto history body, timeout, and quote-gap limits are invalid.";
   }
   return undefined;
+}
+
+function resolveRequestedSettings(settings?: BertoExecutionHistoryRequest["settings"]):
+  | { settings: ReturnType<typeof resolveBertoSettings> }
+  | { reason: string } {
+  try {
+    return { settings: resolveBertoSettings(settings) };
+  } catch (error) {
+    return {
+      reason: error instanceof Error ? error.message : "Berto settings are invalid.",
+    };
+  }
 }
 
 function validateRequest(request: BertoExecutionHistoryRequest): string | undefined {
@@ -139,6 +165,21 @@ function validateRequest(request: BertoExecutionHistoryRequest): string | undefi
     || !sameSessionDate(request.sessionDate, request.from)
     || !sameSessionDate(request.sessionDate, request.to)) {
     return "Berto execution-history request has an invalid account, US500 symbol, date, or UTC window.";
+  }
+  if (request.initialCapital !== undefined && !positive(request.initialCapital)) {
+    return "Configured Berto experiment baseline must be a positive finite USD amount.";
+  }
+  const context = request.accountContext;
+  if (!context
+    || context.verified !== true
+    || context.accountId !== request.accountId
+    || !isCurrency(context.currency)
+    || !positive(context.balance)
+    || !nonNegative(context.freeMargin)
+    || !isUtcIso(context.timestamp)
+    || Date.parse(context.timestamp) > Date.parse(request.now)
+    || Date.parse(request.now) - Date.parse(context.timestamp) > 5 * 60_000) {
+    return "A current, verified account balance, currency, free-margin snapshot, and timestamp are required for Berto sizing.";
   }
   return undefined;
 }
@@ -153,15 +194,39 @@ function parseHistory(
     || value.ticks.length > MAX_TICKS) return undefined;
   const contract = value.contract;
   const provenance = value.provenance;
-  const { pointValuePerUnit, minimumLot, lotStep, maximumLot } = contract;
+  const accountContext = request.accountContext!;
+  const pointValueCurrency = contract.pointValueCurrency ?? contract.currency;
+  const pointValueConversion = parseConversion(
+    contract.pointValueConversion,
+    pointValueCurrency,
+    accountContext.currency,
+    request.now,
+  );
+  const marginCurrency = contract.marginCurrency;
+  const marginConversion = parseConversion(
+    contract.marginConversion,
+    marginCurrency,
+    accountContext.currency,
+    request.now,
+  );
+  const {
+    pointValuePerUnit,
+    minimumLot,
+    lotStep,
+    maximumLot,
+    marginRequiredPerLot,
+  } = contract;
   if (value.accountId !== request.accountId || value.symbol !== request.symbol
     || value.sessionDate !== request.sessionDate || value.from !== request.from || value.to !== request.to
-    || value.currency !== "USD"
+    || value.currency !== accountContext.currency
     || !positive(pointValuePerUnit) || !positive(minimumLot) || !positive(lotStep)
-    || !positive(maximumLot) || minimumLot > maximumLot
+    || !positive(maximumLot) || !positive(marginRequiredPerLot) || minimumLot > maximumLot
     || Math.abs((minimumLot as number) / (lotStep as number)
       - Math.round((minimumLot as number) / (lotStep as number))) > 1e-8
-    || contract.currency !== "USD" || contract.verified !== true
+    || !isCurrency(pointValueCurrency) || contract.verified !== true
+    || contract.marginVerified !== true || !isCurrency(marginCurrency)
+    || (pointValueCurrency !== accountContext.currency && !pointValueConversion)
+    || (marginCurrency !== accountContext.currency && !marginConversion)
     || provenance.source !== config.source
     || provenance.verified !== true || provenance.licensed !== true
     || provenance.coverageComplete !== true
@@ -175,19 +240,37 @@ function parseHistory(
   }
   const ticks: BertoExecutableTick[] = [];
   for (const row of value.ticks) {
+    if (!isRecord(row)) return undefined;
+    const feesCurrency = row.feesCurrency ?? (row.feesPerLot === undefined ? "USD" : undefined);
+    const feesPerLotRaw = row.feesPerLot ?? row.feesUsdPerLot;
+    const feesCurrencyConversion = parseConversion(
+      row.feesCurrencyConversion,
+      feesCurrency,
+      accountContext.currency,
+      request.now,
+    );
+    const rawFeeCurrency = feesCurrency ?? "USD";
+    const rawFee = feesPerLotRaw;
+    if (rawFee === undefined
+      || !nonNegative(rawFee)
+      || !isCurrency(rawFeeCurrency)
+      || (rawFeeCurrency !== accountContext.currency && !feesCurrencyConversion)) return undefined;
     if (!isRecord(row)
       || !isUtcIso(row.timestamp)
       || !positive(row.bid) || !positive(row.ask) || (row.ask as number) < (row.bid as number)
-      || !nonNegative(row.spread) || !nonNegative(row.slippage) || !nonNegative(row.feesUsdPerLot)
+      || !nonNegative(row.spread) || !nonNegative(row.slippage)
       || Math.abs((row.ask as number) - (row.bid as number) - (row.spread as number))
         > Math.max(1e-8, (row.spread as number) * 1e-6)) return undefined;
+    const fee = rawFee * (rawFeeCurrency === accountContext.currency ? 1 : feesCurrencyConversion!.rate);
     ticks.push({
       timestamp: row.timestamp,
       bid: row.bid as number,
       ask: row.ask as number,
       spread: row.spread as number,
       slippage: row.slippage as number,
-      feesUsdPerLot: row.feesUsdPerLot as number,
+      feesPerLot: fee,
+      feesCurrency: accountContext.currency,
+      feesCurrencyConversion,
     });
   }
   const history: BertoExecutionHistory = {
@@ -196,8 +279,14 @@ function parseHistory(
     sessionDate: request.sessionDate,
     from: request.from,
     to: request.to,
-    currency: "USD",
+    currency: accountContext.currency,
+    pointValueCurrency,
     pointValuePerUnit: pointValuePerUnit as number,
+    pointValueConversion,
+    marginRequiredPerLot: marginRequiredPerLot as number,
+    marginCurrency: marginCurrency as string,
+    marginVerified: true,
+    marginConversion,
     minimumLot: minimumLot as number,
     lotStep: lotStep as number,
     maximumLot: maximumLot as number,
@@ -238,6 +327,35 @@ function hasContinuousTicks(
     seen.add(timestamp);
   }
   return Date.parse(request.to) - previous <= maxGapMs;
+}
+
+function parseConversion(
+  value: unknown,
+  fromCurrency: unknown,
+  toCurrency: string,
+  now: string,
+): BertoCurrencyConversion | undefined {
+  if (fromCurrency === toCurrency) return undefined;
+  if (!isCurrency(fromCurrency) || !isRecord(value)
+    || value.fromCurrency !== fromCurrency
+    || value.toCurrency !== toCurrency
+    || value.verified !== true
+    || !positive(value.rate)
+    || !isUtcIso(value.observedAt)
+    || Date.parse(value.observedAt) > Date.parse(now)
+    || !nonEmpty(value.evidence)) return undefined;
+  return {
+    fromCurrency,
+    toCurrency,
+    rate: value.rate,
+    verified: true,
+    observedAt: value.observedAt,
+    evidence: value.evidence,
+  };
+}
+
+function isCurrency(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Z]{3}$/.test(value);
 }
 
 async function fetchBoundedJson(
@@ -311,16 +429,15 @@ function nyMinute(timestamp: string): number {
     + Number(parts.find((part) => part.type === "minute")?.value);
 }
 
-function parseInitialCapital(value: string | undefined): number | undefined {
-  if (value === undefined || value.trim() === "") return 5_000;
-  const parsed = Number(value);
-  return positive(parsed) && parsed <= 1_000_000_000 ? parsed : undefined;
-}
-
 function positiveInteger(value: string | undefined): number | undefined {
   if (!value || !/^\d+$/.test(value)) return undefined;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? parsed : undefined;
+}
+
+function configuredExperimentInitialCapital(): number {
+  const configured = Number(process.env["STRATEGY_LAB_INITIAL_CAPITAL"]);
+  return Number.isFinite(configured) && configured > 0 ? configured : 5_000;
 }
 
 function isDateOnly(value: unknown): value is string {

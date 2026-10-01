@@ -12,8 +12,8 @@ export const BERTO_RULES = {
   breakoutPoints: 8,
   initialStopPoints: 13,
   trailingDistancePoints: 25,
-  trailingActivationFromLevelPoints: 20,
   trailingMinimumStepPoints: 0.2,
+  trailingActivationFromLevelPoints: 20,
   suffixClusterDistance: 10,
   maximumDistanceFromOpenPoints: 50,
   maximumPreviousRangePct: 1.3,
@@ -32,6 +32,81 @@ export const BERTO_RULES = {
 
 export type BertoDirection = "LONG" | "SHORT" | "NONE";
 export type BertoSessionKind = "REGULAR" | "HALF_DAY" | "CLOSED";
+export type BertoDataSource = "YAHOO" | "STOOQ" | "ALPHA_VANTAGE";
+export interface BertoSettings {
+  riskPercent: number;
+  fixedLots: number;
+  maximumLots: number;
+  stopPoints: number;
+  trailingDistancePoints: number;
+  maximumPreviousRangePct: number;
+  maximumDistanceFromOpenPoints: number;
+  dataSource: BertoDataSource;
+}
+export const DEFAULT_BERTO_SETTINGS: Readonly<BertoSettings> = Object.freeze({
+  riskPercent: 1,
+  fixedLots: 0.01,
+  maximumLots: 50,
+  stopPoints: 13,
+  trailingDistancePoints: 25,
+  maximumPreviousRangePct: 1.3,
+  maximumDistanceFromOpenPoints: 50,
+  dataSource: "YAHOO",
+});
+export type BertoSettingsValidation =
+  | { valid: true; settings: BertoSettings }
+  | { valid: false; errors: string[] };
+
+export function validateBertoSettings(value: unknown): BertoSettingsValidation {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return { valid: false, errors: ["Berto settings must be an object."] };
+  const record = value as Record<string, unknown>;
+  const keys = [
+    "riskPercent",
+    "fixedLots",
+    "maximumLots",
+    "stopPoints",
+    "trailingDistancePoints",
+    "maximumPreviousRangePct",
+    "maximumDistanceFromOpenPoints",
+    "dataSource",
+  ] as const;
+  const errors: string[] = Object.keys(record)
+    .filter((key) => !keys.includes(key as typeof keys[number]))
+    .map((key) => `Unsupported Berto setting '${key}'.`);
+  const candidate = {
+    ...DEFAULT_BERTO_SETTINGS,
+    ...Object.fromEntries(keys
+      .filter((key) => Object.prototype.hasOwnProperty.call(record, key))
+      .map((key) => [key, record[key]])),
+  } as BertoSettings;
+  if (!Number.isFinite(candidate.riskPercent) || candidate.riskPercent < 0 || candidate.riskPercent > 2)
+    errors.push("riskPercent must be between 0 and the platform's 2 percent safety cap; the guide recommends 2 percent, not an EA-enforced maximum.");
+  if (!Number.isFinite(candidate.fixedLots) || candidate.fixedLots <= 0)
+    errors.push("fixedLots must be a positive finite number.");
+  if (!Number.isFinite(candidate.maximumLots) || candidate.maximumLots <= 0 || candidate.maximumLots > 50)
+    errors.push("maximumLots must be positive and no greater than 50.");
+  if (!Number.isFinite(candidate.stopPoints) || candidate.stopPoints <= 0)
+    errors.push("stopPoints must be a positive finite number.");
+  if (!Number.isFinite(candidate.trailingDistancePoints) || candidate.trailingDistancePoints < 0)
+    errors.push("trailingDistancePoints must be zero or a positive finite number.");
+  if (!Number.isFinite(candidate.maximumPreviousRangePct) || candidate.maximumPreviousRangePct < 0)
+    errors.push("maximumPreviousRangePct must be zero or a positive finite number.");
+  if (!Number.isFinite(candidate.maximumDistanceFromOpenPoints) || candidate.maximumDistanceFromOpenPoints < 0)
+    errors.push("maximumDistanceFromOpenPoints must be zero or a positive finite number.");
+  if (!["YAHOO", "STOOQ", "ALPHA_VANTAGE"].includes(candidate.dataSource))
+    errors.push("dataSource must be YAHOO, STOOQ, or ALPHA_VANTAGE.");
+  return errors.length
+    ? { valid: false, errors }
+    : { valid: true, settings: candidate };
+}
+
+export function resolveBertoSettings(settings?: Partial<BertoSettings>): BertoSettings {
+  const result = validateBertoSettings({ ...DEFAULT_BERTO_SETTINGS, ...settings });
+  if (!result.valid) throw new Error(result.errors.join(" "));
+  return result.settings;
+}
+
 export type BertoSuspensionReason =
   | "MARKET_CLOSED"
   | "QQQ_PREVIOUS_CANDLE_DOJI"
@@ -61,6 +136,7 @@ export interface BertoPlanOptions {
   previousSession: PreviousUsSession;
   sessionKind?: BertoSessionKind;
   depth?: number;
+  settings?: Partial<BertoSettings>;
 }
 export interface BertoDailyPlan {
   strategyId: typeof BERTO_RULES.id;
@@ -77,6 +153,8 @@ export interface BertoDailyPlan {
   sessionKind: BertoSessionKind;
   sessionClose: string;
   previousSessionRangePct?: number;
+  conformityBlockers: string[];
+  settings: BertoSettings;
   levels: BertoLevel[];
   rules: typeof BERTO_RULES;
 }
@@ -88,7 +166,8 @@ export type BertoLevelStatus =
   | "DISCARDED_CHASE"
   | "DISCARDED_SPREAD"
   | "POSITION_OPEN"
-  | "CLOSED_STOP_LOSS"
+    | "CLOSED_STOP_LOSS"
+  | "CLOSED_TAKE_PROFIT"
   | "CLOSED_FORCED"
   | "CANCELLED_SESSION_END"
   | "EXPIRED";
@@ -109,9 +188,12 @@ export interface BertoOrders {
   kind: "STOP";
   entryStop: number;
   stopLoss: number;
-  takeProfit: null;
+  takeProfit: number | null;
   trailingDistancePoints: number;
   riskPercent: number;
+  fixedLots?: number;
+  maximumLots?: number;
+  stopPoints?: number;
 }
 
 export function createBertoDailyPlan(
@@ -120,6 +202,7 @@ export function createBertoDailyPlan(
   options: BertoPlanOptions,
 ): BertoDailyPlan {
   assertPositive(sp500SessionOpen, "S&P 500 session open");
+  const settings = resolveBertoSettings(options.settings);
   const sessionKind = options.sessionKind ?? "REGULAR";
   const sessionClose =
     sessionKind === "HALF_DAY"
@@ -131,6 +214,7 @@ export function createBertoDailyPlan(
       sessionKind,
       sessionClose,
       "MARKET_CLOSED",
+      settings,
     );
   const valid = [qqq.open, qqq.high, qqq.low, qqq.close].every(positive);
   const direction: BertoDirection = !valid
@@ -144,6 +228,8 @@ export function createBertoDailyPlan(
   if (!valid || direction === "NONE")
     return {
       ...base(sp500SessionOpen, sessionKind, sessionClose),
+      settings,
+      conformityBlockers: [],
       active: false,
       suspensionReason: valid
         ? "QQQ_PREVIOUS_CANDLE_DOJI"
@@ -154,9 +240,11 @@ export function createBertoDailyPlan(
       levels: [],
     };
   const range = previousRangePct(options.previousSession);
-  if (range === undefined)
+  if (settings.maximumPreviousRangePct > 0 && range === undefined)
     return {
       ...base(sp500SessionOpen, sessionKind, sessionClose),
+      settings,
+      conformityBlockers: [],
       active: false,
       suspensionReason: "PREVIOUS_SESSION_RANGE_UNAVAILABLE",
       direction,
@@ -164,31 +252,48 @@ export function createBertoDailyPlan(
       validSuffixes: [],
       levels: [],
     };
-  if (range >= BERTO_RULES.maximumPreviousRangePct)
+  if (settings.maximumPreviousRangePct > 0 && range! > settings.maximumPreviousRangePct)
     return {
       ...base(sp500SessionOpen, sessionKind, sessionClose),
+      settings,
+      conformityBlockers: [],
       active: false,
       suspensionReason: "PREVIOUS_SESSION_RANGE_TOO_HIGH",
       direction,
       rawSuffixes,
       validSuffixes: [],
-      previousSessionRangePct: range,
+      previousSessionRangePct: round(range!),
       levels: [],
     };
   const validSuffixes = declusterSuffixes(rawSuffixes, direction);
+  // The attached v4.50 MQL4 source resolves the guide's abbreviated rule:
+  // for circular distance <10 keep the lower suffix LONG / higher SHORT.
   const levels = buildLevels(
     sp500SessionOpen,
     validSuffixes,
     options.depth ?? 10,
+    settings.maximumDistanceFromOpenPoints,
   );
+  const conformityBlockers: string[] = [];
+  if (
+    settings.maximumPreviousRangePct > 0
+    && range !== undefined
+    && Math.abs(range - settings.maximumPreviousRangePct) <= 1e-10
+  ) {
+    conformityBlockers.push(
+      "The guide permits an exact 1.3% previous-session range while the attached MQL4 source blocks ranges at or above 1.3%; guide/source precedence remains unresolved.",
+    );
+  }
   return {
     ...base(sp500SessionOpen, sessionKind, sessionClose),
+    settings,
+    conformityBlockers,
     active: levels.length > 0,
     suspensionReason: levels.length ? undefined : "NO_VALID_LEVELS",
     direction,
     rawSuffixes,
     validSuffixes,
-    previousSessionRangePct: range,
+    previousSessionRangePct: range === undefined ? undefined : round(range),
     levels,
   };
 }
@@ -220,8 +325,11 @@ export function buildLevels(
   open: number,
   suffixes: number[],
   depth = 10,
+  maximumDistanceFromOpenPoints: number = BERTO_RULES.maximumDistanceFromOpenPoints,
 ): BertoLevel[] {
   assertPositive(open, "S&P 500 session open");
+  if (!Number.isFinite(maximumDistanceFromOpenPoints) || maximumDistanceFromOpenPoints < 0)
+    throw new Error("Maximum distance from open must be zero or a positive finite number.");
   if (!Number.isInteger(depth) || depth < 1 || depth > 50)
     throw new Error("Level depth must be an integer between 1 and 50.");
   const found = new Map<number, BertoLevel>();
@@ -233,7 +341,8 @@ export function buildLevels(
       const distanceFromOpen = round(Math.abs(open - price));
       if (
         price > 0 &&
-        distanceFromOpen <= BERTO_RULES.maximumDistanceFromOpenPoints
+        (maximumDistanceFromOpenPoints === 0
+          || distanceFromOpen <= maximumDistanceFromOpenPoints)
       )
         found.set(price, { price, suffix, distanceFromOpen, state: "ARMED" });
     }
@@ -242,18 +351,24 @@ export function buildLevels(
 export function buildBertoOrders(
   level: number,
   direction: Exclude<BertoDirection, "NONE">,
+  requestedSettings?: Partial<BertoSettings>,
 ): BertoOrders {
+  const settings = resolveBertoSettings(requestedSettings);
   assertPositive(level, "Berto level");
   const sign = direction === "LONG" ? 1 : -1;
   const entryStop = level + sign * BERTO_RULES.breakoutPoints;
+  const trailingDistancePoints = settings.trailingDistancePoints;
   return {
     direction,
     kind: "STOP",
     entryStop,
-    stopLoss: entryStop - sign * BERTO_RULES.initialStopPoints,
-    takeProfit: null,
-    trailingDistancePoints: BERTO_RULES.trailingDistancePoints,
-    riskPercent: BERTO_RULES.riskPerTradePct,
+    stopLoss: entryStop - sign * settings.stopPoints,
+    takeProfit: trailingDistancePoints === 0 ? level + sign * 30 : null,
+    trailingDistancePoints,
+    riskPercent: settings.riskPercent,
+    fixedLots: settings.fixedLots,
+    maximumLots: settings.maximumLots,
+    stopPoints: settings.stopPoints,
   };
 }
 export function evaluateFirstTouch(
@@ -261,6 +376,7 @@ export function evaluateFirstTouch(
   candle: { low: number; high: number; previousClose: number; at: string },
   direction: Exclude<BertoDirection, "NONE">,
   kind: Exclude<BertoSessionKind, "CLOSED"> = "REGULAR",
+  requestedSettings?: Partial<BertoSettings>,
 ): BertoLevelState {
   if (current.state !== "ARMED") return current;
   const minute = nyMinute(candle.at);
@@ -292,7 +408,7 @@ export function evaluateFirstTouch(
     ...current,
     state: "PENDING_BREAKOUT",
     firstTouchedAt: candle.at,
-    order: buildBertoOrders(current.price, direction),
+    order: buildBertoOrders(current.price, direction, requestedSettings),
   };
 }
 export function fillBertoPending(
@@ -362,6 +478,19 @@ export function evaluateBertoPositionExit(
       current.currentStop,
       "CLOSED_STOP_LOSS",
     );
+  if (current.order.takeProfit !== null) {
+    const targetReached = long
+      ? candle.high >= current.order.takeProfit
+      : candle.low <= current.order.takeProfit;
+    if (targetReached)
+      return closePosition(
+        current,
+        candle.at,
+        current.order.takeProfit,
+        "CLOSED_TAKE_PROFIT",
+      );
+  }
+  if (current.order.trailingDistancePoints === 0) return current;
   return updateBertoTrailingStop(current, candle);
 }
 export function updateBertoTrailingStop(
@@ -371,7 +500,8 @@ export function updateBertoTrailingStop(
   if (
     current.state !== "POSITION_OPEN" ||
     !current.order ||
-    current.currentStop === undefined
+    current.currentStop === undefined ||
+    current.order.trailingDistancePoints === 0
   )
     return current;
   const long = current.order.direction === "LONG";
@@ -385,11 +515,11 @@ export function updateBertoTrailingStop(
   let currentStop = current.currentStop;
   if (activated) {
     const candidate =
-      extreme + (long ? -1 : 1) * BERTO_RULES.trailingDistancePoints;
+      extreme + (long ? -1 : 1) * current.order.trailingDistancePoints;
     if (
       long
-        ? candidate >= currentStop + BERTO_RULES.trailingMinimumStepPoints
-        : candidate <= currentStop - BERTO_RULES.trailingMinimumStepPoints
+        ? candidate - currentStop >= BERTO_RULES.trailingMinimumStepPoints
+        : currentStop - candidate >= BERTO_RULES.trailingMinimumStepPoints
     )
       currentStop = round(candidate);
   }
@@ -421,8 +551,9 @@ export function calculateRiskSizedLots(input: {
   minimumLot: number;
   lotStep: number;
   brokerMaximumLot: number;
+  maximumLots?: number;
 }): number {
-  const pct = input.riskPercent ?? BERTO_RULES.riskPerTradePct;
+  const pct = input.riskPercent ?? BERTO_RULES.prudentStartingRiskPct;
   Object.entries(input)
     .filter(([, v]) => v !== undefined)
     .forEach(([k, v]) => assertPositive(v as number, k));
@@ -435,7 +566,9 @@ export function calculateRiskSizedLots(input: {
     if (input.minimumLot * input.riskPerLot > 2 * budget) return 0;
     lots = input.minimumLot;
   }
-  lots = Math.min(lots, input.brokerMaximumLot, BERTO_RULES.maximumLots);
+  const maximumLots = input.maximumLots ?? BERTO_RULES.maximumLots;
+  assertPositive(maximumLots, "maximumLots");
+  lots = Math.min(lots, input.brokerMaximumLot, maximumLots, BERTO_RULES.maximumLots);
   return round(Math.floor(lots / input.lotStep + 1e-9) * input.lotStep);
 }
 
@@ -444,7 +577,7 @@ function previousRangePct(s: PreviousUsSession): number | undefined {
     ![s.high, s.low, s.close].every(positive) ||
     s.high < s.low
     ? undefined
-    : round(((s.high - s.low) / s.close) * 100);
+    : ((s.high - s.low) / s.close) * 100;
 }
 function base(
   sessionOpen: number,
@@ -468,9 +601,12 @@ function suspended(
   kind: BertoSessionKind,
   close: string,
   reason: BertoSuspensionReason,
+  settings = resolveBertoSettings(),
 ): BertoDailyPlan {
   return {
     ...base(open, kind, close),
+    settings,
+    conformityBlockers: [],
     active: false,
     suspensionReason: reason,
     direction: "NONE",
@@ -483,7 +619,7 @@ function closePosition(
   current: BertoLevelState,
   at: string,
   exitPrice: number,
-  state: "CLOSED_STOP_LOSS" | "CLOSED_FORCED",
+  state: "CLOSED_STOP_LOSS" | "CLOSED_FORCED" | "CLOSED_TAKE_PROFIT",
 ): BertoLevelState {
   const sign = current.order?.direction === "LONG" ? 1 : -1;
   return current.order

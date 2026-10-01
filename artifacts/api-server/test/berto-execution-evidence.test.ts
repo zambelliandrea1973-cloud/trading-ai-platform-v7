@@ -7,8 +7,13 @@ import {
   type BertoExecutionHistoryConfiguration,
   type BertoExecutionHistoryRequest,
   type BertoExecutableTick,
+  type BertoSizingAccountContext,
 } from "../src/lib/bertoExecutionEvidenceSource";
-import type { BertoLevelState } from "../src/lib/bertoGoldenSetup";
+import {
+  evaluateFirstTouch,
+  type BertoLevelState,
+  type BertoSettings,
+} from "../src/lib/bertoGoldenSetup";
 import type { NormalizedNativeCandle } from "../src/lib/broker/contract";
 
 const sessionDate = "2025-06-03";
@@ -16,6 +21,14 @@ const touchAt = "2025-06-03T14:30:00.000Z";
 const windowTo = "2025-06-03T14:31:00.000Z";
 const replayTo = "2025-06-03T14:32:00.000Z";
 const cycleAt = windowTo;
+const accountContext: BertoSizingAccountContext = {
+  accountId: "account-1",
+  currency: "USD",
+  balance: 5_000,
+  freeMargin: 5_000,
+  timestamp: cycleAt,
+  verified: true,
+};
 
 const request: BertoExecutionHistoryRequest = {
   accountId: "account-1",
@@ -25,6 +38,7 @@ const request: BertoExecutionHistoryRequest = {
   from: touchAt,
   to: windowTo,
   now: cycleAt,
+  accountContext,
 };
 
 const configuration: BertoExecutionHistoryConfiguration = {
@@ -37,7 +51,6 @@ const configuration: BertoExecutionHistoryConfiguration = {
   maxGapMs: 2_000,
   timeoutMs: 3_000,
   maxBodyBytes: 1_000_000,
-  initialCapital: 5_000,
 };
 
 const pending: BertoLevelState = {
@@ -51,7 +64,7 @@ const pending: BertoLevelState = {
     stopLoss: 4_995,
     takeProfit: null,
     trailingDistancePoints: 25,
-    riskPercent: 2,
+    riskPercent: 1,
   },
 };
 
@@ -62,7 +75,8 @@ function tick(timestamp: string, bid: number, ask: number): BertoExecutableTick 
     ask,
     spread: ask - bid,
     slippage: 0.1,
-    feesUsdPerLot: 0.25,
+    feesPerLot: 0.25,
+    feesCurrency: "USD",
   };
 }
 
@@ -121,7 +135,11 @@ function makeHistory(
     from: touchAt,
     to: ticks[ticks.length - 1]?.timestamp ?? replayTo,
     currency: "USD",
+    pointValueCurrency: "USD",
     pointValuePerUnit: 1,
+    marginRequiredPerLot: 100,
+    marginCurrency: "USD",
+    marginVerified: true,
     minimumLot: 0.1,
     lotStep: 0.1,
     maximumLot: 5,
@@ -147,6 +165,9 @@ function replay(
     symbol?: string;
     nativeM1Candles?: NormalizedNativeCandle[];
     pending?: BertoLevelState;
+    accountContext?: BertoSizingAccountContext | null;
+    settings?: Partial<BertoSettings>;
+    initialCapital?: number;
   } = {},
 ) {
   return replayBertoExecutionHistory({
@@ -162,7 +183,15 @@ function replay(
     now: history.to,
     signalKey: "stable-internal-signal",
     pending: options.pending ?? pending,
-    initialCapital: options.capital ?? 5_000,
+    settings: options.settings,
+    initialCapital: options.initialCapital,
+    accountContext: options.accountContext === null
+      ? undefined
+      : options.accountContext ?? {
+          ...accountContext,
+          balance: options.capital ?? 5_000,
+          timestamp: history.to,
+        },
   });
 }
 
@@ -182,6 +211,9 @@ function payloadFor(
       currency: "USD",
       verified: true,
       pointValuePerUnit: 1,
+      marginRequiredPerLot: 100,
+      marginCurrency: "USD",
+      marginVerified: true,
       minimumLot: 0.1,
       lotStep: 0.1,
       maximumLot: 5,
@@ -211,9 +243,14 @@ test("licensed HTTPS history source is explicit, scoped, bounded and sends no us
     receivedRequest = scope;
     return payloadFor(scope, quotes);
   });
-  const result = await source.getHistory(request);
+  const requestWithBaseline = { ...request, initialCapital: 7_500 };
+  const result = await source.getHistory(requestWithBaseline);
   assert.equal(result.state, "READY");
-  assert.deepEqual(receivedRequest, request);
+  assert.deepEqual(receivedRequest, requestWithBaseline);
+  if (result.state === "READY") {
+    assert.equal(result.accountContext.balance, 5_000);
+    assert.equal(result.initialCapital, 7_500);
+  }
   assert.equal("userId" in (receivedRequest ?? {}), false);
 
   let calls = 0;
@@ -302,7 +339,7 @@ test("Berto replay computes lot size and a closed USD stop trade only from execu
     assert.equal(result.trade.measurement.exitReason, "STOP_LOSS");
     assert.equal(result.trade.measurement.currency, "USD");
     assert.equal(result.trade.measurement.pointValuePerUnit, 1);
-    assert.equal(result.trade.measurement.riskAmount, 49.78);
+    assert.equal(result.trade.measurement.riskAmount, 48.47);
     assert.equal(result.trade.closeEvidence.bid, 4_994.8);
     assert.ok(result.trade.quantity > 0);
     assert.ok(result.trade.openEvidence.provenance.sourceId.startsWith("account-1:US500:"));
@@ -314,12 +351,33 @@ test("Berto replay computes lot size and a closed USD stop trade only from execu
     assert.match(stillOpen.reason, /no verified Berto stop or timely forced-session exit/i);
   }
 
-  const notYetLaterCandle = replay(makeHistory([
+  const notYetLaterHistory = makeHistory([
     tick(touchAt, 5_007.7, 5_007.9),
     tick("2025-06-03T14:30:01.000Z", 5_007.8, 5_008),
     tick("2025-06-03T14:30:02.000Z", 4_994.8, 4_995),
-  ]));
+  ]);
+  const notYetLaterCandle = replay(notYetLaterHistory, {
+    nativeM1Candles: [
+      m1("2025-06-03T14:30:00.000Z", 5_000, 5_008, 4_994, 4_995, notYetLaterHistory.to),
+    ],
+  });
   assert.equal(notYetLaterCandle.state, "WAIT_DATA");
+  if (notYetLaterCandle.state === "WAIT_DATA") {
+    assert.match(notYetLaterCandle.reason, /same-minute breakout lacks complete chronological/i);
+  }
+
+  const sameMinuteTicks = makeHistory([
+    tick(touchAt, 4_999.7, 4_999.9),
+    tick("2025-06-03T14:30:01.000Z", 5_000.1, 5_000.3),
+    tick("2025-06-03T14:30:02.000Z", 5_007.7, 5_007.9),
+    tick("2025-06-03T14:30:03.000Z", 5_007.9, 5_008.1),
+    tick("2025-06-03T14:30:04.000Z", 4_994.8, 4_995),
+  ]);
+  const sameMinute = replay(sameMinuteTicks, {
+    nativeM1Candles: [m1("2025-06-03T14:30:00.000Z", 4_999.7, 5_008.1, 4_994.8, 4_995, sameMinuteTicks.to)],
+  });
+  assert.equal(sameMinute.state, "READY");
+  if (sameMinute.state === "READY") assert.equal(sameMinute.trade.openedAt, "2025-06-03T14:30:03.000Z");
 
   const lateTouchAt = "2025-06-03T14:30:59.000Z";
   const latePending = { ...pending, firstTouchedAt: lateTouchAt };
@@ -342,7 +400,7 @@ test("Berto replay computes lot size and a closed USD stop trade only from execu
   });
   assert.equal(lateTouchTrade.state, "READY");
   if (lateTouchTrade.state === "READY") {
-    assert.equal(lateTouchTrade.trade.openedAt, "2025-06-03T14:31:59.000Z");
+    assert.equal(lateTouchTrade.trade.openedAt, "2025-06-03T14:31:01.000Z");
   }
 
   const empty = replay(makeHistory([]));
@@ -365,6 +423,99 @@ test("Berto replay computes lot size and a closed USD stop trade only from execu
   }
 });
 
+test("verified replay requires current account context and free margin but fails closed for non-USD accounts", () => {
+  const stoppedHistory = makeHistory(oneSecondTicks("2025-06-03T14:31:02.000Z", {
+    "2025-06-03T14:31:01.000Z": tick("2025-06-03T14:31:01.000Z", 5_007.8, 5_008),
+    "2025-06-03T14:31:02.000Z": tick("2025-06-03T14:31:02.000Z", 4_994.8, 4_995),
+  }));
+  assert.equal(replay(stoppedHistory, { accountContext: null }).state, "WAIT_DATA");
+  const noMargin = replay(stoppedHistory, {
+    accountContext: { ...accountContext, freeMargin: 0, timestamp: stoppedHistory.to },
+  });
+  assert.equal(noMargin.state, "WAIT_DATA");
+  if (noMargin.state === "WAIT_DATA") assert.match(noMargin.reason, /free margin is insufficient/i);
+
+  const euroContext: BertoSizingAccountContext = {
+    accountId: "account-1",
+    currency: "EUR",
+    balance: 5_000,
+    freeMargin: 5_000,
+    timestamp: stoppedHistory.to,
+    verified: true,
+  };
+  const unconverted = {
+    ...stoppedHistory,
+    currency: "EUR",
+  };
+  assert.equal(replay(unconverted, { accountContext: euroContext }).state, "WAIT_DATA");
+  const converted = {
+    ...unconverted,
+    pointValueConversion: {
+      fromCurrency: "USD",
+      toCurrency: "EUR",
+      rate: 0.9,
+      verified: true as const,
+      observedAt: stoppedHistory.to,
+      evidence: "Verified account-bound FX conversion.",
+    },
+    marginCurrency: "USD",
+    marginConversion: {
+      fromCurrency: "USD",
+      toCurrency: "EUR",
+      rate: 0.9,
+      verified: true as const,
+      observedAt: stoppedHistory.to,
+      evidence: "Verified account-bound margin FX conversion.",
+    },
+    ticks: stoppedHistory.ticks.map((quote) => ({
+      ...quote,
+      feesPerLot: quote.feesPerLot * 0.9,
+      feesCurrency: "EUR",
+    })),
+  };
+  const euroReplay = replay(converted, { accountContext: euroContext });
+  assert.equal(euroReplay.state, "WAIT_DATA");
+  if (euroReplay.state === "WAIT_DATA") {
+    assert.match(euroReplay.reason, /non-USD.*current comparison-ledger support is limited/i);
+  }
+});
+
+test("RiskPercent zero uses fixed lots and still enforces verified margin", () => {
+  const settings = { riskPercent: 0, fixedLots: 0.2 };
+  const fixedPending = evaluateFirstTouch(
+    { price: 5_000, state: "ARMED" },
+    { low: 4_999, high: 5_001, previousClose: 4_998, at: touchAt },
+    "LONG",
+    "REGULAR",
+    settings,
+  );
+  const history = makeHistory(oneSecondTicks("2025-06-03T14:31:02.000Z", {
+    "2025-06-03T14:31:01.000Z": tick("2025-06-03T14:31:01.000Z", 5_007.8, 5_008),
+    "2025-06-03T14:31:02.000Z": tick("2025-06-03T14:31:02.000Z", 4_994.8, 4_995),
+  }));
+  const fixed = replay(history, {
+    pending: fixedPending,
+    settings,
+    capital: 6_000,
+    initialCapital: 7_500,
+  });
+  assert.equal(fixed.state, "READY");
+  if (fixed.state === "READY") {
+    assert.equal(fixed.trade.quantity, 0.2);
+    assert.equal(fixed.trade.measurement.initialCapital, 7_500);
+    assert.equal(fixed.trade.measurement.accountBalanceAtSizing, 6_000);
+  }
+  const insufficientMargin = replay(history, {
+    pending: fixedPending,
+    settings,
+    accountContext: { ...accountContext, balance: 5_000, freeMargin: 1, timestamp: history.to },
+  });
+  assert.equal(insufficientMargin.state, "WAIT_DATA");
+  if (insufficientMargin.state === "WAIT_DATA") {
+    assert.match(insufficientMargin.reason, /free margin is insufficient/i);
+  }
+});
+
 test("Berto replay rejects excess entry-chase risk and non-US500 symbols", () => {
   const riskHistory = makeHistory(oneSecondTicks("2025-06-03T14:31:02.000Z", {
     "2025-06-03T14:31:01.000Z": tick("2025-06-03T14:31:01.000Z", 5_007.1, 5_009),
@@ -377,7 +528,7 @@ test("Berto replay rejects excess entry-chase risk and non-US500 symbols", () =>
   });
   const risk = replay(riskHistory);
   assert.equal(risk.state, "WAIT_DATA");
-  if (risk.state === "WAIT_DATA") assert.match(risk.reason, /actual entry chase/i);
+  if (risk.state === "WAIT_DATA") assert.match(risk.reason, /risk sizing|minimum-lot/i);
 
   const wrongSymbol = replay(makeHistory([
     tick(touchAt, 5_007.8, 5_008),
@@ -406,8 +557,8 @@ test("intraminute spikes do not trail before M1 close and stop fills remain exec
   assert.equal(trailing.state, "READY");
   if (trailing.state === "READY") {
     assert.equal(trailing.trade.measurement.exitReason, "TRAILING_STOP");
-    assert.equal(trailing.trade.closedAt, "2025-06-03T14:33:01.000Z");
-    assert.equal(trailing.trade.closeEvidence.bid, 5_004);
+    assert.equal(trailing.trade.closedAt, "2025-06-03T14:32:00.000Z");
+    assert.equal(trailing.trade.closeEvidence.bid, 5_010);
     assert.equal(trailing.trade.closeEvidence.slippage, 0.1);
   }
 

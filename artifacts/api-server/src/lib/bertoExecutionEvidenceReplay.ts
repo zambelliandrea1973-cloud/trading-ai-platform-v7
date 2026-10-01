@@ -3,7 +3,9 @@ import {
   calculateRiskSizedLots,
   closeBertoSession,
   fillBertoPending,
+  resolveBertoSettings,
   updateBertoTrailingStop,
+  type BertoSettings,
   type BertoLevelState,
 } from "./bertoGoldenSetup";
 import type { NormalizedNativeCandle } from "./broker/contract";
@@ -40,41 +42,44 @@ export function replayBertoExecutionHistory(
   if (validationIssue) return { state: "WAIT_DATA", reason: validationIssue };
 
   const history = input.history;
+  const accountContext = input.accountContext!;
+  const settings = resolveBertoSettings(input.settings);
+  const pointValueAccountCurrency = convertToAccountCurrency(
+    history.pointValuePerUnit,
+    history.pointValueCurrency,
+    accountContext.currency,
+    history.pointValueConversion,
+  );
+  const marginPerLotAccountCurrency = convertToAccountCurrency(
+    history.marginRequiredPerLot,
+    history.marginCurrency,
+    accountContext.currency,
+    history.marginConversion,
+  );
+  if (pointValueAccountCurrency === undefined || marginPerLotAccountCurrency === undefined) {
+    return {
+      state: "WAIT_DATA",
+      reason: "Verified point value and margin must be denominated in the account currency or carry verified FX conversion.",
+    };
+  }
   const order = input.pending.order!;
   const configuredStopDistance = order.direction === "LONG"
     ? order.entryStop - order.stopLoss
     : order.stopLoss - order.entryStop;
-  if (Math.abs(configuredStopDistance - BERTO_RULES.initialStopPoints) > 1e-8) {
-    return { state: "WAIT_DATA", reason: "Berto stop distance does not match its fixed initial-risk rule." };
+  if (Math.abs(configuredStopDistance - settings.stopPoints) > 1e-8
+    || Math.abs(order.trailingDistancePoints - settings.trailingDistancePoints) > 1e-8) {
+    return { state: "WAIT_DATA", reason: "Berto stop/trailing metadata does not match the validated settings." };
   }
-  const riskPerLot = BERTO_RULES.initialStopPoints * history.pointValuePerUnit;
-  let quantity = calculateRiskSizedLots({
-    balance: input.initialCapital,
-    riskPercent: BERTO_RULES.prudentStartingRiskPct,
-    riskPerLot,
-    minimumLot: history.minimumLot,
-    lotStep: history.lotStep,
-    brokerMaximumLot: history.maximumLot,
-  });
-  const maxRiskAmount = input.initialCapital * BERTO_RULES.riskPerTradePct / 100;
-  if (!positive(quantity)) {
-    return {
-      state: "WAIT_DATA",
-      reason: "Verified broker minimum/step sizing cannot satisfy Berto's declared risk limit.",
-    };
-  }
+  const maxRiskAmount = accountContext.balance * settings.riskPercent / 100;
+  let quantity = 0;
 
-  const nativeM1ByStart = new Map<number, NormalizedNativeCandle>();
-  for (const candle of input.nativeM1Candles) {
-    nativeM1ByStart.set(Date.parse(candle.timestamp), candle);
-  }
   const firstTouchedAt = Date.parse(input.pending.firstTouchedAt!);
-  const earliestEntryAt = firstTouchedAt + MINUTE_MS;
   const forcedBoundaryAt = nySessionBoundary(input.sessionDate, input.sessionKind);
   let state = input.pending;
   let openTick: BertoExecutableTick | undefined;
   let openAt: string | undefined;
   let nextTrailingCandleStart: number | undefined;
+  const postFillMinuteExtrema = new Map<number, { low: number; high: number }>();
   let exitTick: BertoExecutableTick | undefined;
   let exitAt: string | undefined;
   let exitReason: BertoExitReason | undefined;
@@ -88,25 +93,20 @@ export function replayBertoExecutionHistory(
     }
 
     if (!openTick) {
-      if (timestamp < earliestEntryAt) continue;
       const executableCrossed = order.direction === "LONG"
         ? tick.ask >= order.entryStop
         : tick.bid <= order.entryStop;
       if (!executableCrossed) continue;
 
       const entryCandleStart = Math.floor(timestamp / MINUTE_MS) * MINUTE_MS;
-      const entryCandle = nativeM1ByStart.get(entryCandleStart);
       const touchedCandleStart = Math.floor(firstTouchedAt / MINUTE_MS) * MINUTE_MS;
-      const nativeBreakoutConfirmed = entryCandle
-        && entryCandleStart > touchedCandleStart
-        && (order.direction === "LONG"
-          ? entryCandle.high >= order.entryStop
-          : entryCandle.low <= order.entryStop);
-      if (!nativeBreakoutConfirmed) {
-        return {
-          state: "WAIT_DATA",
-          reason: "Executable entry crossing lacks a matching strictly-later native M1 breakout candle.",
-        };
+      if (entryCandleStart === touchedCandleStart) {
+        if (!hasProvenSameMinuteTouch(history.ticks, tick, input.pending, order.direction)) {
+          return {
+            state: "WAIT_DATA",
+            reason: "Same-minute breakout lacks complete chronological executable proof of arrival at the level before crossing the entry stop.",
+          };
+        }
       }
 
       const rawSpread = tick.spread;
@@ -133,29 +133,48 @@ export function replayBertoExecutionHistory(
             reason: "Berto entry rejected because adverse slippage exceeds its maximum chase rule.",
           };
         }
-        const actualRiskPerLot = Math.abs(entryFill - order.stopLoss) * history.pointValuePerUnit;
-        quantity = calculateRiskSizedLots({
-          balance: input.initialCapital,
-          riskPercent: BERTO_RULES.prudentStartingRiskPct,
+        const actualRiskPerLot = Math.max(
+          (settings.stopPoints + rawSpread) * pointValueAccountCurrency,
+          Math.abs(entryFill - order.stopLoss) * pointValueAccountCurrency,
+        );
+        quantity = calculateBertoQuantity({
+          settings,
+          balance: accountContext.balance,
           riskPerLot: actualRiskPerLot,
           minimumLot: history.minimumLot,
           lotStep: history.lotStep,
           brokerMaximumLot: history.maximumLot,
         });
         const actualRiskAmount = quantity * actualRiskPerLot;
+        const minimumLotOverride = Math.abs(quantity - history.minimumLot) <= 1e-8
+          && actualRiskAmount <= 2 * maxRiskAmount + Math.max(1e-8, maxRiskAmount * 1e-10);
         if (!positive(quantity) || !Number.isFinite(actualRiskAmount)
-          || actualRiskAmount > maxRiskAmount + Math.max(1e-8, maxRiskAmount * 1e-10)) {
+          || (settings.riskPercent > 0
+            && actualRiskAmount > maxRiskAmount + Math.max(1e-8, maxRiskAmount * 1e-10)
+            && !minimumLotOverride)) {
           return {
             state: "WAIT_DATA",
-            reason: "Berto's actual entry chase and verified USD point value exceed the monetary risk cap.",
+            reason: "Berto's current-balance risk sizing, verified account-currency point value, or 2x minimum-lot cap cannot satisfy the declared limit.",
+          };
+        }
+        if (quantity * marginPerLotAccountCurrency > accountContext.freeMargin
+          + Math.max(1e-8, accountContext.freeMargin * 1e-10)) {
+          return {
+            state: "WAIT_DATA",
+            reason: "Verified free margin is insufficient for the Berto quantity and per-lot margin requirement.",
           };
         }
         openTick = tick;
         openAt = tick.timestamp;
-        nextTrailingCandleStart = Math.floor(timestamp / MINUTE_MS) * MINUTE_MS + MINUTE_MS;
+        nextTrailingCandleStart = entryCandleStart;
+        const executableMark = order.direction === "LONG" ? tick.bid : tick.ask;
+        postFillMinuteExtrema.set(entryCandleStart, {
+          low: executableMark,
+          high: executableMark,
+        });
         state = {
           ...state,
-          favorableExtreme: order.direction === "LONG" ? tick.bid : tick.ask,
+          favorableExtreme: executableMark,
         };
       }
       continue;
@@ -172,6 +191,7 @@ export function replayBertoExecutionHistory(
       input.nativeM1Candles,
       nextTrailingCandleStart!,
       timestamp,
+      postFillMinuteExtrema,
     );
     if (trailingUpdate.state !== "READY") return trailingUpdate;
     state = trailingUpdate.position;
@@ -187,6 +207,18 @@ export function replayBertoExecutionHistory(
       exitAt = tick.timestamp;
       exitReason = stopBeforeTick !== order.stopLoss ? "TRAILING_STOP" : "STOP_LOSS";
       break;
+    }
+
+    if (order.takeProfit !== null) {
+      const targetReached = order.direction === "LONG"
+        ? liquidationPrice >= order.takeProfit
+        : liquidationPrice <= order.takeProfit;
+      if (targetReached) {
+        exitTick = tick;
+        exitAt = tick.timestamp;
+        exitReason = "TAKE_PROFIT";
+        break;
+      }
     }
 
     if (timestamp >= forcedBoundaryAt) {
@@ -205,6 +237,18 @@ export function replayBertoExecutionHistory(
       exitReason = "FORCED_SESSION_EXIT";
       break;
     }
+
+    const minuteStart = Math.floor(timestamp / MINUTE_MS) * MINUTE_MS;
+    const extrema = postFillMinuteExtrema.get(minuteStart);
+    if (extrema) {
+      extrema.low = Math.min(extrema.low, liquidationPrice);
+      extrema.high = Math.max(extrema.high, liquidationPrice);
+    } else {
+      postFillMinuteExtrema.set(minuteStart, {
+        low: liquidationPrice,
+        high: liquidationPrice,
+      });
+    }
   }
 
   if (!openTick || !openAt || !exitTick || !exitAt || !exitReason) {
@@ -218,12 +262,14 @@ export function replayBertoExecutionHistory(
 
   const openEvidence = quoteEvidence(history, openTick, input.accountId, input.symbol, quantity);
   const closeEvidence = quoteEvidence(history, exitTick, input.accountId, input.symbol, quantity);
+  const experimentInitialCapital = input.initialCapital ?? configuredExperimentInitialCapital();
   const measurement: BertoVirtualTradeMeasurement = {
     verified: true,
     closureVerified: true,
     currency: "USD",
-    pointValuePerUnit: history.pointValuePerUnit,
-    initialCapital: input.initialCapital,
+    pointValuePerUnit: pointValueAccountCurrency,
+    initialCapital: experimentInitialCapital,
+    accountBalanceAtSizing: accountContext.balance,
     initialStopPrice: order.stopLoss,
     riskAmount: Number((
       quantity
@@ -233,14 +279,19 @@ export function replayBertoExecutionHistory(
           : openTick.bid - openTick.slippage)
         - order.stopLoss,
       )
-      * history.pointValuePerUnit
+        * pointValueAccountCurrency
     ).toFixed(8)),
+    riskPercent: settings.riskPercent,
+    fixedLots: settings.fixedLots,
+    maximumLots: settings.maximumLots,
+    minimumLot: history.minimumLot,
+    stopPoints: settings.stopPoints,
     experimentId: "five-vs-berto-v1",
     exitReason,
     evidence: [
       history.provenance.evidence,
       `Provider coverageComplete=true for ${history.from} through ${history.to}; replay verified a maximum inter-quote gap of ${history.maxGapMs}ms.`,
-      `Replayed executable fills and completed native M1 trailing observations through ${BERTO_RULES.id} v${BERTO_RULES.version} ${exitReason}.`,
+      `Replayed executable fills and completed post-fill native M1 trailing observations through ${BERTO_RULES.id} v${BERTO_RULES.version} ${exitReason}.`,
     ].join(" "),
   };
   return {
@@ -256,11 +307,104 @@ export function replayBertoExecutionHistory(
   };
 }
 
+function calculateBertoQuantity(input: {
+  settings: BertoSettings;
+  balance: number;
+  riskPerLot: number;
+  minimumLot: number;
+  lotStep: number;
+  brokerMaximumLot: number;
+}): number {
+  const maximumLots = Math.min(
+    input.settings.maximumLots,
+    input.brokerMaximumLot,
+    BERTO_RULES.maximumLots,
+  );
+  if (input.settings.riskPercent === 0) {
+    const fixed = Math.floor(
+      Math.min(input.settings.fixedLots, maximumLots) / input.lotStep + 1e-9,
+    ) * input.lotStep;
+    return fixed + 1e-9 >= input.minimumLot ? Number(fixed.toFixed(8)) : 0;
+  }
+  return calculateRiskSizedLots({
+    balance: input.balance,
+    riskPercent: input.settings.riskPercent,
+    riskPerLot: input.riskPerLot,
+    minimumLot: input.minimumLot,
+    lotStep: input.lotStep,
+    brokerMaximumLot: maximumLots,
+    maximumLots,
+  });
+}
+
+function convertToAccountCurrency(
+  amount: number,
+  sourceCurrency: string,
+  accountCurrency: string,
+  conversion: BertoExecutionHistory["pointValueConversion"],
+): number | undefined {
+  if (sourceCurrency === accountCurrency) return amount;
+  if (!conversion || !validConversion(conversion, sourceCurrency, accountCurrency))
+    return undefined;
+  return amount * conversion.rate;
+}
+
+function validConversion(
+  conversion: BertoExecutionHistory["pointValueConversion"],
+  fromCurrency: string,
+  toCurrency: string,
+  now?: string,
+): boolean {
+  return !!conversion
+    && conversion.verified === true
+    && conversion.fromCurrency === fromCurrency
+    && conversion.toCurrency === toCurrency
+    && positive(conversion.rate)
+    && isUtcIso(conversion.observedAt)
+    && (!now || Date.parse(conversion.observedAt) <= Date.parse(now))
+    && nonEmpty(conversion.evidence);
+}
+
+function hasProvenSameMinuteTouch(
+  ticks: BertoExecutableTick[],
+  breakoutTick: BertoExecutableTick,
+  pending: BertoLevelState,
+  direction: "LONG" | "SHORT",
+): boolean {
+  const firstTouchedAt = Date.parse(pending.firstTouchedAt!);
+  const breakoutTime = Date.parse(breakoutTick.timestamp);
+  const minuteStart = Math.floor(firstTouchedAt / MINUTE_MS) * MINUTE_MS;
+  let previouslyOnApproachSide = false;
+  let touchIndex = -1;
+  const breakoutIndex = ticks.indexOf(breakoutTick);
+  if (breakoutIndex < 0) return false;
+  for (let index = 0; index <= breakoutIndex; index += 1) {
+    const tick = ticks[index]!;
+    const timestamp = Date.parse(tick.timestamp);
+    if (timestamp < firstTouchedAt || timestamp >= minuteStart + MINUTE_MS
+      || timestamp >= breakoutTime) continue;
+    const bid = tick.bid;
+    if (touchIndex < 0) {
+      const arrivedAtLevel = direction === "LONG"
+        ? previouslyOnApproachSide && bid >= pending.price
+        : previouslyOnApproachSide && bid <= pending.price;
+      if (arrivedAtLevel) touchIndex = index;
+      previouslyOnApproachSide = direction === "LONG"
+        ? bid < pending.price
+        : bid > pending.price;
+    }
+  }
+  if (touchIndex < 0) return false;
+  const breakoutMinute = Math.floor(breakoutTime / MINUTE_MS) * MINUTE_MS;
+  return touchIndex < breakoutIndex && breakoutMinute === minuteStart;
+}
+
 function updateClosedMinuteTrails(
   current: BertoLevelState,
   candles: NormalizedNativeCandle[],
   nextCandleStart: number,
   through: number,
+  postFillMinuteExtrema: Map<number, { low: number; high: number }>,
 ): { state: "READY"; position: BertoLevelState; nextCandleStart: number }
   | { state: "WAIT_DATA"; reason: string } {
   let next = nextCandleStart;
@@ -279,10 +423,18 @@ function updateClosedMinuteTrails(
         reason: `Native M1 trailing candle at ${candle.timestamp} was not retrieved after its close boundary.`,
       };
     }
+    const extrema = postFillMinuteExtrema.get(next);
+    if (!extrema) {
+      return {
+        state: "WAIT_DATA",
+        reason: `No chronological post-fill executable extrema cover M1 ${candle.timestamp}.`,
+      };
+    }
     position = updateBertoTrailingStop(position, {
-      low: candle.low,
-      high: candle.high,
+      low: extrema.low,
+      high: extrema.high,
     });
+    postFillMinuteExtrema.delete(next);
     next += MINUTE_MS;
   }
   return { state: "READY", position, nextCandleStart: next };
@@ -302,7 +454,7 @@ function quoteEvidence(
     ask: tick.ask,
     spread: tick.spread,
     slippage: tick.slippage,
-    fees: Number((tick.feesUsdPerLot * quantity).toFixed(8)),
+    fees: Number(((tick.feesPerLot ?? tick.feesUsdPerLot!) * quantity).toFixed(8)),
     observedAt: tick.timestamp,
     provenance: {
       source: history.provenance.source,
@@ -315,6 +467,12 @@ function quoteEvidence(
 }
 
 function validateReplayInput(input: BertoHistoricalExecutionInput): string | undefined {
+  let settings: BertoSettings;
+  try {
+    settings = resolveBertoSettings(input.settings);
+  } catch (error) {
+    return error instanceof Error ? error.message : "Berto settings are invalid.";
+  }
   if (input.symbol !== BERTO_RULES.executionSymbol
     || input.history.symbol !== BERTO_RULES.executionSymbol) {
     return `Berto execution symbol must be ${BERTO_RULES.executionSymbol}.`;
@@ -330,10 +488,21 @@ function validateReplayInput(input: BertoHistoricalExecutionInput): string | und
     || pendingOrder.kind !== "STOP"
     || !positive(pendingOrder.entryStop)
     || !positive(pendingOrder.stopLoss)
-    || !positive(pendingOrder.trailingDistancePoints)
+    || !nonNegative(pendingOrder.trailingDistancePoints)
+    || !Number.isFinite(pendingOrder.riskPercent)
+    || pendingOrder.riskPercent !== settings.riskPercent
     || Math.abs((pendingOrder.direction === "LONG"
       ? pendingOrder.entryStop - pendingOrder.stopLoss
-      : pendingOrder.stopLoss - pendingOrder.entryStop) - BERTO_RULES.initialStopPoints) > 1e-8) {
+      : pendingOrder.stopLoss - pendingOrder.entryStop) - settings.stopPoints) > 1e-8
+    || Math.abs(pendingOrder.trailingDistancePoints - settings.trailingDistancePoints) > 1e-8
+    || (pendingOrder.fixedLots !== undefined && pendingOrder.fixedLots !== settings.fixedLots)
+    || (pendingOrder.maximumLots !== undefined && pendingOrder.maximumLots !== settings.maximumLots)
+    || (pendingOrder.stopPoints !== undefined && pendingOrder.stopPoints !== settings.stopPoints)
+    || (settings.trailingDistancePoints === 0
+      ? pendingOrder.takeProfit !== pendingOrder.entryStop
+        - (pendingOrder.direction === "LONG" ? BERTO_RULES.breakoutPoints : -BERTO_RULES.breakoutPoints)
+        + (pendingOrder.direction === "LONG" ? 30 : -30)
+      : pendingOrder.takeProfit !== null)) {
     return "Berto breakout order metadata does not match its verified stop-risk rules.";
   }
   if (!nonEmpty(input.signalKey)
@@ -341,8 +510,24 @@ function validateReplayInput(input: BertoHistoricalExecutionInput): string | und
     || !["REGULAR", "HALF_DAY"].includes(input.sessionKind)) {
     return "A stable signal key and explicit New York session scope are required.";
   }
-  if (!positive(input.initialCapital) || input.initialCapital > 1_000_000_000) {
-    return "A positive explicit DEMO initial capital is required.";
+  const accountContext = input.accountContext;
+  if (!accountContext
+    || accountContext.verified !== true
+    || accountContext.accountId !== input.accountId
+    || !validCurrency(accountContext.currency)
+    || !positive(accountContext.balance)
+    || accountContext.balance > 1_000_000_000
+    || !nonNegative(accountContext.freeMargin)
+    || !isUtcIso(accountContext.timestamp)
+    || Date.parse(accountContext.timestamp) > Date.parse(input.now)
+    || Date.parse(input.now) - Date.parse(accountContext.timestamp) > 5 * 60_000) {
+    return "A current verified account context with balance, currency, free margin, and timestamp is required; static initialCapital is not used.";
+  }
+  if (accountContext.currency !== "USD") {
+    return "Non-USD Berto comparison is unsupported: current comparison-ledger support is limited to verified USD account currency.";
+  }
+  if (input.initialCapital !== undefined && !positive(input.initialCapital)) {
+    return "Configured Berto experiment baseline must be a positive finite USD amount.";
   }
   const orderedTimes = [input.from, input.to, input.cycleAt, input.now].map(Date.parse);
   if (orderedTimes.some((value) => !Number.isFinite(value))
@@ -359,7 +544,18 @@ function validateReplayInput(input: BertoHistoricalExecutionInput): string | und
     || history.to !== input.to) {
     return "Execution history must match the exact account, US500 symbol, session date and requested bounds.";
   }
-  if (!history.provenance || history.currency !== "USD" || !positive(history.pointValuePerUnit)
+  if (!history.provenance || history.currency !== accountContext.currency
+    || !validCurrency(history.pointValueCurrency)
+    || !positive(history.pointValuePerUnit)
+    || !positive(history.marginRequiredPerLot)
+    || history.marginVerified !== true
+    || !validCurrency(history.marginCurrency)
+    || (history.pointValueCurrency !== accountContext.currency
+      && !validConversion(history.pointValueConversion, history.pointValueCurrency, accountContext.currency, input.now))
+    || (history.marginCurrency !== accountContext.currency
+      && !validConversion(history.marginConversion, history.marginCurrency, accountContext.currency, input.now))
+    || (history.pointValueCurrency === accountContext.currency && history.pointValueConversion !== undefined
+      && !validConversion(history.pointValueConversion, history.pointValueCurrency, accountContext.currency, input.now))
     || !positive(history.minimumLot) || !positive(history.lotStep)
     || !positive(history.maximumLot) || history.minimumLot > history.maximumLot
     || Math.abs(history.minimumLot / history.lotStep
@@ -373,7 +569,7 @@ function validateReplayInput(input: BertoHistoricalExecutionInput): string | und
     || !nonEmpty(history.provenance.sourceId)
     || !nonEmpty(history.provenance.evidence)
     || !history.provenance.sourceId.startsWith(`${input.accountId}:${input.symbol}:`)) {
-    return "A verified USD broker contract and scoped licensed execution-history provenance are required.";
+    return "A verified broker contract, account-currency point value/margin, required FX evidence, and scoped licensed execution-history provenance are required.";
   }
   if (!history.ticks.length) return "The execution history contains no quotes.";
   const candleIssue = validateNativeM1Candles(input);
@@ -393,7 +589,10 @@ function validateReplayInput(input: BertoHistoricalExecutionInput): string | und
       || time < orderedTimes[0]! || time > orderedTimes[1]!
       || seen.has(time) || time <= previous && tick !== history.ticks[0]
       || !positive(tick.bid) || !positive(tick.ask) || tick.ask < tick.bid
-      || !nonNegative(tick.slippage) || !nonNegative(tick.feesUsdPerLot)
+       || !nonNegative(tick.slippage)
+       || !(nonNegative(tick.feesPerLot)
+         && tick.feesCurrency === accountContext.currency
+         || accountContext.currency === "USD" && nonNegative(tick.feesUsdPerLot))
       || !nonNegative(tick.spread)
       || Math.abs(tick.ask - tick.bid - tick.spread) > Math.max(1e-8, tick.spread * 1e-6)) {
       return "Execution quotes contain a duplicate, future, out-of-scope or invalid BID/ASK/cost row.";
@@ -500,6 +699,15 @@ function nonNegative(value: unknown): value is number {
 
 function nonEmpty(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function configuredExperimentInitialCapital(): number {
+  const configured = Number(process.env["STRATEGY_LAB_INITIAL_CAPITAL"]);
+  return Number.isFinite(configured) && configured > 0 ? configured : 5_000;
+}
+
+function validCurrency(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Z]{3}$/.test(value);
 }
 
 function isUtcIso(value: unknown): value is string {

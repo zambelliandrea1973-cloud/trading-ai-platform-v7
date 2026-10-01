@@ -266,6 +266,41 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /strategy-demo/operational-status:
+    get:
+      operationId: getStrategyOperationalStatus
+      tags: [comparison]
+      summary: Get verified operational readiness, NYSE session and real DEMO qualification
+      responses:
+        "200":
+          description: Readiness only; this endpoint cannot authorize or submit any order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StrategyOperationalStatus" }
+        "401": { description: Authentication required }
+        "403": { description: Strategy entitlement required }
+        "503": { description: Persistent settings or audit storage unavailable }
+  /strategy-demo/berto-settings:
+    put:
+      operationId: saveBertoSettings
+      tags: [comparison]
+      summary: Save user-owned BERTO parameters without enabling execution
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BertoSettingsInput" }
+      responses:
+        "200":
+          description: Persisted settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BertoSettingsInput" }
+        "400": { description: Invalid parameters }
+        "401": { description: Authentication required }
+        "403": { description: BERTO entitlement required }
+        "409": { description: Active strategy state prevents parameter changes }
+        "503": { description: Settings storage unavailable }
 components:
   responses:
     BrokerReadUnauthorized:
@@ -298,6 +333,61 @@ components:
       in: header
       name: x-broker-read-key
   schemas:
+    BertoSettingsInput:
+      type: object
+      additionalProperties: false
+      required: [riskPercent, fixedLots, maximumLots, stopPoints, trailingDistancePoints, maximumPreviousRangePct, maximumDistanceFromOpenPoints, dataSource]
+      properties:
+        riskPercent: { type: number, minimum: 0, maximum: 2 }
+        fixedLots: { type: number, exclusiveMinimum: 0, maximum: 50 }
+        maximumLots: { type: number, exclusiveMinimum: 0, maximum: 50 }
+        stopPoints: { type: number, exclusiveMinimum: 0 }
+        trailingDistancePoints: { type: number, minimum: 0 }
+        maximumPreviousRangePct: { type: number, minimum: 0 }
+        maximumDistanceFromOpenPoints: { type: number, minimum: 0 }
+        dataSource: { type: string, enum: [YAHOO, STOOQ, ALPHA_VANTAGE] }
+    OperationalReadinessItem:
+      type: object
+      required: [id, state, detail]
+      properties:
+        id: { type: string }
+        state: { type: string, enum: [VERIFIED, WAIT, BLOCKED] }
+        detail: { type: string }
+    DemoTrialProgress:
+      type: object
+      required: [minimumCalendarMonths, startedAt, earliestReviewAt, verifiedClosedTrades, durationSatisfied, separateLiveAuthorizationRequired]
+      properties:
+        minimumCalendarMonths: { type: number, const: 2 }
+        startedAt: { type: [string, "null"] }
+        earliestReviewAt: { type: [string, "null"] }
+        verifiedClosedTrades: { type: number }
+        durationSatisfied: { type: boolean }
+        separateLiveAuthorizationRequired: { type: boolean, const: true }
+    NyseOperationalSession:
+      type: object
+      required: [date, kind, openAt, forcedExitAt]
+      properties:
+        date: { type: string }
+        kind: { type: string, enum: [REGULAR, HALF_DAY, CLOSED, UNKNOWN] }
+        openAt: { type: [string, "null"] }
+        forcedExitAt: { type: [string, "null"] }
+    StrategyOperationalStatus:
+      type: object
+      required: [liveEnabled, brokerOrdersEnabled, internalDemoOnly, settings, settingsUpdatedAt, session, readiness, fiveBrainsReadiness, trial]
+      properties:
+        liveEnabled: { type: boolean, const: false }
+        brokerOrdersEnabled: { type: boolean, const: false }
+        internalDemoOnly: { type: boolean, const: true }
+        settings: { $ref: "#/components/schemas/BertoSettingsInput" }
+        settingsUpdatedAt: { type: [string, "null"] }
+        session: { $ref: "#/components/schemas/NyseOperationalSession" }
+        readiness:
+          type: array
+          items: { $ref: "#/components/schemas/OperationalReadinessItem" }
+        fiveBrainsReadiness:
+          type: array
+          items: { $ref: "#/components/schemas/OperationalReadinessItem" }
+        trial: { $ref: "#/components/schemas/DemoTrialProgress" }
     HealthStatus:
       type: object
       properties:

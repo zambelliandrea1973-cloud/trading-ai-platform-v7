@@ -4,7 +4,15 @@ import {
   evaluateDemoInputQuality,
   type DemoQualityInput,
 } from "../src/lib/demoInputQuality";
-import { createQqqPreviousDailySource } from "../src/lib/qqqPreviousDailySource";
+import {
+  createQqqPreviousDailySource,
+  QQQ_DAILY_RETRY_MS,
+} from "../src/lib/qqqPreviousDailySource";
+import {
+  getNyseSession,
+  NYSE_CALENDAR_SUPPORTED_YEARS,
+  resolveNyseSessions,
+} from "../src/lib/nyseCalendar";
 
 const now = "2025-07-02T14:00:00.000Z";
 const provenance = {
@@ -143,7 +151,7 @@ test("QQQ adapter fails closed when unconfigured and never guesses an endpoint",
 
   assert.equal(result.state, "WAIT_DATA");
   if (result.state !== "WAIT_DATA") assert.fail("Expected WAIT_DATA.");
-  assert.match(result.reason, /not configured/i);
+  assert.match(result.reason, /no supported QQQ source is configured/i);
   assert.equal(fetches, 0);
 });
 
@@ -217,4 +225,113 @@ test("QQQ adapter rejects insecure or unlicensed endpoint configuration", async 
   assert.equal(result.state, "WAIT_DATA");
   if (result.state !== "WAIT_DATA") assert.fail("Expected WAIT_DATA.");
   assert.match(result.reason, /HTTPS/i);
+});
+
+test("NYSE calendar resolves observed holidays, exceptional closures, half-days and DST through 2027", () => {
+  assert.deepEqual(NYSE_CALENDAR_SUPPORTED_YEARS, { first: 2000, last: 2027 });
+  assert.equal(getNyseSession("2026-12-25").state, "READY");
+  const christmas = getNyseSession("2026-12-25");
+  assert.equal(christmas.state === "READY" ? christmas.session.kind : "WAIT_DATA", "CLOSED");
+  const observedNewYear = getNyseSession("2027-01-01");
+  assert.equal(observedNewYear.state === "READY" ? observedNewYear.session.kind : "WAIT_DATA", "CLOSED");
+  const closure = getNyseSession("2012-10-29");
+  assert.equal(closure.state === "READY" ? closure.session.reason : undefined, "NYSE exceptional closure.");
+  const halfDay = getNyseSession("2027-07-02");
+  assert.equal(halfDay.state === "READY" ? halfDay.session.kind : "WAIT_DATA", "HALF_DAY");
+  assert.equal(halfDay.state === "READY" ? halfDay.session.closeAt : undefined, "2027-07-02T17:00:00.000Z");
+  assert.equal(getNyseSession("2028-01-03").state, "WAIT_DATA");
+
+  const daylightSaving = getNyseSession("2025-03-10");
+  const standardTime = getNyseSession("2025-03-07");
+  assert.equal(daylightSaving.state === "READY" ? daylightSaving.session.openAt : undefined, "2025-03-10T13:30:00.000Z");
+  assert.equal(standardTime.state === "READY" ? standardTime.session.openAt : undefined, "2025-03-07T14:30:00.000Z");
+
+  const afterThanksgiving = resolveNyseSessions("2026-11-30");
+  assert.equal(afterThanksgiving.state === "READY" ? afterThanksgiving.previous.date : undefined, "2026-11-27");
+  assert.equal(afterThanksgiving.state === "READY" ? afterThanksgiving.previous.kind : undefined, "HALF_DAY");
+});
+
+test("guide QQQ providers validate exact session and expose verified source and retrieval timestamps", async () => {
+  const request = {
+    sessionDate: "2025-07-02",
+    previousSessionDate: "2025-07-01",
+    now: "2025-07-02T14:00:00.000Z",
+  };
+  const yahooTimestamp = Math.floor(Date.parse("2025-07-01T13:30:00.000Z") / 1_000);
+  const cases = [
+    {
+      provider: "YAHOO_FINANCE" as const,
+      payload: {
+        chart: {
+          result: [{
+            meta: { symbol: "QQQ", exchangeTimezoneName: "America/New_York" },
+            timestamp: [yahooTimestamp],
+            indicators: { quote: [{ open: [500], high: [505], low: [498], close: [503] }] },
+          }],
+        },
+      },
+    },
+    {
+      provider: "STOOQ" as const,
+      payload: "Date,Open,High,Low,Close,Volume\n2025-07-01,500,505,498,503,1000\n",
+    },
+    {
+      provider: "ALPHA_VANTAGE" as const,
+      payload: "timestamp,open,high,low,close,volume\n2025-07-01,500,505,498,503,1000\n",
+    },
+  ];
+  for (const { provider, payload } of cases) {
+    const adapter = createQqqPreviousDailySource({ provider, apiKey: "test-key", cacheTtlMs: 60_000 },
+      async () => payload);
+    const result = await adapter.getPreviousDaily(request);
+    assert.equal(result.state, "READY", provider);
+    if (result.state !== "READY") continue;
+    assert.equal(result.data.sessionDate, "2025-07-01");
+    assert.equal(result.data.provenance.source, provider);
+    assert.equal(result.data.provenance.verified, true);
+    assert.ok("sourceTimestamp" in result.data && "retrievedAt" in result.data);
+    assert.equal(result.data.sourceTimestamp.length > 0, true);
+    assert.equal(result.data.retrievedAt, request.now);
+    assert.equal(result.qualityInput.observedAt, request.now);
+  }
+});
+
+test("QQQ adapter derives prior session, rejects caller mismatch, and throttles failed provider retries", async () => {
+  let calls = 0;
+  const adapter = createQqqPreviousDailySource({
+    provider: "STOOQ",
+    cacheTtlMs: 60_000,
+  }, async () => {
+    calls += 1;
+    return "Date,Open,High,Low,Close\n";
+  });
+  const mismatched = await adapter.getPreviousDaily({
+    sessionDate: "2025-07-07",
+    previousSessionDate: "2025-07-04",
+    now: "2025-07-07T13:00:00.000Z",
+  });
+  assert.equal(mismatched.state, "WAIT_DATA");
+  if (mismatched.state === "WAIT_DATA") assert.match(mismatched.reason, /2025-07-03/);
+  assert.equal(calls, 0);
+
+  const first = await adapter.getPreviousDaily({
+    sessionDate: "2025-07-07",
+    previousSessionDate: "2025-07-03",
+    now: "2025-07-07T13:00:00.000Z",
+  });
+  assert.equal(first.state, "WAIT_DATA");
+  if (first.state !== "WAIT_DATA") assert.fail("Expected a provider data wait.");
+  assert.equal(Date.parse(first.nextRetryAt!) - Date.parse("2025-07-07T13:00:00.000Z"), QQQ_DAILY_RETRY_MS);
+  await adapter.getPreviousDaily({
+    sessionDate: "2025-07-07",
+    previousSessionDate: "2025-07-03",
+    now: "2025-07-07T13:14:59.999Z",
+  });
+  assert.equal(calls, 1);
+  await adapter.getPreviousDaily({
+    sessionDate: "2025-07-07",
+    previousSessionDate: "2025-07-03",
+    now: "2025-07-07T13:15:00.000Z",
+  });
+  assert.equal(calls, 2);
 });

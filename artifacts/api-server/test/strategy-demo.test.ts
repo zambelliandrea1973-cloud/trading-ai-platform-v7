@@ -99,6 +99,7 @@ test("Berto evaluates only complete supplied inputs and makes no simulated fill"
     qqq: "USER_SUPPLIED",
     previousSession: "USER_SUPPLIED",
     qqqVerifiedInvesting: false,
+    qqqVerifiedProvider: "USER_SUPPLIED",
   });
   assert.equal(bertoResult.fillSimulation.simulated, false);
 });
@@ -120,7 +121,7 @@ test("public Berto evaluation cannot accept client-asserted verified provenance"
     },
   }, sessionCandles);
   assert.equal(result.state, "WAIT");
-  assert.match(result.reason, /verified Investing provenance/i);
+  assert.match(result.reason, /verified Yahoo Finance, Stooq, or Alpha Vantage/i);
 });
 
 test("Five Brains waits for explicit validated brain and market inputs", () => {

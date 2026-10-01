@@ -90,7 +90,12 @@ export function calculateVerifiedVirtualRoundTrip(
   if (!positive(openFill) || !positive(closeFill)) {
     return { state: "WAIT_DATA", reason: "Verified costs produce a non-positive executable fill." };
   }
-  const measurementProblem = validateMeasurement(input.measurement, input.quantity, openFill);
+  const measurementProblem = validateMeasurement(
+    input.measurement,
+    input.quantity,
+    openFill,
+    input.openEvidence.spread,
+  );
   if (measurementProblem) return { state: "WAIT_DATA", reason: measurementProblem };
   const direction = input.side === "BUY" ? 1 : -1;
   const gross = (closeFill - openFill) * direction * input.quantity
@@ -127,25 +132,59 @@ function validateMeasurement(
   measurement: BertoVirtualTradeMeasurement,
   quantity: number,
   openFill: number,
+  entrySpread: number,
 ): string | undefined {
   if (!measurement || measurement.verified !== true || measurement.closureVerified !== true
     || measurement.currency !== "USD" || measurement.experimentId !== "five-vs-berto-v1"
-    || !["STOP_LOSS", "TRAILING_STOP", "FORCED_SESSION_EXIT"].includes(measurement.exitReason)
+    || !["STOP_LOSS", "TRAILING_STOP", "TAKE_PROFIT", "FORCED_SESSION_EXIT"].includes(measurement.exitReason)
     || !nonEmpty(measurement.evidence)
-    || ![measurement.pointValuePerUnit, measurement.initialCapital, measurement.initialStopPrice,
-      measurement.riskAmount]
-      .every(positive)) {
-    return "Verified USD contract, closed-exit classification and measurement evidence are required.";
+    || ![
+      measurement.pointValuePerUnit,
+      measurement.initialCapital,
+      measurement.accountBalanceAtSizing,
+      measurement.initialStopPrice,
+      measurement.riskAmount,
+      measurement.fixedLots,
+      measurement.maximumLots,
+      measurement.minimumLot,
+      measurement.stopPoints,
+    ]
+      .every(positive)
+    || !Number.isFinite(measurement.riskPercent)
+    || measurement.riskPercent! < 0) {
+    return "Verified USD account-currency costs, independent experiment baseline, sizing balance, Berto sizing metadata, closed-exit classification and evidence are required.";
   }
   const stopDistance = Math.abs(openFill - measurement.initialStopPrice);
-  if (!Number.isFinite(stopDistance) || stopDistance < BERTO_RULES.initialStopPoints) {
+  if (!Number.isFinite(stopDistance)
+    || stopDistance < measurement.stopPoints!
+    || stopDistance - measurement.stopPoints! > BERTO_RULES.maximumChasePoints + 1e-8) {
     return "Measured entry fill does not reflect Berto's actual initial stop distance after chase.";
   }
   const expectedRisk = quantity * stopDistance * measurement.pointValuePerUnit;
-  const maximumRisk = measurement.initialCapital * BERTO_RULES.riskPerTradePct / 100;
-  if (Math.abs(expectedRisk - measurement.riskAmount) > Math.max(1e-8, expectedRisk * 1e-8)
-    || measurement.riskAmount > maximumRisk + Math.max(1e-8, maximumRisk * 1e-8)) {
-    return "Verified initial risk must reconcile with the broker point value and stay inside Berto's configured cap.";
+  const sizingRisk = quantity * Math.max(
+    (measurement.stopPoints! + entrySpread) * measurement.pointValuePerUnit,
+    stopDistance * measurement.pointValuePerUnit,
+  );
+  if (quantity > measurement.maximumLots! + 1e-8
+    || measurement.maximumLots! > BERTO_RULES.maximumLots
+    || quantity < measurement.minimumLot! - 1e-8
+    || Math.abs(expectedRisk - measurement.riskAmount) > Math.max(1e-8, expectedRisk * 1e-8)) {
+    return "Verified quantity, point value, configured maximum lots, and initial risk do not reconcile.";
+  }
+  if (measurement.riskPercent === 0) {
+    if (quantity > measurement.fixedLots! + 1e-8) {
+      return "Fixed-lot quantity exceeds the configured fixedLots setting.";
+    }
+  } else if (measurement.riskPercent! > 0 && measurement.riskPercent! <= BERTO_RULES.riskPerTradePct) {
+    const maximumRisk = measurement.accountBalanceAtSizing! * measurement.riskPercent! / 100;
+    const minimumLotOverride = Math.abs(quantity - measurement.minimumLot!) <= 1e-8
+      && sizingRisk <= 2 * maximumRisk + Math.max(1e-8, maximumRisk * 1e-8);
+    if (sizingRisk > maximumRisk + Math.max(1e-8, maximumRisk * 1e-8)
+      && !minimumLotOverride) {
+      return "Verified initial risk exceeds the configured current-balance risk limit.";
+    }
+  } else {
+    return "Configured riskPercent must be zero for fixed lots or no greater than the two-percent guide maximum.";
   }
   return undefined;
 }

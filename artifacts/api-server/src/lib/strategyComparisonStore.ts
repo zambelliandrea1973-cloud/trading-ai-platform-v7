@@ -266,17 +266,33 @@ export function mapVerifiedDemoTrade(
   if (capital === undefined || !sameCapital(capital, expectedInitialCapital)) {
     return exclude("INITIAL_CAPITAL_MISMATCH");
   }
+  const balanceAtSizing = finite(measurement["accountBalanceAtSizing"]);
+  if (balanceAtSizing === undefined || balanceAtSizing <= 0) {
+    return exclude("INVALID_SIZING_BALANCE");
+  }
   const riskAmount = finite(measurement["riskAmount"]);
   if (riskAmount === undefined || riskAmount <= 0) return exclude("INVALID_RISK_AMOUNT");
   const pointValuePerUnit = finite(measurement["pointValuePerUnit"]);
   if (pointValuePerUnit === undefined || pointValuePerUnit <= 0) return exclude("INVALID_POINT_VALUE");
+  const riskPercent = finite(measurement["riskPercent"]);
+  const fixedLots = finite(measurement["fixedLots"]);
+  const maximumLots = finite(measurement["maximumLots"]);
+  const minimumLot = finite(measurement["minimumLot"]);
+  const stopPoints = finite(measurement["stopPoints"]);
+  if (riskPercent === undefined || riskPercent < 0 || riskPercent > BERTO_RULES.riskPerTradePct
+    || fixedLots === undefined || fixedLots <= 0
+    || maximumLots === undefined || maximumLots <= 0 || maximumLots > BERTO_RULES.maximumLots
+    || minimumLot === undefined || minimumLot <= 0
+    || stopPoints === undefined || stopPoints <= 0) {
+    return exclude("INVALID_BERTO_SIZING_METADATA");
+  }
   const initialStopPrice = finite(measurement["initialStopPrice"]);
   if (initialStopPrice === undefined || initialStopPrice <= 0) {
     return exclude("INVALID_INITIAL_STOP_PRICE");
   }
   if (!nonEmpty(measurement["evidence"])) return exclude("MISSING_CLOSURE_EVIDENCE");
   const exitReason = measurement["exitReason"];
-  if (!["STOP_LOSS", "TRAILING_STOP", "FORCED_SESSION_EXIT"].includes(String(exitReason))) {
+  if (!["STOP_LOSS", "TRAILING_STOP", "TAKE_PROFIT", "FORCED_SESSION_EXIT"].includes(String(exitReason))) {
     return exclude("UNSUPPORTED_EXIT_REASON");
   }
 
@@ -291,14 +307,17 @@ export function mapVerifiedDemoTrade(
   const persistedSlippage = finite(row.slippage);
   const persistedPnl = finite(row.netPnl);
   if (!side || quantity === undefined || quantity <= 0
-    || quantity > 50
+    || quantity > maximumLots + 1e-8
+    || quantity < minimumLot - 1e-8
     || !openedAt || !closedAt || closedAt <= openedAt
     || openPrice === undefined || closePrice === undefined || openPrice <= 0 || closePrice <= 0
     || persistedFees === undefined || persistedFees < 0
     || persistedSpread === undefined || persistedSpread < 0
     || persistedSlippage === undefined || persistedSlippage < 0
     || persistedPnl === undefined) {
-    if (quantity !== undefined && quantity > 50) return exclude("QUANTITY_EXCEEDS_LIMIT");
+    if (quantity !== undefined && quantity > maximumLots + 1e-8) {
+      return exclude("QUANTITY_EXCEEDS_MAXIMUM_LOTS");
+    }
     return exclude("INVALID_OR_OPEN_DEMO_TRADE");
   }
   if (open.observedAt > openedAt.getTime() || openedAt.getTime() - open.observedAt > 5_000
@@ -316,8 +335,8 @@ export function mapVerifiedDemoTrade(
   if (!stopDirectionValid) return exclude("INVALID_INITIAL_STOP_DIRECTION");
   const stopDistance = Math.abs(openFill - initialStopPrice);
   const inferredEntryStop = side === "BUY"
-    ? initialStopPrice + BERTO_RULES.initialStopPoints
-    : initialStopPrice - BERTO_RULES.initialStopPoints;
+    ? initialStopPrice + stopPoints
+    : initialStopPrice - stopPoints;
   const actualChasePoints = side === "BUY"
     ? openFill - inferredEntryStop
     : inferredEntryStop - openFill;
@@ -330,10 +349,21 @@ export function mapVerifiedDemoTrade(
     || !samePnl(riskAmount, verifiedRiskAmount)) {
     return exclude("INITIAL_RISK_DOES_NOT_MATCH_STOP");
   }
-  const maximumRisk = capital * BERTO_RULES.riskPerTradePct / 100;
-  if (!Number.isFinite(maximumRisk)
-    || verifiedRiskAmount > maximumRisk + Math.max(1e-8, maximumRisk * 1e-8)) {
-    return exclude("INITIAL_RISK_EXCEEDS_CAP");
+  if (riskPercent === 0) {
+    if (quantity > fixedLots + 1e-8) return exclude("FIXED_LOTS_EXCEEDED");
+  } else {
+    const maximumRisk = balanceAtSizing * riskPercent / 100;
+    const sizingRiskAmount = quantity * Math.max(
+      (stopPoints + open.spread) * pointValuePerUnit,
+      stopDistance * pointValuePerUnit,
+    );
+    const minimumLotOverride = Math.abs(quantity - minimumLot) <= 1e-8
+      && sizingRiskAmount <= 2 * maximumRisk + Math.max(1e-8, maximumRisk * 1e-8);
+    if (!Number.isFinite(maximumRisk)
+      || sizingRiskAmount > maximumRisk + Math.max(1e-8, maximumRisk * 1e-8)
+        && !minimumLotOverride) {
+      return exclude("INITIAL_RISK_EXCEEDS_CAP");
+    }
   }
   const fees = open.fees + close.fees;
   const slippagePoints = open.slippage + close.slippage;

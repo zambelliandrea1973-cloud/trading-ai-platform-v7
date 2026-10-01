@@ -8,15 +8,26 @@ import {
   type BrokerDataReadStatus,
   type BrokerOrderRequest,
   type BrokerStatus,
+  type DemoBrokerOrderRequest,
+  type DemoOrderAuthorizer,
   type M1CandleRequest,
   type NativeCandleRequest,
   type NormalizedNativeCandle,
   type NormalizedM1Candle,
+  type NormalizedAccountScopedQuote,
   type NormalizedHistoryEntry,
   type NormalizedPosition,
   type NormalizedQuote,
   type VerifiedBrokerSymbol,
 } from "./contract";
+import {
+  assertFreshDemoOrderAuthorization,
+  assertFreshDemoOrderContext,
+  normalizeAccountScopedQuote,
+  normalizeTerminalAccount,
+  requireRecord as requireSharedRecord,
+  requireString as requireSharedString,
+} from "./metatrader-shared";
 import {
   bridgeAuditStore,
   type BridgeAuditStore,
@@ -36,6 +47,8 @@ export interface Mt5BridgeAdapterOptions {
   fetchImpl?: FetchLike;
   now?: () => Date;
   auditStore?: BridgeAuditStore;
+  /** Defaults closed. Must re-read and approve current server-side strategy settings. */
+  demoOrderAuthorizer?: DemoOrderAuthorizer;
 }
 
 interface BridgeConfig {
@@ -69,6 +82,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
   private readonly fetchImpl: FetchLike;
   private readonly now: () => Date;
   private readonly auditStore: BridgeAuditStore;
+  private readonly demoOrderAuthorizer?: DemoOrderAuthorizer;
   private lastHeartbeatAt: string | undefined;
   private lastHealthCheckAt: string | undefined;
   private bridgeVersion: string | undefined;
@@ -88,6 +102,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.now = options.now ?? (() => new Date());
     this.auditStore = options.auditStore ?? bridgeAuditStore;
+    this.demoOrderAuthorizer = options.demoOrderAuthorizer;
 
     const bridgeUrl = env["MT5_BRIDGE_URL"];
     const apiKey = env["MT5_BRIDGE_API_KEY"];
@@ -209,7 +224,37 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
 
   async getAccountSnapshot(): Promise<AccountSnapshot> {
     const payload = await this.request<unknown>("account");
-    return normalizeAccount(readObject(payload, "account"));
+    return normalizeAccount(readObject(payload, "account"), this.now());
+  }
+
+  async getVerifiedQuote(
+    accountId: string,
+    symbol: string,
+  ): Promise<NormalizedAccountScopedQuote> {
+    const account = await this.getAccountSnapshot();
+    if (
+      account.externalAccountId !== accountId ||
+      account.accountIdentityVerified !== true ||
+      account.terminalType !== "MT5"
+    ) {
+      throw new BrokerProtocolError("Account-scoped quote requires the freshly verified MT5 account.");
+    }
+    const mapping = await this.resolveBrokerSymbol(accountId, symbol, "M1");
+    const params = new URLSearchParams({
+      accountId,
+      normalizedSymbol: symbol,
+      brokerSymbol: mapping.brokerSymbol,
+    });
+    const quote = await this.request<unknown>(`quote?${params.toString()}`);
+    return normalizeAccountScopedQuote(
+      quote,
+      account,
+      accountId,
+      symbol,
+      mapping.brokerSymbol,
+      this.venue,
+      this.now(),
+    );
   }
 
   async getPositions(): Promise<NormalizedPosition[]> {
@@ -373,6 +418,178 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     );
   }
 
+  /**
+   * Dedicated DEMO-only transport. The legacy submitOrder remains permanently
+   * read-only; this method is closed unless a server-owned settings authorizer
+   * is injected and the remote terminal proves a fresh DEMO account/context.
+   */
+  async submitDemoOrder(request: DemoBrokerOrderRequest): Promise<{
+    externalId: string;
+    positionId: string;
+    accountId: string;
+    symbol: string;
+    side: "buy" | "sell";
+    volume: number;
+    fillPrice: number;
+    filledAt: string;
+    stopLoss: number;
+    terminalType: "MT5";
+    brokerConfirmed: true;
+    serverStopLossConfirmed: true;
+  }> {
+    if (!this.demoOrderAuthorizer) {
+      throw new BrokerUnavailableError(
+        "DEMO execution is not enabled: server-side guide/settings authorization is not configured.",
+      );
+    }
+    if (request.requestedMode !== "DEMO") {
+      throw new BrokerProtocolError("LIVE and unspecified order modes are always refused.");
+    }
+    requireString(request.userId, "order.userId");
+    requireString(request.tradingAccountId, "order.tradingAccountId");
+    requireString(request.brokerConnectionId, "order.brokerConnectionId");
+    requireString(request.expectedAccountId, "order.expectedAccountId");
+    requireString(request.clientProposalId, "order.clientProposalId");
+    requireString(request.symbol, "order.symbol");
+    const account = await this.getAccountSnapshot();
+    const contextParams = new URLSearchParams({
+      accountId: request.expectedAccountId,
+      normalizedSymbol: request.symbol,
+    });
+    const context = await this.request<unknown>(
+      `demo/order-context?${contextParams.toString()}`,
+    );
+    const verified = assertFreshDemoOrderContext(
+      context,
+      request,
+      account,
+      this.venue,
+      this.now(),
+    );
+    const authorization = await this.demoOrderAuthorizer(
+      request,
+      account,
+      verified,
+    );
+    if (
+      !authorization ||
+      authorization.authorized !== true ||
+      !authorization.authorizationId.trim() ||
+      !authorization.settingsHash.trim()
+    ) {
+      throw new BrokerProtocolError("Server-side DEMO order authorization was not granted.");
+    }
+    assertFreshDemoOrderAuthorization(
+      verified,
+      request,
+      authorization,
+      this.now(),
+    );
+    const response = await this.postDemoOrder({
+      accountId: verified.accountId,
+      terminalType: "MT5",
+      normalizedSymbol: request.symbol,
+      brokerSymbol: verified.brokerSymbol,
+      side: request.side,
+      volume: request.volume,
+      expectedPrice: request.expectedPrice,
+      quoteAt: verified.quoteAt,
+      authorizationId: authorization.authorizationId,
+      settingsHash: authorization.settingsHash,
+      authorizedAt: authorization.authorizedAt,
+      expiresAt: authorization.expiresAt,
+      maxPriceDeviation: authorization.maxPriceDeviation,
+      stopLoss: request.stopLoss,
+      takeProfit: request.takeProfit,
+      clientProposalId: request.clientProposalId,
+    });
+    const envelope = requireSharedRecord(response, "demo order acknowledgement");
+    if (
+      envelope.accountEnvironment !== "DEMO" ||
+      envelope.terminalType !== "MT5" ||
+      requireSharedString(envelope.accountId, "ack.accountId") !== verified.accountId ||
+      requireSharedString(envelope.authorizationId, "ack.authorizationId") !==
+        authorization.authorizationId ||
+      requireSharedString(envelope.settingsHash, "ack.settingsHash") !==
+        authorization.settingsHash ||
+      requireSharedString(envelope.status, "ack.status") !== "filled" ||
+      requireSharedString(envelope.clientProposalId, "ack.clientProposalId") !==
+        request.clientProposalId ||
+      requireSharedString(envelope.normalizedSymbol, "ack.normalizedSymbol") !==
+        request.symbol ||
+      requireSharedString(envelope.brokerSymbol, "ack.brokerSymbol") !==
+        verified.brokerSymbol ||
+      requireSharedString(envelope.side, "ack.side") !== request.side
+    ) {
+      throw new BrokerProtocolError(
+        "DEMO order acknowledgement does not prove the authorized account and fill.",
+      );
+    }
+    const externalId = requireIdentifier(
+      envelope.externalId ?? envelope.ticket ?? envelope.dealId,
+      "ack.externalId",
+    );
+    const positionId = requireIdentifier(envelope.positionId, "ack.positionId");
+    const fillPrice = requireFiniteNumber(envelope.fillPrice, "ack.fillPrice");
+    const filledAt = requireIsoDate(envelope.filledAt, "ack.filledAt");
+    const filledVolume = requireFiniteNumber(envelope.volume, "ack.volume");
+    if (
+      filledVolume !== request.volume ||
+      fillPrice <= 0 ||
+      Math.abs(fillPrice - request.expectedPrice) >
+        authorization.maxPriceDeviation ||
+      (request.side === "buy" && fillPrice <= request.stopLoss!) ||
+      (request.side === "sell" && fillPrice >= request.stopLoss!)
+    ) {
+      await this.recordAudit(
+        "demo.order.fill_mismatch",
+        "system",
+        `MT5 fill acknowledgement did not conform to authorized entry ${externalId}.`,
+      );
+      throw new BrokerProtocolError(
+        "MT5 fill acknowledgement price/size does not conform to the authorized DEMO order.",
+      );
+    }
+    const stopLossAck = requireRecord(envelope.serverStopLoss, "ack.serverStopLoss");
+    const acknowledgedStopLoss = requireFiniteNumber(
+      stopLossAck.price,
+      "ack.serverStopLoss.price",
+    );
+    if (
+      stopLossAck.confirmed !== true ||
+      request.stopLoss === undefined ||
+      acknowledgedStopLoss !== request.stopLoss
+    ) {
+      await this.recordAudit(
+        "demo.order.stop_loss_unconfirmed",
+        "system",
+        `Broker did not confirm the requested server-side stop for order ${externalId}.`,
+      );
+      throw new BrokerProtocolError(
+        "Broker did not confirm the exact protective server-side stop-loss.",
+      );
+    }
+    await this.recordAudit(
+      "demo.order.filled",
+      "bridge",
+      `Broker-confirmed DEMO fill ${externalId}; server stop-loss acknowledged.`,
+    );
+    return {
+      externalId,
+      positionId,
+      accountId: verified.accountId,
+      symbol: request.symbol,
+      side: request.side,
+      volume: filledVolume,
+      fillPrice,
+      filledAt,
+      stopLoss: acknowledgedStopLoss,
+      terminalType: "MT5",
+      brokerConfirmed: true,
+      serverStopLossConfirmed: true,
+    };
+  }
+
   async receiveHeartbeat(payload: BridgeHeartbeatPayload): Promise<void> {
     if (!this.config) {
       throw new BrokerUnavailableError("MT5 bridge is not configured.");
@@ -493,6 +710,46 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     return body as T;
   }
 
+  private async postDemoOrder(body: Record<string, unknown>): Promise<unknown> {
+    if (this.configurationError) throw new BrokerUnavailableError(this.configurationError);
+    if (!this.config) throw new BrokerUnavailableError("MT5 bridge is not configured.");
+    const endpoint = new URL("demo/orders", this.config.url);
+    if (!hostMatchesAllowlist(endpoint.hostname, this.config.allowedHosts)) {
+      throw new BrokerUnavailableError("MT5 demo order request blocked by network allowlist.");
+    }
+    let response: Response;
+    try {
+      response = await this.fetchImpl(endpoint, {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+          "x-mt5-bridge-key": this.config.apiKey,
+        },
+        body: JSON.stringify(body),
+        redirect: "error",
+        signal: AbortSignal.timeout(this.config.timeoutMs),
+      });
+    } catch (error) {
+      throw new BrokerUnavailableError(
+        `MT5 DEMO order transport failed: ${safeErrorMessage(error)}`,
+      );
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new BrokerProtocolError("MT5 DEMO order transport authentication was rejected.");
+    }
+    if (!response.ok) {
+      throw new BrokerUnavailableError(
+        `MT5 DEMO order transport returned HTTP ${response.status}.`,
+      );
+    }
+    try {
+      return await response.json();
+    } catch {
+      throw new BrokerProtocolError("MT5 DEMO order transport returned invalid JSON.");
+    }
+  }
+
   private async assertConnectedAccount(accountId: string): Promise<void> {
     const account = await this.getAccountSnapshot();
     if (!account.externalAccountId) {
@@ -610,15 +867,8 @@ function normalizeQuote(value: unknown): NormalizedQuote {
   };
 }
 
-function normalizeAccount(row: Record<string, unknown>): AccountSnapshot {
-  return {
-    externalAccountId: optionalString(row.externalAccountId ?? row.accountId),
-    balance: requireFiniteNumber(row.balance, "account.balance"),
-    equity: requireFiniteNumber(row.equity, "account.equity"),
-    margin: optionalFiniteNumber(row.margin),
-    freeMargin: optionalFiniteNumber(row.freeMargin),
-    currency: requireString(row.currency, "account.currency"),
-  };
+function normalizeAccount(row: Record<string, unknown>, now: Date): AccountSnapshot {
+  return normalizeTerminalAccount(row, "mt5", now);
 }
 
 function normalizePosition(value: unknown): NormalizedPosition {

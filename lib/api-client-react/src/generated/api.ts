@@ -22,6 +22,7 @@ import type {
 import type {
   AccountSnapshot,
   AssetAnalysis,
+  BertoSettingsInput,
   BridgeProtocolFailureResponse,
   BridgeUnavailableResponse,
   BrokerReadForbiddenResponse,
@@ -41,7 +42,8 @@ import type {
   NormalizedPosition,
   NormalizedQuote,
   Opportunity,
-  StrategyComparisonSnapshot
+  StrategyComparisonSnapshot,
+  StrategyOperationalStatus
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -1094,4 +1096,158 @@ export function useGetStrategyComparison<TData = Awaited<ReturnType<typeof getSt
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+
+
+
+
+
+
+export const getGetStrategyOperationalStatusUrl = () => {
+
+
+
+
+  return `/api/strategy-demo/operational-status`
+}
+
+/**
+ * @summary Get verified operational readiness, NYSE session and real DEMO qualification
+ */
+export const getStrategyOperationalStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<StrategyOperationalStatus> => {
+
+  return customFetch<StrategyOperationalStatus>(getGetStrategyOperationalStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetStrategyOperationalStatusQueryKey = () => {
+    return [
+    `/api/strategy-demo/operational-status`
+    ] as const;
+    }
+
+
+export const getGetStrategyOperationalStatusQueryOptions = <TData = Awaited<ReturnType<typeof getStrategyOperationalStatus>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getStrategyOperationalStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetStrategyOperationalStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getStrategyOperationalStatus>>> = ({ signal }) => getStrategyOperationalStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getStrategyOperationalStatus>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetStrategyOperationalStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getStrategyOperationalStatus>>>
+export type GetStrategyOperationalStatusQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get verified operational readiness, NYSE session and real DEMO qualification
+ */
+
+export function useGetStrategyOperationalStatus<TData = Awaited<ReturnType<typeof getStrategyOperationalStatus>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getStrategyOperationalStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetStrategyOperationalStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveBertoSettingsUrl = () => {
+
+
+
+
+  return `/api/strategy-demo/berto-settings`
+}
+
+/**
+ * @summary Save user-owned BERTO parameters without enabling execution
+ */
+export const saveBertoSettings = async (bertoSettingsInput: BertoSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<BertoSettingsInput> => {
+
+  return customFetch<BertoSettingsInput>(getSaveBertoSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(bertoSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getSaveBertoSettingsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveBertoSettings>>, TError,{data: BodyType<BertoSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveBertoSettings>>, TError,{data: BodyType<BertoSettingsInput>}, TContext> => {
+
+const mutationKey = ['saveBertoSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveBertoSettings>>, {data: BodyType<BertoSettingsInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveBertoSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveBertoSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof saveBertoSettings>>>
+    export type SaveBertoSettingsMutationBody = BodyType<BertoSettingsInput>
+    export type SaveBertoSettingsMutationError = ErrorType<void>
+
+    /**
+ * @summary Save user-owned BERTO parameters without enabling execution
+ */
+export const useSaveBertoSettings = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveBertoSettings>>, TError,{data: BodyType<BertoSettingsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveBertoSettings>>,
+        TError,
+        {data: BodyType<BertoSettingsInput>},
+        TContext
+      > => {
+      return useMutation(getSaveBertoSettingsMutationOptions(options));
+    }
 

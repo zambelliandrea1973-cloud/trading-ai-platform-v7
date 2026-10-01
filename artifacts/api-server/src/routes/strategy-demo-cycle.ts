@@ -15,6 +15,7 @@ import {
   saveDemoCycleSchedule,
   type DemoCycleScheduleInput,
 } from "../lib/strategyDemoScheduler";
+import { getFiveBrainsFeedReadiness } from "../lib/fiveBrainsFeeds";
 
 interface StrategyDemoCycleRouterDependencies {
   adapter?: DemoCycleAdapter;
@@ -74,9 +75,9 @@ export function createStrategyDemoCycleRouter(
           nativeM1: "requires_verified_bridge_symbol_and_recent_candles",
           previousSessionM1: "requires_explicit_prior_session_kind_and_complete_continuous_M1_from_NY_open_through_close",
           qqqPreviousDaily: "requires_explicit_licensed_verified_feed_configuration",
-          macroNews: "WAIT_DATA_NOT_CONFIGURED",
-          fundamentals: "WAIT_DATA_NOT_CONFIGURED",
-          statistical: "WAIT_DATA_NOT_CONFIGURED",
+          macroNews: getFiveBrainsFeedReadiness("US500").providers.macroCalendar,
+          fundamentals: getFiveBrainsFeedReadiness("US500").providers.fundamentals,
+          statistical: getFiveBrainsFeedReadiness("US500").providers.statistical,
           executableHistoricalCosts: "WAIT_DATA_NO_VERIFIED_OPEN_CLOSE_COST_PROVIDER",
           scheduler: "persistent_per_user_configuration_and_database_lease_worker",
         },

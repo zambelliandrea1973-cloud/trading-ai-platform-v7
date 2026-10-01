@@ -5,6 +5,100 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type BertoSettingsInputDataSource = typeof BertoSettingsInputDataSource[keyof typeof BertoSettingsInputDataSource];
+
+
+export const BertoSettingsInputDataSource = {
+  YAHOO: 'YAHOO',
+  STOOQ: 'STOOQ',
+  ALPHA_VANTAGE: 'ALPHA_VANTAGE',
+} as const;
+
+export interface BertoSettingsInput {
+  /**
+     * @minimum 0
+     * @maximum 2
+     */
+  riskPercent: number;
+  /**
+     * @maximum 50
+     * @exclusiveMinimum 0
+     */
+  fixedLots: number;
+  /**
+     * @maximum 50
+     * @exclusiveMinimum 0
+     */
+  maximumLots: number;
+  /** @exclusiveMinimum 0 */
+  stopPoints: number;
+  /** @minimum 0 */
+  trailingDistancePoints: number;
+  /** @minimum 0 */
+  maximumPreviousRangePct: number;
+  /** @minimum 0 */
+  maximumDistanceFromOpenPoints: number;
+  dataSource: BertoSettingsInputDataSource;
+}
+
+export type OperationalReadinessItemState = typeof OperationalReadinessItemState[keyof typeof OperationalReadinessItemState];
+
+
+export const OperationalReadinessItemState = {
+  VERIFIED: 'VERIFIED',
+  WAIT: 'WAIT',
+  BLOCKED: 'BLOCKED',
+} as const;
+
+export interface OperationalReadinessItem {
+  id: string;
+  state: OperationalReadinessItemState;
+  detail: string;
+}
+
+export interface DemoTrialProgress {
+  minimumCalendarMonths: 2;
+  /** @nullable */
+  startedAt: string | null;
+  /** @nullable */
+  earliestReviewAt: string | null;
+  verifiedClosedTrades: number;
+  durationSatisfied: boolean;
+  separateLiveAuthorizationRequired: true;
+}
+
+export type NyseOperationalSessionKind = typeof NyseOperationalSessionKind[keyof typeof NyseOperationalSessionKind];
+
+
+export const NyseOperationalSessionKind = {
+  REGULAR: 'REGULAR',
+  HALF_DAY: 'HALF_DAY',
+  CLOSED: 'CLOSED',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+export interface NyseOperationalSession {
+  date: string;
+  kind: NyseOperationalSessionKind;
+  /** @nullable */
+  openAt: string | null;
+  /** @nullable */
+  forcedExitAt: string | null;
+}
+
+export interface StrategyOperationalStatus {
+  liveEnabled: false;
+  brokerOrdersEnabled: false;
+  internalDemoOnly: true;
+  settings: BertoSettingsInput;
+  /** @nullable */
+  settingsUpdatedAt: string | null;
+  session: NyseOperationalSession;
+  readiness: OperationalReadinessItem[];
+  fiveBrainsReadiness: OperationalReadinessItem[];
+  trial: DemoTrialProgress;
+}
+
 export interface HealthStatus {
   status: string;
 }

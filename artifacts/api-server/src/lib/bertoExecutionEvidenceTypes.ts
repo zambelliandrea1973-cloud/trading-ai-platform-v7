@@ -1,22 +1,50 @@
 import type { NormalizedNativeCandle } from "./broker/contract";
 import type { VerifiedExecutionQuote } from "./demoVirtualExecution";
 import type { BertoLevelState } from "./bertoGoldenSetup";
+import type { BertoSettings } from "./bertoGoldenSetup";
 
 export const MAX_BERTO_EXECUTION_GAP_MS = 5_000;
 
-export type BertoExitReason = "STOP_LOSS" | "TRAILING_STOP" | "FORCED_SESSION_EXIT";
+export type BertoExitReason = "STOP_LOSS" | "TRAILING_STOP" | "TAKE_PROFIT" | "FORCED_SESSION_EXIT";
 
 export interface BertoVirtualTradeMeasurement {
   verified: true;
   closureVerified: true;
-  currency: "USD";
-  /** USD per 1.0 US500 price move, per one broker lot. */
-  pointValuePerUnit: number;
+  /** Account currency for point value, sizing balance, risk, fees, and P&L. */
+  currency: string;
+  /** Experiment's configured USD baseline; independent from the sizing balance. */
   initialCapital: number;
+  /** Account-currency value of a 1.0 US500 price move per broker lot. */
+  pointValuePerUnit: number;
+  /** Current account balance in currency at sizing time; never the experiment baseline. */
+  accountBalanceAtSizing?: number;
   initialStopPrice: number;
   riskAmount: number;
+  riskPercent?: number;
+  fixedLots?: number;
+  maximumLots?: number;
+  minimumLot?: number;
+  stopPoints?: number;
   experimentId: "five-vs-berto-v1";
   exitReason: BertoExitReason;
+  evidence: string;
+}
+
+export interface BertoSizingAccountContext {
+  accountId: string;
+  currency: string;
+  balance: number;
+  freeMargin: number;
+  timestamp: string;
+  verified: true;
+}
+
+export interface BertoCurrencyConversion {
+  fromCurrency: string;
+  toCurrency: string;
+  rate: number;
+  verified: true;
+  observedAt: string;
   evidence: string;
 }
 
@@ -28,6 +56,10 @@ export interface BertoExecutionHistoryRequest {
   from: string;
   to: string;
   now: string;
+  accountContext?: BertoSizingAccountContext;
+  settings?: Partial<BertoSettings>;
+  /** Configured experiment baseline, in USD; used for comparison only, not sizing. */
+  initialCapital?: number;
 }
 
 export interface BertoExecutionHistory {
@@ -36,8 +68,16 @@ export interface BertoExecutionHistory {
   sessionDate: string;
   from: string;
   to: string;
-  currency: "USD";
+  /** Currency of the supplied account context and account-denominated costs. */
+  currency: string;
+  /** Currency in which the raw contract point value is denominated. */
+  pointValueCurrency: string;
   pointValuePerUnit: number;
+  pointValueConversion?: BertoCurrencyConversion;
+  marginRequiredPerLot: number;
+  marginCurrency: string;
+  marginVerified: true;
+  marginConversion?: BertoCurrencyConversion;
   minimumLot: number;
   lotStep: number;
   maximumLot: number;
@@ -61,8 +101,12 @@ export interface BertoExecutableTick {
   spread: number;
   /** Adverse slippage in US500 price units per side. */
   slippage: number;
-  /** Verified transaction commission, USD per lot per side. */
-  feesUsdPerLot: number;
+  /** Transaction commission in the verified account currency per lot per side. */
+  feesPerLot: number;
+  feesCurrency: string;
+  /** @deprecated USD-only source compatibility; conversion must be explicitly verified. */
+  feesUsdPerLot?: number;
+  feesCurrencyConversion?: BertoCurrencyConversion;
 }
 
 export interface BertoHistoricalExecutionInput {
@@ -78,7 +122,10 @@ export interface BertoHistoricalExecutionInput {
   now: string;
   signalKey: string;
   pending: BertoLevelState;
-  initialCapital: number;
+  accountContext?: BertoSizingAccountContext;
+  settings?: Partial<BertoSettings>;
+  /** Configured comparison experiment baseline; never used for account sizing. */
+  initialCapital?: number;
 }
 
 export interface BertoHistoricalExecutionReady {
@@ -104,7 +151,6 @@ export interface BertoExecutionHistoryConfiguration {
   maxGapMs: number;
   timeoutMs: number;
   maxBodyBytes: number;
-  initialCapital: number;
 }
 
 export type BertoExecutionHistoryFetcher = (

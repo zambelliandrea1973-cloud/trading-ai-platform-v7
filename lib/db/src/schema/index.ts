@@ -22,3 +22,4 @@ export * from "./broker";
 export * from "./strategy-entitlements";
 export * from "./strategy-demo-cycle";
 export * from "./five-brains-evaluations";
+export * from "./berto-settings";

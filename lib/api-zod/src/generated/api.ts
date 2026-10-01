@@ -442,3 +442,131 @@ export const GetStrategyComparisonResponse = zod.object({
 })
 
 
+/**
+ * @summary Get verified operational readiness, NYSE session and real DEMO qualification
+ */
+export const getStrategyOperationalStatusResponseSettingsRiskPercentMin = 0;
+export const getStrategyOperationalStatusResponseSettingsRiskPercentMax = 2;
+
+export const getStrategyOperationalStatusResponseSettingsFixedLotsExclusiveMin = 0;
+export const getStrategyOperationalStatusResponseSettingsFixedLotsMax = 50;
+
+export const getStrategyOperationalStatusResponseSettingsMaximumLotsExclusiveMin = 0;
+export const getStrategyOperationalStatusResponseSettingsMaximumLotsMax = 50;
+
+export const getStrategyOperationalStatusResponseSettingsStopPointsExclusiveMin = 0;
+
+export const getStrategyOperationalStatusResponseSettingsTrailingDistancePointsMin = 0;
+
+export const getStrategyOperationalStatusResponseSettingsMaximumPreviousRangePctMin = 0;
+
+export const getStrategyOperationalStatusResponseSettingsMaximumDistanceFromOpenPointsMin = 0;
+
+
+
+export const GetStrategyOperationalStatusResponse = zod.object({
+  "liveEnabled": zod.literal(false),
+  "brokerOrdersEnabled": zod.literal(false),
+  "internalDemoOnly": zod.literal(true),
+  "settings": zod.object({
+  "riskPercent": zod.number().min(getStrategyOperationalStatusResponseSettingsRiskPercentMin).max(getStrategyOperationalStatusResponseSettingsRiskPercentMax),
+  "fixedLots": zod.number().gt(getStrategyOperationalStatusResponseSettingsFixedLotsExclusiveMin).max(getStrategyOperationalStatusResponseSettingsFixedLotsMax),
+  "maximumLots": zod.number().gt(getStrategyOperationalStatusResponseSettingsMaximumLotsExclusiveMin).max(getStrategyOperationalStatusResponseSettingsMaximumLotsMax),
+  "stopPoints": zod.number().gt(getStrategyOperationalStatusResponseSettingsStopPointsExclusiveMin),
+  "trailingDistancePoints": zod.number().min(getStrategyOperationalStatusResponseSettingsTrailingDistancePointsMin),
+  "maximumPreviousRangePct": zod.number().min(getStrategyOperationalStatusResponseSettingsMaximumPreviousRangePctMin),
+  "maximumDistanceFromOpenPoints": zod.number().min(getStrategyOperationalStatusResponseSettingsMaximumDistanceFromOpenPointsMin),
+  "dataSource": zod.enum(['YAHOO', 'STOOQ', 'ALPHA_VANTAGE'])
+}),
+  "settingsUpdatedAt": zod.string().nullable(),
+  "session": zod.object({
+  "date": zod.string(),
+  "kind": zod.enum(['REGULAR', 'HALF_DAY', 'CLOSED', 'UNKNOWN']),
+  "openAt": zod.string().nullable(),
+  "forcedExitAt": zod.string().nullable()
+}),
+  "readiness": zod.array(zod.object({
+  "id": zod.string(),
+  "state": zod.enum(['VERIFIED', 'WAIT', 'BLOCKED']),
+  "detail": zod.string()
+})),
+  "fiveBrainsReadiness": zod.array(zod.object({
+  "id": zod.string(),
+  "state": zod.enum(['VERIFIED', 'WAIT', 'BLOCKED']),
+  "detail": zod.string()
+})),
+  "trial": zod.object({
+  "minimumCalendarMonths": zod.literal(2),
+  "startedAt": zod.string().nullable(),
+  "earliestReviewAt": zod.string().nullable(),
+  "verifiedClosedTrades": zod.number(),
+  "durationSatisfied": zod.boolean(),
+  "separateLiveAuthorizationRequired": zod.literal(true)
+})
+})
+
+
+/**
+ * @summary Save user-owned BERTO parameters without enabling execution
+ */
+export const saveBertoSettingsBodyRiskPercentMin = 0;
+export const saveBertoSettingsBodyRiskPercentMax = 2;
+
+export const saveBertoSettingsBodyFixedLotsExclusiveMin = 0;
+export const saveBertoSettingsBodyFixedLotsMax = 50;
+
+export const saveBertoSettingsBodyMaximumLotsExclusiveMin = 0;
+export const saveBertoSettingsBodyMaximumLotsMax = 50;
+
+export const saveBertoSettingsBodyStopPointsExclusiveMin = 0;
+
+export const saveBertoSettingsBodyTrailingDistancePointsMin = 0;
+
+export const saveBertoSettingsBodyMaximumPreviousRangePctMin = 0;
+
+export const saveBertoSettingsBodyMaximumDistanceFromOpenPointsMin = 0;
+
+
+
+export const SaveBertoSettingsBody = zod.object({
+  "riskPercent": zod.number().min(saveBertoSettingsBodyRiskPercentMin).max(saveBertoSettingsBodyRiskPercentMax),
+  "fixedLots": zod.number().gt(saveBertoSettingsBodyFixedLotsExclusiveMin).max(saveBertoSettingsBodyFixedLotsMax),
+  "maximumLots": zod.number().gt(saveBertoSettingsBodyMaximumLotsExclusiveMin).max(saveBertoSettingsBodyMaximumLotsMax),
+  "stopPoints": zod.number().gt(saveBertoSettingsBodyStopPointsExclusiveMin),
+  "trailingDistancePoints": zod.number().min(saveBertoSettingsBodyTrailingDistancePointsMin),
+  "maximumPreviousRangePct": zod.number().min(saveBertoSettingsBodyMaximumPreviousRangePctMin),
+  "maximumDistanceFromOpenPoints": zod.number().min(saveBertoSettingsBodyMaximumDistanceFromOpenPointsMin),
+  "dataSource": zod.enum(['YAHOO', 'STOOQ', 'ALPHA_VANTAGE'])
+})
+
+export const saveBertoSettingsResponseRiskPercentMin = 0;
+export const saveBertoSettingsResponseRiskPercentMax = 2;
+
+export const saveBertoSettingsResponseFixedLotsExclusiveMin = 0;
+export const saveBertoSettingsResponseFixedLotsMax = 50;
+
+export const saveBertoSettingsResponseMaximumLotsExclusiveMin = 0;
+export const saveBertoSettingsResponseMaximumLotsMax = 50;
+
+export const saveBertoSettingsResponseStopPointsExclusiveMin = 0;
+
+export const saveBertoSettingsResponseTrailingDistancePointsMin = 0;
+
+export const saveBertoSettingsResponseMaximumPreviousRangePctMin = 0;
+
+export const saveBertoSettingsResponseMaximumDistanceFromOpenPointsMin = 0;
+
+
+
+export const SaveBertoSettingsResponse = zod.object({
+  "riskPercent": zod.number().min(saveBertoSettingsResponseRiskPercentMin).max(saveBertoSettingsResponseRiskPercentMax),
+  "fixedLots": zod.number().gt(saveBertoSettingsResponseFixedLotsExclusiveMin).max(saveBertoSettingsResponseFixedLotsMax),
+  "maximumLots": zod.number().gt(saveBertoSettingsResponseMaximumLotsExclusiveMin).max(saveBertoSettingsResponseMaximumLotsMax),
+  "stopPoints": zod.number().gt(saveBertoSettingsResponseStopPointsExclusiveMin),
+  "trailingDistancePoints": zod.number().min(saveBertoSettingsResponseTrailingDistancePointsMin),
+  "maximumPreviousRangePct": zod.number().min(saveBertoSettingsResponseMaximumPreviousRangePctMin),
+  "maximumDistanceFromOpenPoints": zod.number().min(saveBertoSettingsResponseMaximumDistanceFromOpenPointsMin),
+  "dataSource": zod.enum(['YAHOO', 'STOOQ', 'ALPHA_VANTAGE'])
+})
+
+

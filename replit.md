@@ -30,7 +30,7 @@ Piattaforma di trading assistito che rende leggibili segnali, news e contesto st
 
 ## Architecture decisions
 
-- Il broker è un bridge MT5 esterno: il motore AI non dipende direttamente da Axi o dall’SDK del terminale.
+- Il broker passa da un bridge esterno MetaTrader: MT4 e MT5 devono fornire dati e conferme equivalenti, senza dipendenze del motore AI dal terminale.
 - Il sistema parte in PAPER e l’esecuzione LIVE richiede una revisione e un’abilitazione separate.
 - News live, storico delle news e comportamento passato degli asset dovranno alimentare analisi spiegabili su orizzonti breve, medio e lungo.
 
@@ -39,6 +39,16 @@ Piattaforma di trading assistito che rende leggibili segnali, news e contesto st
 - Un assistente AI confronta segnali tecnici, notizie mondiali in tempo reale e database di eventi storici per confermare o smentire i trend.
 - Le decisioni mostrano contesto, rischio, invalidazione e orizzonte temporale invece di presentare segnali come garanzie.
 - Una futura automazione potrà operare su Axi Select solo entro limiti e parametri scelti dal trader e dopo validazione PAPER end-to-end.
+
+## BERTO e Cinque Cervelli — percorso di validazione
+
+- Allineare BERTO alla guida Breakout QQQ v4.50; non inventare regole mancanti, in particolare la selezione dei suffissi vicini.
+- Prima di attivare ordini: verificare congruenza delle direttive, collegamento Axi, tipo DEMO confermato dal terminale, contratto, margine, protezioni server-side e riconciliazione.
+- Distinguere simulazioni interne da ordini effettivamente eseguiti sul conto broker DEMO. Soltanto questi ultimi costituiscono prova operativa.
+- La prova BERTO deve durare almeno due mesi con test di funzionamento e posizionamento dei trade sul conto DEMO. Questo periodo non autorizza automaticamente il LIVE.
+- LIVE con denaro reale resta disabilitato; un eventuale passaggio richiede risultati verificati, una nuova autorizzazione esplicita e una revisione separata.
+- Durante la prova BERTO, completare anche i Cinque Cervelli per una loro prova DEMO indipendente, senza usare input mancanti o inventati.
+- Per macro e fondamentali usare fonti pubbliche gratuite, mantenendo estensibilità per provider a pagamento.
 
 ## User preferences
 

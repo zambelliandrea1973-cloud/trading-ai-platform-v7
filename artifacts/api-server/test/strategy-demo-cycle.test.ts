@@ -11,10 +11,12 @@ import {
   derivePreviousSession,
   hasConfirmedBreakoutCandle,
   readBertoBreakout,
+  readBertoConformityBlockers,
   confirmBertoExecutableFill,
   createBertoVirtualTradeSignalKey,
 } from "../src/lib/strategyDemoCycle";
 import { calculateVerifiedVirtualRoundTrip } from "../src/lib/demoVirtualExecution";
+import { DEFAULT_BERTO_SETTINGS } from "../src/lib/bertoGoldenSetup";
 
 const cycleAt = "2025-06-03T14:30:00.000Z";
 const request: DemoCycleRequest = {
@@ -150,6 +152,7 @@ const readyQqqSource = {
     cacheExpiresAt: "2025-06-03T14:31:00.000Z",
   }),
 };
+const readyBertoSettingsProvider = async () => ({ ...DEFAULT_BERTO_SETTINGS });
 
 test("shared DEMO cycle is idempotent within its cycle minute", async () => {
   const repository = new MemoryCycleRepository();
@@ -158,6 +161,7 @@ test("shared DEMO cycle is idempotent within its cycle minute", async () => {
     repository,
     now: () => new Date(cycleAt),
     qqqSource: readyQqqSource,
+    bertoSettingsProvider: readyBertoSettingsProvider,
   });
   const entitlements = {
     BERTO_GOLDEN_SETUP: true,
@@ -188,6 +192,7 @@ test("cycle fails closed on account mismatch and records no virtual trade", asyn
     repository,
     now: () => new Date(cycleAt),
     qqqSource: readyQqqSource,
+    bertoSettingsProvider: readyBertoSettingsProvider,
   });
   const result = await service.run("user-1", request, {
     BERTO_GOLDEN_SETUP: true,
@@ -307,7 +312,7 @@ test("previous-session coverage rejects caller-specified partial windows", () =>
   assert.match(result.reason ?? "", /through the explicit regular close/i);
 });
 
-test("Berto PENDING_BREAKOUT does not count as confirmation without a later stop crossing", () => {
+test("Berto pending breakout requires a stop-crossing candle and delegates same-minute proof to replay", () => {
   const breakout = readBertoBreakout({
     plan: { direction: "LONG" },
     touches: [{
@@ -319,8 +324,12 @@ test("Berto PENDING_BREAKOUT does not count as confirmation without a later stop
         kind: "STOP",
         entryStop: 5008,
         stopLoss: 4995,
+        takeProfit: null,
         trailingDistancePoints: 25,
         riskPercent: 2,
+        fixedLots: 0.01,
+        maximumLots: 50,
+        stopPoints: 13,
       },
     }],
   });
@@ -348,7 +357,7 @@ test("Berto PENDING_BREAKOUT does not count as confirmation without a later stop
     ...crossing,
     timestamp: "2025-06-03T14:30:00.000Z",
   };
-  assert.equal(hasConfirmedBreakoutCandle([touchMinuteCrossing], breakout), false);
+  assert.equal(hasConfirmedBreakoutCandle([touchMinuteCrossing], breakout), true);
   assert.equal(confirmBertoExecutableFill(
     breakout.pending,
     touchMinuteCrossing,
@@ -373,6 +382,97 @@ test("Berto PENDING_BREAKOUT does not count as confirmation without a later stop
   assert.equal(confirmBertoExecutableFill(breakout.pending, crossing, quoteAt, 5011, 1, "REGULAR"), false);
   assert.equal(confirmBertoExecutableFill(breakout.pending, crossing, quoteAt, 5009, 2.1, "REGULAR"), false);
   assert.equal(confirmBertoExecutableFill(breakout.pending, crossing, quoteAt, 5009, 1, "REGULAR"), true);
+});
+
+test("readBertoBreakout preserves zero-risk fixed-lot and zero-trailing level TP metadata", () => {
+  const breakout = readBertoBreakout({
+    plan: {
+      direction: "LONG",
+      settings: {
+        riskPercent: 0,
+        fixedLots: 1,
+        maximumLots: 50,
+        stopPoints: 13,
+        trailingDistancePoints: 0,
+        maximumPreviousRangePct: 1.3,
+        maximumDistanceFromOpenPoints: 50,
+        dataSource: "YAHOO",
+      },
+    },
+    touches: [{
+      price: 5000,
+      state: "PENDING_BREAKOUT",
+      firstTouchedAt: "2025-06-03T14:30:00.000Z",
+      order: {
+        direction: "LONG",
+        kind: "STOP",
+        entryStop: 5008,
+        stopLoss: 4995,
+        takeProfit: 5030,
+        trailingDistancePoints: 0,
+        riskPercent: 0,
+        fixedLots: 1,
+        maximumLots: 50,
+        stopPoints: 13,
+      },
+    }],
+  });
+  assert(breakout);
+  assert.deepEqual(breakout.pending.order, {
+    direction: "LONG",
+    kind: "STOP",
+    entryStop: 5008,
+    stopLoss: 4995,
+    takeProfit: 5030,
+    trailingDistancePoints: 0,
+    riskPercent: 0,
+    fixedLots: 1,
+    maximumLots: 50,
+    stopPoints: 13,
+  });
+  const sameMinute = [{
+    accountId: "account-1",
+    symbol: "US500",
+    brokerSymbol: "US500",
+    timeframe: "M1",
+    timestamp: "2025-06-03T14:30:00.000Z",
+    open: 5000,
+    high: 5009,
+    low: 4999,
+    close: 5008,
+    provenance: { retrievedAt: cycleAt },
+  }] as unknown as import("../src/lib/broker/contract").NormalizedNativeCandle[];
+  assert.equal(hasConfirmedBreakoutCandle(sameMinute, breakout), true);
+});
+
+test("Berto exact 1.3 percent guide/source blocker remains WAIT-only", () => {
+  const result = {
+    plan: {
+      direction: "LONG",
+      conformityBlockers: [
+        "The guide permits an exact 1.3% previous-session range while the attached MQL4 source blocks ranges at or above 1.3%; guide/source precedence remains unresolved.",
+      ],
+    },
+    touches: [{
+      price: 5000,
+      state: "PENDING_BREAKOUT",
+      firstTouchedAt: "2025-06-03T14:30:00.000Z",
+      order: {
+        direction: "LONG",
+        kind: "STOP",
+        entryStop: 5008,
+        stopLoss: 4995,
+        takeProfit: null,
+        trailingDistancePoints: 25,
+        riskPercent: 1,
+        fixedLots: 0.01,
+        maximumLots: 50,
+        stopPoints: 13,
+      },
+    }],
+  };
+  assert.match(readBertoConformityBlockers(result)[0] ?? "", /precedence remains unresolved/i);
+  assert.equal(readBertoBreakout(result), undefined);
 });
 
 test("Berto virtual signal keys remain stable as evaluation windows expand", () => {
@@ -438,8 +538,14 @@ test("virtual execution requires verified open and close bid/ask and explicit co
       currency: "USD" as const,
       pointValuePerUnit: 2,
       initialCapital: 5_000,
+      accountBalanceAtSizing: 10_000,
       initialStopPrice: 5_187,
       riskAmount: 53.2,
+      riskPercent: 1,
+      fixedLots: 0.01,
+      maximumLots: 50,
+      minimumLot: 0.01,
+      stopPoints: 13,
       experimentId: "five-vs-berto-v1" as const,
       exitReason: "STOP_LOSS" as const,
       evidence: "Verified USD contract metadata and historical stop close.",
@@ -459,7 +565,7 @@ test("virtual execution requires verified open and close bid/ask and explicit co
     measurement: undefined as unknown as typeof input.measurement,
   });
   assert.equal(missingMultiplier.state, "WAIT_DATA");
-  if (missingMultiplier.state === "WAIT_DATA") assert.match(missingMultiplier.reason, /contract/i);
+  if (missingMultiplier.state === "WAIT_DATA") assert.match(missingMultiplier.reason, /contract|account-currency/i);
   const riskOverCap = calculateVerifiedVirtualRoundTrip({
     ...input,
     measurement: { ...input.measurement, riskAmount: 5_000 },

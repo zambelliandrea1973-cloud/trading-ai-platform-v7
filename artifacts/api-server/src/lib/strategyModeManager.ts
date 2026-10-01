@@ -99,6 +99,8 @@ export function liveBlockers(input: {
   persistenceHealthy: boolean;
   /** Retained for diagnostics; this can never override the hard authorization gate. */
   environmentEnabled: boolean;
+  /** Only broker-confirmed DEMO evidence may satisfy the minimum two-month trial. */
+  demoTrialDurationSatisfied?: boolean;
 }): string[] {
   const blockers: string[] = [];
   if (!input.experimentPassed) blockers.push("Sperimentazione non approvata.");
@@ -108,6 +110,9 @@ export function liveBlockers(input: {
   if (!input.brokerConnected) blockers.push("Bridge MT5 non connesso.");
   if (!input.brokerExecutionEnabled) blockers.push("Esecuzione broker non abilitata.");
   if (!input.persistenceHealthy) blockers.push("Persistenza/audit non sana.");
+  if (input.demoTrialDurationSatisfied !== true) {
+    blockers.push("Prova operativa DEMO di almeno due mesi non ancora verificata; simulazioni interne escluse.");
+  }
   if (!input.environmentEnabled) blockers.push("LIVE_EXECUTION_ENABLED non attivo.");
   if (!LIVE_EXECUTION_AUTHORIZED) {
     blockers.push("LIVE richiede una futura autorizzazione esplicita; resta tecnicamente disabilitato.");

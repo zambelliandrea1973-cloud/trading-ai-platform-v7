@@ -126,6 +126,20 @@ export function scheduledWindowKey(schedule: DemoCycleScheduleInput): string {
   });
 }
 
+export function demoCycleRetrySeconds(result: {
+  strategies: ReadonlyArray<{ strategyId: string; state: string }>;
+  inputQuality: { issues: ReadonlyArray<{ input: string }> };
+}): number | undefined {
+  const bertoWaiting = result.strategies.some((strategy) =>
+    strategy.strategyId === "BERTO_GOLDEN_SETUP" && strategy.state === "WAIT_DATA",
+  );
+  if (!bertoWaiting) return undefined;
+  const inputs = new Set(result.inputQuality.issues.map((issue) => issue.input));
+  if (inputs.has("nativeM1") || inputs.has("previousSessionM1")) return 10 * 60;
+  if (inputs.has("qqqPreviousDaily")) return 15 * 60;
+  return undefined;
+}
+
 function scheduledWindowKeyParts(schedule: {
   accountId: string;
   symbol: string;
@@ -288,7 +302,9 @@ export class StrategyDemoScheduler {
         const reservation = await client.query(
           `INSERT INTO strategy_demo_schedule_windows (user_id, window_key, attempted_at)
            VALUES ($1, $2, now())
-           ON CONFLICT (user_id, window_key) DO NOTHING
+           ON CONFLICT (user_id, window_key) DO UPDATE
+             SET attempted_at = now()
+             WHERE strategy_demo_schedule_windows.attempted_at <= now() - interval '10 minutes'
            RETURNING user_id`,
           [row.user_id, scheduledWindowKeyFromRow(row)],
         );
@@ -376,12 +392,14 @@ export class StrategyDemoScheduler {
         .filter((strategy) => strategy.state !== "EVALUATED")
         .map((strategy) => `${strategy.strategyId}: ${strategy.reason}`);
       const disabled = result.strategies.every((strategy) => strategy.state === "DISABLED");
+      const retrySeconds = demoCycleRetrySeconds(result);
       if (leaseWasLost()) return;
       await this.assertLease();
       await this.updateScheduleResult(
         schedule.user_id,
         disabled ? "DISABLED" : result.state,
         waitReasons.join(" | ") || null,
+        retrySeconds,
       );
     } catch (error) {
       if (leaseWasLost()) return;
@@ -402,12 +420,16 @@ export class StrategyDemoScheduler {
     userId: string,
     state: "WAIT_DATA" | "EVALUATED" | "DISABLED",
     reason: string | null,
+    retrySeconds?: number,
   ): Promise<void> {
     await pool.query(
       `UPDATE strategy_demo_schedules
-       SET enabled = false, last_state = $2, last_reason = $3, updated_at = now()
+       SET enabled = $4::integer IS NOT NULL,
+           next_run_at = CASE WHEN $4::integer IS NULL THEN next_run_at
+             ELSE now() + make_interval(secs => $4::integer) END,
+           last_state = $2, last_reason = $3, updated_at = now()
        WHERE user_id = $1`,
-      [userId, state, reason],
+      [userId, state, reason, retrySeconds ?? null],
     );
   }
 }

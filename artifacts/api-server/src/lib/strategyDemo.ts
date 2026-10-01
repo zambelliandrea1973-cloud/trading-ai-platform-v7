@@ -4,6 +4,7 @@ import {
   type BertoLevelState,
   type BertoSessionKind,
   type PreviousUsSession,
+  type BertoSettings,
   type QqqDailyCandle,
 } from "./bertoGoldenSetup";
 import type { NormalizedM1Candle } from "./broker/contract";
@@ -13,6 +14,10 @@ import {
   type MasterDecisionInput,
   type SafetyContext,
 } from "./masterDecisionEngine";
+import {
+  getNyseSession,
+  nyseCalendarReadInfo,
+} from "./nyseCalendar";
 
 export const DEMO_STRATEGIES = {
   berto: "BERTO_GOLDEN_SETUP",
@@ -111,6 +116,14 @@ function evaluateBertoDemoCore(
   if (typeof sessionDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(sessionDate)) {
     return waitForStrategy(strategyId, "An explicit sessionDate (YYYY-MM-DD, New York) is required.");
   }
+  const calendar = getNyseSession(sessionDate);
+  if (calendar.state !== "READY") return waitForStrategy(strategyId, calendar.reason);
+  if (calendar.session.kind === "CLOSED") {
+    return waitForStrategy(strategyId, `NYSE is closed on ${sessionDate}: ${calendar.session.reason ?? "closed day"}.`);
+  }
+  if (input.sessionKind !== undefined && input.sessionKind !== calendar.session.kind) {
+    return waitForStrategy(strategyId, `sessionKind does not match the NYSE calendar (${calendar.session.kind}).`);
+  }
   if (!Array.isArray(candles) || candles.length === 0) {
     return waitForStrategy(strategyId, "Native historical M1 candles are unavailable.");
   }
@@ -132,8 +145,8 @@ function evaluateBertoDemoCore(
 
   const qqq = readQqq(input.qqq);
   const previousSession = readPreviousSession(input.previousSession);
-  if (!qqq || !isAllowedProvenance(input.qqqProvenance, "INVESTING_COM", "USER_SUPPLIED", allowVerifiedProvenance)) {
-    return waitForStrategy(strategyId, "A valid previous QQQ daily candle with verified Investing provenance is required.");
+  if (!qqq || !isAllowedQqqProvenance(input.qqqProvenance, allowVerifiedProvenance)) {
+    return waitForStrategy(strategyId, "A valid previous QQQ daily candle from verified Yahoo Finance, Stooq, or Alpha Vantage data is required.");
   }
   if (!previousSession || !isAllowedProvenance(input.previousSessionProvenance, "MT5_NATIVE_M1", "USER_SUPPLIED", allowVerifiedProvenance)) {
     return waitForStrategy(strategyId, "A complete previous US session with verified native M1 provenance is required.");
@@ -145,6 +158,7 @@ function evaluateBertoDemoCore(
     const plan = createBertoDailyPlan(qqq, sessionCandles[0]!.open, {
       previousSession,
       sessionKind,
+      settings: isRecord(input.settings) ? input.settings as unknown as Partial<BertoSettings> : undefined,
     });
     if (!plan.active) {
       return waitForStrategy(strategyId, `Berto plan is inactive: ${plan.suspensionReason ?? "no valid levels"}.`);
@@ -163,6 +177,7 @@ function evaluateBertoDemoCore(
           { low: candle.low, high: candle.high, previousClose, at: candle.timestamp },
           plan.direction as "LONG" | "SHORT",
           sessionKind,
+          isRecord(input.settings) ? input.settings as unknown as Partial<BertoSettings> : undefined,
         ),
       );
     }
@@ -175,7 +190,10 @@ function evaluateBertoDemoCore(
         qqq: provenanceSource(input.qqqProvenance),
         previousSession: provenanceSource(input.previousSessionProvenance),
         qqqVerifiedInvesting: provenanceSource(input.qqqProvenance) === "INVESTING_COM",
+        qqqVerifiedProvider: provenanceSource(input.qqqProvenance),
       },
+      calendar: nyseCalendarReadInfo(sessionDate),
+      qqqDaily: isRecord(input.qqqDailyEvidence) ? input.qqqDailyEvidence : undefined,
       fillSimulation: {
         simulated: false,
         reason: "Historical spread and actual fill price are unavailable; no fill is simulated.",
@@ -197,6 +215,14 @@ function evaluateBertoDemoCore(
       error instanceof Error ? `Berto evaluation unavailable: ${error.message}` : "Berto evaluation inputs are invalid.",
     );
   }
+}
+
+function isAllowedQqqProvenance(value: unknown, allowVerified: boolean): boolean {
+  if (value === "USER_SUPPLIED") return true;
+  if (!allowVerified || !isRecord(value) || value.verified !== true
+    || !nonEmptyString(value.provider) || !nonEmptyString(value.sourceId)
+    || !nonEmptyString(value.evidence)) return false;
+  return ["YAHOO_FINANCE", "STOOQ", "ALPHA_VANTAGE", "INVESTING_COM"].includes(String(value.source));
 }
 
 export function evaluateFiveBrainsDemo(input: unknown): StrategyDemoEvaluation {
