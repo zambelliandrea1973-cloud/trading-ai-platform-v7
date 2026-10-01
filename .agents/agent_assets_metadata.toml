@@ -7,3 +7,18 @@ uri = "file://artifacts/trading-ai-platform-video-preview/public/audio/bg_music.
 type = "audio"
 title = "professional fintech background music"
 description = "Generated music: Cinematic uplifting electronic-orchestral instrumental background music scoring a professional fintech and AI trading product film. Restrained analog synth pulse, warm low strings, p…"
+logical_id = "bef46e19-b7cd-462f-95b5-7dcb859d33f5"
+
+[[outputs]]
+id = "xsGsyC6SpFXzd3eSlh0CV"
+uri = "file://.agents/outputs/berto-guidelines/compliance-report.html"
+type = "html"
+title = "Audit completo BERTO — guida v4.50"
+description = "Confronto delle cinque pagine con motore, ciclo DEMO, pannello e connessioni MT4/MT5. Regole rispettate, differenze e funzioni mancanti, con riferimenti al codice e risultati dei test."
+logical_id = "b3e426c0-6aa6-4232-a99f-5ed653d47cf4"
+content_hash = "sha256:da3b8bbe964c7602fccfc8761fd709f93b77226caf3aab8caa10a91755b52e40"
+size = 25118
+mtime_ms = 1790851802123
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/b3e426c0-6aa6-4232-a99f-5ed653d47cf4/434ae408-f64d-4747-8f45-a0359927ce8d"
+storage_version_token = "1790851876660581"
+content_type = "text/html"

@@ -1,0 +1,329 @@
+
+--- PAGE 1 ---
+Guida all'uso – Bot MT4 Breakout QQQ v4.50
+Pagina 1
+Bot MT4 "Breakout QQQ" – Guida all'uso
+Expert Advisor BreakoutQQQ_v450.mq4 · versione 4.50 · S&P 500 su MetaTrader 4 · novità:
+filtro volatilità, trailing stop, size a rischio %
+In breve
+Cosa fa
+Applica in automatico la Strategia Breakout QQQ sull'S&P 500: long e short sui
+livelli ricavati dal QQQ del giorno prima
+Dati QQQ
+Scaricati da solo ogni sera dopo la chiusura USA (Yahoo Finance)
+Quando opera
+Lunedì–venerdì, dall'apertura di Wall Street a 5 minuti dalla chiusura; festività
+USA escluse
+Novità v4.50
+1) nessun trade se ieri la seduta USA è stata troppo mossa (range > 1,3%); 2)
+niente take profit fisso: lo stop segue il prezzo a 25 punti; 3) lotti calcolati da soli
+per rischiare il 2% del saldo a trade
+Cosa devi fare tu
+Installarlo una volta, tenere MT4 acceso, controllare il pannello; aggiornare
+festività e mezze giornate una volta all'anno
+1. Requisiti
+• MetaTrader 4 con un conto (prima demo, poi reale) che quoti l'S&P 500 (US500, SPX500 o simili).
+• PC acceso e connesso, oppure un VPS, in particolare dalle 23:00 (download dei dati) e durante la
+seduta USA.
+• Accesso a internet dalla piattaforma verso https://query1.finance.yahoo.com.
+2. Installazione (una volta sola)
+1. In MT4: File → Apri cartella dati → MQL4 → Experts. Copia qui il file
+BreakoutQQQ_v450.mq4. Togli dal grafico la versione 4.41 (usa lo stesso numero magico:
+due versioni insieme aprirebbero trade doppi); puoi cancellarne i file .mq4 ed .ex4.
+2. Nel Navigatore (Ctrl+N): clic destro su Expert Advisors → Aggiorna. Doppio clic sul bot per
+aprirlo in MetaEditor e premi Compila: in basso deve comparire "0 errori".
+3. Strumenti → Opzioni → Expert Advisors: spunta "Consenti trading automatico" e
+"Consenti WebRequest per gli URL elencati", poi aggiungi l'indirizzo
+https://query1.finance.yahoo.com. Senza questo passaggio il bot non può scaricare i dati.
+4. Apri il grafico dell'S&P 500 e imposta il timeframe M1 (1 minuto).
+5. Trascina il bot sul grafico. Scheda Comune: spunta "Consenti trading dal vivo". Scheda
+Parametri di input: vedi la sezione 3.
+6. Il pulsante Trading automatico nella barra in alto deve essere verde e, in alto a destra del
+grafico, il nome del bot deve avere una faccina sorridente.
+
+--- PAGE 2 ---
+Guida all'uso – Bot MT4 Breakout QQQ v4.50
+Pagina 2
+3. Parametri
+Parametro
+Valore consigliato
+Significato
+RiskPercent
+2 (1 per partire più
+prudente)
+Percentuale del saldo che si rischia su ogni trade se scatta lo
+stop. Il bot calcola i lotti da solo: saldo × rischio ÷ (stop 13
+punti + spread) ÷ valore del punto per lotto (letto dal broker),
+arrotondati per difetto al passo lotti. 0 = usa i lotti fissi.
+Lots
+in base al broker
+Lotti fissi, usati solo con RiskPercent = 0.
+MaxLots
+50
+Limite di sicurezza ai lotti di un singolo trade.
+StopPts
+13
+Stop loss iniziale in punti dall'ingresso (13 = 5 punti dall'altra
+parte del livello).
+TrailDistPts
+25
+Trailing stop: distanza dello stop dal massimo (long) o dal
+minimo (short) raggiunto. 0 = take profit fisso a 30 punti
+come nella v4.41.
+MaxPrevRangePct
+1.3
+Nessun trade se il range della seduta USA di ieri (massimo −
+minimo, 09:30–16:00 New York) supera l'1,3% della chiusura.
+0 = filtro disattivato.
+MaxDistPts
+50
+Opera solo sui livelli entro 50 punti dal prezzo di apertura
+della seduta USA. 0 = filtro disattivato.
+DataSource
+0
+Fonte dati QQQ: 0 = Yahoo Finance, 1 = Stooq, 2 = Alpha
+Vantage.
+AlphaVantageKey
+vuoto
+Chiave gratuita, solo se DataSource = 2 (aggiungi anche
+https://www.alphavantage.co nelle opzioni WebRequest).
+US_Holidays
+già compilato fino a
+dic 2027
+Giorni di chiusura della borsa USA (AAAA.MM.GG separati da
+;).
+US_HalfDays
+già compilato fino a
+nov 2027
+Mezze giornate USA (chiusura alle 13:00 New York).
+Parametri fissi della strategia (non modificabili dalla finestra): ingresso a livello ± 8 punti, un trade per livello,
+spread massimo 2 punti, ingresso saltato se il prezzo è già oltre 2 punti dal livello di ingresso. Se il lotto minimo
+del broker rischia più del doppio del voluto, o se il margine non basta, il trade viene saltato.
+Come funziona il trailing (TrailDistPts = 25)
+• All'ingresso lo stop è a 13 punti (5 punti oltre il livello), come prima. Non c'è take profit.
+• A ogni nuova candela di 1 minuto il bot guarda il massimo raggiunto dall'ingresso (il minimo per
+gli short) e mette lo stop 25 punti più indietro, solo se è migliore di quello attuale: lo stop si
+muove sempre e solo a favore.
+• Lo stop comincia a muoversi quando il prezzo ha superato il livello di 20 punti; il trade è in
+pareggio quando il prezzo ha fatto +33 dal livello; a +55 dal livello sono garantiti +22 punti
+(quanto il vecchio take profit).
+• Lo stop sta sempre sul server del broker: resta attivo anche se il PC si spegne. Le posizioni ancora
+aperte vengono chiuse 5 minuti prima della chiusura USA, come prima.
+4. Come lavora il bot, giorno per giorno
+Quando (ora italiana)
+Cosa fa
+Dalle 23:00 (22:00 nelle
+settimane di sfasamento dell'ora
+legale)
+Scarica la candela giornaliera del QQQ appena chiusa (apertura,
+massimo, minimo, chiusura). Se non è ancora disponibile riprova ogni
+15 minuti, anche di notte e la mattina.
+Prima dell'apertura USA
+Calcola: colore della candela QQQ (verde = solo LONG, rossa = solo
+SHORT), suffissi (centesimi di massimo e minimo) e livelli ogni 100
+punti.
+
+--- PAGE 3 ---
+Guida all'uso – Bot MT4 Breakout QQQ v4.50
+Pagina 3
+Quando (ora italiana)
+Cosa fa
+Apertura USA: 15:30 (14:30 nelle
+settimane di sfasamento)
+Registra il prezzo di apertura e attiva solo i livelli entro 50 punti. Un
+livello toccato già nel primo minuto viene scartato.
+Durante la seduta
+Al primo tocco di ogni livello: se il prezzo arriva dal basso in giornata
+verde → attende la rottura a livello + 8 e compra; se arriva dall'alto in
+giornata rossa → attende la rottura a livello − 8 e vende. Stop e take
+profit vengono inseriti con l'ordine.
+21:55 (20:55 nelle settimane di
+sfasamento; 18:55 nelle mezze
+giornate)
+Chiude a mercato tutte le posizioni del bot. Nessuna posizione resta
+aperta la notte.
+Sabato, domenica, festività USA
+Non opera. Il venerdì sera scarica i dati che userà il lunedì.
+Dopo un'interruzione (internet,
+standby del PC)
+Stop e take profit restano attivi sul server del broker. Al ritorno della
+connessione il bot attende 90 secondi, ricostruisce la giornata dallo
+storico (livelli toccati e rotture avvenute mentre era offline) e non
+insegue rotture già avvenute. Posizioni rimaste aperte oltre l'orario
+vengono chiuse subito.
+5. Il pannello sul grafico
+Riga del pannello
+Cosa controllare
+Ora italiana / New York
+Deve coincidere con l'ora reale. Se è sbagliata, il fuso del server non viene
+letto correttamente: segnalalo per una correzione del bot.
+Seduta di oggi
+Orario di operatività in ora italiana; "MEZZA GIORNATA" se la borsa USA
+chiude prima.
+Stop iniziale / Uscita
+Stop iniziale e distanza del trailing (oppure TP fisso se TrailDistPts = 0).
+Apertura USA → livelli validi
+Prezzo di apertura e intervallo entro cui i livelli sono attivi.
+Download QQQ
+"OK – candela QQQ del … scaricata" se tutto è a posto; altrimenti il motivo
+dell'errore.
+Saldo / Lotti prossimo trade
+Saldo usato per la size e lotti che il bot userebbe ora, con il rischio in euro
+e la perdita per lotto sullo stop.
+Range seduta USA del …
+Range di ieri in % e se oggi si opera (OGGI SI OPERA / OGGI NESSUN
+TRADE). Se "non calcolabile": lo storico M1 di ieri è incompleto, il bot
+riprova ogni 10 minuti.
+Ultima candela QQQ
+Apertura, chiusura, massimo, minimo usati: confrontali con Investing.com
+nei primi giorni.
+Stato
+In attesa dell'apertura / ATTIVO / seduta conclusa / borsa USA chiusa / in
+attesa dei dati.
+Oggi / Suffissi / Livelli
+Direzione del giorno, suffissi calcolati, livelli vicini ("usato" = già toccato) e
+ordini in attesa di rottura.
+6. Cosa fare tu
+Frequenza
+Attività
+Ogni giorno (1 minuto)
+Guarda il pannello: download "OK", valori QQQ corretti, stato del bot. Controlla i
+trade in Terminale → Trading e i messaggi in Terminale → Esperti.
+Ogni settimana
+Confronta i risultati con quelli attesi: circa 1 trade vincente su 2, vincite medie di
+circa +21 punti (alcune molto più grandi grazie al trailing) e perdite di circa
+−11/−13,5 punti; in media 3–4 trade al mese, con giorni e anche settimane
+senza trade per il filtro volatilità.
+Ogni anno (dicembre)
+Aggiorna US_Holidays e US_HalfDays con il calendario ufficiale della NYSE per
+l'anno successivo.
+
+--- PAGE 4 ---
+Guida all'uso – Bot MT4 Breakout QQQ v4.50
+Pagina 4
+7. Problemi frequenti
+Messaggio / sintomo
+Causa probabile
+Soluzione
+"WebRequest non abilitato"
+URL non inserito nelle opzioni
+Strumenti → Opzioni → Expert Advisors →
+aggiungi
+https://query1.finance.yahoo.com
+"download fallito, risposta
+HTTP …" o "formato dati non
+riconosciuto"
+Il sito ha cambiato risposta o
+blocca la richiesta
+Prova DataSource = 1 o 2; invia le righe
+"BreakoutQQQ" della scheda Esperti per
+una correzione
+"dati del … non ancora
+disponibili"
+Il dato del giorno non è
+ancora pubblicato
+Normale dopo le 23:00: il bot riprova da
+solo ogni 15 minuti
+Avviso sonoro prima
+dell'apertura
+Alle 15:00 mancano i dati
+della seduta
+Il bot quel giorno non opera; verifica
+connessione e fonte dati
+Faccina triste / nessun trade
+Trading automatico
+disattivato
+Attiva il pulsante Trading automatico e
+"Consenti trading dal vivo"
+"Spread troppo alto" /
+"prezzo troppo oltre
+l'ingresso"
+Condizioni di mercato
+sfavorevoli
+Trade saltato di proposito, nessuna azione
+richiesta
+"SL/TP non impostati"
+Il broker ha rifiutato lo stop
+nell'ordine
+Il bot riprova da solo a ogni tick a mettere
+lo stop iniziale; controlla comunque il
+trade indicato
+"Filtro volatilità: … trade
+saltato"
+Ieri il range della seduta USA
+ha superato il limite
+Normale: quel giorno il bot non apre trade
+"Lotti non validi" / "Margine
+insufficiente"
+Size calcolata sotto il lotto
+minimo o margine
+insufficiente
+Controlla RiskPercent, MaxLots e il
+margine del conto
+"Trailing: modifica stop
+fallita"
+Il broker ha rifiutato lo
+spostamento dello stop
+Il bot riprova (max 3 volte per minuto);
+resta valido lo stop precedente
+"RISINCRONIZZAZIONE…" /
+"PIATTAFORMA NON
+CONNESSA"
+Interruzione di rete o standby
+Nessuna azione: il bot riprende da solo
+dopo 90 secondi. Se succede spesso, usa
+un VPS
+8. Risultati attesi (backtest)
+Dati S&P 500 a 1 minuto dal 03/01/2022 al 25/09/2026 (circa 4 anni e 9 mesi), orari agganciati a
+Wall Street, filtro 50 punti, filtro range 1,3%, trailing 25, conto iniziale 2.000 €, 1 € per punto per
+lotto, spread 0,5 punti, ipotesi prudenti.
+Versione
+Trade
+Vincenti
+Risultato
+Max
+drawdown
+Profit
+factor
+v4.41 (1,5 contratti, TP 30,
+nessun filtro)
+387
+(6,8/mese)
+45,7%
++31%
+−11,5%
+1,16
+v4.50, rischio 1%
+218
+(3,8/mese)
+48,6%
++102%
+−5,9%
+1,80
+v4.50, rischio 2%
+218
+(3,8/mese)
+48,6%
++293% (7.852
+€)
+−11,7%
+1,69
+v4.50 rischio 2%, anno per anno: 2022 +40,1% · 2023 +19,2% · 2024 +13,2% · 2025 +41,7% · 2026 (al 25/09)
++46,5%. Peggior trade −154 € (2% del saldo di quel momento), massimo 6 perdite di fila.
+9. Avvertenze e checklist prima del conto reale
+• Il bot è stato scritto sulla base del backtest ma non è stato compilato né provato su MT4 da
+chi l'ha scritto: va verificato in demo.
+• Usalo in demo per almeno 3–4 settimane, controllando ogni sera che livelli, direzione, ingressi,
+stop e take profit rispettino le regole.
+
+--- PAGE 5 ---
+Guida all'uso – Bot MT4 Breakout QQQ v4.50
+Pagina 5
+• Verifica il valore del punto dello strumento del tuo broker prima di scegliere i lotti.
+• I risultati passati non garantiscono quelli futuri: una discesa superiore a quella del backtest è
+possibile.
+• Il filtro dei 50 punti, il filtro range 1,3%, il trailing 25 e la regola dei suffissi vicini sono stati scelti
+osservando i dati storici: vanno confermati dal vivo e sullo storico più lungo (20 anni).
+• Con il 2% di rischio a trade 6 perdite di fila costano circa l'11–12% del conto: parti in demo, poi
+eventualmente con l'1%.
+Documento a scopo informativo, non costituisce consulenza finanziaria.
