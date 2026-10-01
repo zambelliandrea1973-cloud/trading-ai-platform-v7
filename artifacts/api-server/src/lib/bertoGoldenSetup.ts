@@ -252,7 +252,7 @@ export function createBertoDailyPlan(
       validSuffixes: [],
       levels: [],
     };
-  if (settings.maximumPreviousRangePct > 0 && range! > settings.maximumPreviousRangePct)
+  if (settings.maximumPreviousRangePct > 0 && range! >= settings.maximumPreviousRangePct)
     return {
       ...base(sp500SessionOpen, sessionKind, sessionClose),
       settings,
@@ -275,15 +275,6 @@ export function createBertoDailyPlan(
     settings.maximumDistanceFromOpenPoints,
   );
   const conformityBlockers: string[] = [];
-  if (
-    settings.maximumPreviousRangePct > 0
-    && range !== undefined
-    && Math.abs(range - settings.maximumPreviousRangePct) <= 1e-10
-  ) {
-    conformityBlockers.push(
-      "The guide permits an exact 1.3% previous-session range while the attached MQL4 source blocks ranges at or above 1.3%; guide/source precedence remains unresolved.",
-    );
-  }
   return {
     ...base(sp500SessionOpen, sessionKind, sessionClose),
     settings,

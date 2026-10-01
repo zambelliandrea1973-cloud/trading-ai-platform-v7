@@ -80,7 +80,7 @@ test("level grid retains only levels within fifty points of the US500 open", () 
   assert(levels.every((x) => x.distanceFromOpen <= 50));
 });
 
-test("previous-session range blocks only above 1.3 percent and can be disabled", () => {
+test("previous-session range blocks at or above 1.3 percent and can be disabled", () => {
   const missing = createBertoDailyPlan(green, 7_529.55, {
     previousSession: { ...calm, complete: false },
   });
@@ -89,8 +89,15 @@ test("previous-session range blocks only above 1.3 percent and can be disabled",
     previousSession: { high: 5_065, low: 5_000, close: 5_000, complete: true },
   });
   assert.equal(threshold.previousSessionRangePct, 1.3);
-  assert.equal(threshold.active, true);
-  assert.equal(threshold.conformityBlockers.some((item) => item.includes("exact 1.3%")), true);
+  assert.equal(threshold.active, false);
+  assert.equal(threshold.suspensionReason, "PREVIOUS_SESSION_RANGE_TOO_HIGH");
+  assert.deepEqual(threshold.conformityBlockers, []);
+  assert.deepEqual(threshold.levels, []);
+  const below = createBertoDailyPlan(green, 7_529.55, {
+    previousSession: { high: 5_064.99, low: 5_000, close: 5_000, complete: true },
+  });
+  assert.ok(below.previousSessionRangePct! < 1.3);
+  assert.equal(below.active, true);
   const above = createBertoDailyPlan(green, 7_529.55, {
     previousSession: { high: 5_065.01, low: 5_000, close: 5_000, complete: true },
   });
@@ -105,6 +112,13 @@ test("previous-session range blocks only above 1.3 percent and can be disabled",
     createBertoDailyPlan(green, 7_529.55, { previousSession: calm }).active,
     true,
   );
+  const customThreshold = createBertoDailyPlan(green, 7_529.55, {
+    previousSession: { high: 5_100, low: 5_000, close: 5_000, complete: true },
+    settings: { maximumPreviousRangePct: 2 },
+  });
+  assert.equal(customThreshold.previousSessionRangePct, 2);
+  assert.equal(customThreshold.active, false);
+  assert.equal(customThreshold.suspensionReason, "PREVIOUS_SESSION_RANGE_TOO_HIGH");
 });
 
 test("closed and half-day sessions are explicit, without a hardcoded holiday list", () => {

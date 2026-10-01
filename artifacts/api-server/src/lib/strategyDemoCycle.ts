@@ -1545,6 +1545,7 @@ export function readBertoBreakouts(
   const touches = result["touches"];
   const plan = result["plan"];
   if (!Array.isArray(touches) || !isRecord(plan)
+    || plan["active"] === false
     || readBertoConformityBlockers(result).length > 0) return [];
   const direction = plan["direction"];
   if (direction !== "LONG" && direction !== "SHORT") return [];

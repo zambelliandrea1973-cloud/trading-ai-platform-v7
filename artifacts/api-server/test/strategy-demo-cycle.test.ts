@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createBertoDailyPlan } from "../src/lib/bertoGoldenSetup";
 import {
   StrategyDemoCycleService,
   type DemoCycleComputation,
@@ -445,12 +446,12 @@ test("readBertoBreakout preserves zero-risk fixed-lot and zero-trailing level TP
   assert.equal(hasConfirmedBreakoutCandle(sameMinute, breakout), true);
 });
 
-test("Berto exact 1.3 percent guide/source blocker remains WAIT-only", () => {
+test("Berto unresolved conformity blockers remain fail-closed", () => {
   const result = {
     plan: {
       direction: "LONG",
       conformityBlockers: [
-        "The guide permits an exact 1.3% previous-session range while the attached MQL4 source blocks ranges at or above 1.3%; guide/source precedence remains unresolved.",
+        "An unreviewed contract rule requires explicit approval.",
       ],
     },
     touches: [{
@@ -471,7 +472,32 @@ test("Berto exact 1.3 percent guide/source blocker remains WAIT-only", () => {
       },
     }],
   };
-  assert.match(readBertoConformityBlockers(result)[0] ?? "", /precedence remains unresolved/i);
+  assert.match(readBertoConformityBlockers(result)[0] ?? "", /explicit approval/i);
+  assert.equal(readBertoBreakout(result), undefined);
+});
+
+test("Berto approved 1.3 percent boundary suspends the plan and cannot replay stale pending touches", () => {
+  const plan = createBertoDailyPlan(
+    { open: 724, high: 737.62, low: 724.18, close: 735 },
+    5000,
+    { previousSession: { high: 5065, low: 5000, close: 5000, complete: true } },
+  );
+  assert.equal(plan.active, false);
+  assert.equal(plan.suspensionReason, "PREVIOUS_SESSION_RANGE_TOO_HIGH");
+  const result = {
+    plan,
+    touches: [{
+      price: 5000,
+      state: "PENDING_BREAKOUT",
+      firstTouchedAt: "2025-06-03T14:30:00.000Z",
+      order: {
+        direction: "LONG", kind: "STOP", entryStop: 5008, stopLoss: 4995,
+        takeProfit: null, trailingDistancePoints: 25, riskPercent: 1,
+        fixedLots: 0.01, maximumLots: 50, stopPoints: 13,
+      },
+    }],
+  };
+  assert.deepEqual(readBertoConformityBlockers(result), []);
   assert.equal(readBertoBreakout(result), undefined);
 });
 

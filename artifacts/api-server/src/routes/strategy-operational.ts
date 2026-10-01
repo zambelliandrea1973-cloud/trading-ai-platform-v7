@@ -62,7 +62,7 @@ router.get("/strategy-demo/operational-status", async (req, res) => {
       session: operationalNyseSession(),
       readiness: [
         { id: "settings", state: "VERIFIED", detail: "User-owned settings are validated and persisted; this does not authorize execution." },
-        { id: "source_congruence", state: "WAIT", detail: "Original MT4 source now clarifies suffixes and trailing, but source/guide range boundaries, bar coverage and safety differences still require explicit review." },
+        { id: "source_congruence", state: "WAIT", detail: "The approved original-source range rule blocks at or above the configured threshold. Bar coverage, broker protections and terminal conformity still require independent validation." },
         { id: "axi_bridge", state: broker.connected ? "WAIT" : "BLOCKED", detail: broker.connected
           ? "Bridge is reachable; native account, DEMO type, contract and protection checks still require terminal validation."
           : "Axi bridge is not connected; no terminal operation has been verified." },

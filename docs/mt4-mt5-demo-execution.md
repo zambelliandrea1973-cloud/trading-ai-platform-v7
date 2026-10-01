@@ -285,8 +285,8 @@ before any strategy-engine work:
   reconciliation.
 - The range gate is strict `< MaxPrevRangePct`, so exactly 1.3% is blocked
   (`CalcPrevRange`, lines 694–699). The guide's wording says no trade when the
-  range *exceeds* 1.3%, a discrepancy that needs an explicit precedence
-  decision.
+  range *exceeds* 1.3%. On 2026-10-01 the user explicitly chose the original
+  source boundary: the platform blocks at or above the configured threshold.
 - The EA's previous-session range allows up to 30 missing M1 observations via
   `n >= (en-st)-30` (`CalcPrevRange`, lines 674–695), whereas the platform's
   audited implementation rejects a partial session. This is another potential

@@ -15,6 +15,12 @@ When the guide and original EA disagree, record the conflict and preserve safety
 
 **How to apply:** Resolve deliberate strategy choices separately from broker safety and data-quality defects. Reading source is not evidence of compilation, MT5 portability or terminal execution.
 
+The previous-session range equality ambiguity is resolved in favor of the original EA, not the guide's abbreviated wording.
+
+**Why:** On 2026-10-01 the user explicitly selected blocking even at exactly 1.3%, after being shown both interpretations.
+
+**How to apply:** Do not reopen this specific choice or weaken the comparison to permit equality. It applies to the configured nonzero threshold; disabling the filter remains a separate setting. Other guide/source discrepancies and terminal safety still require their own validation.
+
 Do not treat the guide's reported backtest results or its existence as evidence of validated broker operation.
 
 **Why:** The guide itself says its author had not compiled or tested the EA on MT4 and requires subsequent demo validation.
