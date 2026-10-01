@@ -27,6 +27,19 @@ type Metrics = {
   expectancyR: number | null;
   maxDrawdownPct: number;
   totalCosts: number;
+  spreadCosts: number;
+};
+
+type BertoExcludedMeasurementRow = {
+  strategyId: "BERTO_GOLDEN_SETUP";
+  externalTradeId: string;
+  source: "comparison" | "demo";
+  reason: string;
+};
+type BertoMeasurementAudit = {
+  strategyId: "BERTO_GOLDEN_SETUP";
+  includedVerifiedBertoRows: number;
+  excludedBertoRows: BertoExcludedMeasurementRow[];
 };
 
 type BertoRules = {
@@ -61,6 +74,7 @@ type Snapshot = {
   initialCapital: number;
   strategies: Partial<Record<StrategyId, Metrics>>;
   bertoRules?: BertoRules;
+  measurementAudit?: BertoMeasurementAudit;
   access: Record<StrategyId, boolean>;
   verdict: "INSUFFICIENT_DATA";
   minimumClosedTradesForReview: number;
@@ -136,6 +150,43 @@ const sourceUpdateNames: Record<string, string> = {
   previousSessionM1: "MT5_NATIVE_M1",
   qqqPreviousDaily: "INVESTING_COM",
 };
+const measurementAuditReasons: Record<string, string> = {
+  DUPLICATE_DEMO_SIGNAL: "Segnale DEMO duplicato; è stata mantenuta una sola chiusura.",
+  DUPLICATE_OF_VERIFIED_DEMO_LEDGER_ROW: "Importazione duplicata della chiusura verificata nel registro DEMO.",
+  EXECUTION_SYMBOL_MISMATCH: "Il simbolo di esecuzione non corrisponde a US500.",
+  EXPERIMENT_SCOPE_MISMATCH: "La chiusura appartiene a un esperimento diverso.",
+  FILL_PRICE_DOES_NOT_MATCH_EXECUTION_EVIDENCE: "I prezzi di esecuzione non coincidono con le prove dei quote.",
+  INITIAL_CAPITAL_MISMATCH: "Il capitale iniziale non coincide con la base del confronto.",
+  INVALID_CLOSE_EXECUTION_EVIDENCE: "Le prove del quote di chiusura non sono valide o verificate.",
+  INVALID_OPEN_EXECUTION_EVIDENCE: "Le prove del quote di apertura non sono valide o verificate.",
+  INVALID_OR_OPEN_DEMO_TRADE: "La riga DEMO è aperta o contiene valori di trade non validi.",
+  INVALID_INITIAL_STOP_DIRECTION: "Lo stop iniziale non è dalla parte corretta del fill.",
+  INVALID_INITIAL_STOP_PRICE: "Manca uno stop iniziale positivo e finito.",
+  INVALID_POINT_VALUE: "Manca un point value verificato e positivo.",
+  INVALID_RISK_AMOUNT: "Manca un rischio iniziale USD verificato e positivo.",
+  INITIAL_RISK_DOES_NOT_MATCH_STOP: "Il rischio dichiarato non coincide con distanza stop, quantità e point value.",
+  INITIAL_RISK_EXCEEDS_CAP: "Il rischio ricostruito supera il limite del 2% del capitale iniziale.",
+  INITIAL_STOP_DOES_NOT_MATCH_BERTO_RULE: "Stop iniziale o inseguimento d'ingresso non rispettano la regola Berto.",
+  LEGACY_BERTO_ROW_MISSING_VERIFIED_CLOSE_MEASUREMENT: "Riga storica senza prove monetarie verificate di chiusura.",
+  MISSING_CLOSE_MEASUREMENT: "Manca la misura verificata di chiusura richiesta.",
+  MISSING_CLOSURE_EVIDENCE: "Manca il riferimento alle prove della chiusura.",
+  MISSING_OPEN_OR_CLOSE_EVIDENCE: "Mancano le prove di apertura o chiusura.",
+  NON_FINITE_DERIVED_MEASUREMENT: "La misura monetaria calcolata non è finita.",
+  PERSISTED_COSTS_DO_NOT_MATCH_EXECUTION_EVIDENCE: "Commissioni, spread o slippage non coincidono con i quote.",
+  PNL_DOES_NOT_MATCH_VERIFIED_FILLS_AND_COSTS: "Il P&L non coincide con fill e costi verificati.",
+  QUANTITY_EXCEEDS_LIMIT: "La quantità supera il limite misurabile di 50 unità.",
+  QUOTE_TIMESTAMP_OUTSIDE_FILL_WINDOW: "Il timestamp del quote è fuori dalla finestra del fill.",
+  STRATEGY_SCOPE_MISMATCH: "La riga non appartiene alla strategia Berto.",
+  UNSUPPORTED_EXIT_REASON: "La causa di chiusura non è tra quelle misurabili.",
+  UNSUPPORTED_PNL_CURRENCY: "La valuta della misura non è USD.",
+  USER_SCOPE_MISMATCH: "La riga non appartiene all'utente corrente.",
+  CLOSE_OR_CLOSURE_NOT_VERIFIED: "Chiusura o liquidazione non verificata.",
+  INVALID_COMPARISON_BASELINE: "La base capitale del confronto non è valida.",
+};
+
+function measurementAuditReason(reason: string): string {
+  return measurementAuditReasons[reason] ?? reason.replace(/_/g, " ").toLowerCase();
+}
 
 function DemoCyclePanel({
   status,
@@ -490,9 +541,22 @@ export function StrategyComparisonPage() {
         !data.access ||
         typeof data.access.FIVE_BRAINS_STRATEGY !== "boolean" ||
         typeof data.access.BERTO_GOLDEN_SETUP !== "boolean" ||
+        (data.measurementAudit !== undefined && (
+          data.access.BERTO_GOLDEN_SETUP !== true ||
+          data.measurementAudit.strategyId !== "BERTO_GOLDEN_SETUP" ||
+          !Number.isSafeInteger(data.measurementAudit.includedVerifiedBertoRows) ||
+          data.measurementAudit.includedVerifiedBertoRows < 0 ||
+          !Array.isArray(data.measurementAudit.excludedBertoRows) ||
+          data.measurementAudit.excludedBertoRows.some((row) =>
+            row.strategyId !== "BERTO_GOLDEN_SETUP"
+            || typeof row.externalTradeId !== "string"
+            || typeof row.reason !== "string"
+            || !["comparison", "demo"].includes(row.source),
+          )
+        )) ||
         !strategyIds.some((strategyId) => data.access[strategyId])
       ) {
-        throw new Error("Risposta del confronto incompleta o senza strategie autorizzate.");
+        throw new Error("Risposta del confronto incompleta o con audit non autorizzato.");
       }
       setSnapshot(data);
       setError(undefined);
@@ -674,6 +738,43 @@ export function StrategyComparisonPage() {
       {demoStatus && <div className="mt-3" data-testid="status-demo-broker"><Notice tone="teal"><span>Broker {demoStatus.broker.connected ? "connesso" : "non connesso"} · Modalità {demoStatus.mode} · LIVE disabilitato.</span></Notice></div>}
       <DemoCyclePanel status={demoStatus} loading={demoStatusLoading} />
       {snapshot && access && (!access.FIVE_BRAINS_STRATEGY || !access.BERTO_GOLDEN_SETUP) && <div className="mt-3"><Notice tone="amber"><span>Permessi DEMO parziali: sono mostrate solo le strategie autorizzate. I dettagli delle altre strategie sono omessi.</span></Notice></div>}
+      {snapshot?.access.BERTO_GOLDEN_SETUP && snapshot.measurementAudit && (
+        <details className="my-4 rounded-md border border-border bg-card/60 px-4 py-3" data-testid="disclosure-berto-measurement-audit">
+          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs font-semibold text-foreground">
+            <span>Audit misurazioni Berto</span>
+            <span className="text-muted-foreground">
+              {snapshot.measurementAudit.includedVerifiedBertoRows} verificate · {snapshot.measurementAudit.excludedBertoRows.length} escluse
+            </span>
+          </summary>
+          <div className="mt-3 border-t border-border pt-3">
+            <p className="text-xs text-muted-foreground">
+              Sono conteggiate solo le chiusure DEMO con prove monetarie verificate in USD.
+              Le righe storiche prive di prove non vengono modificate.
+            </p>
+            {snapshot.measurementAudit.excludedBertoRows.length > 0 ? (
+              <ul className="mt-3 space-y-2" aria-label="Righe Berto escluse dalla misurazione">
+                {snapshot.measurementAudit.excludedBertoRows.map((row, index) => (
+                  <li
+                    key={`${row.externalTradeId}-${index}`}
+                    className="rounded-md bg-secondary/35 px-3 py-2 text-xs"
+                    data-testid={`audit-excluded-berto-${index}`}
+                  >
+                    <p className="font-medium text-foreground">
+                      {row.strategyId === "BERTO_GOLDEN_SETUP" ? "Berto" : "Strategia non disponibile"}
+                      {" · "}
+                      {row.source === "demo" ? "registro DEMO" : "importazione confronto"}
+                    </p>
+                    <p className="mt-1 break-all font-mono text-[11px] text-muted-foreground">{row.externalTradeId}</p>
+                    <p className="mt-1 text-muted-foreground">{measurementAuditReason(row.reason)}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-xs text-muted-foreground">Nessuna riga Berto esclusa.</p>
+            )}
+          </div>
+        </details>
+      )}
 
       {snapshot && <div className="my-5 grid gap-4 lg:grid-cols-2">
         {access?.FIVE_BRAINS_STRATEGY && <StrategyCard

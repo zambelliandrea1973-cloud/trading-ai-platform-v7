@@ -40,7 +40,8 @@ import type {
   NormalizedHistoryEntry,
   NormalizedPosition,
   NormalizedQuote,
-  Opportunity
+  Opportunity,
+  StrategyComparisonSnapshot
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -1021,4 +1022,76 @@ export const useSubmitMt5Heartbeat = <TError = ErrorType<void>,
       > => {
       return useMutation(getSubmitMt5HeartbeatMutationOptions(options));
     }
+
+export const getGetStrategyComparisonUrl = () => {
+
+
+
+
+  return `/api/strategy-comparison`
+}
+
+/**
+ * Returns only entitled strategies. Berto's measurement audit is present only when the current user has the Berto DEMO entitlement.
+ * @summary Get the authenticated user's strategy comparison snapshot
+ */
+export const getStrategyComparison = async ( options?: Parameters<typeof customFetch>[1]): Promise<StrategyComparisonSnapshot> => {
+
+  return customFetch<StrategyComparisonSnapshot>(getGetStrategyComparisonUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetStrategyComparisonQueryKey = () => {
+    return [
+    `/api/strategy-comparison`
+    ] as const;
+    }
+
+
+export const getGetStrategyComparisonQueryOptions = <TData = Awaited<ReturnType<typeof getStrategyComparison>>, TError = ErrorType<Error>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getStrategyComparison>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetStrategyComparisonQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getStrategyComparison>>> = ({ signal }) => getStrategyComparison({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getStrategyComparison>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetStrategyComparisonQueryResult = NonNullable<Awaited<ReturnType<typeof getStrategyComparison>>>
+export type GetStrategyComparisonQueryError = ErrorType<Error>
+
+
+/**
+ * @summary Get the authenticated user's strategy comparison snapshot
+ */
+
+export function useGetStrategyComparison<TData = Awaited<ReturnType<typeof getStrategyComparison>>, TError = ErrorType<Error>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getStrategyComparison>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetStrategyComparisonQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 

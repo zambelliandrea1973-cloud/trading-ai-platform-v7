@@ -12,6 +12,7 @@ import {
   hasConfirmedBreakoutCandle,
   readBertoBreakout,
   confirmBertoExecutableFill,
+  createBertoVirtualTradeSignalKey,
 } from "../src/lib/strategyDemoCycle";
 import { calculateVerifiedVirtualRoundTrip } from "../src/lib/demoVirtualExecution";
 
@@ -343,10 +344,66 @@ test("Berto PENDING_BREAKOUT does not count as confirmation without a later stop
   }], breakout), true);
   const crossing = { ...noCrossing[0]!, high: 5009 };
   const quoteAt = "2025-06-03T14:31:02.000Z";
+  const touchMinuteCrossing = {
+    ...crossing,
+    timestamp: "2025-06-03T14:30:00.000Z",
+  };
+  assert.equal(hasConfirmedBreakoutCandle([touchMinuteCrossing], breakout), false);
+  assert.equal(confirmBertoExecutableFill(
+    breakout.pending,
+    touchMinuteCrossing,
+    "2025-06-03T14:30:02.000Z",
+    5009,
+    1,
+    "REGULAR",
+  ), false);
+  const lateTouchPending = {
+    ...breakout.pending,
+    firstTouchedAt: "2025-06-03T14:30:59.000Z",
+  };
+  assert.equal(confirmBertoExecutableFill(
+    lateTouchPending,
+    crossing,
+    "2025-06-03T14:31:02.000Z",
+    5009,
+    1,
+    "REGULAR",
+  ), false);
   assert.equal(confirmBertoExecutableFill(breakout.pending, crossing, quoteAt, 5007.9, 1, "REGULAR"), false);
   assert.equal(confirmBertoExecutableFill(breakout.pending, crossing, quoteAt, 5011, 1, "REGULAR"), false);
   assert.equal(confirmBertoExecutableFill(breakout.pending, crossing, quoteAt, 5009, 2.1, "REGULAR"), false);
   assert.equal(confirmBertoExecutableFill(breakout.pending, crossing, quoteAt, 5009, 1, "REGULAR"), true);
+});
+
+test("Berto virtual signal keys remain stable as evaluation windows expand", () => {
+  const signal = {
+    accountId: "account-1",
+    sessionDate: "2025-06-03",
+    sessionKind: "REGULAR" as const,
+    symbol: "US500",
+    side: "BUY" as const,
+    level: 5_000,
+    firstTouchedAt: "2025-06-03T14:30:00.000Z",
+  };
+  const firstWindow = createBertoVirtualTradeSignalKey(signal);
+  const expandedWindow = createBertoVirtualTradeSignalKey({ ...signal });
+  assert.equal(firstWindow, expandedWindow);
+  assert.deepEqual(JSON.parse(firstWindow), [
+    "account-1",
+    "five-vs-berto-v1",
+    "BERTO_BREAKOUT_QQQ_V450",
+    "4.50.0",
+    "2025-06-03",
+    "REGULAR",
+    "US500",
+    "BUY",
+    5_000,
+    "2025-06-03T14:30:00.000Z",
+  ]);
+  assert.notEqual(firstWindow, createBertoVirtualTradeSignalKey({
+    ...signal,
+    accountId: "account-2",
+  }));
 });
 
 test("virtual execution requires verified open and close bid/ask and explicit costs", () => {
@@ -375,6 +432,18 @@ test("virtual execution requires verified open and close bid/ask and explicit co
     quantity: 2,
     openedAt: "2025-06-03T14:30:00.000Z",
     closedAt: "2025-06-03T14:31:00.000Z",
+    measurement: {
+      verified: true as const,
+      closureVerified: true as const,
+      currency: "USD" as const,
+      pointValuePerUnit: 2,
+      initialCapital: 5_000,
+      initialStopPrice: 5_187,
+      riskAmount: 53.2,
+      experimentId: "five-vs-berto-v1" as const,
+      exitReason: "STOP_LOSS" as const,
+      evidence: "Verified USD contract metadata and historical stop close.",
+    },
     openEvidence: evidence("2025-06-03T14:30:00.000Z", 5200, 5200.2),
     closeEvidence: evidence("2025-06-03T14:31:00.000Z", 5201, 5201.2),
   };
@@ -383,8 +452,20 @@ test("virtual execution requires verified open and close bid/ask and explicit co
   if (result.state === "READY") {
     assert.equal(result.trade.openPrice, 5200.3);
     assert.equal(result.trade.closePrice, 5200.9);
-    assert.equal(result.trade.netPnl, 0.7);
+    assert.equal(result.trade.netPnl, 1.9);
   }
+  const missingMultiplier = calculateVerifiedVirtualRoundTrip({
+    ...input,
+    measurement: undefined as unknown as typeof input.measurement,
+  });
+  assert.equal(missingMultiplier.state, "WAIT_DATA");
+  if (missingMultiplier.state === "WAIT_DATA") assert.match(missingMultiplier.reason, /contract/i);
+  const riskOverCap = calculateVerifiedVirtualRoundTrip({
+    ...input,
+    measurement: { ...input.measurement, riskAmount: 5_000 },
+  });
+  assert.equal(riskOverCap.state, "WAIT_DATA");
+  if (riskOverCap.state === "WAIT_DATA") assert.match(riskOverCap.reason, /initial risk/i);
   const unverifiedEvidence = {
     ...input.closeEvidence,
     provenance: { ...input.closeEvidence.provenance, verified: false },

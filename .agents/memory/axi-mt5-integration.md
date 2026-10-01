@@ -32,3 +32,9 @@ SCALP, INTRADAY, and SWING may have independent OFF/DEMO selections, but they sh
 **Why:** Independent time horizons must not multiply exposure or open competing positions on the same instrument, and an environment toggle is too weak for real-order authorization.
 
 **How to apply:** Enforce risk and symbol ownership above individual modes. Reject every LIVE transition and LIVE lock until a separately reviewed code authorization exists; release symbol ownership only after an authoritative close confirmation.
+
+For Berto performance measurement, a native candle's timestamp is its opening time, not proof of the touch's exact time. Keep setup confirmation and trailing updates on closed native M1 boundaries, while sourcing actual entry and exit prices from chronological executable bid/ask history.
+
+**Why:** OHLC data does not reveal intraminute event order. Treating a candle opening as the touch instant, or updating a closed-M1 trailing rule on each quote, can manufacture early fills and change the strategy being measured.
+
+**How to apply:** Require fills in a later candle than the touch candle, reject lookahead and incomplete timelines, and never substitute a theoretical stop price for an evidenced executable exit. Monetary P&L also requires a verified contract point value; a US500 price point must not be assumed to equal one USD per lot.

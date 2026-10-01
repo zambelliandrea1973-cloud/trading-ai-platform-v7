@@ -389,3 +389,56 @@ export const SubmitMt5HeartbeatBody = zod.object({
 export const SubmitMt5HeartbeatResponse = zod.void()
 
 
+/**
+ * Returns only entitled strategies. Berto's measurement audit is present only when the current user has the Berto DEMO entitlement.
+ * @summary Get the authenticated user's strategy comparison snapshot
+ */
+export const GetStrategyComparisonResponse = zod.object({
+  "mode": zod.enum(['SHADOW']),
+  "executionEnabled": zod.literal(false),
+  "sharedMarketData": zod.literal(true),
+  "isolatedPortfolios": zod.literal(true),
+  "decisionCrossInfluence": zod.literal(false),
+  "initialCapital": zod.number(),
+  "period": zod.object({
+  "from": zod.coerce.date().optional(),
+  "to": zod.coerce.date().optional()
+}),
+  "strategies": zod.record(zod.string(), zod.object({
+  "initialCapital": zod.number(),
+  "finalCapital": zod.number(),
+  "netPnl": zod.number(),
+  "netReturnPct": zod.number(),
+  "closedTrades": zod.number(),
+  "wins": zod.number(),
+  "losses": zod.number(),
+  "winRatePct": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "expectancyR": zod.number().nullable(),
+  "maxDrawdownPct": zod.number(),
+  "totalCosts": zod.number(),
+  "spreadCosts": zod.number()
+})),
+  "bertoRules": zod.record(zod.string(), zod.unknown()).optional(),
+  "verdict": zod.enum(['INSUFFICIENT_DATA']),
+  "minimumClosedTradesForReview": zod.number(),
+  "measurementAudit": zod.object({
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP']),
+  "includedVerifiedBertoRows": zod.number(),
+  "excludedBertoRows": zod.array(zod.object({
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP']),
+  "externalTradeId": zod.string(),
+  "source": zod.enum(['comparison', 'demo']),
+  "reason": zod.string()
+}))
+}).optional().describe('Present only when the current user has the Berto DEMO entitlement. Every audit row is explicitly scoped to Berto.'),
+  "access": zod.object({
+  "FIVE_BRAINS_STRATEGY": zod.boolean(),
+  "BERTO_GOLDEN_SETUP": zod.boolean()
+}),
+  "persistence": zod.object({
+  "status": zod.enum(['healthy']).optional()
+})
+})
+
+

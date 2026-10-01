@@ -362,6 +362,19 @@ export function evaluateBertoPositionExit(
       current.currentStop,
       "CLOSED_STOP_LOSS",
     );
+  return updateBertoTrailingStop(current, candle);
+}
+export function updateBertoTrailingStop(
+  current: BertoLevelState,
+  candle: { low: number; high: number },
+): BertoLevelState {
+  if (
+    current.state !== "POSITION_OPEN" ||
+    !current.order ||
+    current.currentStop === undefined
+  )
+    return current;
+  const long = current.order.direction === "LONG";
   const extreme = long
     ? Math.max(current.favorableExtreme ?? current.order.entryStop, candle.high)
     : Math.min(current.favorableExtreme ?? current.order.entryStop, candle.low);

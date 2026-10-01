@@ -1,3 +1,6 @@
+import { BERTO_RULES } from "./bertoGoldenSetup";
+import type { BertoVirtualTradeMeasurement } from "./bertoExecutionEvidenceSource";
+
 export interface VerifiedExecutionQuote {
   accountId: string;
   symbol: string;
@@ -24,6 +27,7 @@ export interface VirtualRoundTripInput {
   quantity: number;
   openedAt: string;
   closedAt: string;
+  measurement: BertoVirtualTradeMeasurement;
   openEvidence: VerifiedExecutionQuote;
   closeEvidence: VerifiedExecutionQuote;
 }
@@ -42,6 +46,7 @@ export interface VirtualRoundTrip {
   slippage: number;
   fees: number;
   netPnl: number;
+  measurement: BertoVirtualTradeMeasurement;
   openEvidence: VerifiedExecutionQuote;
   closeEvidence: VerifiedExecutionQuote;
 }
@@ -85,8 +90,11 @@ export function calculateVerifiedVirtualRoundTrip(
   if (!positive(openFill) || !positive(closeFill)) {
     return { state: "WAIT_DATA", reason: "Verified costs produce a non-positive executable fill." };
   }
+  const measurementProblem = validateMeasurement(input.measurement, input.quantity, openFill);
+  if (measurementProblem) return { state: "WAIT_DATA", reason: measurementProblem };
   const direction = input.side === "BUY" ? 1 : -1;
-  const gross = (closeFill - openFill) * direction * input.quantity;
+  const gross = (closeFill - openFill) * direction * input.quantity
+    * input.measurement.pointValuePerUnit;
   const fees = input.openEvidence.fees + input.closeEvidence.fees;
   const netPnl = gross - fees;
   if (![gross, fees, netPnl].every(Number.isFinite)) {
@@ -108,10 +116,38 @@ export function calculateVerifiedVirtualRoundTrip(
       slippage: input.openEvidence.slippage + input.closeEvidence.slippage,
       fees,
       netPnl: Number(netPnl.toFixed(8)),
+      measurement: input.measurement,
       openEvidence: input.openEvidence,
       closeEvidence: input.closeEvidence,
     },
   };
+}
+
+function validateMeasurement(
+  measurement: BertoVirtualTradeMeasurement,
+  quantity: number,
+  openFill: number,
+): string | undefined {
+  if (!measurement || measurement.verified !== true || measurement.closureVerified !== true
+    || measurement.currency !== "USD" || measurement.experimentId !== "five-vs-berto-v1"
+    || !["STOP_LOSS", "TRAILING_STOP", "FORCED_SESSION_EXIT"].includes(measurement.exitReason)
+    || !nonEmpty(measurement.evidence)
+    || ![measurement.pointValuePerUnit, measurement.initialCapital, measurement.initialStopPrice,
+      measurement.riskAmount]
+      .every(positive)) {
+    return "Verified USD contract, closed-exit classification and measurement evidence are required.";
+  }
+  const stopDistance = Math.abs(openFill - measurement.initialStopPrice);
+  if (!Number.isFinite(stopDistance) || stopDistance < BERTO_RULES.initialStopPoints) {
+    return "Measured entry fill does not reflect Berto's actual initial stop distance after chase.";
+  }
+  const expectedRisk = quantity * stopDistance * measurement.pointValuePerUnit;
+  const maximumRisk = measurement.initialCapital * BERTO_RULES.riskPerTradePct / 100;
+  if (Math.abs(expectedRisk - measurement.riskAmount) > Math.max(1e-8, expectedRisk * 1e-8)
+    || measurement.riskAmount > maximumRisk + Math.max(1e-8, maximumRisk * 1e-8)) {
+    return "Verified initial risk must reconcile with the broker point value and stay inside Berto's configured cap.";
+  }
+  return undefined;
 }
 
 function validateQuote(

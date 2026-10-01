@@ -100,17 +100,125 @@ test("strategy comparison returns only granted strategy data and reports separat
       strategies: Record<string, { netPnl: number }>;
       access: Record<string, boolean>;
       bertoRules?: unknown;
+      measurementAudit?: unknown;
     };
     assert.deepEqual(Object.keys(body.strategies), ["FIVE_BRAINS_STRATEGY"]);
     assert.equal(body.strategies.FIVE_BRAINS_STRATEGY?.netPnl, 100);
     assert.equal(body.access.FIVE_BRAINS_STRATEGY, true);
     assert.equal(body.access.BERTO_GOLDEN_SETUP, false);
     assert.equal("bertoRules" in body, false);
+    assert.equal("measurementAudit" in body, false);
   });
   assert.deepEqual(checked.sort((a, b) => a[1].localeCompare(b[1])), [
     ["user-1", "BERTO_GOLDEN_SETUP"],
     ["user-1", "FIVE_BRAINS_STRATEGY"],
   ]);
+});
+
+test("Berto measurement audit is positively scoped and never includes a denied strategy", async () => {
+  let auditReads = 0;
+  const initialCapital = Number(process.env["STRATEGY_LAB_INITIAL_CAPITAL"]) || 5_000;
+  const router = createStrategyComparisonRouter({
+    resolveUserId: () => "user-berto",
+    entitlementCheck: async (_userId, strategyId) => strategyId === "BERTO_GOLDEN_SETUP",
+    comparisonStore: {
+      list: async () => [{
+        strategy: "BERTO_GOLDEN_SETUP",
+        openedAt: "2025-01-01T00:00:00.000Z",
+        closedAt: "2025-01-01T01:00:00.000Z",
+        initialCapital,
+        netPnl: 17,
+        riskAmount: 20,
+        fees: 1,
+        slippage: 0.25,
+      }, {
+        strategy: "FIVE_BRAINS_STRATEGY",
+        openedAt: "2025-01-02T00:00:00.000Z",
+        closedAt: "2025-01-02T01:00:00.000Z",
+        initialCapital,
+        netPnl: 9_999,
+        riskAmount: 20,
+        fees: 1,
+        slippage: 0,
+      }],
+      listWithAudit: async () => {
+        auditReads += 1;
+        return {
+          trades: [{
+            strategy: "BERTO_GOLDEN_SETUP",
+            openedAt: "2025-01-01T00:00:00.000Z",
+            closedAt: "2025-01-01T01:00:00.000Z",
+            initialCapital,
+            netPnl: 17,
+            riskAmount: 20,
+            fees: 1,
+            slippage: 0.25,
+          }, {
+            strategy: "FIVE_BRAINS_STRATEGY",
+            openedAt: "2025-01-02T00:00:00.000Z",
+            closedAt: "2025-01-02T01:00:00.000Z",
+            initialCapital,
+            netPnl: 9_999,
+            riskAmount: 20,
+            fees: 1,
+            slippage: 0,
+          }],
+          audit: {
+            includedComparisonRows: 0,
+            includedDemoRows: 1,
+            excluded: [
+              {
+                strategy: "BERTO_GOLDEN_SETUP",
+                externalTradeId: "legacy-berto-trade",
+                source: "comparison",
+                reason: "LEGACY_BERTO_ROW_MISSING_VERIFIED_CLOSE_MEASUREMENT",
+              },
+              {
+                strategy: "FIVE_BRAINS_STRATEGY",
+                externalTradeId: "must-not-leak",
+                source: "comparison",
+                reason: "PRIVATE_OTHER_STRATEGY_EXCLUSION",
+              },
+            ],
+          },
+        };
+      },
+    },
+  });
+
+  await withRouter(router, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/strategy-comparison`);
+    assert.equal(response.status, 200);
+    const body = await response.json() as {
+      strategies: Record<string, { netPnl: number }>;
+      access: Record<string, boolean>;
+      measurementAudit?: {
+        strategyId: string;
+        includedVerifiedBertoRows: number;
+        excludedBertoRows: Array<{
+          strategyId: string;
+          externalTradeId: string;
+          source: string;
+          reason: string;
+        }>;
+      };
+    };
+    assert.deepEqual(Object.keys(body.strategies), ["BERTO_GOLDEN_SETUP"]);
+    assert.equal(body.strategies.BERTO_GOLDEN_SETUP?.netPnl, 17);
+    assert.equal(body.access.BERTO_GOLDEN_SETUP, true);
+    assert.equal(body.access.FIVE_BRAINS_STRATEGY, false);
+    assert.equal(body.measurementAudit?.strategyId, "BERTO_GOLDEN_SETUP");
+    assert.equal(body.measurementAudit?.includedVerifiedBertoRows, 1);
+    assert.deepEqual(body.measurementAudit?.excludedBertoRows, [{
+      strategyId: "BERTO_GOLDEN_SETUP",
+      externalTradeId: "legacy-berto-trade",
+      source: "comparison",
+      reason: "LEGACY_BERTO_ROW_MISSING_VERIFIED_CLOSE_MEASUREMENT",
+    }]);
+    assert.equal(JSON.stringify(body.measurementAudit).includes("FIVE_BRAINS_STRATEGY"), false);
+    assert.equal(JSON.stringify(body.measurementAudit).includes("must-not-leak"), false);
+  });
+  assert.equal(auditReads, 1);
 });
 
 test("strategy routes return 401, 403 and fail-closed 503 for entitlement failures", async () => {

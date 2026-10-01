@@ -17,11 +17,12 @@ import type {
 } from "./broker/contract";
 import { mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
 import { evaluateVerifiedBertoDemo, evaluateFiveBrainsDemo } from "./strategyDemo";
-import { fillBertoPending, type BertoLevelState } from "./bertoGoldenSetup";
+import { BERTO_RULES, fillBertoPending, type BertoLevelState } from "./bertoGoldenSetup";
+import { replayBertoExecutionHistory } from "./bertoExecutionEvidenceReplay";
+import { createConfiguredBertoExecutionHistorySource } from "./bertoExecutionHistorySource";
 import {
   calculateVerifiedVirtualRoundTrip,
   type VirtualRoundTrip,
-  type VirtualRoundTripInput,
 } from "./demoVirtualExecution";
 
 export const DEMO_CYCLE_STRATEGIES = [
@@ -31,6 +32,10 @@ export const DEMO_CYCLE_STRATEGIES = [
 
 export type DemoCycleStrategy = (typeof DEMO_CYCLE_STRATEGIES)[number];
 export type DemoCycleStrategyState = "DISABLED" | "WAIT_DATA" | "EVALUATED";
+type BertoExecutionHistoryProvider = Pick<
+  ReturnType<typeof createConfiguredBertoExecutionHistorySource>,
+  "getHistory"
+>;
 
 export function redactDemoCycleStatusForEntitlements(
   status: Record<string, unknown>,
@@ -421,6 +426,7 @@ async function persistVirtualTrade(
     quantity: trade.quantity,
     openedAt: trade.openedAt,
     closedAt: trade.closedAt,
+    measurement: trade.measurement,
     openEvidence: trade.openEvidence,
     closeEvidence: trade.closeEvidence,
   });
@@ -428,6 +434,7 @@ async function persistVirtualTrade(
     || check.trade.openPrice !== trade.openPrice
     || check.trade.closePrice !== trade.closePrice
     || check.trade.netPnl !== trade.netPnl
+    || JSON.stringify(check.trade.measurement) !== JSON.stringify(trade.measurement)
     || !Number.isFinite(trade.netPnl)) {
     throw new Error("Virtual trade failed persistence validation.");
   }
@@ -471,7 +478,7 @@ async function persistVirtualTrade(
       trade.closeEvidence.spread,
       trade.closeEvidence.slippage,
       trade.closeEvidence.fees,
-      json(trade.closeEvidence),
+      json({ ...trade.closeEvidence, measurement: trade.measurement }),
     ],
   );
   await client.query(
@@ -492,7 +499,7 @@ async function persistVirtualTrade(
       json(trade.openEvidence),
       trade.closedAt,
       trade.closePrice,
-      json(trade.closeEvidence),
+      json({ ...trade.closeEvidence, measurement: trade.measurement }),
       trade.netPnl,
     ],
   );
@@ -520,7 +527,7 @@ async function persistVirtualTrade(
       trade.fees,
       trade.netPnl,
       json(trade.openEvidence),
-      json(trade.closeEvidence),
+      json({ ...trade.closeEvidence, measurement: trade.measurement }),
     ],
   );
   await client.query(
@@ -537,17 +544,7 @@ export interface DemoCycleServiceDependencies {
   now?: () => Date;
   qqqSource?: Pick<ReturnType<typeof createQqqPreviousDailySource>, "getPreviousDaily">;
   fiveBrainsInputProvider?: FiveBrainsInputProvider;
-  virtualExecutionEvidenceProvider?: (signal: {
-    userId: string;
-    strategyId: DemoCycleStrategy;
-    accountId: string;
-    signalKey: string;
-    symbol: string;
-    side: "BUY" | "SELL";
-    cycleAt: string;
-    window: Pick<DemoCycleRequest, "from" | "to" | "sessionDate">;
-    breakout?: { level: number; entryStop: number; firstTouchedAt: string };
-  }) => Promise<Omit<VirtualRoundTripInput, "accountId" | "signalKey" | "symbol" | "side"> | undefined>;
+  bertoExecutionHistoryProvider?: BertoExecutionHistoryProvider;
   accountBindingAdminUserIds?: string[];
 }
 
@@ -567,12 +564,15 @@ export class StrategyDemoCycleService {
   private readonly repository: DemoCycleRepository;
   private readonly now: () => Date;
   private readonly qqqSource: Pick<ReturnType<typeof createQqqPreviousDailySource>, "getPreviousDaily">;
+  private readonly bertoExecutionHistoryProvider: BertoExecutionHistoryProvider;
   private readonly accountBindingAdminUserIds: Set<string>;
 
   constructor(private readonly dependencies: DemoCycleServiceDependencies) {
     this.repository = dependencies.repository ?? new PostgresDemoCycleRepository();
     this.now = dependencies.now ?? (() => new Date());
     this.qqqSource = dependencies.qqqSource ?? createConfiguredQqqSource();
+    this.bertoExecutionHistoryProvider = dependencies.bertoExecutionHistoryProvider
+      ?? createConfiguredBertoExecutionHistorySource();
     this.accountBindingAdminUserIds = new Set(
       dependencies.accountBindingAdminUserIds ?? parseBindingAdminAllowlist(),
     );
@@ -945,7 +945,7 @@ export class StrategyDemoCycleService {
             });
             continue;
           }
-          const trade = await this.getVirtualTrade({
+          const execution = await this.getVirtualTrade({
             userId,
             strategyId,
             accountId,
@@ -954,9 +954,10 @@ export class StrategyDemoCycleService {
             cycleAt,
             request,
             bertoBreakout: breakout,
-            candles,
+            nativeM1Candles: candles,
           });
-          if (trade) {
+          if (execution.state === "READY") {
+            const trade = execution.trade;
             virtualTrades.push({ strategyId, trade });
             state = "EVALUATED";
             reason = "Berto breakout evaluated with a verified virtual open/close round trip.";
@@ -969,7 +970,7 @@ export class StrategyDemoCycleService {
           }
           else {
             state = "WAIT_DATA";
-            reason = "Berto breakout waits for verified open and close executable-price and cost evidence.";
+            reason = execution.reason;
           }
         }
         strategies.push({
@@ -1009,28 +1010,8 @@ export class StrategyDemoCycleService {
       let reason = evaluation.reason;
       let strategyResult = evaluation.result;
       if (side) {
-        const trade = await this.getVirtualTrade({
-          userId,
-          strategyId,
-          accountId,
-          symbol: request.symbol,
-          side,
-          cycleAt,
-          request,
-        });
-        if (trade) {
-          virtualTrades.push({ strategyId, trade });
-          if (isRecord(evaluation.result)) {
-            strategyResult = {
-              ...evaluation.result,
-              verifiedVirtualExecution: virtualTradeSummary(trade),
-            };
-          }
-        }
-        else {
-          state = "WAIT_DATA";
-          reason = "Five Brains decision waits for verified open and close executable-price and cost evidence.";
-        }
+        state = "WAIT_DATA";
+        reason = "Five Brains virtual execution is disabled pending its own independently verified execution contract.";
       }
       strategies.push({
         strategyId,
@@ -1058,9 +1039,7 @@ export class StrategyDemoCycleService {
       decisionInfluence: false,
       blocker: virtualTrades.length > 0
         ? null
-        : this.dependencies.virtualExecutionEvidenceProvider
-          ? "No valid verified open and close quote/cost evidence was returned for the signal."
-          : "No verified executable historical bid/ask, spread, slippage and fee evidence provider is configured.",
+        : "No verified licensed historical Berto executable bid/ask and USD contract closed round trip was recorded.",
       ordersCreated: virtualTrades.length * 2,
       virtualTradesCreated: virtualTrades.length,
     };
@@ -1097,58 +1076,68 @@ export class StrategyDemoCycleService {
     cycleAt: string;
     request: DemoCycleRequest;
     bertoBreakout?: BertoBreakoutCandidate;
-    candles?: NormalizedNativeCandle[];
-  }): Promise<VirtualRoundTrip | undefined> {
-    const provider = this.dependencies.virtualExecutionEvidenceProvider;
-    if (!provider) return undefined;
-    const signalKey = JSON.stringify([
-      input.userId,
-      input.strategyId,
-      input.symbol,
-      input.request.sessionDate,
-      input.request.previousSessionDate,
-      input.request.from,
-      input.request.to,
-      input.request.sessionKind,
-      input.side,
-      input.bertoBreakout?.pending.price ?? null,
-      input.bertoBreakout?.pending.firstTouchedAt ?? null,
-    ]);
-    let evidence: Awaited<ReturnType<typeof provider>>;
+    nativeM1Candles: NormalizedNativeCandle[];
+  }): Promise<
+    { state: "READY"; trade: VirtualRoundTrip }
+    | { state: "WAIT_DATA"; reason: string }
+  > {
+    if (input.strategyId !== "BERTO_GOLDEN_SETUP" || !input.bertoBreakout) {
+      return {
+        state: "WAIT_DATA",
+        reason: "Verified historical execution replay is available only for a valid Berto US500 breakout.",
+      };
+    }
+    if (input.symbol !== "US500") {
+      return { state: "WAIT_DATA", reason: "Berto executable-history replay is restricted to US500." };
+    }
+    const signalKey = createBertoVirtualTradeSignalKey({
+      accountId: input.accountId,
+      sessionDate: input.request.sessionDate,
+      sessionKind: input.request.sessionKind,
+      symbol: input.symbol,
+      side: input.side,
+      level: input.bertoBreakout.pending.price,
+      firstTouchedAt: input.bertoBreakout.pending.firstTouchedAt!,
+    });
+    const breakout = input.bertoBreakout;
+    const breakoutSide = breakout.pending.order?.direction === "LONG" ? "BUY" : "SELL";
+    if (breakoutSide !== input.side) {
+      return { state: "WAIT_DATA", reason: "Berto side does not match its verified breakout order direction." };
+    }
+    let sourceResult: Awaited<ReturnType<BertoExecutionHistoryProvider["getHistory"]>>;
     try {
-      evidence = await provider({
-        userId: input.userId,
-        strategyId: input.strategyId,
+      sourceResult = await this.bertoExecutionHistoryProvider.getHistory({
         accountId: input.accountId,
-        signalKey,
         symbol: input.symbol,
-        side: input.side,
-        cycleAt: input.cycleAt,
-        window: {
-          from: input.request.from,
-          to: input.request.to,
-          sessionDate: input.request.sessionDate,
-        },
-        ...(input.bertoBreakout ? {
-          breakout: {
-            level: input.bertoBreakout.pending.price,
-            entryStop: input.bertoBreakout.pending.order!.entryStop,
-            firstTouchedAt: input.bertoBreakout.pending.firstTouchedAt!,
-          },
-        } : {}),
+        sessionDate: input.request.sessionDate,
+        sessionKind: input.request.sessionKind,
+        from: breakout.pending.firstTouchedAt!,
+        to: input.request.to,
+        now: input.cycleAt,
       });
     } catch {
-      return undefined;
+      return { state: "WAIT_DATA", reason: "Configured Berto historical execution source failed closed." };
     }
-    if (!evidence) return undefined;
-    const openedAt = Date.parse(evidence.openedAt);
-    const closedAt = Date.parse(evidence.closedAt);
-    if (!Number.isFinite(openedAt) || !Number.isFinite(closedAt)
-      || openedAt < Date.parse(input.request.from)
-      || closedAt > Date.parse(input.request.to)
-      || closedAt > Date.parse(input.cycleAt)) {
-      return undefined;
+    if (sourceResult.state !== "READY") {
+      return { state: "WAIT_DATA", reason: sourceResult.reason };
     }
+    const replay = replayBertoExecutionHistory({
+      history: sourceResult.history,
+      nativeM1Candles: input.nativeM1Candles,
+      accountId: input.accountId,
+      symbol: input.symbol,
+      sessionDate: input.request.sessionDate,
+      sessionKind: input.request.sessionKind,
+      from: breakout.pending.firstTouchedAt!,
+      to: input.request.to,
+      cycleAt: input.cycleAt,
+      now: input.cycleAt,
+      signalKey,
+      pending: breakout.pending,
+      initialCapital: sourceResult.initialCapital,
+    });
+    if (replay.state !== "READY") return replay;
+    const evidence = replay.trade;
     const calculation = calculateVerifiedVirtualRoundTrip({
       accountId: input.accountId,
       signalKey,
@@ -1157,33 +1146,19 @@ export class StrategyDemoCycleService {
       quantity: evidence.quantity,
       openedAt: evidence.openedAt,
       closedAt: evidence.closedAt,
+      measurement: evidence.measurement,
       openEvidence: evidence.openEvidence,
       closeEvidence: evidence.closeEvidence,
     });
-    if (calculation.state !== "READY") return undefined;
-    if (input.bertoBreakout) {
-      const observedAt = evidence.openEvidence.observedAt;
-      const minute = Math.floor(Date.parse(observedAt) / 60_000) * 60_000;
-      const candle = input.candles?.find((candidate) => Date.parse(candidate.timestamp) === minute);
-      if (!candle || !confirmBertoExecutableFill(
-        input.bertoBreakout.pending,
-        candle,
-        observedAt,
-        calculation.trade.openPrice,
-        evidence.openEvidence.spread,
-        input.request.sessionKind,
-      )) return undefined;
-      if (!isNySessionWithinBertoWindow(
-        evidence.openedAt,
-        input.request.sessionDate,
-        input.request.sessionKind,
-      ) || !isNySessionWithinBertoWindow(
-        evidence.closedAt,
-        input.request.sessionDate,
-        input.request.sessionKind,
-      )) return undefined;
+    if (calculation.state !== "READY") return calculation;
+    if (!isNySessionWithinBertoWindow(
+      evidence.openedAt,
+      input.request.sessionDate,
+      input.request.sessionKind,
+    )) {
+      return { state: "WAIT_DATA", reason: "Berto executable breakout fill is outside its authorized NY session." };
     }
-    return calculation.trade;
+    return { state: "READY", trade: calculation.trade };
   }
 }
 
@@ -1414,6 +1389,29 @@ export function hasConfirmedBreakoutCandle(
   });
 }
 
+export function createBertoVirtualTradeSignalKey(input: {
+  accountId: string;
+  sessionDate: string;
+  sessionKind: "REGULAR" | "HALF_DAY";
+  symbol: string;
+  side: "BUY" | "SELL";
+  level: number;
+  firstTouchedAt: string;
+}): string {
+  return JSON.stringify([
+    input.accountId,
+    "five-vs-berto-v1",
+    BERTO_RULES.id,
+    BERTO_RULES.version,
+    input.sessionDate,
+    input.sessionKind,
+    input.symbol,
+    input.side,
+    input.level,
+    input.firstTouchedAt,
+  ]);
+}
+
 export function confirmBertoExecutableFill(
   pending: BertoBreakoutCandidate["pending"],
   candle: NormalizedNativeCandle,
@@ -1425,8 +1423,10 @@ export function confirmBertoExecutableFill(
   const candleAt = Date.parse(candle.timestamp);
   const touchAt = Date.parse(pending.firstTouchedAt ?? "");
   const quoteAt = Date.parse(quoteObservedAt);
+  const touchCandleStart = Math.floor(touchAt / 60_000) * 60_000;
   if (!Number.isFinite(candleAt) || !Number.isFinite(touchAt) || !Number.isFinite(quoteAt)
-    || candleAt <= touchAt || quoteAt < candleAt || quoteAt >= candleAt + 60_000) {
+    || candleAt <= touchCandleStart || quoteAt < touchAt + 60_000
+    || quoteAt < candleAt || quoteAt >= candleAt + 60_000) {
     return false;
   }
   const order = pending.order;
@@ -1479,6 +1479,7 @@ function virtualTradeSummary(trade: VirtualRoundTrip): Record<string, unknown> {
     slippage: trade.slippage,
     fees: trade.fees,
     netPnl: trade.netPnl,
+    measurement: trade.measurement,
     priceEvidence: "PERSISTED_VERIFIED_OPEN_AND_CLOSE",
     brokerOrderSubmitted: false,
   };

@@ -14,6 +14,8 @@ tags:
     description: Paper trading dashboard data
   - name: broker
     description: Broker and MT5 bridge readiness
+  - name: comparison
+    description: Strategy comparison snapshots and entitlement-scoped measurement audit
 paths:
   /healthz:
     get:
@@ -236,6 +238,34 @@ paths:
         "400": { description: Invalid heartbeat }
         "401": { description: Missing or invalid bridge key }
         "403": { description: Bridge network is not allowlisted }
+  /strategy-comparison:
+    get:
+      operationId: getStrategyComparison
+      tags: [comparison]
+      summary: Get the authenticated user's strategy comparison snapshot
+      description: Returns only entitled strategies. Berto's measurement audit is present only when the current user has the Berto DEMO entitlement.
+      responses:
+        "200":
+          description: Entitlement-scoped strategy comparison
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StrategyComparisonSnapshot"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: At least one strategy DEMO entitlement is required
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: Entitlement or comparison storage is unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 components:
   responses:
     BrokerReadUnauthorized:
@@ -281,6 +311,107 @@ components:
         error:
           type: string
       required: [error]
+    StrategyComparisonSnapshot:
+      type: object
+      properties:
+        mode: { type: string, enum: [SHADOW] }
+        executionEnabled: { type: boolean, const: false }
+        sharedMarketData: { type: boolean, const: true }
+        isolatedPortfolios: { type: boolean, const: true }
+        decisionCrossInfluence: { type: boolean, const: false }
+        initialCapital: { type: number }
+        period:
+          type: object
+          properties:
+            from: { type: string, format: date-time }
+            to: { type: string, format: date-time }
+        strategies:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/StrategyComparisonMetrics"
+        bertoRules:
+          type: object
+          additionalProperties: true
+        verdict: { type: string, enum: [INSUFFICIENT_DATA] }
+        minimumClosedTradesForReview: { type: number }
+        measurementAudit:
+          description: Present only when the current user has the Berto DEMO entitlement. Every audit row is explicitly scoped to Berto.
+          $ref: "#/components/schemas/BertoMeasurementAudit"
+        access:
+          type: object
+          properties:
+            FIVE_BRAINS_STRATEGY: { type: boolean }
+            BERTO_GOLDEN_SETUP: { type: boolean }
+          required: [FIVE_BRAINS_STRATEGY, BERTO_GOLDEN_SETUP]
+        persistence:
+          type: object
+          properties:
+            status: { type: string, enum: [healthy] }
+      required:
+        - mode
+        - executionEnabled
+        - sharedMarketData
+        - isolatedPortfolios
+        - decisionCrossInfluence
+        - initialCapital
+        - period
+        - strategies
+        - verdict
+        - minimumClosedTradesForReview
+        - access
+        - persistence
+    StrategyComparisonMetrics:
+      type: object
+      properties:
+        initialCapital: { type: number }
+        finalCapital: { type: number }
+        netPnl: { type: number }
+        netReturnPct: { type: number }
+        closedTrades: { type: number }
+        wins: { type: number }
+        losses: { type: number }
+        winRatePct: { type: ["number", "null"] }
+        profitFactor: { type: ["number", "null"] }
+        expectancyR: { type: ["number", "null"] }
+        maxDrawdownPct: { type: number }
+        totalCosts: { type: number }
+        spreadCosts: { type: number }
+      required:
+        - initialCapital
+        - finalCapital
+        - netPnl
+        - netReturnPct
+        - closedTrades
+        - wins
+        - losses
+        - winRatePct
+        - profitFactor
+        - expectancyR
+        - maxDrawdownPct
+        - totalCosts
+        - spreadCosts
+    BertoMeasurementAudit:
+      type: object
+      properties:
+        strategyId:
+          type: string
+          enum: [BERTO_GOLDEN_SETUP]
+        includedVerifiedBertoRows: { type: number }
+        excludedBertoRows:
+          type: array
+          items:
+            $ref: "#/components/schemas/BertoExcludedMeasurementRow"
+      required: [strategyId, includedVerifiedBertoRows, excludedBertoRows]
+    BertoExcludedMeasurementRow:
+      type: object
+      properties:
+        strategyId:
+          type: string
+          enum: [BERTO_GOLDEN_SETUP]
+        externalTradeId: { type: string }
+        source: { type: string, enum: [comparison, demo] }
+        reason: { type: string }
+      required: [strategyId, externalTradeId, source, reason]
     Market:
       type: object
       properties:

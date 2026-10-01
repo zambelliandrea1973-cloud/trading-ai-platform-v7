@@ -17,7 +17,8 @@ import { hasStrategyEntitlement } from "../lib/strategyEntitlements";
 interface StrategyComparisonRouterDependencies {
   resolveUserId?: (request: Request) => string | undefined;
   entitlementCheck?: typeof hasStrategyEntitlement;
-  comparisonStore?: Pick<typeof strategyComparisonStore, "list">;
+  comparisonStore?: Pick<typeof strategyComparisonStore, "list">
+    & Partial<Pick<typeof strategyComparisonStore, "listWithAudit">>;
 }
 
 function clerkUserId(req: Request): string | undefined {
@@ -74,7 +75,11 @@ export function createStrategyComparisonRouter(
     const initialCapital =
       Number.isFinite(configured) && configured > 0 ? configured : 5_000;
     try {
-      const storedTrades = await comparisonStore.list(id);
+      const ledgerRead = grants.BERTO_GOLDEN_SETUP
+        && typeof comparisonStore.listWithAudit === "function"
+        ? await comparisonStore.listWithAudit(id)
+        : undefined;
+      const storedTrades = ledgerRead?.trades ?? await comparisonStore.list(id);
       const trades = storedTrades.filter((trade) => grants[trade.strategy]);
       const timestamps = trades
         .flatMap((trade) => [trade.openedAt, trade.closedAt])
@@ -100,6 +105,22 @@ export function createStrategyComparisonRouter(
         ...(grants.BERTO_GOLDEN_SETUP ? { bertoRules: snapshot.bertoRules } : {}),
         verdict: snapshot.verdict,
         minimumClosedTradesForReview: snapshot.minimumClosedTradesForReview,
+        ...(grants.BERTO_GOLDEN_SETUP && ledgerRead ? {
+          measurementAudit: {
+            strategyId: "BERTO_GOLDEN_SETUP",
+            includedVerifiedBertoRows: trades.filter(
+              (trade) => trade.strategy === "BERTO_GOLDEN_SETUP",
+            ).length,
+            excludedBertoRows: ledgerRead.audit.excluded
+              .filter((entry) => entry.strategy === "BERTO_GOLDEN_SETUP")
+              .map((entry) => ({
+                strategyId: "BERTO_GOLDEN_SETUP",
+                externalTradeId: entry.externalTradeId,
+                source: entry.source,
+                reason: entry.reason,
+              })),
+          },
+        } : {}),
         access: grants,
         persistence: { status: "healthy" },
       });

@@ -15,6 +15,8 @@ export interface ComparisonTrade {
   riskAmount: number;
   fees: number;
   slippage: number;
+  /** Monetary spread cost for reporting only; it is already reflected in executable fill prices/P&L. */
+  spreadCosts?: number;
 }
 
 export interface StrategyMetrics {
@@ -30,6 +32,7 @@ export interface StrategyMetrics {
   expectancyR: number | null;
   maxDrawdownPct: number;
   totalCosts: number;
+  spreadCosts: number;
 }
 
 export interface StrategyComparisonSnapshot {
@@ -90,9 +93,13 @@ export function calculateMetrics(
   let wins = 0;
   let losses = 0;
   let totalCosts = 0;
+  let spreadCosts = 0;
 
   for (const trade of [...trades].sort((a, b) => Date.parse(a.closedAt) - Date.parse(b.closedAt))) {
     assertTrade(trade);
+    if (!sameCapital(trade.initialCapital, initialCapital)) {
+      throw new Error("Comparison trades for a strategy must use the same initial-capital baseline.");
+    }
     equity += trade.netPnl;
     peak = Math.max(peak, equity);
     maxDrawdownPct = Math.max(maxDrawdownPct, peak > 0 ? ((peak - equity) / peak) * 100 : 100);
@@ -107,7 +114,9 @@ export function calculateMetrics(
       totalR += trade.netPnl / trade.riskAmount;
       validRCount += 1;
     }
-    totalCosts += trade.fees + trade.slippage;
+    const tradeSpreadCosts = trade.spreadCosts ?? 0;
+    totalCosts += trade.fees + trade.slippage + tradeSpreadCosts;
+    spreadCosts += tradeSpreadCosts;
   }
 
   const closedTrades = trades.length;
@@ -125,6 +134,7 @@ export function calculateMetrics(
     expectancyR: validRCount ? round(totalR / validRCount) : null,
     maxDrawdownPct: round(maxDrawdownPct),
     totalCosts: round(totalCosts),
+    spreadCosts: round(spreadCosts),
   };
 }
 
@@ -135,12 +145,21 @@ function assertTrade(trade: ComparisonTrade): void {
     riskAmount: trade.riskAmount,
     fees: trade.fees,
     slippage: trade.slippage,
+    spreadCosts: trade.spreadCosts ?? 0,
   })) {
     if (!Number.isFinite(value)) throw new Error(`Trade ${key} must be finite.`);
   }
   if (!COMPARISON_STRATEGIES.includes(trade.strategy)) {
     throw new Error("Unknown comparison strategy.");
   }
+  if (trade.initialCapital <= 0 || trade.riskAmount < 0
+    || trade.fees < 0 || trade.slippage < 0 || (trade.spreadCosts ?? 0) < 0) {
+    throw new Error("Comparison capital and cost values are outside their valid ranges.");
+  }
+}
+
+function sameCapital(left: number, right: number): boolean {
+  return Math.round(left * 100) === Math.round(right * 100);
 }
 
 function round(value: number): number {

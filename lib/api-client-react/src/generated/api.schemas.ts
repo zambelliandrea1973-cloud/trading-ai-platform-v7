@@ -13,6 +13,117 @@ export interface Error {
   error: string;
 }
 
+export type StrategyComparisonSnapshotMode = typeof StrategyComparisonSnapshotMode[keyof typeof StrategyComparisonSnapshotMode];
+
+
+export const StrategyComparisonSnapshotMode = {
+  SHADOW: 'SHADOW',
+} as const;
+
+export type StrategyComparisonSnapshotPeriod = {
+  from?: string;
+  to?: string;
+};
+
+export interface StrategyComparisonMetrics {
+  initialCapital: number;
+  finalCapital: number;
+  netPnl: number;
+  netReturnPct: number;
+  closedTrades: number;
+  wins: number;
+  losses: number;
+  /** @nullable */
+  winRatePct: number | null;
+  /** @nullable */
+  profitFactor: number | null;
+  /** @nullable */
+  expectancyR: number | null;
+  maxDrawdownPct: number;
+  totalCosts: number;
+  spreadCosts: number;
+}
+
+export type StrategyComparisonSnapshotStrategies = {[key: string]: StrategyComparisonMetrics};
+
+export type StrategyComparisonSnapshotBertoRules = { [key: string]: unknown };
+
+export type StrategyComparisonSnapshotVerdict = typeof StrategyComparisonSnapshotVerdict[keyof typeof StrategyComparisonSnapshotVerdict];
+
+
+export const StrategyComparisonSnapshotVerdict = {
+  INSUFFICIENT_DATA: 'INSUFFICIENT_DATA',
+} as const;
+
+export type StrategyComparisonSnapshotAccess = {
+  FIVE_BRAINS_STRATEGY: boolean;
+  BERTO_GOLDEN_SETUP: boolean;
+};
+
+export type StrategyComparisonSnapshotPersistenceStatus = typeof StrategyComparisonSnapshotPersistenceStatus[keyof typeof StrategyComparisonSnapshotPersistenceStatus];
+
+
+export const StrategyComparisonSnapshotPersistenceStatus = {
+  healthy: 'healthy',
+} as const;
+
+export type StrategyComparisonSnapshotPersistence = {
+  status?: StrategyComparisonSnapshotPersistenceStatus;
+};
+
+export type BertoMeasurementAuditStrategyId = typeof BertoMeasurementAuditStrategyId[keyof typeof BertoMeasurementAuditStrategyId];
+
+
+export const BertoMeasurementAuditStrategyId = {
+  BERTO_GOLDEN_SETUP: 'BERTO_GOLDEN_SETUP',
+} as const;
+
+export type BertoExcludedMeasurementRowStrategyId = typeof BertoExcludedMeasurementRowStrategyId[keyof typeof BertoExcludedMeasurementRowStrategyId];
+
+
+export const BertoExcludedMeasurementRowStrategyId = {
+  BERTO_GOLDEN_SETUP: 'BERTO_GOLDEN_SETUP',
+} as const;
+
+export type BertoExcludedMeasurementRowSource = typeof BertoExcludedMeasurementRowSource[keyof typeof BertoExcludedMeasurementRowSource];
+
+
+export const BertoExcludedMeasurementRowSource = {
+  comparison: 'comparison',
+  demo: 'demo',
+} as const;
+
+export interface BertoExcludedMeasurementRow {
+  strategyId: BertoExcludedMeasurementRowStrategyId;
+  externalTradeId: string;
+  source: BertoExcludedMeasurementRowSource;
+  reason: string;
+}
+
+export interface BertoMeasurementAudit {
+  strategyId: BertoMeasurementAuditStrategyId;
+  includedVerifiedBertoRows: number;
+  excludedBertoRows: BertoExcludedMeasurementRow[];
+}
+
+export interface StrategyComparisonSnapshot {
+  mode: StrategyComparisonSnapshotMode;
+  executionEnabled: false;
+  sharedMarketData: true;
+  isolatedPortfolios: true;
+  decisionCrossInfluence: false;
+  initialCapital: number;
+  period: StrategyComparisonSnapshotPeriod;
+  strategies: StrategyComparisonSnapshotStrategies;
+  bertoRules?: StrategyComparisonSnapshotBertoRules;
+  verdict: StrategyComparisonSnapshotVerdict;
+  minimumClosedTradesForReview: number;
+  /** Present only when the current user has the Berto DEMO entitlement. Every audit row is explicitly scoped to Berto. */
+  measurementAudit?: BertoMeasurementAudit;
+  access: StrategyComparisonSnapshotAccess;
+  persistence: StrategyComparisonSnapshotPersistence;
+}
+
 export interface Market {
   symbol: string;
   name: string;
