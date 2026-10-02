@@ -50,3 +50,17 @@ mtime_ms = 1790919336676
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/f11299c2-fd6d-4061-8dc9-812c8539df5e/f3043b20-e31d-4aec-a501-c3643f781efe"
 storage_version_token = "1790919379408588"
 content_type = "text/html"
+
+[[outputs]]
+id = "VtUP-rQygXvboJcZ0fRfH"
+uri = "file://artifacts/trading-ai-platform/public/icons/vector-ai-logo.png"
+type = "image"
+title = "Logo VECTOR / AI"
+description = "Toro dorato e grafico verde, in formato quadrato 512×512 per cellulare, PC e tablet."
+logical_id = "2397bbb4-fb6c-4fb4-adc1-b905f0fbeda0"
+content_hash = "sha256:cf4cc452296719ebaf73db2e49851a22be1113ee331e97956e7bc62b2e0b8fd6"
+size = 249796
+mtime_ms = 1790930660892
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/2397bbb4-fb6c-4fb4-adc1-b905f0fbeda0/18e17c70-bd6b-49f8-8463-84bc6118b7f3"
+storage_version_token = "1790930840852715"
+content_type = "image/png"

@@ -1,8 +1,9 @@
-import { Activity, ArrowRightLeft, BarChart3, Cpu, History, LayoutDashboard, LineChart, LogOut, Newspaper, Radar, Settings, ShieldCheck, SlidersHorizontal, ToggleLeft, WalletCards, X } from 'lucide-react';
+import { ArrowRightLeft, BarChart3, Cpu, History, LayoutDashboard, LineChart, LogOut, Newspaper, Radar, Settings, ShieldCheck, SlidersHorizontal, ToggleLeft, WalletCards, X } from 'lucide-react';
 import { useClerk, useUser } from '@clerk/react';
 import { Link, useLocation } from 'wouter';
 import { type ReactNode } from 'react';
 import { useI18n, type Locale } from '@/lib/i18n';
+import { AppLogo } from '@/components/app-logo';
 
 const navGroups = [
   { key: 'observe', items: [
@@ -28,7 +29,7 @@ const navGroups = [
 
 function Logo() {
   return <Link href="/" className="flex items-center gap-3 no-underline" data-testid="link-brand">
-    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm"><Activity size={19} strokeWidth={2.4} /></span>
+    <AppLogo className="h-10 w-10 rounded-lg shadow-sm" />
     <span className="leading-tight"><span className="block display text-[15px] font-bold tracking-tight text-foreground">VECTOR / AI</span><span className="mono text-[9px] uppercase tracking-[.2em] text-muted-foreground">paper cockpit</span></span>
   </Link>;
 }
@@ -65,7 +66,7 @@ export function Shell({ children }: { children: ReactNode }) {
     </aside>
     <main className="main-canvas">
       <header className="flex h-[68px] items-center justify-between border-b border-border px-5 md:px-9">
-        <div className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-accent" /><span className="mono text-[10px] uppercase tracking-[.16em] text-muted-foreground">{t('shell.marketData')}</span><span className="text-border">/</span><span className="mono text-[10px] text-muted-foreground">{t('shell.delayed')}</span></div>
+        <div className="flex items-center gap-2"><AppLogo className="mr-1 h-9 w-9 rounded-lg md:hidden" /><span className="h-1.5 w-1.5 rounded-full bg-accent" /><span className="hidden mono text-[10px] uppercase tracking-[.16em] text-muted-foreground sm:inline">{t('shell.marketData')}</span><span className="hidden text-border sm:inline">/</span><span className="mono text-[10px] text-muted-foreground">{t('shell.delayed')}</span></div>
         <div className="flex items-center gap-3"><span className="hidden rounded-full border border-accent/25 bg-accent/5 px-3 py-1.5 mono text-[10px] text-accent sm:inline-flex">{t('shell.paperOnly')}</span><div className="flex rounded-md border border-border p-0.5" role="group" aria-label={t('language.label')}><button onClick={() => setLocale('it')} className={`px-2 py-1 mono text-[10px] ${locale === 'it' ? 'rounded bg-primary text-primary-foreground' : 'text-muted-foreground'}`} aria-pressed={locale === 'it'}>IT</button><button onClick={() => setLocale('en')} className={`px-2 py-1 mono text-[10px] ${locale === 'en' ? 'rounded bg-primary text-primary-foreground' : 'text-muted-foreground'}`} aria-pressed={locale === 'en'}>EN</button></div><button className="rounded-md p-2 text-muted-foreground hover:bg-secondary hover:text-foreground" data-testid="button-dismiss-alert" onClick={() => undefined} aria-label={t('shell.dismiss')}><X size={16} /></button></div>
       </header>
       {children}

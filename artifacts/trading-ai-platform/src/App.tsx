@@ -9,6 +9,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
 import { Shell } from '@/components/shell';
+import { AppLogo, APP_LOGO_SRC } from '@/components/app-logo';
 import { I18nProvider, useI18n } from '@/lib/i18n';
 import { DashboardV71Page } from '@/pages/dashboard-v71';
 import { StrategyComparisonPage } from '@/pages/strategy-comparison';
@@ -40,7 +41,7 @@ const clerkAppearance = {
   options: {
     logoPlacement: 'inside' as const,
     logoLinkUrl: basePath || '/',
-    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+    logoImageUrl: new URL(APP_LOGO_SRC, window.location.origin).href,
   },
   variables: {
     colorPrimary: '#f5a623',
@@ -89,7 +90,7 @@ function LandingPage() {
 }
 
 function ActivityIcon() {
-  return <span className="text-lg">⌁</span>;
+  return <AppLogo className="h-11 w-11 rounded-xl" />;
 }
 
 function AuthLoading() {
