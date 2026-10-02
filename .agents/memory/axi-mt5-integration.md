@@ -3,29 +3,11 @@ name: Axi MT5 integration boundary
 description: Safety and architecture rules for the future Axi Select and MetaTrader 5 connection.
 ---
 
-Treat Axi Select compatibility as a MetaTrader 5 bridge integration, not a direct dependency of the analysis engine. Exchange normalized account, quote, position, history, and order data through a broker adapter while keeping the current operating mode PAPER.
-
 Run an external Windows-side bridge on a local Windows PC or a full Windows VPS, not on the built-in MetaTrader/MQL5 virtual-hosting service.
 
 **Why:** MetaTrader virtual hosting migrates charts, indicators and Expert Advisors rather than providing a general Windows environment for the bridge. Its official migration documentation also says automated trading is always permitted on the virtual platform regardless of the local toggle; migration can therefore undermine a user's expectation of read-only testing.
 
 **How to apply:** Do not recommend buying the in-terminal hosting offer to solve bridge connectivity or migrate an EA during read-only qualification. A local PC is sufficient for initial checks if it remains awake, online and running MT5. If uninterrupted hosting is later needed, select an environment that actually supports the separate bridge service. Reference: https://www.metatrader5.com/en/terminal/help/virtual_hosting/virtual_hosting_migration
-
-**Why:** The trading terminal normally operates in a separate Windows/VPS environment, and coupling it to the web app would expose execution and broker-specific failure modes too early.
-
-**How to apply:** Keep credentials and the terminal bridge outside the frontend and database schemas. Start with read-only health, market, account, and position synchronization; require an explicit, independently reviewed transition before any LIVE order capability can be enabled. Preserve audit events for every connection-state or execution-mode change.
-
-Bridge security history is a PostgreSQL audit trail. If that persistence layer is unavailable, surface an explicit degraded state and continue retrying writes, but never infer that the bridge can execute LIVE.
-
-**Why:** Operational auditability must survive process restarts, while a database outage must not weaken the PAPER-only execution boundary.
-
-**How to apply:** Read recent bridge events from durable storage for operator views; record authenticated heartbeats, health failures, and rejected key or allowlist checks. Keep the broker mode PAPER and `executionEnabled` false regardless of audit-store health.
-
-Keep in-app DEMO simulation separate from broker DEMO operation. If native US500 M1 history is unavailable, Berto waits; do not synthesize M1 candles from spot quotes or count virtual/unverified fills as operational evidence.
-
-**Why:** An in-app simulation and an actual order on a demo account prove different things. Spot quotes cannot establish the historical candle sequence or execution costs required for a credible comparison.
-
-**How to apply:** Keep strategy permissions independent per account and strategy, mark missing feed or execution evidence explicitly, and follow the current project validation requirements in replit.md rather than assuming DEMO authorizes broker orders.
 
 The user wants BERTO's trial orders on the Axi DEMO account, with reports also in the platform, not just internal virtual buys.
 
@@ -37,7 +19,7 @@ The connection must retain its configuration across PC shutdowns and reconnect a
 
 **Why:** The user explicitly rejected repeating the connection setup after switching the PC off.
 
-**How to apply:** Prefer a persistent configuration and automatic reconnect. Explain that stable configuration does not make an offline PC available, and do not claim a proposed outbound transport has already been implemented.
+**How to apply:** Prefer a persistent configuration and automatic reconnect. Explain that stable configuration does not make an offline PC available. Distinguish software verification from actual Windows installation and native broker verification.
 
 The stable bridge must support changing networks, providers and public IP addresses without requiring reconfiguration.
 
@@ -56,12 +38,6 @@ Use durable request/result storage for the outbound bridge rather than assuming 
 **Why:** The platform's hosting can replace or scale API workers while the Windows client is connected; process-local queues would lose the association between a requested read and its result.
 
 **How to apply:** Enrollment and read results must survive process replacement. Reconnect must retain the device identity, enforce command expiry and reject result replay. This does not authorize broker orders.
-
-SCALP, INTRADAY, and SWING may have independent OFF/DEMO selections, but they share one account-wide risk budget and one per-symbol ownership lock. LIVE cannot be enabled through configuration alone.
-
-**Why:** Independent time horizons must not multiply exposure or open competing positions on the same instrument, and an environment toggle is too weak for real-order authorization.
-
-**How to apply:** Enforce risk and symbol ownership above individual modes. Reject every LIVE transition and LIVE lock until a separately reviewed code authorization exists; release symbol ownership only after an authoritative close confirmation.
 
 For Berto performance measurement, a native candle's timestamp is its opening time, not proof of the touch's exact time. Keep setup confirmation and trailing updates on closed native M1 boundaries, while sourcing actual entry and exit prices from chronological executable bid/ask history.
 

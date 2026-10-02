@@ -75,9 +75,19 @@ def finite_number(value: Any, field: str, *, positive: bool = False,
 
 
 def field(value: Any, name: str, default: Any = None) -> Any:
-    """Read a field from MT5 namedtuple objects, dictionaries, or test records."""
+    """Read MT5 namedtuples, mappings and NumPy structured-rate rows."""
     if isinstance(value, dict):
         return value.get(name, default)
+    # copy_rates_* returns numpy.void rows, not objects with column attributes.
+    # Inspect the named dtype without importing NumPy in the runtime bridge.
+    names = getattr(getattr(value, "dtype", None), "names", None)
+    if names is not None:
+        if name not in names:
+            return default
+        try:
+            return value[name]
+        except (KeyError, IndexError, TypeError, ValueError):
+            return default
     return getattr(value, name, default)
 
 

@@ -18,6 +18,7 @@ import {
 } from "../src/lib/strategyDemoCycle";
 import { calculateVerifiedVirtualRoundTrip } from "../src/lib/demoVirtualExecution";
 import { DEFAULT_BERTO_SETTINGS } from "../src/lib/bertoGoldenSetup";
+import type { BertoExecutionHistory } from "../src/lib/bertoExecutionEvidenceSource";
 
 const cycleAt = "2025-06-03T14:30:00.000Z";
 const request: DemoCycleRequest = {
@@ -184,6 +185,181 @@ test("shared DEMO cycle is idempotent within its cycle minute", async () => {
   assert.equal(first.inputQuality.ready, false);
   assert.equal(first.executionEnabled, false);
   assert.equal(first.ordersCreated, 0);
+});
+
+test("BERTO keeps cycle identity fixed while post-read account/history validation uses advancing time", async () => {
+  const repository = new MemoryCycleRepository();
+  let clock = Date.parse(cycleAt);
+  const cycleService = new StrategyDemoCycleService({
+    adapter: makeAdapter(),
+    repository,
+    now: () => new Date(clock),
+    qqqSource: readyQqqSource,
+    bertoSettingsProvider: readyBertoSettingsProvider,
+  });
+  const entitlements = { BERTO_GOLDEN_SETUP: true, FIVE_BRAINS_STRATEGY: false };
+  const firstCycle = await cycleService.run("user-1", request, entitlements);
+  clock += 1_000;
+  const duplicateCycle = await cycleService.run("user-1", request, entitlements);
+  assert.equal(firstCycle.cycleAt, cycleAt);
+  assert.equal(duplicateCycle.idempotent, true);
+  assert.equal(duplicateCycle.cycleId, firstCycle.cycleId);
+  assert.equal(repository.processors, 1);
+  assert.equal(firstCycle.executionEnabled, false);
+  assert.equal(firstCycle.liveEnabled, false);
+  assert.equal(firstCycle.ordersCreated, 0);
+
+  const validationTimes = [
+    "2025-06-03T14:32:01.000Z",
+    "2025-06-03T14:32:02.000Z",
+  ];
+  let validationTimeIndex = 0;
+  const history: BertoExecutionHistory = {
+    accountId: "account-1",
+    symbol: "US500",
+    sessionDate: "2025-06-03",
+    from: "2025-06-03T14:30:00.000Z",
+    to: "2025-06-03T14:31:02.000Z",
+    currency: "USD",
+    pointValueCurrency: "USD",
+    pointValuePerUnit: 1,
+    marginRequiredPerLot: 100,
+    marginCurrency: "USD",
+    marginVerified: true,
+    minimumLot: 0.1,
+    lotStep: 0.1,
+    maximumLot: 5,
+    ticks: Array.from({ length: 63 }, (_, index) => {
+      const timestamp = new Date(Date.parse("2025-06-03T14:30:00.000Z") + index * 1_000).toISOString();
+      if (timestamp === "2025-06-03T14:31:01.000Z") {
+        return { timestamp, bid: 5_007.8, ask: 5_008, spread: 0.2, slippage: 0.1, feesPerLot: 0.25, feesCurrency: "USD" };
+      }
+      if (timestamp === "2025-06-03T14:31:02.000Z") {
+        return { timestamp, bid: 4_994.8, ask: 4_995, spread: 0.2, slippage: 0.1, feesPerLot: 0.25, feesCurrency: "USD" };
+      }
+      return { timestamp, bid: 5_007.7, ask: 5_007.9, spread: 0.2, slippage: 0.1, feesPerLot: 0.25, feesCurrency: "USD" };
+    }),
+    provenance: {
+      source: "LicensedBrokerTicks",
+      provider: "Licensed Broker",
+      sourceId: "account-1:US500:2025-06-03",
+      verified: true,
+      licensed: true,
+      coverageComplete: true,
+      evidence: "Licensed account-bound historical bid/ask evidence.",
+    },
+    maxGapMs: 2_000,
+  };
+  let historyRequestNow: string | undefined;
+  const replayService = new StrategyDemoCycleService({
+    adapter: makeAdapter(),
+    now: () => new Date(validationTimes[validationTimeIndex++]!),
+    qqqSource: readyQqqSource,
+    bertoSettingsProvider: readyBertoSettingsProvider,
+    bertoExecutionHistoryProvider: {
+      getHistory: async (input) => {
+        historyRequestNow = input.now;
+        return {
+          state: "READY" as const,
+          history,
+          accountContext: input.accountContext!,
+          settings: { ...DEFAULT_BERTO_SETTINGS },
+          initialCapital: 5_000,
+        };
+      },
+    },
+  });
+  const getVirtualTrade = (replayService as unknown as {
+    getVirtualTrade(input: Record<string, unknown>): Promise<
+      { state: "READY"; trade: unknown } | { state: "WAIT_DATA"; reason: string }
+    >;
+  }).getVirtualTrade.bind(replayService);
+  const nativeM1Candles = [
+    {
+      accountId: "account-1", symbol: "US500", brokerSymbol: "US500.cash", timeframe: "M1",
+      timestamp: "2025-06-03T14:30:00.000Z", open: 5_000, high: 5_010, low: 4_999, close: 5_001,
+      volume: 10, provenance: { source: "mt5-terminal", dataType: "native-rates", retrievedAt: "2025-06-03T14:31:00.000Z" },
+    },
+    {
+      accountId: "account-1", symbol: "US500", brokerSymbol: "US500.cash", timeframe: "M1",
+      timestamp: "2025-06-03T14:31:00.000Z", open: 5_007, high: 5_010, low: 4_994, close: 4_995,
+      volume: 10, provenance: { source: "mt5-terminal", dataType: "native-rates", retrievedAt: "2025-06-03T14:32:00.000Z" },
+    },
+  ] as unknown as import("../src/lib/broker/contract").NormalizedNativeCandle[];
+  const tradeInput = {
+    userId: "user-1",
+    strategyId: "BERTO_GOLDEN_SETUP",
+    accountId: "account-1",
+    symbol: "US500",
+    side: "BUY",
+    cycleAt: "2025-06-03T14:31:02.000Z",
+    request: {
+      ...request,
+      from: "2025-06-03T14:30:00.000Z",
+      to: "2025-06-03T14:31:02.000Z",
+    },
+    bertoBreakout: {
+      side: "BUY",
+      pending: {
+        price: 5_000,
+        state: "PENDING_BREAKOUT",
+        firstTouchedAt: "2025-06-03T14:30:00.000Z",
+        order: {
+          direction: "LONG",
+          kind: "STOP",
+          entryStop: 5_008,
+          stopLoss: 4_995,
+          takeProfit: null,
+          trailingDistancePoints: 25,
+          riskPercent: 1,
+          fixedLots: 0.01,
+          maximumLots: 50,
+          stopPoints: 13,
+        },
+      },
+      settings: { ...DEFAULT_BERTO_SETTINGS },
+    },
+    nativeM1Candles,
+    settings: { ...DEFAULT_BERTO_SETTINGS },
+    accountSnapshot: {
+      externalAccountId: "account-1",
+      accountIdentityVerified: true,
+      balance: 10_000,
+      currency: "USD",
+      freeMargin: 10_000,
+      observedAt: "2025-06-03T14:31:02.001Z",
+    },
+    accountObservedAt: "2025-06-03T14:31:02.001Z",
+  };
+
+  const freshAccount = await getVirtualTrade(tradeInput);
+  assert.equal(historyRequestNow, "2025-06-03T14:32:01.000Z");
+  assert.equal(freshAccount.state, "READY");
+  assert.equal(validationTimeIndex, 2);
+
+  validationTimeIndex = 0;
+  const futureAccount = await getVirtualTrade({
+    ...tradeInput,
+    accountSnapshot: {
+      ...tradeInput.accountSnapshot,
+      observedAt: "2025-06-03T14:31:02.003Z",
+    },
+  });
+  assert.equal(futureAccount.state, "WAIT_DATA");
+  assert.match(futureAccount.reason, /freshly verified current account balance/i);
+  assert.equal(validationTimeIndex, 0);
+
+  validationTimeIndex = 0;
+  const staleAccount = await getVirtualTrade({
+    ...tradeInput,
+    accountSnapshot: {
+      ...tradeInput.accountSnapshot,
+      observedAt: "2025-06-03T14:20:00.000Z",
+    },
+  });
+  assert.equal(staleAccount.state, "WAIT_DATA");
+  assert.match(staleAccount.reason, /freshly verified current account balance/i);
+  assert.equal(validationTimeIndex, 0);
 });
 
 test("cycle fails closed on account mismatch and records no virtual trade", async () => {

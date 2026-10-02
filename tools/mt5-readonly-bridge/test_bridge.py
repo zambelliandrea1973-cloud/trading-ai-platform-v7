@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
+
 import bridge
 
 
@@ -87,6 +89,33 @@ def sample_rate(timestamp):
         "close": 6001.0,
         "tick_volume": 18,
     }
+
+def native_rates(timestamps):
+    """Actual documented MT5 return shape: ndarray of numpy.void records."""
+    return np.array([
+        (sample_rate(timestamp)["time"], 6000.0, 6002.0, 5998.0, 6001.0, 18, 2, 0)
+        for timestamp in timestamps
+    ], dtype=[
+        ("time", "<i8"), ("open", "<f8"), ("high", "<f8"),
+        ("low", "<f8"), ("close", "<f8"), ("tick_volume", "<u8"),
+        ("spread", "<i4"), ("real_volume", "<u8"),
+    ])
+
+
+class NativeFieldTests(unittest.TestCase):
+    def test_structured_scalar_fields_and_missing_field(self):
+        row = native_rates(["2026-08-24T12:00:00Z"])[0]
+        self.assertIsInstance(row, np.void)
+        self.assertEqual(bridge.field(row, "time"), 1787572800)
+        self.assertEqual(bridge.field(row, "open"), 6000.0)
+        self.assertEqual(bridge.field(row, "missing", "absent"), "absent")
+
+    def test_namedtuple_and_mapping_remain_supported(self):
+        from collections import namedtuple
+        Account = namedtuple("Account", ["login", "trade_mode"])
+        self.assertEqual(bridge.field(Account(12345, 0), "login"), 12345)
+        self.assertEqual(bridge.field({"login": 12345}, "login"), 12345)
+        self.assertIsNone(bridge.field(Account(12345, 0), "missing"))
 
 
 class BridgeHTTPTests(unittest.TestCase):
@@ -275,6 +304,29 @@ class BridgeHTTPTests(unittest.TestCase):
         self.assertEqual(self.mt5.shutdown_calls, 1)
 
 
+    def test_native_structured_count_response_is_serializable(self):
+        self.mt5.rates = native_rates([
+            "2026-08-24T12:00:00Z", "2026-08-24T12:01:00Z"
+        ])
+        status, payload = self.request(
+            "/api/rates?accountId=12345&normalizedSymbol=US500"
+            "&symbol=US500.cash&timeframe=M1&count=2"
+        )
+        self.assertEqual(status, 200, payload)
+        self.assertEqual(len(payload["candles"]), 2)
+        self.assertEqual(payload["candles"][0]["open"], 6000.0)
+        self.assertEqual(payload["candles"][0]["tickVolume"], 18)
+        self.assertEqual(payload["provenance"]["dataType"], "native-rates")
+
+    def test_native_structured_invalid_ohlc_still_fails_closed(self):
+        self.mt5.rates = native_rates(["2026-08-24T12:00:00Z"])
+        self.mt5.rates["high"][0] = 5900.0
+        status, payload = self.request(
+            "/api/rates?accountId=12345&normalizedSymbol=US500"
+            "&symbol=US500.cash&timeframe=M1&count=1"
+        )
+        self.assertEqual(status, 502, payload)
+
     def test_current_collector_window_returns_only_completed_native_m1(self):
         fixtures = json.loads(
             Path(__file__).with_name("test-fixtures").joinpath("current-window.json").read_text()
@@ -283,10 +335,10 @@ class BridgeHTTPTests(unittest.TestCase):
             with self.subTest(now=window["now"]):
                 start = dt.datetime.fromisoformat(window["from"].replace("Z", "+00:00"))
                 now = dt.datetime.fromisoformat(window["now"].replace("Z", "+00:00"))
-                self.mt5.rates = [
-                    sample_rate((start + dt.timedelta(minutes=index)).isoformat())
+                self.mt5.rates = native_rates([
+                    (start + dt.timedelta(minutes=index)).isoformat()
                     for index in range(1441)
-                ]
+                ])
                 with mock.patch.object(bridge, "utc_now", return_value=now):
                     status, payload = self.request(
                         "/api/rates?accountId=12345&normalizedSymbol=US500"

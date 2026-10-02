@@ -772,7 +772,7 @@ export class StrategyDemoCycleService {
       if (!(await this.dependencies.adapter.getStatus()).connected) {
         throw new Error("Connected MT5 bridge is unavailable.");
       }
-      [snapshot, quote, candles, previousCandles, qqq] = await Promise.all([
+      [snapshot, quote, candles, previousCandles] = await Promise.all([
         this.dependencies.adapter.getAccountSnapshot(),
         this.readQuote(request.symbol),
         this.dependencies.adapter.getNativeCandles({
@@ -789,16 +789,16 @@ export class StrategyDemoCycleService {
           from: request.previousSessionFrom,
           to: request.previousSessionTo,
         }),
-        this.qqqSource.getPreviousDaily({
-          sessionDate: request.sessionDate,
-          previousSessionDate: request.previousSessionDate,
-          sessionKind: request.sessionKind,
-          previousSessionKind: request.previousSessionKind,
-          dataSource: bertoSettings?.dataSource,
-          now: cycleAt,
-        }),
       ]);
       accountObservedAt = this.now().toISOString();
+      qqq = await this.qqqSource.getPreviousDaily({
+        sessionDate: request.sessionDate,
+        previousSessionDate: request.previousSessionDate,
+        sessionKind: request.sessionKind,
+        previousSessionKind: request.previousSessionKind,
+        dataSource: bertoSettings?.dataSource,
+        now: this.now().toISOString(),
+      });
       if (snapshot.externalAccountId !== accountId) {
         throw new Error("Bridge account snapshot does not match this user's explicit account binding.");
       }
@@ -1299,7 +1299,7 @@ export class StrategyDemoCycleService {
         sessionKind: input.request.sessionKind,
         from: breakout.pending.firstTouchedAt!,
         to: input.request.to,
-        now: input.cycleAt,
+        now: this.now().toISOString(),
         accountContext,
         settings: input.settings,
       });
@@ -1309,6 +1309,7 @@ export class StrategyDemoCycleService {
     if (sourceResult.state !== "READY") {
       return { state: "WAIT_DATA", reason: sourceResult.reason };
     }
+    const replayValidationAt = this.now().toISOString();
     const replay = replayBertoExecutionHistory({
       history: sourceResult.history,
       nativeM1Candles: input.nativeM1Candles,
@@ -1319,7 +1320,7 @@ export class StrategyDemoCycleService {
       from: breakout.pending.firstTouchedAt!,
       to: input.request.to,
       cycleAt: input.cycleAt,
-      now: input.cycleAt,
+      now: replayValidationAt,
       signalKey,
       pending: breakout.pending,
       accountContext,
