@@ -64,3 +64,17 @@ mtime_ms = 1790930660892
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/2397bbb4-fb6c-4fb4-adc1-b905f0fbeda0/18e17c70-bd6b-49f8-8463-84bc6118b7f3"
 storage_version_token = "1790930840852715"
 content_type = "image/png"
+
+[[outputs]]
+id = "kVIIy5Kc8PcZ2EbYfn70N"
+uri = "file://artifacts/trading-ai-platform/public/icons/bz-app-logo.png"
+type = "image"
+title = "Nuovo logo B&Z"
+description = "Nuova immagine scelta per il programma, in formato quadrato 512×512 per cellulare, PC e tablet."
+logical_id = "15fc45a5-3205-46c1-958d-2e39672bc2a8"
+content_hash = "sha256:1554e0a2349d33226c1d3fbf3eb05f1b87ff93fd8cffcb1d13a7d93ebc9783e2"
+size = 314632
+mtime_ms = 1790931155257
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/15fc45a5-3205-46c1-958d-2e39672bc2a8/0665839f-ebad-4174-90db-fd282d1c92f5"
+storage_version_token = "1790931206559868"
+content_type = "image/png"

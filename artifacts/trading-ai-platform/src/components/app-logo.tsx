@@ -1,4 +1,4 @@
-export const APP_LOGO_SRC = `${import.meta.env.BASE_URL}icons/vector-ai-logo.png`;
+export const APP_LOGO_SRC = `${import.meta.env.BASE_URL}icons/bz-app-logo.png`;
 
 export function AppLogo({ className = '' }: { className?: string }) {
   return <img
