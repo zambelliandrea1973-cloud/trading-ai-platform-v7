@@ -1,3 +1,8 @@
+import {
+  previousRangeMeetsDecimalThreshold,
+  trailingMeetsDecimalStep,
+} from "./bertoDecimalBoundaries";
+
 export const BERTO_RULES = {
   id: "BERTO_BREAKOUT_QQQ_V450",
   version: "4.50.0",
@@ -252,7 +257,15 @@ export function createBertoDailyPlan(
       validSuffixes: [],
       levels: [],
     };
-  if (settings.maximumPreviousRangePct > 0 && range! >= settings.maximumPreviousRangePct)
+  if (
+    settings.maximumPreviousRangePct > 0 &&
+    previousRangeMeetsDecimalThreshold(
+      options.previousSession.high,
+      options.previousSession.low,
+      options.previousSession.close,
+      settings.maximumPreviousRangePct,
+    )
+  )
     return {
       ...base(sp500SessionOpen, sessionKind, sessionClose),
       settings,
@@ -508,9 +521,12 @@ export function updateBertoTrailingStop(
     const candidate =
       extreme + (long ? -1 : 1) * current.order.trailingDistancePoints;
     if (
-      long
-        ? candidate - currentStop >= BERTO_RULES.trailingMinimumStepPoints
-        : currentStop - candidate >= BERTO_RULES.trailingMinimumStepPoints
+      trailingMeetsDecimalStep(
+        long ? extreme : currentStop,
+        long ? currentStop : extreme,
+        current.order.trailingDistancePoints,
+        BERTO_RULES.trailingMinimumStepPoints,
+      )
     )
       currentStop = round(candidate);
   }

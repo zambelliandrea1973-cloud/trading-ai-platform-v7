@@ -121,6 +121,111 @@ test("previous-session range blocks at or above 1.3 percent and can be disabled"
   assert.equal(customThreshold.suspensionReason, "PREVIOUS_SESSION_RANGE_TOO_HIGH");
 });
 
+test("decimal boundaries block exact range equality without rounding genuinely lower ranges up", () => {
+  for (const [high, expectedActive] of [
+    [5_065.64, true],
+    [5_065.6499999, true],
+    [5_065.65, false],
+    [5_065.6500001, false],
+    [5_065.66, false],
+  ] as const) {
+    const plan = createBertoDailyPlan(green, 7_529.55, {
+      previousSession: { high, low: 5_000, close: 5_050, complete: true },
+    });
+    assert.equal(plan.active, expectedActive, `high=${high}`);
+    if (!expectedActive) {
+      assert.equal(plan.suspensionReason, "PREVIOUS_SESSION_RANGE_TOO_HIGH");
+      assert.deepEqual(plan.levels, []);
+    }
+    assert.equal(plan.executionEnabled, false);
+  }
+  const disabled = createBertoDailyPlan(green, 7_529.55, {
+    previousSession: { high: 5_065.65, low: 5_000, close: 5_050, complete: true },
+    settings: { maximumPreviousRangePct: 0 },
+  });
+  assert.equal(disabled.active, true);
+});
+
+test("decimal boundaries honor custom and scientific-notation range thresholds exactly", () => {
+  for (const { high, close, threshold, expectedActive } of [
+    { high: 5_066.1549999, close: 5_050, threshold: 1.31, expectedActive: true },
+    { high: 5_066.155, close: 5_050, threshold: 1.31, expectedActive: false },
+    { high: 5_066.1550001, close: 5_050, threshold: 1.31, expectedActive: false },
+    { high: 5_000.0000049, close: 5_000, threshold: 1e-7, expectedActive: true },
+    { high: 5_000.000005, close: 5_000, threshold: 1e-7, expectedActive: false },
+    { high: 5_000.0000051, close: 5_000, threshold: 1e-7, expectedActive: false },
+  ]) {
+    const plan = createBertoDailyPlan(green, 7_529.55, {
+      previousSession: { high, low: 5_000, close, complete: true },
+      settings: { maximumPreviousRangePct: threshold },
+    });
+    assert.equal(plan.active, expectedActive, `high=${high}, threshold=${threshold}`);
+  }
+});
+
+for (const direction of ["LONG", "SHORT"] as const) {
+  test(`decimal trailing accepts an exact 0.2 step but rejects smaller improvements ${direction}`, () => {
+    const long = direction === "LONG";
+    const pending = evaluateFirstTouch(
+      { price: 7_518, state: "ARMED" },
+      { low: 7_517, high: 7_519, previousClose: long ? 7_516 : 7_520,
+        at: "2026-09-24T13:31:00Z" },
+      direction,
+    );
+    const open = fillBertoPending(pending, {
+      low: long ? 7_518 : 7_510,
+      high: long ? 7_526 : 7_518,
+      at: "2026-09-24T13:32:00Z",
+    });
+    for (const improvement of [0.1, 0.1999999, 0.2, 0.2000001, 0.21]) {
+      const result = evaluateBertoPositionExit(open, {
+        low: long ? 7_520 : 7_498 - improvement,
+        high: long ? 7_538 + improvement : 7_510,
+        at: "2026-09-24T13:33:00Z",
+      });
+      const expected = improvement < 0.2
+        ? open.currentStop
+        : Number(((long ? 7_513 : 7_523) + (long ? 1 : -1) * improvement).toFixed(6));
+      assert.equal(result.currentStop, expected, `improvement=${improvement}`);
+      assert.equal(result.state, "POSITION_OPEN");
+    }
+    // Repeat from a fractional existing stop, rather than only integer fixtures.
+    const fractional = { ...open, currentStop: long ? 7_513.1 : 7_522.9 };
+    const next = evaluateBertoPositionExit(fractional, {
+      low: long ? 7_520 : 7_497.7,
+      high: long ? 7_538.3 : 7_510,
+      at: "2026-09-24T13:33:00Z",
+    });
+    assert.equal(next.currentStop, long ? 7_513.3 : 7_522.7);
+  });
+}
+
+test("strict trailing activation remains beyond level plus or minus twenty after decimal fixes", () => {
+  for (const direction of ["LONG", "SHORT"] as const) {
+    const long = direction === "LONG";
+    const pending = evaluateFirstTouch(
+      { price: 7_518, state: "ARMED" },
+      { low: 7_517, high: 7_519, previousClose: long ? 7_516 : 7_520,
+        at: "2026-09-24T13:31:00Z" },
+      direction, "REGULAR", { trailingDistancePoints: 10 },
+    );
+    const open = fillBertoPending(pending, {
+      low: long ? 7_518 : 7_510, high: long ? 7_526 : 7_518,
+      at: "2026-09-24T13:32:00Z",
+    });
+    const atBoundary = evaluateBertoPositionExit(open, {
+      low: long ? 7_520 : 7_498, high: long ? 7_538 : 7_510,
+      at: "2026-09-24T13:33:00Z",
+    });
+    assert.equal(atBoundary.currentStop, open.currentStop);
+    const beyond = evaluateBertoPositionExit(open, {
+      low: long ? 7_520 : 7_497.99, high: long ? 7_538.01 : 7_510,
+      at: "2026-09-24T13:33:00Z",
+    });
+    assert.equal(beyond.currentStop, long ? 7_528.01 : 7_507.99);
+  }
+});
+
 test("closed and half-day sessions are explicit, without a hardcoded holiday list", () => {
   assert.equal(
     createBertoDailyPlan(green, 7_529.55, {
