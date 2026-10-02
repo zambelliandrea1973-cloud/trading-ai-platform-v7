@@ -27,6 +27,24 @@ Keep in-app DEMO simulation separate from broker DEMO operation. If native US500
 
 **How to apply:** Keep strategy permissions independent per account and strategy, mark missing feed or execution evidence explicitly, and follow the current project validation requirements in replit.md rather than assuming DEMO authorizes broker orders.
 
+The user wants BERTO's trial orders on the Axi DEMO account, with reports also in the platform, not just internal virtual buys.
+
+**Why:** The user selected “Sul conto Axi DEMO” and added “ma con report anche sulla mia piattaforma”.
+
+**How to apply:** Prepare DEMO order capability and broker-confirmed reporting together, keeping initial submission disabled until the existing safety checks pass. Do not present internal virtual results as this requested trial.
+
+The connection must retain its configuration across PC shutdowns and reconnect after restart. Do not use a temporary Cloudflare tunnel that requires replacing the address each time.
+
+**Why:** The user explicitly rejected repeating the connection setup after switching the PC off.
+
+**How to apply:** Prefer a persistent configuration and automatic reconnect. Explain that stable configuration does not make an offline PC available, and do not claim a proposed outbound transport has already been implemented.
+
+The stable bridge must support changing networks, providers and public IP addresses without requiring reconfiguration.
+
+**Why:** The user explicitly raised using different connections at home and work.
+
+**How to apply:** Design the new outbound transport around authenticated device identity rather than a fixed residential IP. Do not weaken the existing inbound heartbeat IP allowlist to retrofit this requirement.
+
 The MT5 heartbeat is machine-to-machine traffic: it may bypass the user session only when its dedicated bridge key and source-IP allowlist both pass. Every broker read remains behind the user session, with additional read-key/IP controls where defined.
 
 **Why:** A Windows/VPS bridge cannot carry a browser Clerk session, but widening the bypass to broker reads would expose account and market data.

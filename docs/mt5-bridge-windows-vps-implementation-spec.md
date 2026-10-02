@@ -1,10 +1,12 @@
 # Windows/VPS bridge implementation specification: native candle reads
 
-**Status: specification only.** No Windows/VPS bridge source is present in this
-repository, so this is not an implemented or externally verified bridge. The
-API-server adapter's symbols/rates wire contract must be implemented and
-validated against the deployed bridge and an Axi demo terminal before it can be
-claimed to return verified native history.
+**Status: local read-only implementation, not deployed or broker-verified.**
+`tools/mt5-readonly-bridge/bridge.py` implements the local read endpoints with
+standard-library tests against a fake terminal. It has no order endpoints.
+The Windows-side transport, installer and actual Axi DEMO validation remain
+incomplete. The temporary Cloudflare launcher was withdrawn before delivery:
+the required connection must retain its configuration across PC restarts.
+Do not claim platform connectivity or verified native history from these tests.
 
 ## Safety boundary
 
@@ -104,7 +106,7 @@ return accountId, normalizedSymbol, brokerSymbol, timeframe,
   candles=[UTC timestamp, OHLC, tickVolume]
 ```
 
-This is an implementation outline, not runnable bridge source. The adapter
+This section describes the implementation contract. The adapter
 accepts each candle's volume as either `tickVolume` or `volume`. For `M1`,
 timestamps must be UTC minute starts. Every candle must have finite OHLC,
 nonnegative finite volume, and a consistent high/low envelope.
