@@ -5,6 +5,12 @@ description: Safety and architecture rules for the future Axi Select and MetaTra
 
 Treat Axi Select compatibility as a MetaTrader 5 bridge integration, not a direct dependency of the analysis engine. Exchange normalized account, quote, position, history, and order data through a broker adapter while keeping the current operating mode PAPER.
 
+Run an external Windows-side bridge on a local Windows PC or a full Windows VPS, not on the built-in MetaTrader/MQL5 virtual-hosting service.
+
+**Why:** MetaTrader virtual hosting migrates charts, indicators and Expert Advisors rather than providing a general Windows environment for the bridge. Its official migration documentation also says automated trading is always permitted on the virtual platform regardless of the local toggle; migration can therefore undermine a user's expectation of read-only testing.
+
+**How to apply:** Do not recommend buying the in-terminal hosting offer to solve bridge connectivity or migrate an EA during read-only qualification. A local PC is sufficient for initial checks if it remains awake, online and running MT5. If uninterrupted hosting is later needed, select an environment that actually supports the separate bridge service. Reference: https://www.metatrader5.com/en/terminal/help/virtual_hosting/virtual_hosting_migration
+
 **Why:** The trading terminal normally operates in a separate Windows/VPS environment, and coupling it to the web app would expose execution and broker-specific failure modes too early.
 
 **How to apply:** Keep credentials and the terminal bridge outside the frontend and database schemas. Start with read-only health, market, account, and position synchronization; require an explicit, independently reviewed transition before any LIVE order capability can be enabled. Preserve audit events for every connection-state or execution-mode change.
