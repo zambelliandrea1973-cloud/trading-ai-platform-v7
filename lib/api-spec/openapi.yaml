@@ -238,6 +238,92 @@ paths:
         "400": { description: Invalid heartbeat }
         "401": { description: Missing or invalid bridge key }
         "403": { description: Bridge network is not allowlisted }
+  /broker/mt5/outbound/pairing:
+    post:
+      operationId: createMt5OutboundPairing
+      tags: [broker]
+      summary: Create a one-time MT5 outbound-device pairing code
+      description: Requires an authenticated user session. A user may have at most one unconsumed, unexpired pairing code.
+      responses:
+        "201":
+          description: Pairing code shown once to its owner
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5OutboundPairing" }
+        "401": { description: Authentication required }
+        "429": { description: A live pairing code already exists }
+  /broker/mt5/outbound/device-status:
+    get:
+      operationId: getMt5OutboundDeviceStatus
+      tags: [broker]
+      summary: List the authenticated user's paired outbound MT5 devices
+      responses:
+        "200":
+          description: Owner-scoped device metadata; credentials are never returned
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5OutboundDeviceStatusList" }
+        "401": { description: Authentication required }
+  /broker/mt5/outbound/enroll:
+    post:
+      operationId: enrollMt5OutboundDevice
+      tags: [broker]
+      summary: Consume a one-time pairing code and enroll an outbound MT5 device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mt5OutboundEnrollInput" }
+      responses:
+        "201":
+          description: Device token returned once; only its hash is stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5OutboundEnrollResult" }
+        "400": { description: Invalid request }
+        "401": { description: "Invalid, expired, or already-used pairing code" }
+  /broker/mt5/outbound/poll:
+    post:
+      operationId: pollMt5OutboundCommands
+      tags: [broker]
+      summary: Claim one pending read-only command for the authenticated device
+      security:
+        - Mt5OutboundDeviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mt5OutboundDeviceInput" }
+      responses:
+        "200":
+          description: Zero or one atomically claimed command
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5OutboundPollResult" }
+        "400": { description: Invalid request }
+        "401": { description: Device authentication required or rejected }
+  /broker/mt5/outbound/result:
+    post:
+      operationId: submitMt5OutboundCommandResult
+      tags: [broker]
+      summary: Submit a result once for a command claimed by this device
+      security:
+        - Mt5OutboundDeviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mt5OutboundResultInput" }
+      responses:
+        "200":
+          description: Result accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5OutboundResultAck" }
+        "400": { description: Invalid or oversized result }
+        "401": { description: Device authentication required or rejected }
+        "409": { description: Command was not claimed or result was already submitted }
+        "410": { description: Command expired }
   /strategy-comparison:
     get:
       operationId: getStrategyComparison
@@ -328,6 +414,10 @@ components:
       type: apiKey
       in: header
       name: x-mt5-bridge-key
+    Mt5OutboundDeviceToken:
+      type: apiKey
+      in: header
+      name: x-mt5-device-token
     BrokerReadKey:
       type: apiKey
       in: header
@@ -837,4 +927,83 @@ components:
         status: { type: string, enum: [healthy, degraded] }
         heartbeatAt: { type: string, format: date-time }
       required: [status, heartbeatAt]
+    Mt5OutboundPairing:
+      type: object
+      additionalProperties: false
+      required: [pairingCode, expiresAt]
+      properties:
+        pairingCode: { type: string }
+        expiresAt: { type: string, format: date-time }
+    Mt5OutboundDeviceStatus:
+      type: object
+      additionalProperties: false
+      required: [deviceId, status, pairedAt, lastSeenAt, lastAccountId]
+      properties:
+        deviceId: { type: string }
+        status: { type: string, enum: [paired, revoked] }
+        pairedAt: { type: string, format: date-time }
+        lastSeenAt: { type: [string, "null"], format: date-time }
+        lastAccountId: { type: [string, "null"] }
+    Mt5OutboundDeviceStatusList:
+      type: object
+      additionalProperties: false
+      required: [devices]
+      properties:
+        devices:
+          type: array
+          items: { $ref: "#/components/schemas/Mt5OutboundDeviceStatus" }
+    Mt5OutboundEnrollInput:
+      type: object
+      additionalProperties: false
+      required: [pairingCode]
+      properties:
+        pairingCode: { type: string, minLength: 40, maxLength: 64 }
+    Mt5OutboundEnrollResult:
+      type: object
+      additionalProperties: false
+      required: [deviceId, token]
+      properties:
+        deviceId: { type: string }
+        token: { type: string }
+    Mt5OutboundDeviceInput:
+      type: object
+      additionalProperties: false
+      required: [deviceId]
+      properties:
+        deviceId: { type: string, minLength: 1, maxLength: 64 }
+    Mt5OutboundCommand:
+      type: object
+      additionalProperties: false
+      required: [id, path, expiresAt]
+      properties:
+        id: { type: string }
+        path: { type: string, maxLength: 1536 }
+        expiresAt: { type: string, format: date-time }
+    Mt5OutboundCommandStatus:
+      type: string
+      enum: [queued, claimed, completed, expired]
+    Mt5OutboundPollResult:
+      type: object
+      additionalProperties: false
+      required: [commands]
+      properties:
+        commands:
+          type: array
+          maxItems: 1
+          items: { $ref: "#/components/schemas/Mt5OutboundCommand" }
+    Mt5OutboundResultInput:
+      type: object
+      additionalProperties: false
+      required: [deviceId, commandId, statusCode, body]
+      properties:
+        deviceId: { type: string, minLength: 1, maxLength: 64 }
+        commandId: { type: string, minLength: 1, maxLength: 64 }
+        statusCode: { type: number, minimum: 100, maximum: 599 }
+        body: {}
+    Mt5OutboundResultAck:
+      type: object
+      additionalProperties: false
+      required: [accepted]
+      properties:
+        accepted: { type: boolean, const: true }
 

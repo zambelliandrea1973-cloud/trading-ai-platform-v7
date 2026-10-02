@@ -101,8 +101,11 @@ def config_path() -> Path:
 
 def load_config(path: Path) -> dict[str, Any]:
     # A deployment secret/config must never be accidentally committed with this source.
-    repository_root = Path(__file__).resolve().parents[2]
-    if path == repository_root or repository_root in path.parents:
+    repository_root = next(
+        (parent for parent in Path(__file__).resolve().parents if (parent / ".git").exists()),
+        None,
+    )
+    if repository_root and (path == repository_root or repository_root in path.parents):
         raise BridgeError("Bridge configuration must be stored outside the repository.", 500)
     try:
         config = json.loads(path.read_text(encoding="utf-8"))
@@ -466,8 +469,18 @@ class BridgeService:
                 raise BridgeError("MT5 history is unavailable for the requested UTC range.", 503)
             available = [self._rate(item, broker, timeframe) for item in raw]
             self._assert_unique_order(available)
+            if timeframe == "M1":
+                observed_now = utc_now()
+                available = [
+                    candle for candle in available
+                    if parse_utc(candle["timestamp"], "rates.candle.timestamp") + step <= observed_now
+                ]
             times = [parse_utc(candle["timestamp"], "rates.candle.timestamp") for candle in available]
-            if not any(item <= start for item in times) or not any(item >= end for item in times):
+            # A completed native bar also proves coverage inside its own
+            # interval. Requiring the next opening manufactures a need for a
+            # future bar when the upper bound falls between minute boundaries.
+            right_covered = any(item >= end or item <= end < item + step for item in times)
+            if not any(item <= start for item in times) or not right_covered:
                 raise BridgeError("MT5 cannot establish native history coverage at both requested boundaries.", 503)
             candles = [candle for candle, moment in zip(available, times) if start <= moment <= end]
             if not candles:

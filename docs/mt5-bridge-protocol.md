@@ -3,6 +3,12 @@
 The trading platform stays in `paper` mode even when the bridge is healthy.
 There is no LIVE order endpoint in this release.
 
+For a PC with changing network/provider/IP, use the separately authenticated
+outbound polling transport in `docs/mt5-outbound-contract.md`. It retains the
+paired device identity, requires no public Windows endpoint or tunnel, and
+remains read-only. The HTTPS bridge configuration below remains the legacy
+pull transport; switching to outbound does not remove its security checks.
+
 ## Server configuration
 
 Set these values only in the API server's secret/environment configuration:

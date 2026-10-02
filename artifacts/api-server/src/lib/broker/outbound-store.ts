@@ -1,0 +1,238 @@
+import {
+  COMMAND_TTL_MS,
+  hashSecret,
+  isWhitelistedReadPath,
+  MAX_COMMAND_WAIT_MS,
+  newDeviceId,
+  newSecret,
+  PAIRING_TTL_MS,
+  resultPayloadIsBounded,
+  secretMatches,
+  type OutboundCommand,
+  type OutboundCommandResult,
+  type OutboundDeviceStatus,
+} from "./outbound-contract";
+
+export interface OutboundPairingRecord {
+  clerkUserId: string;
+  pairingCodeHash: string;
+  expiresAt: Date;
+  consumedAt: Date | null;
+}
+
+export interface OutboundDeviceRecord extends OutboundDeviceStatus {
+  clerkUserId: string;
+  tokenHash: string;
+}
+
+export interface OutboundCommandRecord extends OutboundCommandResult {
+  id: string;
+  deviceId: string;
+  path: string;
+  expiresAt: Date;
+}
+
+export interface Mt5OutboundStore {
+  createPairing(
+    clerkUserId: string,
+    pairingCodeHash: string,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<boolean>;
+  listDevices(clerkUserId: string): Promise<OutboundDeviceStatus[]>;
+  enrollDevice(
+    pairingCodeHash: string,
+    device: { id: string; tokenHash: string; pairedAt: Date },
+    now: Date,
+  ): Promise<OutboundDeviceRecord | undefined>;
+  getDevice(deviceId: string): Promise<OutboundDeviceRecord | undefined>;
+  enqueue(
+    deviceId: string,
+    path: string,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<OutboundCommand>;
+  claimNext(deviceId: string, now: Date): Promise<OutboundCommand | undefined>;
+  complete(
+    deviceId: string,
+    commandId: string,
+    statusCode: number,
+    body: unknown,
+    now: Date,
+  ): Promise<"completed" | "expired" | "not-claimed" | "account-changed">;
+  getCommand(commandId: string): Promise<OutboundCommandRecord | undefined>;
+  expireCommand(commandId: string, now: Date): Promise<void>;
+}
+
+export interface OutboundPairing {
+  pairingCode: string;
+  expiresAt: Date;
+}
+
+export interface OutboundEnrolledDevice {
+  deviceId: string;
+  token: string;
+}
+
+export class OutboundRequestError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode: number,
+  ) {
+    super(message);
+    this.name = "OutboundRequestError";
+  }
+}
+
+export class Mt5OutboundService {
+  constructor(
+    private readonly store: Mt5OutboundStore,
+    private readonly now: () => Date = () => new Date(),
+    private readonly sleep: (ms: number) => Promise<void> = (ms) =>
+      new Promise((resolve) => setTimeout(resolve, ms)),
+  ) {}
+
+  async createPairing(clerkUserId: string): Promise<OutboundPairing> {
+    const pairingCode = newSecret();
+    const expiresAt = new Date(this.now().getTime() + PAIRING_TTL_MS);
+    const created = await this.store.createPairing(
+      clerkUserId,
+      hashSecret(pairingCode),
+      expiresAt,
+      this.now(),
+    );
+    if (!created) {
+      throw new OutboundRequestError("A live pairing code already exists.", 429);
+    }
+    return { pairingCode, expiresAt };
+  }
+
+  listDevices(clerkUserId: string): Promise<OutboundDeviceStatus[]> {
+    return this.store.listDevices(clerkUserId);
+  }
+
+  async enroll(pairingCode: string): Promise<OutboundEnrolledDevice> {
+    const token = newSecret();
+    const device = {
+      id: newDeviceId(),
+      tokenHash: hashSecret(token),
+      pairedAt: this.now(),
+    };
+    // Enrollment storage compares the submitted code hash; the supplied code
+    // itself never crosses the persistence boundary.
+    const enrolled = await this.store.enrollDevice(
+      hashSecret(pairingCode),
+      device,
+      this.now(),
+    );
+    if (!enrolled) {
+      throw new OutboundRequestError("Pairing code is invalid, expired, or already used.", 401);
+    }
+    return { deviceId: enrolled.deviceId, token };
+  }
+
+  async authenticateDevice(
+    deviceId: string,
+    presentedToken: string | undefined,
+  ): Promise<OutboundDeviceRecord> {
+    if (
+      !presentedToken ||
+      presentedToken.length !== 43 ||
+      !/^[A-Za-z0-9_-]+$/.test(presentedToken)
+    ) {
+      throw new OutboundRequestError("Device authentication required.", 401);
+    }
+    const device = await this.store.getDevice(deviceId);
+    if (
+      !device ||
+      device.status !== "paired" ||
+      !secretMatches(presentedToken, device.tokenHash)
+    ) {
+      throw new OutboundRequestError("Device authentication rejected.", 401);
+    }
+    return device;
+  }
+
+  async poll(deviceId: string): Promise<{ commands: OutboundCommand[] }> {
+    const command = await this.store.claimNext(deviceId, this.now());
+    return { commands: command ? [command] : [] };
+  }
+
+  async acceptResult(input: {
+    deviceId: string;
+    commandId: string;
+    statusCode: number;
+    body: unknown;
+  }): Promise<void> {
+    if (
+      !Number.isInteger(input.statusCode) ||
+      input.statusCode < 100 ||
+      input.statusCode > 599 ||
+      !resultPayloadIsBounded(input.body)
+    ) {
+      throw new OutboundRequestError("Result payload is invalid or too large.", 400);
+    }
+    const result = await this.store.complete(
+      input.deviceId,
+      input.commandId,
+      input.statusCode,
+      input.body,
+      this.now(),
+    );
+    if (result === "expired") {
+      throw new OutboundRequestError("Command has expired.", 410);
+    }
+    if (result !== "completed") {
+      if (result === "account-changed") {
+        throw new OutboundRequestError(
+          "Device account identity changed; command result rejected.",
+          409,
+        );
+      }
+      throw new OutboundRequestError("Command is not claimed by this device.", 409);
+    }
+  }
+
+  async request(
+    deviceId: string,
+    path: string,
+    timeoutMs: number,
+  ): Promise<unknown> {
+    if (!isWhitelistedReadPath(path)) {
+      throw new OutboundRequestError("Outbound bridge path is not an allowed read endpoint.", 400);
+    }
+    const boundedTimeout = Math.min(
+      Math.max(1, Math.floor(timeoutMs)),
+      MAX_COMMAND_WAIT_MS,
+    );
+    const createdAt = this.now();
+    const command = await this.store.enqueue(
+      deviceId,
+      path,
+      new Date(createdAt.getTime() + COMMAND_TTL_MS),
+      createdAt,
+    );
+    const deadline = createdAt.getTime() + boundedTimeout;
+    while (this.now().getTime() < deadline) {
+      const result = await this.store.getCommand(command.id);
+      if (result?.status === "completed") {
+        if (result.statusCode === undefined || result.body === undefined) {
+          throw new OutboundRequestError("Device returned an incomplete command result.", 502);
+        }
+        if (result.statusCode < 200 || result.statusCode >= 300) {
+          throw new OutboundRequestError(
+            `Bridge read endpoint returned HTTP ${result.statusCode}.`,
+            503,
+          );
+        }
+        return result.body;
+      }
+      if (result?.status === "expired") {
+        throw new OutboundRequestError("Outbound bridge command expired.", 503);
+      }
+      await this.sleep(100);
+    }
+    await this.store.expireCommand(command.id, this.now());
+    throw new OutboundRequestError("Outbound bridge response timed out.", 503);
+  }
+}

@@ -21,6 +21,23 @@ export type PublicMacroCalendar = {
   events: PublicMacroEvent[];
 };
 
+export type SecCompanyFundamentals = {
+  provider: "sec-edgar-companyfacts";
+  symbol: string;
+  cik: string;
+  companyName: string;
+  sourceUrl: string;
+  identitySourceUrl: string;
+  observedAt: string;
+  filedAt: string;
+  periodEnd: string;
+  metrics: {
+    revenueGrowthPct?: number;
+    operatingMarginPct?: number;
+  };
+  detail: string;
+};
+
 export type ProviderSelection = {
   providerId: string;
   displayName: string;
@@ -32,14 +49,22 @@ export type ProviderSelection = {
   detail: string;
 };
 
-export const FEDERAL_RESERVE_CALENDAR_URL = "https://www.federalreserve.gov/newsevents/calendar.htm";
+export const FEDERAL_RESERVE_CALENDAR_URL = "https://www.federalreserve.gov/json/calendar.json";
 export const BLS_RELEASE_CALENDAR_ICS_URL = "https://www.bls.gov/schedule/news_release/bls.ics";
+export const SEC_SUBMISSIONS_BASE_URL = "https://data.sec.gov/submissions/";
+export const SEC_COMPANY_FACTS_BASE_URL = "https://data.sec.gov/api/xbrl/companyfacts/";
 
 const FED_HOST = "www.federalreserve.gov";
-const FED_PATH = "/newsevents/calendar.htm";
+const FED_PATH = "/json/calendar.json";
 const PUBLIC_REQUEST_TIMEOUT_MS = 5_000;
-const PUBLIC_MAX_BODY_BYTES = 256_000;
+const PUBLIC_MAX_BODY_BYTES = 1_000_000;
+const SEC_MAX_BODY_BYTES = 12_000_000;
+const SEC_REQUEST_TIMEOUT_MS = 10_000;
 const GATEWAY_MAX_BODY_BYTES = 100_000;
+const DEFAULT_SEC_ISSUER_CIKS: Record<string, string> = {
+  AAPL: "0000320193",
+  MSFT: "0000789019",
+};
 
 function configuredUrl(value: string): URL {
   let url: URL;
@@ -92,6 +117,7 @@ async function fetchFixedPublicDocument(
   expectedHost: string,
   expectedPath: string,
   accept = "text/html,application/xhtml+xml",
+  maxBytes = PUBLIC_MAX_BODY_BYTES,
 ): Promise<{
   body: string;
   lastModified: string | null;
@@ -115,31 +141,104 @@ async function fetchFixedPublicDocument(
     throw new ProviderFetchError("Public calendar redirected away from its official origin.", "INVALID");
   }
   if (!response.ok) throw new ProviderFetchError(`Official public calendar returned HTTP ${response.status}.`);
-  const body = await readLimitedBody(response, PUBLIC_MAX_BODY_BYTES);
+  const body = await readLimitedBody(response, maxBytes);
   return { body, lastModified: response.headers.get("last-modified") };
+}
+
+async function fetchSecJson(path: string, maxBytes: number): Promise<unknown> {
+  if (!path.startsWith("/") || path.includes("..") || path.includes("?") || path.includes("#")) {
+    throw new ProviderFetchError("SEC request path is invalid.", "INVALID");
+  }
+  const url = new URL(path, "https://data.sec.gov");
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      signal: AbortSignal.timeout(SEC_REQUEST_TIMEOUT_MS),
+      redirect: "error",
+      headers: {
+        accept: "application/json",
+        "user-agent": "Trading AI Platform public SEC EDGAR facts reader",
+      },
+    });
+  } catch {
+    throw new ProviderFetchError("SEC EDGAR public data endpoint could not be reached over HTTPS.");
+  }
+  if (response.url && (new URL(response.url).origin !== url.origin
+    || new URL(response.url).pathname !== url.pathname || new URL(response.url).search)) {
+    throw new ProviderFetchError("SEC EDGAR response redirected away from its fixed public endpoint.", "INVALID");
+  }
+  if (!response.ok) throw new ProviderFetchError(`SEC EDGAR returned HTTP ${response.status}.`);
+  const text = await readLimitedBody(response, maxBytes);
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new ProviderFetchError("SEC EDGAR returned malformed JSON.", "INVALID");
+  }
 }
 
 export async function fetchFederalReserveCalendar(
   now = Date.now(),
 ): Promise<PublicMacroCalendar> {
-  const { body } = await fetchFixedPublicDocument(FEDERAL_RESERVE_CALENDAR_URL, FED_HOST, FED_PATH);
-  const normalized = htmlToText(body);
-  const updatedDate = normalized.match(/\bLast\s+Update\s*:\s*([A-Za-z]+\s+\d{1,2},\s*20\d{2})\b/i)?.[1];
-  if (!updatedDate) {
-    throw new ProviderFetchError("Federal Reserve calendar has no parseable publisher update date.", "INVALID");
+  const { body, lastModified } = await fetchFixedPublicDocument(
+    FEDERAL_RESERVE_CALENDAR_URL,
+    FED_HOST,
+    FED_PATH,
+    "application/json",
+  );
+  if (!lastModified || !Number.isFinite(Date.parse(lastModified))) {
+    throw new ProviderFetchError("Federal Reserve calendar response has no valid HTTP Last-Modified timestamp; freshness cannot be established.", "INVALID");
   }
-  const parsedDate = new Date(updatedDate);
-  if (!Number.isFinite(parsedDate.getTime()) || parsedDate.getTime() > now + 60_000) {
-    throw new ProviderFetchError("Federal Reserve calendar publisher update date is invalid or in the future.", "INVALID");
+  const observedAt = new Date(lastModified).toISOString();
+  if (Date.parse(observedAt) > now + 60_000) {
+    throw new ProviderFetchError("Federal Reserve calendar HTTP Last-Modified timestamp is in the future.", "INVALID");
   }
-  const events = parseFederalReserveCalendarEvents(normalized);
+  let payload: unknown;
+  try {
+    payload = JSON.parse(body) as unknown;
+  } catch {
+    throw new ProviderFetchError("Federal Reserve calendar returned malformed JSON.", "INVALID");
+  }
+  const events = parseFederalReserveCalendarJson(payload);
   if (!events.length) throw new ProviderFetchError("Federal Reserve calendar contained no safely parsed scheduled events.", "INVALID");
   return {
     provider: "federal-reserve-calendar",
     sourceUrl: FEDERAL_RESERVE_CALENDAR_URL,
-    observedAt: updatedDate,
+    observedAt,
     events,
   };
+}
+
+export function parseFederalReserveCalendarJson(payload: unknown): PublicMacroEvent[] {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return [];
+  const events = (payload as { events?: unknown }).events;
+  if (!Array.isArray(events)) return [];
+  const parsed: PublicMacroEvent[] = [];
+  for (const entry of events) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const item = entry as Record<string, unknown>;
+    if (typeof item.month !== "string" || typeof item.days !== "string"
+      || typeof item.time !== "string" || typeof item.title !== "string") continue;
+    const monthParts = item.month.match(/^(20\d{2})-(0[1-9]|1[0-2])$/);
+    const timeParts = item.time.trim().match(/^(\d{1,2}):(\d{2})\s*(a\.?m\.?|p\.?m\.?)$/i);
+    if (!monthParts || !timeParts) continue;
+    const year = Number(monthParts[1]);
+    const month = Number(monthParts[2]) - 1;
+    const hour12 = Number(timeParts[1]);
+    const minute = Number(timeParts[2]);
+    if (hour12 < 1 || hour12 > 12 || minute > 59) continue;
+    const suffix = timeParts[3]!.toLowerCase().replaceAll(".", "");
+    const hour = hour12 % 12 + (suffix === "pm" ? 12 : 0);
+    const title = htmlToText(item.title);
+    if (!title) continue;
+    for (const dayText of item.days.split(",")) {
+      if (!/^\s*\d{1,2}\s*$/.test(dayText)) continue;
+      const day = Number(dayText.trim());
+      const at = zonedEasternToUtc(year, month, day, hour, minute);
+      if (at) parsed.push({ at, title: title.slice(0, 240), timezone: "America/New_York" });
+    }
+  }
+  return [...new Map(parsed.map((event) => [`${event.at}:${event.title}`, event])).values()]
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
 export async function fetchBlsReleaseCalendar(now = Date.now()): Promise<PublicMacroCalendar> {
@@ -205,45 +304,6 @@ export function parseBlsReleaseCalendar(source: string): PublicMacroEvent[] {
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-export function parseFederalReserveCalendarEvents(text: string): PublicMacroEvent[] {
-  const monthNames = "January February March April May June July August September October November December".split(" ");
-  const monthRegex = new RegExp(`\\b(${monthNames.join("|")})\\s*(20\\d{2})\\b`, "g");
-  const viewByMonth = text.indexOf("View Calendar by Month");
-  const currentCalendar = viewByMonth < 0 ? text : text.slice(0, viewByMonth);
-  const monthMatches = [...currentCalendar.matchAll(monthRegex)];
-  const activeMonth = monthMatches.at(-1);
-  if (!activeMonth) return [];
-  const monthIndex = monthNames.indexOf(activeMonth[1]!);
-  const year = Number(activeMonth[2]);
-  const sectionStart = activeMonth.index! + activeMonth[0].length;
-  const section = currentCalendar.slice(sectionStart);
-  const dateMatches = [...section.matchAll(/\b(\d{1,2})\/(\d{1,2})\b/g)];
-  const timeRegex = /\b(\d{1,2}):(\d{2})\s*(a\.?m\.?|p\.?m\.?)(?![a-z])/gi;
-  const events: PublicMacroEvent[] = [];
-  for (const match of section.matchAll(timeRegex)) {
-    const date = dateMatches.filter((item) => item.index! < match.index!).at(-1);
-    if (!date) continue;
-    const month = Number(date[1]) - 1;
-    const day = Number(date[2]);
-    const hour12 = Number(match[1]);
-    const minute = Number(match[2]);
-    if (month !== monthIndex || hour12 < 1 || hour12 > 12 || minute > 59) continue;
-    const suffix = match[3]!.toLowerCase().replaceAll(".", "");
-    const hour = hour12 % 12 + (suffix === "pm" ? 12 : 0);
-    const at = zonedEasternToUtc(year, month, day, hour, minute);
-    if (!at) continue;
-    const after = section.slice(match.index! + match[0].length);
-    const end = after.search(/\b\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)(?![a-z])|\b\d{1,2}\/\d{1,2}\b/i);
-    const title = (end < 0 ? after : after.slice(0, end)).replace(/\s+/g, " ").trim()
-      .replace(/^(?:Watch Live|Watch|Listen Live)\s*/i, "")
-      .slice(0, 240);
-    if (!title || /^\W*$/.test(title)) continue;
-    events.push({ at, title, timezone: "America/New_York" });
-  }
-  return [...new Map(events.map((event) => [`${event.at}:${event.title}`, event])).values()]
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-}
-
 function zonedEasternToUtc(year: number, month: number, day: number, hour: number, minute: number): string | null {
   const wallTime = Date.UTC(year, month, day, hour, minute);
   const date = new Date(wallTime);
@@ -280,6 +340,278 @@ function htmlToText(html: string): string {
     .replace(/&#(\d+);/g, (_all, code: string) => String.fromCodePoint(Number(code)))
     .replace(/\s+/g, " ")
     .trim();
+}
+
+type SecFiling = {
+  accession: string;
+  form: "10-K" | "10-Q";
+  filed: string;
+  reportDate: string;
+  acceptedAt: string;
+};
+
+type SecFactPeriod = {
+  value: number;
+  start: string;
+  end: string;
+  fiscalYear: number;
+  fiscalPeriod: string;
+  form: "10-K" | "10-Q";
+  accession: string;
+  filed: string;
+  acceptedAt: string;
+};
+
+function secIssuerCiks(env: NodeJS.ProcessEnv): Record<string, string> {
+  const configured = env.FIVE_BRAINS_SEC_ISSUER_MAP?.trim();
+  if (!configured) return { ...DEFAULT_SEC_ISSUER_CIKS };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(configured) as unknown;
+  } catch {
+    throw new ProviderFetchError("FIVE_BRAINS_SEC_ISSUER_MAP must be a JSON object of exact ticker-to-CIK strings.", "INVALID");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new ProviderFetchError("FIVE_BRAINS_SEC_ISSUER_MAP must be a JSON object of exact ticker-to-CIK strings.", "INVALID");
+  }
+  const map: Record<string, string> = { ...DEFAULT_SEC_ISSUER_CIKS };
+  for (const [ticker, cik] of Object.entries(parsed)) {
+    if (!/^[A-Z][A-Z0-9.-]{0,14}$/.test(ticker.toUpperCase()) || typeof cik !== "string"
+      || !/^\d{1,10}$/.test(cik)) {
+      throw new ProviderFetchError("SEC issuer map entries must use a ticker key and a numeric CIK string.", "INVALID");
+    }
+    map[ticker.toUpperCase()] = cik.padStart(10, "0");
+  }
+  return map;
+}
+
+function secNameIdentity(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim()
+    .replace(/\b(CORPORATION|CORP|INCORPORATED|INC|LIMITED|LTD|COMPANY|CO|PLC)\b/g, "")
+    .replace(/\s+/g, " ").trim();
+}
+
+function secFilings(submissions: Record<string, unknown>): SecFiling[] {
+  const recent = (submissions.filings as Record<string, unknown> | undefined)?.recent;
+  if (!recent || typeof recent !== "object" || Array.isArray(recent)) return [];
+  const data = recent as Record<string, unknown>;
+  const accessions = data.accessionNumber;
+  const forms = data.form;
+  const filedDates = data.filingDate;
+  const reportDates = data.reportDate;
+  const accepted = data.acceptanceDateTime;
+  if (!Array.isArray(accessions) || !Array.isArray(forms) || !Array.isArray(filedDates)
+    || !Array.isArray(reportDates) || !Array.isArray(accepted)) return [];
+  const filings: SecFiling[] = [];
+  for (let index = 0; index < accessions.length; index++) {
+    const accession = accessions[index];
+    const form = forms[index];
+    const filed = filedDates[index];
+    const reportDate = reportDates[index];
+    const acceptedAt = accepted[index];
+    if (typeof accession !== "string" || !/^\d{10}-\d{2}-\d{6}$/.test(accession)
+      || (form !== "10-K" && form !== "10-Q") || typeof filed !== "string"
+      || !/^\d{4}-\d{2}-\d{2}$/.test(filed) || typeof reportDate !== "string"
+      || !/^\d{4}-\d{2}-\d{2}$/.test(reportDate) || typeof acceptedAt !== "string"
+      || !Number.isFinite(Date.parse(acceptedAt))) continue;
+    filings.push({ accession, form, filed, reportDate, acceptedAt });
+  }
+  return filings.sort((a, b) => Date.parse(b.acceptedAt) - Date.parse(a.acceptedAt));
+}
+
+function secFactPeriods(
+  facts: Record<string, unknown>,
+  tag: string,
+  filingByAccession: Map<string, SecFiling>,
+): SecFactPeriod[] {
+  const usGaap = facts["us-gaap"];
+  if (!usGaap || typeof usGaap !== "object" || Array.isArray(usGaap)) return [];
+  const fact = (usGaap as Record<string, unknown>)[tag];
+  if (!fact || typeof fact !== "object" || Array.isArray(fact)) return [];
+  const units = (fact as { units?: unknown }).units;
+  if (!units || typeof units !== "object" || Array.isArray(units)) return [];
+  const observations = (units as Record<string, unknown>).USD;
+  if (!Array.isArray(observations)) return [];
+  const periods: SecFactPeriod[] = [];
+  for (const observation of observations) {
+    if (!observation || typeof observation !== "object" || Array.isArray(observation)) continue;
+    const item = observation as Record<string, unknown>;
+    const accession = typeof item.accn === "string" ? item.accn : "";
+    const filing = filingByAccession.get(accession);
+    if (!filing || item.form !== filing.form || item.filed !== filing.filed
+      || typeof item.value !== "number" && typeof item.val !== "number") continue;
+    const value = typeof item.val === "number" ? item.val : Number(item.value);
+    if (!Number.isFinite(value) || typeof item.start !== "string" || typeof item.end !== "string"
+      || !/^\d{4}-\d{2}-\d{2}$/.test(item.start) || !/^\d{4}-\d{2}-\d{2}$/.test(item.end)
+      || typeof item.fy !== "number" || typeof item.fp !== "string") continue;
+    periods.push({
+      value,
+      start: item.start,
+      end: item.end,
+      fiscalYear: item.fy,
+      fiscalPeriod: item.fp,
+      form: filing.form,
+      accession,
+      filed: filing.filed,
+      acceptedAt: filing.acceptedAt,
+    });
+  }
+  return [...new Map(periods.map((item) => [
+    `${item.accession}:${item.start}:${item.end}:${item.fiscalYear}:${item.fiscalPeriod}`,
+    item,
+  ])).values()];
+}
+
+function factPeriod(
+  periods: SecFactPeriod[],
+  predicate: (period: SecFactPeriod) => boolean,
+  preferAccession?: string,
+): SecFactPeriod | null {
+  return periods.filter(predicate).sort((a, b) =>
+    Number(b.accession === preferAccession) - Number(a.accession === preferAccession)
+    || b.end.localeCompare(a.end)
+    || Date.parse(b.acceptedAt) - Date.parse(a.acceptedAt)
+    || durationDays(b) - durationDays(a)
+  )[0] ?? null;
+}
+
+function durationDays(period: SecFactPeriod): number {
+  return (Date.parse(`${period.end}T00:00:00Z`) - Date.parse(`${period.start}T00:00:00Z`)) / 86_400_000 + 1;
+}
+
+function secMetricSet(
+  revenue: SecFactPeriod[],
+  operatingIncome: SecFactPeriod[],
+  latest: SecFiling,
+): { metrics: SecCompanyFundamentals["metrics"]; periodEnd: string } | null {
+  const currentRevenue = factPeriod(revenue, (period) =>
+    period.accession === latest.accession && period.end === latest.reportDate && period.form === latest.form);
+  const currentOperatingIncome = factPeriod(operatingIncome, (period) =>
+    period.accession === latest.accession && period.end === latest.reportDate && period.form === latest.form);
+  if (!currentRevenue || !currentOperatingIncome || currentRevenue.fiscalYear !== currentOperatingIncome.fiscalYear
+    || currentRevenue.fiscalPeriod !== currentOperatingIncome.fiscalPeriod
+    || currentRevenue.start !== currentOperatingIncome.start) return null;
+
+  const annualFiling = latest.form === "10-K" && currentRevenue.fiscalPeriod === "FY";
+  const currentDuration = durationDays(currentRevenue);
+  if (annualFiling && (currentDuration < 320 || currentDuration > 400)) return null;
+  if (!annualFiling && (currentDuration < 60 || currentDuration > 310
+    || !/^Q[1-3]$/.test(currentRevenue.fiscalPeriod))) return null;
+
+  const comparable = (periods: SecFactPeriod[], fy: number, fp: string, form: "10-K" | "10-Q", annual: boolean) =>
+    factPeriod(periods, (period) => period.fiscalYear === fy && period.fiscalPeriod === fp
+      && period.form === form && period.end < currentRevenue.end
+      && (annual ? durationDays(period) >= 320 && durationDays(period) <= 400
+        : Math.abs(durationDays(period) - currentDuration) <= 15));
+
+  let trailingRevenue: number;
+  let trailingOperatingIncome: number;
+  let priorTrailingRevenue: number | null;
+  if (annualFiling) {
+    const priorRevenue = comparable(revenue, currentRevenue.fiscalYear - 1, "FY", "10-K", true);
+    const priorOperatingIncome = comparable(operatingIncome, currentRevenue.fiscalYear - 1, "FY", "10-K", true);
+    if (!priorRevenue || !priorOperatingIncome) return null;
+    trailingRevenue = currentRevenue.value;
+    trailingOperatingIncome = currentOperatingIncome.value;
+    priorTrailingRevenue = priorRevenue.value;
+  } else {
+    const priorYearRevenue = comparable(revenue, currentRevenue.fiscalYear - 1, currentRevenue.fiscalPeriod, "10-Q", false);
+    const priorYearOperating = comparable(operatingIncome, currentRevenue.fiscalYear - 1, currentRevenue.fiscalPeriod, "10-Q", false);
+    const priorAnnualRevenue = comparable(revenue, currentRevenue.fiscalYear - 1, "FY", "10-K", true);
+    const priorAnnualOperating = comparable(operatingIncome, currentRevenue.fiscalYear - 1, "FY", "10-K", true);
+    if (!priorYearRevenue || !priorYearOperating || !priorAnnualRevenue || !priorAnnualOperating) return null;
+    trailingRevenue = priorAnnualRevenue.value + currentRevenue.value - priorYearRevenue.value;
+    trailingOperatingIncome = priorAnnualOperating.value + currentOperatingIncome.value - priorYearOperating.value;
+    const earlierYtdRevenue = factPeriod(revenue, (period) => period.fiscalYear === currentRevenue.fiscalYear - 2
+      && period.fiscalPeriod === currentRevenue.fiscalPeriod && period.form === "10-Q"
+      && Math.abs(durationDays(period) - currentDuration) <= 15);
+    const earlierAnnualRevenue = comparable(revenue, currentRevenue.fiscalYear - 2, "FY", "10-K", true);
+    if (earlierYtdRevenue && earlierAnnualRevenue) {
+      const previousTtm = earlierAnnualRevenue.value + priorYearRevenue.value - earlierYtdRevenue.value;
+      priorTrailingRevenue = previousTtm > 0 ? previousTtm : null;
+    } else {
+      priorTrailingRevenue = null;
+    }
+  }
+  if (!(trailingRevenue > 0) || !Number.isFinite(trailingOperatingIncome)) return null;
+  const metrics: SecCompanyFundamentals["metrics"] = {
+    operatingMarginPct: Math.round(trailingOperatingIncome / trailingRevenue * 10_000) / 100,
+  };
+  if (priorTrailingRevenue !== null && priorTrailingRevenue > 0) {
+    metrics.revenueGrowthPct = Math.round((trailingRevenue / priorTrailingRevenue - 1) * 10_000) / 100;
+  }
+  if (!Object.values(metrics).some((value) => typeof value === "number" && Number.isFinite(value))) return null;
+  return { metrics, periodEnd: currentRevenue.end };
+}
+
+export async function fetchSecPublicFundamentals(
+  symbol: string,
+  now = Date.now(),
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<SecCompanyFundamentals> {
+  const ticker = symbol.trim().toUpperCase();
+  const cikMap = secIssuerCiks(env);
+  const cik = cikMap[ticker];
+  if (!/^[A-Z][A-Z0-9.-]{0,14}$/.test(ticker) || !cik) {
+    throw new ProviderFetchError(`SEC issuer CIK is not configured for exact ticker ${ticker || "(empty)"}; no issuer mapping was guessed.`);
+  }
+  const submissionsPath = `/submissions/CIK${cik}.json`;
+  const factsPath = `/api/xbrl/companyfacts/CIK${cik}.json`;
+  const identitySourceUrl = `${SEC_SUBMISSIONS_BASE_URL}CIK${cik}.json`;
+  const sourceUrl = `${SEC_COMPANY_FACTS_BASE_URL}CIK${cik}.json`;
+  const submissions = await fetchSecJson(submissionsPath, PUBLIC_MAX_BODY_BYTES);
+  if (!submissions || typeof submissions !== "object" || Array.isArray(submissions)) {
+    throw new ProviderFetchError("SEC submissions identity document has an invalid shape.", "INVALID");
+  }
+  const identity = submissions as Record<string, unknown>;
+  const submissionsCik = String(identity.cik ?? "").padStart(10, "0");
+  const tickers = identity.tickers;
+  const submissionsName = typeof identity.name === "string" ? identity.name : "";
+  const filings = secFilings(identity);
+  if (submissionsCik !== cik || !Array.isArray(tickers)
+    || !tickers.some((item) => typeof item === "string" && item.toUpperCase() === ticker)
+    || !submissionsName || !filings.length) {
+    throw new ProviderFetchError(`SEC submissions did not verify exact ticker ${ticker} and configured CIK ${cik}.`, "INVALID");
+  }
+  const latestFiling = filings[0]!;
+  if (Date.parse(latestFiling.acceptedAt) > now + 60_000) {
+    throw new ProviderFetchError("SEC latest company filing has a future acceptance timestamp.", "INVALID");
+  }
+
+  const companyFacts = await fetchSecJson(factsPath, SEC_MAX_BODY_BYTES);
+  if (!companyFacts || typeof companyFacts !== "object" || Array.isArray(companyFacts)) {
+    throw new ProviderFetchError("SEC Company Facts document has an invalid shape.", "INVALID");
+  }
+  const company = companyFacts as Record<string, unknown>;
+  const companyCik = String(company.cik ?? "").padStart(10, "0");
+  const companyName = typeof company.entityName === "string" ? company.entityName : "";
+  if (companyCik !== cik || !companyName || secNameIdentity(companyName) !== secNameIdentity(submissionsName)) {
+    throw new ProviderFetchError("SEC Company Facts identity did not match its verified submissions CIK and issuer name.", "INVALID");
+  }
+  const factsDocument = company.facts;
+  if (!factsDocument || typeof factsDocument !== "object" || Array.isArray(factsDocument)) {
+    throw new ProviderFetchError("SEC Company Facts document has no facts object.", "INVALID");
+  }
+  const filingByAccession = new Map(filings.map((filing) => [filing.accession, filing]));
+  const revenue = secFactPeriods(factsDocument as Record<string, unknown>, "RevenueFromContractWithCustomerExcludingAssessedTax", filingByAccession);
+  const operatingIncome = secFactPeriods(factsDocument as Record<string, unknown>, "OperatingIncomeLoss", filingByAccession);
+  const selected = secMetricSet(revenue, operatingIncome, latestFiling);
+  if (!selected) {
+    throw new ProviderFetchError("SEC filings do not contain aligned, comparable revenue and operating-income periods for a supported trailing fundamental calculation.");
+  }
+  return {
+    provider: "sec-edgar-companyfacts",
+    symbol: ticker,
+    cik,
+    companyName,
+    sourceUrl,
+    identitySourceUrl,
+    observedAt: latestFiling.acceptedAt,
+    filedAt: latestFiling.filed,
+    periodEnd: selected.periodEnd,
+    metrics: selected.metrics,
+    detail: `SEC EDGAR verified ${ticker} (${companyName}, CIK ${cik}) against ${identitySourceUrl}. Fundamentals are derived from reported US-GAAP revenue and operating income in the filing accepted ${latestFiling.acceptedAt}, filed ${latestFiling.filed}, for period ending ${selected.periodEnd}; no forecast, price, valuation multiple, ROE, or debt metric is inferred.`,
+  };
 }
 
 export function selectFiveBrainsProvider(
@@ -337,7 +669,7 @@ export function selectFiveBrainsProvider(
       configured: true,
       authenticationConfigured: false,
       sourceUrl: FEDERAL_RESERVE_CALENDAR_URL,
-      detail: "Official US calendar, fetched request-scoped with publisher update-date and event-time validation.",
+      detail: "Official Federal Reserve calendar JSON, fetched with publisher Last-Modified and explicit event-time validation.",
     };
   }
   if (kind === "macroCalendar" && requested === "bls-public") {
@@ -351,6 +683,32 @@ export function selectFiveBrainsProvider(
       sourceUrl: BLS_RELEASE_CALENDAR_ICS_URL,
       detail: "Official BLS iCalendar endpoint; event timezone and HTTP publisher Last-Modified are required.",
     };
+  }
+  if (kind === "fundamentals" && (requested === undefined || requested === "sec-edgar-public")) {
+    try {
+      secIssuerCiks(env);
+      return {
+        providerId: "sec-edgar-companyfacts",
+        displayName: "U.S. SEC EDGAR Company Facts",
+        kind,
+        mode: "public",
+        configured: true,
+        authenticationConfigured: false,
+        sourceUrl: SEC_COMPANY_FACTS_BASE_URL,
+        detail: "Free SEC XBRL filings for explicitly mapped issuers only; every request verifies the exact ticker, CIK and issuer name against SEC submissions. ETF/index metrics are not applicable.",
+      };
+    } catch (error) {
+      return {
+        providerId: "sec-edgar-companyfacts",
+        displayName: "U.S. SEC EDGAR Company Facts",
+        kind,
+        mode: "disabled",
+        configured: false,
+        authenticationConfigured: false,
+        sourceUrl: null,
+        detail: error instanceof Error ? error.message : "SEC issuer map configuration is invalid.",
+      };
+    }
   }
   if (requested && requested !== "disabled") {
     return {
@@ -366,14 +724,14 @@ export function selectFiveBrainsProvider(
   }
   return {
     providerId: "none",
-    displayName: kind === "fundamentals" ? "No compatible free public ETF/index fundamentals source" : "No macro calendar provider",
+    displayName: kind === "fundamentals" ? "No selected public fundamentals source" : "No macro calendar provider",
     kind,
     mode: "disabled",
     configured: false,
     authenticationConfigured: false,
     sourceUrl: null,
     detail: kind === "fundamentals"
-      ? "No official free public source supplies company-style EPS and fundamentals for QQQ or a US500 index/CFD. No ETF/index metrics are synthesized."
+      ? "No public fundamentals provider is selected. SEC company fundamentals do not describe an ETF or index/CFD, and no index metrics are synthesized."
       : "No macro-calendar provider is selected.",
   };
 }

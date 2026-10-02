@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import healthRouter from "./health";
 import tradingRouter from "./trading";
 import brokerRouter, { mt5HeartbeatRouter } from "./broker";
+import mt5OutboundRouter, { mt5OutboundMachineRouter } from "./mt5-outbound";
 import fundamentalsRouter from "./fundamentals";
 import decisionRouter from "./decision";
 import v72Router from "./v72";
@@ -19,7 +20,11 @@ router.use(healthRouter);
 // The bridge has no Clerk session. This one endpoint authenticates with its
 // dedicated bridge key and IP allowlist inside the route.
 router.use(mt5HeartbeatRouter);
+// Outbound clients authenticate with their own paired device credential.
+// These routes cannot dispatch orders or change the existing heartbeat policy.
+router.use(mt5OutboundMachineRouter);
 router.use(requireAuth);
+router.use(mt5OutboundRouter);
 router.use(tradingRouter);
 router.use(fundamentalsRouter);
 router.use(decisionRouter);

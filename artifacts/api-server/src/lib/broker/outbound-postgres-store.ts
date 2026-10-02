@@ -1,0 +1,313 @@
+import { and, asc, eq, gt, isNotNull, isNull, lte, lt, or } from "drizzle-orm";
+import {
+  db,
+  mt5OutboundCommandsTable,
+  mt5OutboundDevicesTable,
+  mt5OutboundPairingsTable,
+} from "@workspace/db";
+import type {
+  OutboundCommand,
+} from "./outbound-contract";
+import type {
+  Mt5OutboundStore,
+  OutboundCommandRecord,
+  OutboundDeviceRecord,
+} from "./outbound-store";
+
+export class PostgresMt5OutboundStore implements Mt5OutboundStore {
+  async createPairing(
+    clerkUserId: string,
+    pairingCodeHash: string,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<boolean> {
+    const [created] = await db
+      .insert(mt5OutboundPairingsTable)
+      .values({ clerkUserId, pairingCodeHash, expiresAt, createdAt: now })
+      .onConflictDoUpdate({
+        target: mt5OutboundPairingsTable.clerkUserId,
+        set: { pairingCodeHash, expiresAt, consumedAt: null, createdAt: now },
+        setWhere: or(
+          lte(mt5OutboundPairingsTable.expiresAt, now),
+          isNotNull(mt5OutboundPairingsTable.consumedAt),
+        ),
+      })
+      .returning({ clerkUserId: mt5OutboundPairingsTable.clerkUserId });
+    return Boolean(created);
+  }
+
+  async listDevices(clerkUserId: string) {
+    return db
+      .select({
+        deviceId: mt5OutboundDevicesTable.id,
+        status: mt5OutboundDevicesTable.status,
+        pairedAt: mt5OutboundDevicesTable.pairedAt,
+        lastSeenAt: mt5OutboundDevicesTable.lastSeenAt,
+        lastAccountId: mt5OutboundDevicesTable.lastAccountId,
+      })
+      .from(mt5OutboundDevicesTable)
+      .where(eq(mt5OutboundDevicesTable.clerkUserId, clerkUserId))
+      .orderBy(asc(mt5OutboundDevicesTable.pairedAt));
+  }
+
+  async enrollDevice(
+    pairingCodeHash: string,
+    device: { id: string; tokenHash: string; pairedAt: Date },
+    now: Date,
+  ): Promise<OutboundDeviceRecord | undefined> {
+    return db.transaction(async (tx) => {
+      const [pairing] = await tx
+        .update(mt5OutboundPairingsTable)
+        .set({ consumedAt: now })
+        .where(
+          and(
+            eq(mt5OutboundPairingsTable.pairingCodeHash, pairingCodeHash),
+            isNull(mt5OutboundPairingsTable.consumedAt),
+            gt(mt5OutboundPairingsTable.expiresAt, now),
+          ),
+        )
+        .returning({ clerkUserId: mt5OutboundPairingsTable.clerkUserId });
+      if (!pairing) return undefined;
+      const [created] = await tx
+        .insert(mt5OutboundDevicesTable)
+        .values({
+          id: device.id,
+          clerkUserId: pairing.clerkUserId,
+          tokenHash: device.tokenHash,
+          status: "paired",
+          pairedAt: device.pairedAt,
+        })
+        .returning();
+      if (!created) return undefined;
+      return toDeviceRecord(created);
+    });
+  }
+
+  async getDevice(deviceId: string): Promise<OutboundDeviceRecord | undefined> {
+    const [device] = await db
+      .select()
+      .from(mt5OutboundDevicesTable)
+      .where(eq(mt5OutboundDevicesTable.id, deviceId));
+    return device ? toDeviceRecord(device) : undefined;
+  }
+
+  async enqueue(
+    deviceId: string,
+    path: string,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<OutboundCommand> {
+    await db
+      .update(mt5OutboundCommandsTable)
+      .set({ status: "expired" })
+      .where(
+        and(
+          lte(mt5OutboundCommandsTable.expiresAt, now),
+          or(
+            eq(mt5OutboundCommandsTable.status, "queued"),
+            eq(mt5OutboundCommandsTable.status, "claimed"),
+          ),
+        ),
+      );
+    const retentionCutoff = new Date(now.getTime() - 60 * 60 * 1_000);
+    await db
+      .delete(mt5OutboundCommandsTable)
+      .where(
+        and(
+          lt(mt5OutboundCommandsTable.createdAt, retentionCutoff),
+          or(
+            eq(mt5OutboundCommandsTable.status, "completed"),
+            eq(mt5OutboundCommandsTable.status, "expired"),
+          ),
+        ),
+      );
+    const [device] = await db
+      .select({ id: mt5OutboundDevicesTable.id })
+      .from(mt5OutboundDevicesTable)
+      .where(
+        and(
+          eq(mt5OutboundDevicesTable.id, deviceId),
+          eq(mt5OutboundDevicesTable.status, "paired"),
+        ),
+      );
+    if (!device) throw new Error("Configured outbound MT5 device is not paired.");
+    const [command] = await db
+      .insert(mt5OutboundCommandsTable)
+      .values({
+        id: crypto.randomUUID(),
+        deviceId,
+        path,
+        status: "queued",
+        expiresAt,
+        createdAt: now,
+      })
+      .returning();
+    return { id: command.id, path: command.path, expiresAt: command.expiresAt };
+  }
+
+  async claimNext(deviceId: string, now: Date): Promise<OutboundCommand | undefined> {
+    return db.transaction(async (tx) => {
+      await tx
+        .update(mt5OutboundCommandsTable)
+        .set({ status: "expired" })
+        .where(
+          and(
+            eq(mt5OutboundCommandsTable.deviceId, deviceId),
+            eq(mt5OutboundCommandsTable.status, "queued"),
+            lte(mt5OutboundCommandsTable.expiresAt, now),
+          ),
+        );
+      const [command] = await tx
+        .select()
+        .from(mt5OutboundCommandsTable)
+        .where(
+          and(
+            eq(mt5OutboundCommandsTable.deviceId, deviceId),
+            eq(mt5OutboundCommandsTable.status, "queued"),
+            gt(mt5OutboundCommandsTable.expiresAt, now),
+          ),
+        )
+        .orderBy(asc(mt5OutboundCommandsTable.createdAt))
+        .limit(1)
+        .for("update", { skipLocked: true });
+      await tx
+        .update(mt5OutboundDevicesTable)
+        .set({ lastSeenAt: now })
+        .where(eq(mt5OutboundDevicesTable.id, deviceId));
+      if (!command) return undefined;
+      const [claimed] = await tx
+        .update(mt5OutboundCommandsTable)
+        .set({ status: "claimed", claimedAt: now })
+        .where(
+          and(
+            eq(mt5OutboundCommandsTable.id, command.id),
+            eq(mt5OutboundCommandsTable.status, "queued"),
+          ),
+        )
+        .returning();
+      return claimed
+        ? { id: claimed.id, path: claimed.path, expiresAt: claimed.expiresAt }
+        : undefined;
+    });
+  }
+
+  async complete(
+    deviceId: string,
+    commandId: string,
+    statusCode: number,
+    body: unknown,
+    now: Date,
+  ): Promise<"completed" | "expired" | "not-claimed" | "account-changed"> {
+    return db.transaction(async (tx) => {
+      const [command] = await tx
+        .select()
+        .from(mt5OutboundCommandsTable)
+        .where(
+          and(
+            eq(mt5OutboundCommandsTable.id, commandId),
+            eq(mt5OutboundCommandsTable.deviceId, deviceId),
+          ),
+        )
+        .for("update");
+      if (!command) return "not-claimed";
+      if (command.expiresAt <= now) return "expired";
+      if (command.status !== "claimed") return "not-claimed";
+
+      const accountId = readAccountIdentity(command.path, statusCode, body);
+      if (accountId) {
+        const [device] = await tx
+          .select()
+          .from(mt5OutboundDevicesTable)
+          .where(eq(mt5OutboundDevicesTable.id, deviceId))
+          .for("update");
+        if (!device) return "not-claimed";
+        if (device.lastAccountId && device.lastAccountId !== accountId) {
+          return "account-changed";
+        }
+        if (!device.lastAccountId) {
+          await tx
+            .update(mt5OutboundDevicesTable)
+            .set({ lastAccountId: accountId })
+            .where(eq(mt5OutboundDevicesTable.id, deviceId));
+        }
+      }
+
+      await tx
+        .update(mt5OutboundCommandsTable)
+        .set({
+          status: "completed",
+          responseStatusCode: statusCode,
+          responseBody: body,
+          completedAt: now,
+        })
+        .where(eq(mt5OutboundCommandsTable.id, commandId));
+      return "completed";
+    });
+  }
+
+  async getCommand(commandId: string): Promise<OutboundCommandRecord | undefined> {
+    const [command] = await db
+      .select()
+      .from(mt5OutboundCommandsTable)
+      .where(eq(mt5OutboundCommandsTable.id, commandId));
+    return command
+      ? {
+          id: command.id,
+          deviceId: command.deviceId,
+          path: command.path,
+          status: command.status as OutboundCommandRecord["status"],
+          statusCode: command.responseStatusCode ?? undefined,
+          body: command.responseBody ?? undefined,
+          expiresAt: command.expiresAt,
+        }
+      : undefined;
+  }
+
+  async expireCommand(commandId: string, now: Date): Promise<void> {
+    await db
+      .update(mt5OutboundCommandsTable)
+      .set({ status: "expired", expiresAt: now })
+      .where(
+        and(
+          eq(mt5OutboundCommandsTable.id, commandId),
+          or(
+            eq(mt5OutboundCommandsTable.status, "queued"),
+            eq(mt5OutboundCommandsTable.status, "claimed"),
+          ),
+        ),
+      );
+  }
+}
+
+function readAccountIdentity(path: string, statusCode: number, body: unknown): string | undefined {
+  if (path.split("?")[0] !== "account" || statusCode < 200 || statusCode >= 300) {
+    return undefined;
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return undefined;
+  const record = body as Record<string, unknown>;
+  const account = record["account"];
+  const accountRecord =
+    account && typeof account === "object" && !Array.isArray(account)
+      ? account as Record<string, unknown>
+      : record;
+  const externalAccountId = accountRecord["externalAccountId"];
+  return typeof externalAccountId === "string" &&
+    externalAccountId.length > 0 &&
+    externalAccountId.length <= 128
+    ? externalAccountId
+    : undefined;
+}
+
+function toDeviceRecord(device: typeof mt5OutboundDevicesTable.$inferSelect): OutboundDeviceRecord {
+  return {
+    deviceId: device.id,
+    clerkUserId: device.clerkUserId,
+    tokenHash: device.tokenHash,
+    status: device.status,
+    pairedAt: device.pairedAt,
+    lastSeenAt: device.lastSeenAt,
+    lastAccountId: device.lastAccountId,
+  };
+}
+
+export const mt5OutboundStore = new PostgresMt5OutboundStore();

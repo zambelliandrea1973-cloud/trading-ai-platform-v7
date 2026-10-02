@@ -60,3 +60,20 @@ inputs separately.
 `WAIT_DATA` with a reason. `fetchJson` receives only the exact configured
 endpoint; the caller controls transport/authentication and must not configure
 the adapter until license and feed verification are established.
+
+## NYSE calendar boundaries
+
+The built-in NYSE calendar supports 2000–2027. Its Independence Day early-close
+rule applies only to a weekday July 3 session that is not itself a full-day
+holiday; it does not infer a half-day on the weekday before the observed
+holiday. This keeps July 2, 2026 and July 2, 2027 regular sessions, while
+observed Independence Day closes July 3, 2026 and July 5, 2027. July 3, 2025
+is a half-day. The January 9, 2025 National Day of Mourning for President
+Jimmy Carter is an exceptional NYSE closure and is skipped when resolving the
+previous session.
+
+These rules follow NYSE's published [holiday and trading-hours calendar](https://www.nyse.com/markets/hours-calendars)
+and official [2025 yearly trading calendar](https://www.nyse.com/publicdocs/ICE_NYSE_2025_Yearly_Trading_Calendar.pdf),
+which identifies the July 3 early close. NYSE Regulation's [January 2, 2025
+National Day of Mourning memo](https://www.nyse.com/publicdocs/nyse/markets/arca-options/rule-interpretations/2025/National_Day_of_Mourning_20250102.pdf)
+documents the January 9 market closure.

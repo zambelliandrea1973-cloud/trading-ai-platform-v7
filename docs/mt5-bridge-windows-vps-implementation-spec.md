@@ -3,8 +3,9 @@
 **Status: local read-only implementation, not deployed or broker-verified.**
 `tools/mt5-readonly-bridge/bridge.py` implements the local read endpoints with
 standard-library tests against a fake terminal. It has no order endpoints.
-The Windows-side transport, installer and actual Axi DEMO validation remain
-incomplete. The temporary Cloudflare launcher was withdrawn before delivery:
+The outbound transport and Windows launchers now accompany the bridge;
+actual Windows installation and Axi DEMO validation remain incomplete.
+See `docs/mt5-outbound-contract.md`. The temporary Cloudflare launcher was withdrawn before delivery:
 the required connection must retain its configuration across PC restarts.
 Do not claim platform connectivity or verified native history from these tests.
 

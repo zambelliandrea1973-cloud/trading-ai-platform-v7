@@ -1,5 +1,6 @@
 import { mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
 import type { NormalizedM1Candle, NormalizedQuote } from "./broker/contract";
+import { completedM1Window } from "./broker/completed-m1-window";
 import { getNewsSnapshot } from "../routes/trading";
 import type { FundamentalInput } from "./fundamentalBrain";
 import type { MasterDecisionInput } from "./masterDecisionEngine";
@@ -8,6 +9,7 @@ import {
   fetchBlsReleaseCalendar,
   fetchFederalReserveCalendar,
   fetchJsonGateway,
+  fetchSecPublicFundamentals,
   ProviderFetchError,
   selectFiveBrainsProvider,
 } from "./fiveBrainsFeedProviders";
@@ -49,6 +51,12 @@ type BrokerReader = Pick<typeof mt5BridgeAdapter, "getM1Candles" | "getQuotes" |
 const remoteCache = new Map<string, { at: number; value: RemoteFeed | null; error?: string; health?: FeedHealth }>();
 const activeSymbols = new Set<string>();
 const REFRESH_MS = 60_000;
+const SEC_FUNDAMENTALS_FRESHNESS_MS = 120 * 24 * 60 * 60_000;
+const remoteCacheKey = (
+  kind: "macroCalendar" | "fundamentals",
+  symbol: string,
+  provider: ReturnType<typeof selectFiveBrainsProvider>,
+) => `${kind}:${provider.providerId}:${provider.sourceUrl ?? "none"}:${symbol}`;
 const trustedUrl = (value: string) => {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash
@@ -72,7 +80,8 @@ async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, no
   error?: string;
   health?: FeedHealth;
 }> {
-  const key = `${kind}:${symbol}`;
+  const provider = selectFiveBrainsProvider(kind);
+  const key = remoteCacheKey(kind, symbol, provider);
   const cached = remoteCache.get(key);
   if (cached && now - cached.at < REFRESH_MS) return cached;
   if (kind === "fundamentals" && isIndexLikeInstrument(symbol)) {
@@ -84,7 +93,6 @@ async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, no
     remoteCache.set(key, { at: now, ...result });
     return result;
   }
-  const provider = selectFiveBrainsProvider(kind);
   try {
     let item: RemoteFeed;
     if (kind === "macroCalendar" && provider.mode === "public" && provider.providerId === "federal-reserve-calendar") {
@@ -93,6 +101,8 @@ async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, no
     } else if (kind === "macroCalendar" && provider.mode === "public" && provider.providerId === "bls-release-calendar") {
       const calendar = await fetchBlsReleaseCalendar(now);
       item = { symbol, observedAt: calendar.observedAt, sourceUrl: calendar.sourceUrl, events: calendar.events };
+    } else if (kind === "fundamentals" && provider.mode === "public" && provider.providerId === "sec-edgar-companyfacts") {
+      item = await fetchSecPublicFundamentals(symbol, now);
     } else if (provider.mode === "gateway") {
       const { payload, endpoint } = await fetchJsonGateway(kind, symbol);
       if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -133,33 +143,41 @@ export function getFiveBrainsFeedReadiness(
 ): FiveBrainsProviderReadiness {
   const macroProvider = selectFiveBrainsProvider("macroCalendar");
   const fundamentalProvider = selectFiveBrainsProvider("fundamentals");
-  const cachedFor = (kind: "macroCalendar" | "fundamentals") => {
-    if (symbol) return remoteCache.get(`${kind}:${symbol}`);
+  const cachedFor = (provider: ReturnType<typeof selectFiveBrainsProvider>) => {
+    const kind = provider.kind;
+    if (symbol) return remoteCache.get(remoteCacheKey(kind, symbol, provider));
     return [...remoteCache.entries()]
-      .filter(([key]) => key.startsWith(`${kind}:`))
+      .filter(([key]) => key.startsWith(`${kind}:${provider.providerId}:${provider.sourceUrl ?? "none"}:`))
       .sort((a, b) => b[1].at - a[1].at)[0]?.[1];
   };
   const toReadiness = (provider: ReturnType<typeof selectFiveBrainsProvider>) => {
     const notApplicable = provider.kind === "fundamentals" && !!symbol && isIndexLikeInstrument(symbol);
-    const cached = cachedFor(provider.kind);
+    const cached = cachedFor(provider);
+    const freshnessMs = provider.providerId === "sec-edgar-companyfacts"
+      ? SEC_FUNDAMENTALS_FRESHNESS_MS
+      : 7 * 24 * 60 * 60_000;
     const evidence = cached?.value
       ? currentEvidence(provider.providerId, new Date(now).toISOString(), cached.value.observedAt,
-        provider.kind === "macroCalendar" ? 24 * 60 * 60_000 : 7 * 24 * 60 * 60_000, now)
+        provider.kind === "macroCalendar" ? 24 * 60 * 60_000 : freshnessMs, now, cached.value.sourceUrl)
       : null;
+    const cachedDetail = typeof cached?.value?.detail === "string" ? cached.value.detail : null;
     return {
       providerId: provider.providerId,
       displayName: provider.displayName,
       configured: provider.configured,
       ...(symbol ? { applicable: !notApplicable } : {}),
       authenticationConfigured: provider.authenticationConfigured,
-      sourceUrl: provider.sourceUrl,
+      sourceUrl: evidence?.sourceUrl ?? cached?.value?.sourceUrl ?? provider.sourceUrl,
       health: notApplicable ? "UNAVAILABLE" as const
         : evidence?.health ?? cached?.health ?? (provider.configured ? "NOT_CHECKED" as const : "UNAVAILABLE" as const),
       ...(cached ? { checkedAt: new Date(cached.at).toISOString(), observedAt: cached.value?.observedAt ?? null } : {}),
       detail: notApplicable ? "Company-style EPS and fundamentals do not describe this ETF or index/CFD; no metrics are requested or synthesized."
         : cached?.error ?? (evidence?.health === "STALE"
-          ? "The last publisher observation is outside the unchanged source freshness policy."
-          : provider.detail),
+          ? cachedDetail ?? "The last filing is outside the source freshness policy."
+          : cachedDetail
+            ?? (provider.configured && !cached
+              ? `Configured, but no source fetch has completed yet. ${provider.detail}`
+              : provider.detail)),
     };
   };
   const requestScoped = (providerId: string, displayName: string, detail: string) => ({
@@ -191,7 +209,8 @@ export function getFiveBrainsFeedReadiness(
 // Refresh public source data independently of requests. The account and broker reads remain request-scoped.
 const refreshTimer = setInterval(() => {
   for (const symbol of activeSymbols) for (const kind of ["macroCalendar", "fundamentals"] as const) {
-    remoteCache.delete(`${kind}:${symbol}`);
+    const provider = selectFiveBrainsProvider(kind);
+    remoteCache.delete(remoteCacheKey(kind, symbol, provider));
     void remote(kind, symbol, Date.now()).catch((error: unknown) => logger.warn({ error }, "Five Brains feed refresh failed"));
   }
 }, REFRESH_MS);
@@ -251,22 +270,21 @@ export async function collectFiveBrainsFeeds(
   const evidence = {} as Record<FeedName, FeedEvidence>;
   const input: MasterDecisionInput = { horizon, technical: {}, macroNews: {} };
   let market: FeedSnapshot["market"] = null;
-  const from = new Date(now - 24 * 60 * 60_000).toISOString();
-  const to = new Date(now).toISOString();
+  const { from, to } = completedM1Window(now);
   const startOfUtcDay = new Date(now);
   startOfUtcDay.setUTCHours(0, 0, 0, 0);
   const [brokerData, macro, fundamentals, news] = await Promise.all([
     Promise.allSettled([broker.getM1Candles({ accountId, symbol, from, to, limit: 1500 }),
       broker.getM1Candles({ accountId, symbol: comparisonSymbol, from, to, limit: 1500 }),
       broker.getQuotes([symbol]), broker.getAccountSnapshot(), broker.getPositions(),
-      broker.getHistory(startOfUtcDay.toISOString(), to), broker.getStatus()]),
+      broker.getHistory(startOfUtcDay.toISOString(), checkedAt), broker.getStatus()]),
     remote("macroCalendar", symbol, now), remote("fundamentals", symbol, now),
     newsReader("en").catch(() => null),
   ]);
   const [candlesResult, comparisonResult, quotesResult, accountResult, positionsResult, historyResult, statusResult] = brokerData;
   const candles = candlesResult.status === "fulfilled" ? candlesResult.value : [];
   const comparison = comparisonResult.status === "fulfilled" ? comparisonResult.value : [];
-  const validHistory = validCandles(candles, symbol, now - 24 * 60 * 60_000, now);
+  const validHistory = validCandles(candles, symbol, Date.parse(from), Date.parse(to));
   evidence.technical = validHistory ? currentEvidence("MT5_NATIVE_M1", checkedAt, candles.at(-1)!.timestamp, 15 * 60_000, now) :
     unavailable("MT5_NATIVE_M1", checkedAt, "Insufficient or invalid native M1 history");
   if (evidence.technical.health === "OK") {
@@ -282,7 +300,7 @@ export async function collectFiveBrainsFeeds(
     evidence.technical = unavailable("MT5_QUOTE", checkedAt, "Fresh executable bid/ask missing");
     input.technical = {};
   }
-  const corr = validHistory && validCandles(comparison, comparisonSymbol, now - 24 * 60 * 60_000, now)
+  const corr = validHistory && validCandles(comparison, comparisonSymbol, Date.parse(from), Date.parse(to))
     ? correlation(candles, comparison) : null;
   evidence.statistical = corr === null ? unavailable("MT5_NATIVE_M1", checkedAt, "Insufficient validated continuous aligned comparison history") :
     currentEvidence("MT5_NATIVE_M1", checkedAt, corr.observedAt, 15 * 60_000, now);
@@ -319,7 +337,8 @@ export async function collectFiveBrainsFeeds(
   const numericMetrics = ["epsTtm", "epsForward", "expectedEpsGrowthPct", "revenueGrowthPct", "operatingMarginPct", "roePct", "debtToEquity", "sectorPeMedian"];
   const indexLikeInstrument = isIndexLikeInstrument(symbol);
   const validMetrics = !indexLikeInstrument && metrics && typeof metrics === "object" && !Array.isArray(metrics) &&
-    numericMetrics.some((key) => validPrice((metrics as Record<string, unknown>)[key])) &&
+    numericMetrics.some((key) => typeof (metrics as Record<string, unknown>)[key] === "number"
+      && Number.isFinite((metrics as Record<string, number>)[key])) &&
     numericMetrics.every((key) => (metrics as Record<string, unknown>)[key] == null || typeof (metrics as Record<string, unknown>)[key] === "number"
       && Number.isFinite((metrics as Record<string, number>)[key]));
   evidence.fundamentals = indexLikeInstrument
@@ -327,7 +346,10 @@ export async function collectFiveBrainsFeeds(
       health: "UNAVAILABLE", detail: "Company EPS, revenue and margin fields do not describe an ETF or index/CFD; no constituent aggregate is inferred.",
       ...(fundamentals.value?.sourceUrl ? { sourceUrl: fundamentals.value.sourceUrl } : {}) }
     : fundamentals.value
-      ? { ...currentEvidence(fundamentalProvider.providerId, checkedAt, fundamentals.value.observedAt, 7 * 24 * 60 * 60_000, now, fundamentals.value.sourceUrl),
+      ? { ...currentEvidence(fundamentalProvider.providerId, checkedAt, fundamentals.value.observedAt,
+        fundamentalProvider.providerId === "sec-edgar-companyfacts" ? SEC_FUNDAMENTALS_FRESHNESS_MS : 7 * 24 * 60 * 60_000,
+        now, fundamentals.value.sourceUrl),
+        ...(typeof fundamentals.value.detail === "string" ? { detail: fundamentals.value.detail } : {}),
         ...(!validMetrics ? { health: "INVALID" as const } : {}) }
       : { source: fundamentalProvider.providerId, checkedAt, observedAt: null, health: fundamentals.health ?? "UNAVAILABLE",
         detail: fundamentals.error ?? "No compatible verified fundamentals provider is configured." };

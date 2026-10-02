@@ -3,6 +3,8 @@ import http.client
 import json
 import threading
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import bridge
 
@@ -272,6 +274,57 @@ class BridgeHTTPTests(unittest.TestCase):
         self.assertEqual(self.mt5.init_calls, [self.config["terminal_path"]])
         self.assertEqual(self.mt5.shutdown_calls, 1)
 
+
+    def test_current_collector_window_returns_only_completed_native_m1(self):
+        fixtures = json.loads(
+            Path(__file__).with_name("test-fixtures").joinpath("current-window.json").read_text()
+        )
+        for window in fixtures:
+            with self.subTest(now=window["now"]):
+                start = dt.datetime.fromisoformat(window["from"].replace("Z", "+00:00"))
+                now = dt.datetime.fromisoformat(window["now"].replace("Z", "+00:00"))
+                self.mt5.rates = [
+                    sample_rate((start + dt.timedelta(minutes=index)).isoformat())
+                    for index in range(1441)
+                ]
+                with mock.patch.object(bridge, "utc_now", return_value=now):
+                    status, payload = self.request(
+                        "/api/rates?accountId=12345&normalizedSymbol=US500"
+                        "&symbol=US500.cash&timeframe=M1"
+                        f"&from={window['from']}&to={window['to']}"
+                    )
+                self.assertEqual(status, 200, payload)
+                self.assertEqual(len(payload["candles"]), 1440)
+                self.assertEqual(payload["candles"][-1]["timestamp"], window["to"])
+                self.assertLess(len(json.dumps(payload).encode()), 2 * 1024 * 1024)
+                self.assertEqual(payload["provenance"]["source"], "mt5-terminal")
+
+    def test_completed_bar_proves_between_minute_upper_boundary(self):
+        self.mt5.rates = [
+            sample_rate("2026-10-02T14:29:00Z"), sample_rate("2026-10-02T14:30:00Z")
+        ]
+        now = dt.datetime(2026, 10, 2, 14, 32, tzinfo=dt.timezone.utc)
+        with mock.patch.object(bridge, "utc_now", return_value=now):
+            status, payload = self.request(
+                "/api/rates?accountId=12345&normalizedSymbol=US500"
+                "&symbol=US500.cash&timeframe=M1"
+                "&from=2026-10-02T14:29:00Z&to=2026-10-02T14:30:25Z"
+            )
+        self.assertEqual(status, 200, payload)
+        self.assertEqual(len(payload["candles"]), 2)
+
+    def test_forming_bar_cannot_prove_current_upper_boundary(self):
+        self.mt5.rates = [
+            sample_rate("2026-10-02T14:29:00Z"), sample_rate("2026-10-02T14:30:00Z")
+        ]
+        now = dt.datetime(2026, 10, 2, 14, 30, 25, tzinfo=dt.timezone.utc)
+        with mock.patch.object(bridge, "utc_now", return_value=now):
+            status, payload = self.request(
+                "/api/rates?accountId=12345&normalizedSymbol=US500"
+                "&symbol=US500.cash&timeframe=M1"
+                "&from=2026-10-02T14:29:00Z&to=2026-10-02T14:30:25Z"
+            )
+        self.assertEqual(status, 503, payload)
 
 if __name__ == "__main__":
     unittest.main()

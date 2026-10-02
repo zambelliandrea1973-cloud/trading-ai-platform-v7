@@ -33,6 +33,11 @@ import {
   type BridgeAuditStore,
   type BrokerDataStatusSnapshot,
 } from "./audit-store";
+import {
+  Mt5OutboundService,
+  OutboundRequestError,
+} from "./outbound-store";
+import { mt5OutboundStore } from "./outbound-postgres-store";
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 const DEFAULT_HEARTBEAT_TTL_MS = 30_000;
@@ -49,6 +54,7 @@ export interface Mt5BridgeAdapterOptions {
   auditStore?: BridgeAuditStore;
   /** Defaults closed. Must re-read and approve current server-side strategy settings. */
   demoOrderAuthorizer?: DemoOrderAuthorizer;
+  outboundTransport?: Pick<Mt5OutboundService, "request">;
 }
 
 interface BridgeConfig {
@@ -83,6 +89,10 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
   private readonly now: () => Date;
   private readonly auditStore: BridgeAuditStore;
   private readonly demoOrderAuthorizer?: DemoOrderAuthorizer;
+  private readonly outboundConfig:
+    | { deviceId: string; timeoutMs: number; heartbeatTtlMs: number }
+    | undefined;
+  private readonly outboundTransport: Pick<Mt5OutboundService, "request">;
   private lastHeartbeatAt: string | undefined;
   private lastHealthCheckAt: string | undefined;
   private bridgeVersion: string | undefined;
@@ -103,6 +113,39 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     this.now = options.now ?? (() => new Date());
     this.auditStore = options.auditStore ?? bridgeAuditStore;
     this.demoOrderAuthorizer = options.demoOrderAuthorizer;
+
+    const transport = env["MT5_BRIDGE_TRANSPORT"];
+    if (transport === "outbound") {
+      const deviceId = env["MT5_OUTBOUND_DEVICE_ID"]?.trim();
+      if (!deviceId) {
+        this.configurationError =
+          "Outbound MT5 transport requires MT5_OUTBOUND_DEVICE_ID.";
+        this.config = undefined;
+        this.outboundConfig = undefined;
+        this.outboundTransport =
+          options.outboundTransport ?? new Mt5OutboundService(mt5OutboundStore);
+        return;
+      }
+      this.config = undefined;
+      this.configurationError = undefined;
+      this.outboundConfig = {
+        deviceId,
+        timeoutMs: Math.min(
+          parsePositiveInteger(env["MT5_BRIDGE_TIMEOUT_MS"], DEFAULT_TIMEOUT_MS),
+          10_000,
+        ),
+        heartbeatTtlMs: parsePositiveInteger(
+          env["MT5_BRIDGE_HEARTBEAT_TTL_MS"],
+          DEFAULT_HEARTBEAT_TTL_MS,
+        ),
+      };
+      this.outboundTransport =
+        options.outboundTransport ?? new Mt5OutboundService(mt5OutboundStore);
+      return;
+    }
+    this.outboundConfig = undefined;
+    this.outboundTransport =
+      options.outboundTransport ?? new Mt5OutboundService(mt5OutboundStore);
 
     const bridgeUrl = env["MT5_BRIDGE_URL"];
     const apiKey = env["MT5_BRIDGE_API_KEY"];
@@ -164,7 +207,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     if (this.configurationError) {
       return this.status("blocked", this.configurationError);
     }
-    if (!this.config) {
+    if (!this.config && !this.outboundConfig) {
       return this.status(
         "disconnected",
         "Axi/MT5 bridge is not configured. Paper mode remains active.",
@@ -437,6 +480,11 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     brokerConfirmed: true;
     serverStopLossConfirmed: true;
   }> {
+    if (this.outboundConfig) {
+      throw new BrokerUnavailableError(
+        "Outbound MT5 transport is read-only; broker order execution is disabled.",
+      );
+    }
     if (!this.demoOrderAuthorizer) {
       throw new BrokerUnavailableError(
         "DEMO execution is not enabled: server-side guide/settings authorization is not configured.",
@@ -610,10 +658,15 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
   }
 
   isConfigured(): boolean {
-    return Boolean(this.config && !this.configurationError);
+    return Boolean((this.config || this.outboundConfig) && !this.configurationError);
   }
 
   isHeartbeatFresh(): boolean {
+    if (this.outboundConfig) {
+      if (!this.lastHealthCheckAt) return false;
+      const age = this.now().getTime() - Date.parse(this.lastHealthCheckAt);
+      return age >= -MAX_FUTURE_CLOCK_SKEW_MS && age <= this.outboundConfig.heartbeatTtlMs;
+    }
     if (!this.lastHeartbeatAt || !this.config) return false;
     const age = this.now().getTime() - Date.parse(this.lastHeartbeatAt);
     return age >= -MAX_FUTURE_CLOCK_SKEW_MS && age <= this.config.heartbeatTtlMs;
@@ -659,7 +712,25 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
       throw new BrokerUnavailableError(this.configurationError);
     }
     if (!this.config) {
-      throw new BrokerUnavailableError("MT5 bridge is not configured.");
+      if (!this.outboundConfig) {
+        throw new BrokerUnavailableError("MT5 bridge is not configured.");
+      }
+      try {
+        return (await this.outboundTransport.request(
+          this.outboundConfig.deviceId,
+          path,
+          this.outboundConfig.timeoutMs,
+        )) as T;
+      } catch (error) {
+        if (error instanceof OutboundRequestError && error.statusCode === 400) {
+          throw new BrokerProtocolError(error.message);
+        }
+        throw new BrokerUnavailableError(
+          error instanceof OutboundRequestError
+            ? error.message
+            : "Outbound MT5 bridge request failed.",
+        );
+      }
     }
 
     const endpoint = new URL(path, this.config.url);
@@ -711,6 +782,11 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
   }
 
   private async postDemoOrder(body: Record<string, unknown>): Promise<unknown> {
+    if (this.outboundConfig) {
+      throw new BrokerUnavailableError(
+        "Outbound MT5 transport is read-only; order requests are not dispatched.",
+      );
+    }
     if (this.configurationError) throw new BrokerUnavailableError(this.configurationError);
     if (!this.config) throw new BrokerUnavailableError("MT5 bridge is not configured.");
     const endpoint = new URL("demo/orders", this.config.url);

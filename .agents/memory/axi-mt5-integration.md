@@ -45,11 +45,17 @@ The stable bridge must support changing networks, providers and public IP addres
 
 **How to apply:** Design the new outbound transport around authenticated device identity rather than a fixed residential IP. Do not weaken the existing inbound heartbeat IP allowlist to retrofit this requirement.
 
-The MT5 heartbeat is machine-to-machine traffic: it may bypass the user session only when its dedicated bridge key and source-IP allowlist both pass. Every broker read remains behind the user session, with additional read-key/IP controls where defined.
+The legacy MT5 heartbeat may bypass the user session only when its dedicated bridge key and source-IP allowlist both pass. A stable outbound transport has separate, pairing-derived device authentication for enrollment and read-command polling/results; it does not bypass authentication on user-facing broker reads.
 
-**Why:** A Windows/VPS bridge cannot carry a browser Clerk session, but widening the bypass to broker reads would expose account and market data.
+**Why:** A Windows/VPS bridge cannot carry a browser Clerk session. Changing networks rules out a residential-IP identity for outbound clients, but widening a bypass to unauthenticated broker reads would expose account and market data.
 
-**How to apply:** Keep the heartbeat as the sole pre-session broker endpoint. Mount status, quotes, account, positions, and history after user authentication; test the production route order, not only isolated routers.
+**How to apply:** Leave the legacy heartbeat's IP checks intact. Only the dedicated authenticated device transport runs before the browser-session guard. Mount pairing-code creation, owner status and ordinary broker reads after user authentication; test route order, not only isolated routers.
+
+Use durable request/result storage for the outbound bridge rather than assuming a persistent socket or a single server process.
+
+**Why:** The platform's hosting can replace or scale API workers while the Windows client is connected; process-local queues would lose the association between a requested read and its result.
+
+**How to apply:** Enrollment and read results must survive process replacement. Reconnect must retain the device identity, enforce command expiry and reject result replay. This does not authorize broker orders.
 
 SCALP, INTRADAY, and SWING may have independent OFF/DEMO selections, but they share one account-wide risk budget and one per-symbol ownership lock. LIVE cannot be enabled through configuration alone.
 

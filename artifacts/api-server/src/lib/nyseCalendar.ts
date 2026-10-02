@@ -25,6 +25,7 @@ const EXCEPTIONAL_CLOSURES = new Set([
   "2007-01-02",
   "2012-10-29", "2012-10-30",
   "2018-12-05",
+  "2025-01-09",
 ]);
 
 export function getNyseSession(date: string): NyseCalendarResult {
@@ -153,8 +154,7 @@ function halfDayReasonFor(date: string): string | undefined {
   if (date === addDays(nthWeekday(year, 11, 4, 4), 1)) {
     return "Day after Thanksgiving early close.";
   }
-  const independence = observedFixedHoliday(year, 7, 4, true);
-  if (date === previousWeekday(independence)) return "NYSE early close before Independence Day.";
+  if (date === `${year}-07-03` && !isWeekend(date)) return "NYSE early close before Independence Day.";
   if (date === `${year}-12-24` && !isWeekend(date)) return "Christmas Eve early close.";
   return undefined;
 }
@@ -197,12 +197,6 @@ function easterDate(year: number, offsetDays: number): string {
   const day = ((h + l - 7 * m + 114) % 31) + 1;
   const date = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   return addDays(date, offsetDays);
-}
-
-function previousWeekday(date: string): string {
-  let prior = addDays(date, -1);
-  while (isWeekend(prior)) prior = addDays(prior, -1);
-  return prior;
 }
 
 function newYorkTimeToUtc(date: string, time: string): string | undefined {

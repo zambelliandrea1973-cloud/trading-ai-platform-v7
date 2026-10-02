@@ -632,6 +632,100 @@ export interface Mt5BridgeHeartbeat {
   heartbeatAt: string;
 }
 
+export interface Mt5OutboundPairing {
+  pairingCode: string;
+  expiresAt: string;
+}
+
+export type Mt5OutboundDeviceStatusStatus = typeof Mt5OutboundDeviceStatusStatus[keyof typeof Mt5OutboundDeviceStatusStatus];
+
+
+export const Mt5OutboundDeviceStatusStatus = {
+  paired: 'paired',
+  revoked: 'revoked',
+} as const;
+
+export interface Mt5OutboundDeviceStatus {
+  deviceId: string;
+  status: Mt5OutboundDeviceStatusStatus;
+  pairedAt: string;
+  /** @nullable */
+  lastSeenAt: string | null;
+  /** @nullable */
+  lastAccountId: string | null;
+}
+
+export interface Mt5OutboundDeviceStatusList {
+  devices: Mt5OutboundDeviceStatus[];
+}
+
+export interface Mt5OutboundEnrollInput {
+  /**
+     * @minLength 40
+     * @maxLength 64
+     */
+  pairingCode: string;
+}
+
+export interface Mt5OutboundEnrollResult {
+  deviceId: string;
+  token: string;
+}
+
+export interface Mt5OutboundDeviceInput {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  deviceId: string;
+}
+
+export interface Mt5OutboundCommand {
+  id: string;
+  /** @maxLength 1536 */
+  path: string;
+  expiresAt: string;
+}
+
+export type Mt5OutboundCommandStatus = typeof Mt5OutboundCommandStatus[keyof typeof Mt5OutboundCommandStatus];
+
+
+export const Mt5OutboundCommandStatus = {
+  queued: 'queued',
+  claimed: 'claimed',
+  completed: 'completed',
+  expired: 'expired',
+} as const;
+
+export interface Mt5OutboundPollResult {
+  /** @maxItems 1 */
+  commands: Mt5OutboundCommand[];
+}
+
+export interface Mt5OutboundResultInput {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  deviceId: string;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  commandId: string;
+  /**
+     * @minimum 100
+     * @maximum 599
+     */
+  statusCode: number;
+  body: unknown;
+}
+
+export const Mt5OutboundResultAckValue = {
+  accepted: true,
+} as const;
+export type Mt5OutboundResultAck = typeof Mt5OutboundResultAckValue;
+
 /**
  * Missing or invalid broker read key
  */

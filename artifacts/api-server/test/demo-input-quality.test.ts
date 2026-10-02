@@ -236,9 +236,37 @@ test("NYSE calendar resolves observed holidays, exceptional closures, half-days 
   assert.equal(observedNewYear.state === "READY" ? observedNewYear.session.kind : "WAIT_DATA", "CLOSED");
   const closure = getNyseSession("2012-10-29");
   assert.equal(closure.state === "READY" ? closure.session.reason : undefined, "NYSE exceptional closure.");
-  const halfDay = getNyseSession("2027-07-02");
-  assert.equal(halfDay.state === "READY" ? halfDay.session.kind : "WAIT_DATA", "HALF_DAY");
-  assert.equal(halfDay.state === "READY" ? halfDay.session.closeAt : undefined, "2027-07-02T17:00:00.000Z");
+  const carterMourning = getNyseSession("2025-01-09");
+  assert.equal(carterMourning.state === "READY" ? carterMourning.session.kind : "WAIT_DATA", "CLOSED");
+  const afterCarterMourning = resolveNyseSessions("2025-01-10");
+  assert.equal(afterCarterMourning.state === "READY" ? afterCarterMourning.previous.date : undefined, "2025-01-08");
+
+  const independenceEve2025 = getNyseSession("2025-07-03");
+  assert.equal(independenceEve2025.state === "READY" ? independenceEve2025.session.kind : "WAIT_DATA", "HALF_DAY");
+  const afterIndependence2025 = resolveNyseSessions("2025-07-07");
+  assert.equal(afterIndependence2025.state === "READY" ? afterIndependence2025.previous.date : undefined, "2025-07-03");
+  assert.equal(afterIndependence2025.state === "READY" ? afterIndependence2025.previous.kind : undefined, "HALF_DAY");
+
+  const julySecond2026 = getNyseSession("2026-07-02");
+  const julyThird2026 = getNyseSession("2026-07-03");
+  assert.equal(julySecond2026.state === "READY" ? julySecond2026.session.kind : "WAIT_DATA", "REGULAR");
+  assert.equal(julyThird2026.state === "READY" ? julyThird2026.session.kind : "WAIT_DATA", "CLOSED");
+  const sessionBeforeIndependence2026 = resolveNyseSessions("2026-07-02");
+  assert.equal(sessionBeforeIndependence2026.state === "READY" ? sessionBeforeIndependence2026.current.kind : "WAIT_DATA", "REGULAR");
+  assert.equal(sessionBeforeIndependence2026.state === "READY" ? sessionBeforeIndependence2026.previous.date : undefined, "2026-07-01");
+  const afterIndependence2026 = resolveNyseSessions("2026-07-06");
+  assert.equal(afterIndependence2026.state === "READY" ? afterIndependence2026.previous.date : undefined, "2026-07-02");
+
+  const julySecond2027 = getNyseSession("2027-07-02");
+  const julyFifth2027 = getNyseSession("2027-07-05");
+  assert.equal(julySecond2027.state === "READY" ? julySecond2027.session.kind : "WAIT_DATA", "REGULAR");
+  assert.equal(julyFifth2027.state === "READY" ? julyFifth2027.session.kind : "WAIT_DATA", "CLOSED");
+  const sessionBeforeIndependence2027 = resolveNyseSessions("2027-07-02");
+  assert.equal(sessionBeforeIndependence2027.state === "READY" ? sessionBeforeIndependence2027.current.kind : "WAIT_DATA", "REGULAR");
+  assert.equal(sessionBeforeIndependence2027.state === "READY" ? sessionBeforeIndependence2027.previous.date : undefined, "2027-07-01");
+  const afterIndependence2027 = resolveNyseSessions("2027-07-06");
+  assert.equal(afterIndependence2027.state === "READY" ? afterIndependence2027.previous.date : undefined, "2027-07-02");
+
   assert.equal(getNyseSession("2028-01-03").state, "WAIT_DATA");
 
   const daylightSaving = getNyseSession("2025-03-10");

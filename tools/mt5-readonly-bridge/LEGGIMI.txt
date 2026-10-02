@@ -1,0 +1,50 @@
+CLIENT MT5 OUTBOUND — SOLA LETTURA
+
+Questo client inoltra al sito richieste di lettura che vengono eseguite
+direttamente dal servizio locale BridgeService. Non apre porte HTTP sul PC,
+non usa cloudflared o tunnel, e non può inviare ordini. La configurazione
+locale conserva l'identità del dispositivo; il token è cifrato con DPAPI per
+lo stesso utente Windows.
+
+INSTALLAZIONE E PRIMO ABBINAMENTO
+
+1. Usa un PC Windows con MetaTrader 5 installato, connesso e già aperto sul
+   conto Axi DEMO corretto. Mantieni il PC e MT5 accesi e online durante l'uso.
+2. Avvia AVVIA_BRIDGE.cmd con doppio clic. Serve il Python 3.12 già confermato
+   per questo PC, disponibile tramite `py -3.12`, e il pacchetto MetaTrader5
+   già installato in quell'interprete. Non vengono installate dipendenze.
+3. Al primo avvio conferma l'indirizzo app predefinito
+   https://trading-ai-platform-v-7.replit.app e il percorso del terminale
+   (predefinito: C:\Program Files\Axi MetaTrader 5 Terminal\terminal64.exe).
+   Il client rifiuta altri URL. Inserisci l'Account ID DEMO locale quando
+   richiesto: il valore non viene mostrato né inviato al sito.
+4. Seleziona digitando il nome esatto US500 così come compare nell'inventario
+   mostrato da MT5. Non viene indovinato o aggiunto alcun suffisso.
+5. Prima di provare l'abbinamento, deve essere ripubblicata una versione della
+   piattaforma che esponga gli endpoint outbound e l'interfaccia autenticata
+   per generare il codice monouso; il contratto è in
+   docs/mt5-outbound-contract.md. Nella piattaforma genera il codice e
+   incollalo nel prompt nascosto. Il codice non viene mostrato. Dopo
+   l'abbinamento le credenziali vengono conservate fuori dal repository in
+   %LOCALAPPDATA%\VectorAI\MT5Bridge; il token è protetto da DPAPI per l'utente
+   Windows corrente. Non condividere la cartella o il profilo Windows.
+6. Il client interroga il servizio ogni 0,75 secondi e riprova gli errori di
+   rete con attesa progressiva fino a 30 secondi. Cambiare rete o IP non
+   richiede un nuovo abbinamento. Un errore 401 richiede invece un
+   ri-abbinamento esplicito; il client non crea automaticamente credenziali.
+7. Per avviarlo a ogni accesso dell'utente Windows, chiudi prima il client
+   manuale e avvia facoltativamente INSTALLA_AVVIO_AUTOMATICO.cmd. Crea
+   un'attività pianificata al logon dell'utente corrente (non un servizio di
+   sistema al boot, perché MT5 è un'app desktop). Per rimuoverla, esegui:
+   schtasks /Delete /TN VectorAI-MT5-ReadOnly-Bridge /F
+8. Per fermare il client manuale, chiudi la finestra o premi Ctrl+C. Per
+   fermare l'avvio automatico, elimina l'attività con il comando sopra. I
+   messaggi locali sono registrati in
+   %LOCALAPPDATA%\VectorAI\MT5Bridge\client.log; non contiene token, codici,
+   ID del dispositivo o ID del conto.
+
+Il collegamento riporta esclusivamente richieste di lettura e mantiene il
+controllo del conto DEMO già presente nel bridge. Non abilita ordini, non
+significa che MT5 sia pronto al trading e non certifica che il report della
+piattaforma mostri già i dati: l'ambito operativo resta in sola lettura e
+l'effettiva visualizzazione del report è ancora da verificare.

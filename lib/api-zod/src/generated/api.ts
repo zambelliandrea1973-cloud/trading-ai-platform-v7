@@ -390,6 +390,98 @@ export const SubmitMt5HeartbeatResponse = zod.void()
 
 
 /**
+ * Requires an authenticated user session. A user may have at most one unconsumed, unexpired pairing code.
+ * @summary Create a one-time MT5 outbound-device pairing code
+ */
+export const CreateMt5OutboundPairingResponse = zod.object({
+  "pairingCode": zod.string(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary List the authenticated user's paired outbound MT5 devices
+ */
+export const GetMt5OutboundDeviceStatusResponse = zod.object({
+  "devices": zod.array(zod.object({
+  "deviceId": zod.string(),
+  "status": zod.enum(['paired', 'revoked']),
+  "pairedAt": zod.coerce.date(),
+  "lastSeenAt": zod.coerce.date().nullable(),
+  "lastAccountId": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Consume a one-time pairing code and enroll an outbound MT5 device
+ */
+export const enrollMt5OutboundDeviceBodyPairingCodeMin = 40;
+export const enrollMt5OutboundDeviceBodyPairingCodeMax = 64;
+
+
+
+export const EnrollMt5OutboundDeviceBody = zod.object({
+  "pairingCode": zod.string().min(enrollMt5OutboundDeviceBodyPairingCodeMin).max(enrollMt5OutboundDeviceBodyPairingCodeMax)
+})
+
+export const EnrollMt5OutboundDeviceResponse = zod.object({
+  "deviceId": zod.string(),
+  "token": zod.string()
+})
+
+
+/**
+ * @summary Claim one pending read-only command for the authenticated device
+ */
+export const pollMt5OutboundCommandsBodyDeviceIdMax = 64;
+
+
+
+export const PollMt5OutboundCommandsBody = zod.object({
+  "deviceId": zod.string().min(1).max(pollMt5OutboundCommandsBodyDeviceIdMax)
+})
+
+export const pollMt5OutboundCommandsResponseCommandsItemPathMax = 1536;
+
+export const pollMt5OutboundCommandsResponseCommandsMax = 1;
+
+
+
+export const PollMt5OutboundCommandsResponse = zod.object({
+  "commands": zod.array(zod.object({
+  "id": zod.string(),
+  "path": zod.string().max(pollMt5OutboundCommandsResponseCommandsItemPathMax),
+  "expiresAt": zod.coerce.date()
+})).max(pollMt5OutboundCommandsResponseCommandsMax)
+})
+
+
+/**
+ * @summary Submit a result once for a command claimed by this device
+ */
+export const submitMt5OutboundCommandResultBodyDeviceIdMax = 64;
+
+export const submitMt5OutboundCommandResultBodyCommandIdMax = 64;
+
+export const submitMt5OutboundCommandResultBodyStatusCodeMin = 100;
+export const submitMt5OutboundCommandResultBodyStatusCodeMax = 599;
+
+
+
+export const SubmitMt5OutboundCommandResultBody = zod.object({
+  "deviceId": zod.string().min(1).max(submitMt5OutboundCommandResultBodyDeviceIdMax),
+  "commandId": zod.string().min(1).max(submitMt5OutboundCommandResultBodyCommandIdMax),
+  "statusCode": zod.number().min(submitMt5OutboundCommandResultBodyStatusCodeMin).max(submitMt5OutboundCommandResultBodyStatusCodeMax),
+  "body": zod.unknown()
+})
+
+export const SubmitMt5OutboundCommandResultResponse = zod.object({
+  "accepted": zod.literal(true)
+})
+
+
+/**
  * Returns only entitled strategies. Berto's measurement audit is present only when the current user has the Berto DEMO entitlement.
  * @summary Get the authenticated user's strategy comparison snapshot
  */

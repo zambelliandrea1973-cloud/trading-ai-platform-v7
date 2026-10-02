@@ -1,0 +1,42 @@
+import {
+  integer,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+
+export const mt5OutboundPairingsTable = pgTable("mt5_outbound_pairings", {
+  clerkUserId: text("clerk_user_id").primaryKey(),
+  pairingCodeHash: text("pairing_code_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const mt5OutboundDevicesTable = pgTable("mt5_outbound_devices", {
+  id: text("id").primaryKey(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  status: text("status").notNull().default("paired"),
+  pairedAt: timestamp("paired_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  lastAccountId: text("last_account_id"),
+});
+
+export const mt5OutboundCommandsTable = pgTable("mt5_outbound_commands", {
+  id: text("id").primaryKey(),
+  deviceId: text("device_id").notNull(),
+  path: text("path").notNull(),
+  status: text("status").notNull().default("queued"),
+  responseStatusCode: integer("response_status_code"),
+  responseBody: jsonb("response_body"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  claimedAt: timestamp("claimed_at", { withTimezone: true }),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+}, (table) => [
+  index("mt5_outbound_commands_status_expiry_idx").on(table.status, table.expiresAt),
+  index("mt5_outbound_commands_status_created_idx").on(table.status, table.createdAt),
+]);

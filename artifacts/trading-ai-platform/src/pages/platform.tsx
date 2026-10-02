@@ -5,6 +5,7 @@ import { Link, useLocation, useParams } from 'wouter';
 import { useGetAssetAnalysis, getGetAssetAnalysisQueryKey, useGetBrokerStatus, getGetBrokerStatusQueryKey, useGetDashboard, useGetMarkets, useGetOpportunities, useHealthCheck, useGetNews, getGetNewsQueryKey, type AssetAnalysis, type Dashboard, type Market, type Opportunity, type GetNewsParams } from '@workspace/api-client-react';
 import { Badge, MarketRow, Metric, Notice, OpportunityCard, PageButton, PageHeader, SectionLabel, StateMessage } from '@/components/common';
 import { useI18n } from '@/lib/i18n';
+import { Mt5OutboundPanel } from '@/components/mt5-outbound-panel';
 
 function useMockOr<T>(data: T | undefined, mock: T) { return data ?? mock; }
 
@@ -458,6 +459,7 @@ export function SystemPage() {
         </div>)}
       </div>
     </div>}
+    <Mt5OutboundPanel />
     <div className="mb-5 panel p-5 md:p-6">
       <SectionLabel>{t('broker.auditTrail')}</SectionLabel>
       {broker?.auditTrail?.length ? <div className="divide-y divide-border">{broker.auditTrail.slice(-5).reverse().map((event) => <div className="flex items-start justify-between gap-4 py-3" key={`${event.at}-${event.event}`}><div><p className="mono text-xs text-foreground">{event.event}</p><p className="mt-1 text-xs text-muted-foreground">{event.detail ?? event.actor}</p></div><time className="shrink-0 mono text-[10px] text-muted-foreground">{formatTimestamp(event.at)}</time></div>)}</div> : <p className="text-sm text-muted-foreground">{t('broker.noAudit')}</p>}

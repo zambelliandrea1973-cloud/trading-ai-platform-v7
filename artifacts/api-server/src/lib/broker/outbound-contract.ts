@@ -1,0 +1,96 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { Mt5OutboundCommandStatus as GeneratedOutboundCommandStatus } from "@workspace/api-zod";
+
+export const MAX_OUTBOUND_PATH_LENGTH = 1_536;
+export const MAX_OUTBOUND_QUERY_LENGTH = 1_024;
+export const MAX_OUTBOUND_RESULT_BYTES = 2 * 1024 * 1024;
+export const PAIRING_TTL_MS = 10 * 60 * 1_000;
+export const COMMAND_TTL_MS = 15_000;
+export const MAX_COMMAND_WAIT_MS = 10_000;
+
+export type OutboundCommandStatus = GeneratedOutboundCommandStatus;
+
+export interface OutboundCommand {
+  id: string;
+  path: string;
+  expiresAt: Date;
+}
+
+export interface OutboundCommandResult {
+  status: OutboundCommandStatus;
+  statusCode?: number;
+  body?: unknown;
+}
+
+export interface OutboundDeviceStatus {
+  deviceId: string;
+  status: string;
+  pairedAt: Date;
+  lastSeenAt: Date | null;
+  lastAccountId: string | null;
+}
+
+export function newSecret(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export function newDeviceId(): string {
+  return randomBytes(16).toString("hex");
+}
+
+export function hashSecret(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+export function secretMatches(presented: string, storedHash: string): boolean {
+  const candidate = Buffer.from(hashSecret(presented), "hex");
+  const expected = Buffer.from(storedHash, "hex");
+  return candidate.length === expected.length && timingSafeEqual(candidate, expected);
+}
+
+export function isWhitelistedReadPath(path: unknown): path is string {
+  if (
+    typeof path !== "string" ||
+    path.length === 0 ||
+    path.length > MAX_OUTBOUND_PATH_LENGTH ||
+    /[\u0000-\u001f\u007f\\]/.test(path) ||
+    path.includes("#")
+  ) {
+    return false;
+  }
+  const queryIndex = path.indexOf("?");
+  const pathname = queryIndex < 0 ? path : path.slice(0, queryIndex);
+  const query = queryIndex < 0 ? "" : path.slice(queryIndex + 1);
+  if (query.length > MAX_OUTBOUND_QUERY_LENGTH || pathname.startsWith("//")) return false;
+  if (pathname.split("/").some((part) => part === "." || part === "..")) return false;
+  if (/%(?:2e|2f|5c|0[0-9a-f]|1[0-9a-f])/i.test(path)) return false;
+  if (
+    !new Set([
+      "health",
+      "account",
+      "positions",
+      "history",
+      "quotes",
+      "quote",
+      "symbols",
+      "rates",
+      "rates/m1",
+    ]).has(pathname)
+  ) {
+    return false;
+  }
+  try {
+    const parsed = new URL(path, "https://mt5-outbound.invalid/");
+    return parsed.origin === "https://mt5-outbound.invalid" && parsed.pathname === `/${pathname}`;
+  } catch {
+    return false;
+  }
+}
+
+export function resultPayloadIsBounded(body: unknown): boolean {
+  try {
+    return Buffer.byteLength(JSON.stringify(body), "utf8") <= MAX_OUTBOUND_RESULT_BYTES;
+  } catch {
+    return false;
+  }
+}

@@ -37,6 +37,9 @@ app.use(
 );
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(cors({ credentials: true, origin: true }));
+// Native history can contain thousands of bars; keep the larger parser scoped
+// to authenticated-device results, not to every application endpoint.
+app.use("/api/broker/mt5/outbound/result", express.json({ limit: "2mb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
