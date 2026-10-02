@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BERTO — verifica segnali e reazioni operative</title>
+<style>body{font:16px/1.6 system-ui,sans-serif;max-width:1000px;margin:40px auto;padding:0 24px;color:#17202a;background:#fafbfc}h1,h2{line-height:1.25}h2{margin-top:32px}section{background:white;border:1px solid #dce1e7;padding:20px;border-radius:10px;margin:18px 0}.warning{background:#fff5e7;border-color:#eab76a}.blocked{background:#fff0f0;border-color:#d68d8d}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px;text-align:left;border-bottom:1px solid #ddd;vertical-align:top}code,pre{font-family:ui-monospace,monospace;font-size:13px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f4f7;padding:14px}small{color:#53616e}@media print{body{margin:0;max-width:none}section{break-inside:avoid}}</style></head><body>
+<h1>BERTO — verifica segnali e reazioni operative</h1>
+<p><strong>Data:</strong> 2 ottobre 2026. Controllo bridge completato alle 05:33:32 UTC / 07:33:32 Europe/Rome.</p>
+<section class="blocked"><h2>Esito: verifica operativa Axi non completata</h2>
+<p>Il software è stato verificato con scenari controllati, ma non può essere dichiarato conforme in tutti i casi: sono stati riprodotti due difetti alle soglie numeriche. Il bridge Axi non è raggiungibile per mancata risoluzione del nome del server (<code>ENOTFOUND</code>).</p>
+<p><strong>Nessun ordine è stato inviato. Nessuna regola, autorizzazione o configurazione è stata modificata. LIVE ed esecuzione broker rimangono disabilitati.</strong></p></section>
+<h2>1. Controlli eseguiti</h2>
+<ul><li><strong>77 test esistenti: 77 superati, 0 falliti.</strong> Verificano motore strategico, ciclo DEMO, replay delle evidenze, qualità degli input, letture native MT5 e protezioni degli adattatori MT4/MT5.</li>
+<li><strong>22 casi aggiuntivi alle soglie: 19 conformi, 3 non conformi.</strong> I tre casi non conformi corrispondono a due difetti: range decimale all'1,3% e passo trailing esatto 0,2 nelle due direzioni. Questi casi sono sonde dirette delle funzioni, non parte della suite esistente.</li>
+<li><strong>Controllo effettivo bridge:</strong> configurazione segreta presente, connessione non disponibile, salute degradata, modalità PAPER, esecuzione disabilitata. Il secondo controllo ha identificato <code>ENOTFOUND</code>, senza mostrare indirizzi o credenziali.</li></ul>
+<h2>2. Comportamenti verificati nel software</h2>
+<table><thead><tr><th>Regola</th><th>Evidenza / limite</th></tr></thead><tbody>
+<tr><td>Direzione QQQ</td><td>Candela precedente rialzista → LONG; ribassista → SHORT; doji → sospensione. Input necessari mancanti → attesa.</td></tr>
+<tr><td>Livelli e suffissi</td><td>Distanza circolare inferiore a 10: mantiene suffisso numericamente inferiore LONG / superiore SHORT. Distanza esattamente 10: entrambi mantenuti, anche passando da 99 a 0. Limite rispetto all'apertura verificato.</td></tr>
+<tr><td>Range precedente</td><td>Sotto / uguale / sopra 1,3% verificati nella suite. Filtro a zero disattivato. <strong>Il caso decimale aggiuntivo rivela il difetto descritto sotto.</strong></td></tr>
+<tr><td>Tocco e breakout</td><td>Approccio dalla chiusura M1 precedente: dal basso LONG, dall'alto SHORT. Tocco nel minuto iniziale scartato. Trigger livello ±8. Un ingresso nello stesso minuto richiede evidenza bid/ask cronologica, non basta l'OHLC.</td></tr>
+<tr><td>Stop e trailing</td><td>Stop iniziale e trailing su chiusure M1 nel replay verificati. Attivazione strettamente oltre livello ±20, verificata anche all'uguaglianza e appena oltre. <strong>Il passo esatto 0,2 presenta il difetto descritto sotto.</strong></td></tr>
+<tr><td>Trailing disattivato</td><td>TP a livello ±30, cioè 22 punti oltre ingresso teorico ±8. Nessun trailing.</td></tr>
+<tr><td>Rischio ed esecuzione simulata</td><td>Dimensionamento, limite lotti, margine, spread, inseguimento e costi verificati con input controllati. Conti non USD restano in attesa per il confronto economico.</td></tr>
+<tr><td>Orari e sicurezza dati</td><td>Sessioni regolari/ridotte e cambi ora NY verificati nel motore. Replay dell'uscita regolare richiede prezzo eseguibile entro 5 secondi dal limite. Dati incompleti, conto errato e piani inattivi con tocchi residui rifiutati.</td></tr>
+</tbody></table>
+<section class="warning"><h2>3. Difetto: uguaglianza del range con prezzi decimali</h2>
+<p>Scenario controllato: massimo precedente <strong>5065,65</strong>, minimo <strong>5000</strong>, chiusura <strong>5050</strong>, sessione completa. Candela QQQ rialzista valida; apertura US500 7529,55.</p>
+<pre>Range matematico = (5065.65 − 5000) / 5050 × 100 = 1.3%
+Calcolo binario del software = 1.2999999999999927%
+Range visualizzato = 1.3%
+Atteso: piano inattivo, range uguale alla soglia
+Osservato: piano attivo</pre>
+<p>La comparazione diretta del risultato non arrotondato ammette un valore matematicamente uguale alla soglia. La regola concordata resta “blocca anche all'1,3%”; serve un trattamento numerico coerente con questa regola. Nessuna correzione è stata applicata durante questa verifica.</p>
+<small>Riferimento: artifacts/api-server/src/lib/bertoGoldenSetup.ts — previousRangePct e createBertoDailyPlan.</small></section>
+<section class="warning"><h2>4. Difetto: passo trailing esatto 0,2</h2>
+<p>Livello 7518, parametri predefiniti. Tocco valido alle 13:31 UTC del 24 settembre 2026 e ingresso al minuto successivo. Valutazione dell'uscita sul minuto successivo all'ingresso.</p>
+<table><thead><tr><th>Direzione</th><th>Stop iniziale</th><th>Estremo favorevole</th><th>Stop atteso</th><th>Stop osservato</th></tr></thead><tbody>
+<tr><td>LONG</td><td>7513</td><td>7538,2</td><td>7513,2</td><td>7513, invariato</td></tr>
+<tr><td>SHORT</td><td>7523</td><td>7497,8</td><td>7522,8</td><td>7523, invariato</td></tr></tbody></table>
+<p>La sottrazione binaria produce un miglioramento leggermente inferiore a 0,2 e lo scarta. I controlli a 0,1 (non aggiornare) e a 0,21 (aggiornare) hanno dato il risultato atteso. Il minimo operativo è “almeno 0,2”, come nel sorgente originale. Anche questo difetto non è stato corretto durante la verifica.</p>
+<small>Riferimento: artifacts/api-server/src/lib/bertoGoldenSetup.ts — updateBertoTrailingStop, usato anche dal replay su minuti chiusi. Sorgente MQL4 fornito: TrailMinStepPts = 0.2.</small></section>
+<h2>5. Cosa non è stato provato</h2>
+<ul><li>BERTO non è stato osservato leggere o interpretare candele native del conto Axi in questa sessione: il controllo salute ha impedito di procedere alle letture di conto/simbolo/candele.</li>
+<li>Non sono state verificate sul terminale identità DEMO, correttezza dei segnali su una sessione effettiva, compilazione EA, apertura/chiusura ordini, stop server-side, riconnessione e riconciliazione.</li>
+<li>I test degli adattatori usano risposte controllate: non certificano il servizio Windows/VPS.</li>
+<li>Il modello OHLC e il replay bid/ask hanno limiti diversi: un caso OHLC non prova la cronologia intraminuto. Il replay evita estremi pre-ingresso e rifiuta le coperture incomplete; non replica i difetti di sicurezza del sorgente originale.</li>
+<li>Restano utili ulteriori regressioni sul replay delle sessioni ridotte e sulle transizioni persistite. Il successo dei test elencati non equivale a copertura completa.</li>
+<li>Non è stato avviato né attestato il periodo minimo di due mesi di operatività broker DEMO.</li></ul>
+<h2>6. Prossimi passi necessari</h2>
+<ol><li>Correggere e coprire con regressioni le due soglie numeriche, senza cambiare i valori operativi concordati.</li><li>Ripristinare la risoluzione/raggiungibilità del bridge Windows/VPS mediante configurazione protetta; nessuna credenziale deve essere condivisa in chat.</li><li>Ripetere la verifica in sola lettura con identità DEMO e candele Axi complete, confrontando direzione, livelli, tocchi e breakout su sessioni native.</li><li>Solo dopo verifiche e autorizzazione separate, validare le reazioni effettive agli ordini e alle protezioni sul conto broker DEMO. LIVE resta escluso.</li></ol>
+<h2>Comando della suite eseguita</h2>
+<pre>pnpm --filter @workspace/api-server exec tsx --test \
+test/strategy-comparison-lab.test.ts test/strategy-demo-cycle.test.ts \
+test/berto-execution-evidence.test.ts test/demo-input-quality.test.ts \
+test/mt5-bridge-m1-candles.test.ts test/mt5-demo-order-safety.test.ts \
+test/demo-readiness.test.ts test/mt4-bridge-adapter.test.ts \
+test/strategy-demo.test.ts test/strategy-demo-scheduler.test.ts</pre>
+<p><small>Rapporto di verifica software e tentativo di lettura bridge. Non è una certificazione operativa, un backtest di rendimento o un'autorizzazione al trading.</small></p>
+</body></html>

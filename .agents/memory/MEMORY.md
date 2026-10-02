@@ -14,3 +14,4 @@
 - [Managed DB publish schema](managed-db-publish-schema.md) — rely on the schema diff for publishing; custom SQL triggers and dev-only migrations must not be assumed in production.
 - [Five Brains feed policy](five-brains-feed-policy.md) — verified proposals require all six fresh sources; manual exploration stays separate and virtual marks are not fills.
 - [BERTO guide interpretation](berto-guide-interpretation.md) — resolve guide/source ambiguities through explicit choices; keep strategy rules separate from broker and backtest evidence.
+- [BERTO numeric boundaries](berto-numeric-boundaries.md) — test exact decimal thresholds with realistic prices in both directions; displayed equality can conceal binary comparison errors.

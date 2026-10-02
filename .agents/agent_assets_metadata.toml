@@ -36,3 +36,17 @@ mtime_ms = 1790864100903
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/08f99518-52e6-4698-bda4-1204a3b6cf1e/439ef9c2-3dea-4181-a3ae-20c3788af16a"
 storage_version_token = "1790864205776128"
 content_type = "text/html"
+
+[[outputs]]
+id = "4Yjo6V9doIrCkCVh698hA"
+uri = "file://.agents/outputs/berto-verification/verification-2026-10-02.html"
+type = "html"
+title = "BERTO — verifica segnali e reazioni operative"
+description = "77 test superati; controlli aggiuntivi rilevano due difetti numerici. Verifica sul conto Axi bloccata da ENOTFOUND. Nessun ordine inviato."
+logical_id = "f11299c2-fd6d-4061-8dc9-812c8539df5e"
+content_hash = "sha256:3f32504c62467acac6c33f6a195dc2f89a803d1d1244220ed0b08b3b6f16c87a"
+size = 8837
+mtime_ms = 1790919336676
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/f11299c2-fd6d-4061-8dc9-812c8539df5e/f3043b20-e31d-4aec-a501-c3643f781efe"
+storage_version_token = "1790919379408588"
+content_type = "text/html"
