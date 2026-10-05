@@ -5,9 +5,8 @@ import { getNewsSnapshot } from "../routes/trading";
 import type { FundamentalInput } from "./fundamentalBrain";
 import type { MasterDecisionInput } from "./masterDecisionEngine";
 import { logger } from "./logger";
+import { describeMacroCoverage, fetchOfficialMacroCalendar, macroCoverageAt, type MacroCoverage } from "./fiveBrainsPublicSources";
 import {
-  fetchBlsReleaseCalendar,
-  fetchFederalReserveCalendar,
   fetchJsonGateway,
   fetchSecPublicFundamentals,
   ProviderFetchError,
@@ -22,6 +21,7 @@ export type FeedEvidence = {
   health: FeedHealth;
   detail?: string;
   sourceUrl?: string;
+  coverage?: MacroCoverage[];
 };
 type FeedName = "technical" | "macroCalendar" | "news" | "fundamentals" | "statistical" | "account";
 export type FiveBrainsProviderReadiness = {
@@ -36,6 +36,7 @@ export type FiveBrainsProviderReadiness = {
     checkedAt?: string;
     observedAt?: string | null;
     detail: string;
+    coverage?: MacroCoverage[];
   }>;
   complete: false;
 };
@@ -45,7 +46,7 @@ export type FeedSnapshot = {
   evidence: Record<FeedName, FeedEvidence>;
   ready: boolean;
 };
-type RemoteFeed = { symbol: string; observedAt: string; sourceUrl: string; [key: string]: unknown };
+type RemoteFeed = { symbol: string; observedAt: string | null; sourceUrl: string; [key: string]: unknown };
 type MacroEvent = { at: string; impact?: "HIGH" | "MEDIUM" | "LOW"; title?: string };
 type BrokerReader = Pick<typeof mt5BridgeAdapter, "getM1Candles" | "getQuotes" | "getAccountSnapshot" | "getPositions" | "getHistory" | "getStatus">;
 const remoteCache = new Map<string, { at: number; value: RemoteFeed | null; error?: string; health?: FeedHealth }>();
@@ -95,12 +96,10 @@ async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, no
   }
   try {
     let item: RemoteFeed;
-    if (kind === "macroCalendar" && provider.mode === "public" && provider.providerId === "federal-reserve-calendar") {
-      const calendar = await fetchFederalReserveCalendar(now);
-      item = { symbol, observedAt: calendar.observedAt, sourceUrl: calendar.sourceUrl, events: calendar.events };
-    } else if (kind === "macroCalendar" && provider.mode === "public" && provider.providerId === "bls-release-calendar") {
-      const calendar = await fetchBlsReleaseCalendar(now);
-      item = { symbol, observedAt: calendar.observedAt, sourceUrl: calendar.sourceUrl, events: calendar.events };
+    if (kind === "macroCalendar" && provider.mode === "public") {
+      const calendar = await fetchOfficialMacroCalendar(now, provider.providerId === "federal-reserve-calendar" ? "fed"
+        : provider.providerId === "bls-release-calendar" ? "bls" : "all");
+      item = { symbol, ...calendar };
     } else if (kind === "fundamentals" && provider.mode === "public" && provider.providerId === "sec-edgar-companyfacts") {
       item = await fetchSecPublicFundamentals(symbol, now);
     } else if (provider.mode === "gateway") {
@@ -161,6 +160,9 @@ export function getFiveBrainsFeedReadiness(
         provider.kind === "macroCalendar" ? 24 * 60 * 60_000 : freshnessMs, now, cached.value.sourceUrl)
       : null;
     const cachedDetail = typeof cached?.value?.detail === "string" ? cached.value.detail : null;
+    const coverage = provider.mode === "public" && cached?.value?.coverage
+      ? macroCoverageAt(cached.value.coverage as MacroCoverage[], now) : undefined;
+    const partialCoverage = coverage?.some((item) => item.health !== "OK");
     return {
       providerId: provider.providerId,
       displayName: provider.displayName,
@@ -169,9 +171,13 @@ export function getFiveBrainsFeedReadiness(
       authenticationConfigured: provider.authenticationConfigured,
       sourceUrl: evidence?.sourceUrl ?? cached?.value?.sourceUrl ?? provider.sourceUrl,
       health: notApplicable ? "UNAVAILABLE" as const
+        : cached?.value?.health === "UNAVAILABLE" ? "UNAVAILABLE" as const
+        : partialCoverage ? "DEGRADED" as const
         : evidence?.health ?? cached?.health ?? (provider.configured ? "NOT_CHECKED" as const : "UNAVAILABLE" as const),
+      ...(coverage ? { coverage } : {}),
       ...(cached ? { checkedAt: new Date(cached.at).toISOString(), observedAt: cached.value?.observedAt ?? null } : {}),
       detail: notApplicable ? "Company-style EPS and fundamentals do not describe this ETF or index/CFD; no metrics are requested or synthesized."
+        : coverage ? describeMacroCoverage(coverage)
         : cached?.error ?? (evidence?.health === "STALE"
           ? cachedDetail ?? "The last filing is outside the source freshness policy."
           : cachedDetail
@@ -317,6 +323,13 @@ export async function collectFiveBrainsFeeds(
     && (event.impact === undefined || ["HIGH", "MEDIUM", "LOW"].includes(event.impact))
     && (event.title === undefined || typeof event.title === "string"));
   evidence.macroCalendar = validEvents ? macroEvidence : { ...macroEvidence, health: macro.value ? "INVALID" : macroEvidence.health };
+  if (macroProvider.mode === "public" && macro.value?.coverage) {
+    const coverage = macroCoverageAt(macro.value.coverage as MacroCoverage[], now);
+    evidence.macroCalendar = { ...evidence.macroCalendar, coverage,
+      detail: describeMacroCoverage(coverage),
+      health: macro.value.health === "UNAVAILABLE" ? "UNAVAILABLE"
+        : coverage.every((item) => item.health === "OK") ? evidence.macroCalendar.health : "DEGRADED" };
+  }
   if (evidence.macroCalendar.health === "OK" && Array.isArray(events)) {
     const macroEvents = events as MacroEvent[];
     const upcoming = macroEvents.filter((event) => event.impact === "HIGH" && Date.parse(event.at) >= now)

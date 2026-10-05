@@ -8,7 +8,11 @@ path never calls a broker order endpoint; LIVE execution remains disabled.
 
 ## Public source adapters
 
-The default macro provider is the official Federal Reserve calendar JSON:
+The default macro provider (`official-us-public`) combines four required US
+categories: Fed, CPI, Employment Situation and national quarterly GDP. It does
+not claim a complete global macro calendar. `fiveBrainsPublicSources` aggregates
+independently checked official sources; a failed source never removes the
+successfully parsed events from other sources or becomes a fabricated event.
 
 - `federal-reserve-public` — `https://www.federalreserve.gov/json/calendar.json`
   (the JSON data endpoint used by the Federal Reserve's public calendar page).
@@ -16,7 +20,9 @@ The default macro provider is the official Federal Reserve calendar JSON:
   only explicit month, day, and timed events. Event times are converted from
   `America/New_York` with the IANA timezone database. Untimed and invalid dates
   are omitted. The calendar does not publish an economic-impact classification;
-  the adapter does **not** invent one.
+  the adapter does **not** invent one. Selecting this legacy Fed-only provider
+  explicitly leaves CPI, employment and GDP coverage missing, so verified
+  collection stays WAIT.
 - `bls-public` — `https://www.bls.gov/schedule/news_release/bls.ics`
   (Bureau of Labor Statistics iCalendar feed). This is an optional alternative
   selected with `FIVE_BRAINS_MACRO_PROVIDER=bls-public`. Event timestamps use
@@ -24,9 +30,68 @@ The default macro provider is the official Federal Reserve calendar JSON:
   valid HTTP `Last-Modified` header; without that publisher timestamp, this
   provider fails closed instead of treating fetch time as source freshness.
   BLS does not provide event-impact labels, so none are synthesized.
+- When the BLS ICS is unreachable or lacks upcoming events for a requested
+  category, the aggregator attempts only these fixed official BLS HTML tables:
+  `https://www.bls.gov/schedule/news_release/cpi.htm` and
+  `https://www.bls.gov/schedule/news_release/empsit.htm`.
+  Only explicit release-date/time cells are used, not the reference-month
+  column. BLS release schedules use Eastern Time (`America/New_York`).
+  The official monthly calendar confirms “All times on calendar are Eastern
+  Time”: `https://www.bls.gov/schedule/2026/10_sched.htm`.
+  A valid non-future publisher HTTP `Last-Modified` is mandatory for these
+  alternatives too. Search results, cached research pages and retrieval time
+  are not runtime evidence. `bls-public` selects BLS only and therefore leaves
+  Fed and GDP missing.
+- BEA official subscription —
+  `https://www.bea.gov/news/schedule/ics/online-calendar-subscription.ics`,
+  linked by `https://www.bea.gov/news/schedule`.
+  National GDP advance, second and third estimates are selected from their
+  explicit titles; county/state-only GDP and unrelated releases are not
+  substitutes. BEA publishes explicit UTC timestamps, including the correct
+  seasonal 12:30/13:30 UTC times for 08:30 Eastern. Folded ICS lines are
+  unfolded. The HTTP `Last-Modified`, not the event start or the retrieval
+  time, establishes publisher freshness.
 
-The Federal Reserve JSON feed's publisher `Last-Modified` timestamp is retained
-as the observation time; fetch time is not substituted. Macro freshness remains
+Coverage records retain category, health, citation, publisher `observedAt`,
+retrieval `checkedAt`, event count and next release timestamp. Every category
+must have a publisher update within the existing 24-hour macro policy and at
+least one timed upcoming publication within 120 days (including quarterly GDP).
+The aggregate observation is the oldest available publisher timestamp, never
+the newest or fetch time. Missing or stale categories produce `DEGRADED`/partial
+coverage and WAIT; total unavailability remains `UNAVAILABLE`. Readiness details
+surface these checks in the existing Five Brains operational panel, and saved
+verified evaluations retain the structured coverage in macro evidence.
+
+Eastern wall times are round-tripped against the IANA timezone database.
+Invalid dates, spring-forward gaps, repeated fall-back hours without an offset,
+all-day events and unknown timezone identifiers are rejected rather than guessed.
+
+### Direct verification, October 5, 2026
+
+- BLS ICS, both category-specific HTML tables, the annual schedule and the
+  CPI/Employment Situation `.txt` releases returned HTTP **403** from the
+  application environment. The official release tables were readable through
+  the research fetch tool, but that is not proof of runtime availability or
+  usable publisher freshness; no events from that tool are inserted.
+- BEA schedule, ICS and the officially linked
+  `https://apps.bea.gov/API/signup/release_dates.json` returned HTTP **200**.
+  The ICS publisher `Last-Modified` was **2026-07-13T12:09:32Z**; the JSON
+  publisher timestamp was **2026-07-14T10:33:20Z**. Both are outside the
+  24-hour policy; the JSON is not used as a silent freshness fallback.
+  The ICS includes GDP advance **2026-10-29T12:30:00Z** and second estimate
+  **2026-11-25T13:30:00Z**, consistent with 08:30 Eastern across the DST
+  change. These remain scheduled events from a **STALE** source, not current
+  verified trading evidence.
+- No paid or third-party equivalent was automatically authorized, and no
+  network restriction was bypassed. The runtime correctly remains partial/WAIT
+  under these observed conditions.
+- The actual aggregate adapter also returned the Fed publisher timestamp
+  **2026-10-02T18:30:12Z**, which was **STALE** on October 5. Its next timed
+  event was **2026-10-05T20:15:00Z**. A future event does not turn old publisher
+  metadata into fresh evidence.
+
+Each source's publisher `Last-Modified` timestamp is retained as its observation
+time; fetch time is not substituted. Macro freshness remains
 24 hours. These calendars are scheduled publisher events, not market prices,
 forecasts, event-impact ratings, or a complete global economic-release calendar.
 A source that does not meet freshness or parsing requirements remains `STALE`,

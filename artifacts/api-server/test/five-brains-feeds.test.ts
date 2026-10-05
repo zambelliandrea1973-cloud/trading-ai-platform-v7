@@ -116,7 +116,7 @@ test("official BLS iCalendar parser accepts only timed publisher events and pres
 test("provider selection defaults to the official free macro source and does not invent free QQQ fundamentals", () => {
   const publicProviders = selectFiveBrainsProvider("macroCalendar", {});
   const secFundamentals = selectFiveBrainsProvider("fundamentals", {});
-  assert.equal(publicProviders.providerId, "federal-reserve-calendar");
+  assert.equal(publicProviders.providerId, "official-us-macro-calendar");
   assert.equal(publicProviders.configured, true);
   assert.equal(publicProviders.sourceUrl, FEDERAL_RESERVE_CALENDAR_URL);
   assert.equal(secFundamentals.providerId, "sec-edgar-companyfacts");

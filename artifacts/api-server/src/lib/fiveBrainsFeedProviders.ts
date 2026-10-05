@@ -12,10 +12,12 @@ export type PublicMacroEvent = {
   at: string;
   title: string;
   timezone: "America/New_York" | "UTC";
+  sourceUrl?: string;
+  category?: "FED" | "CPI" | "EMPLOYMENT" | "GDP";
 };
 
 export type PublicMacroCalendar = {
-  provider: "federal-reserve-calendar" | "bls-release-calendar";
+  provider: "federal-reserve-calendar" | "bls-release-calendar" | "bea-release-calendar";
   sourceUrl: string;
   observedAt: string;
   events: PublicMacroEvent[];
@@ -112,7 +114,7 @@ async function readLimitedBody(response: Response, maxBytes: number): Promise<st
   return new TextDecoder("utf-8", { fatal: true }).decode(merged);
 }
 
-async function fetchFixedPublicDocument(
+export async function fetchFixedPublicDocument(
   urlText: string,
   expectedHost: string,
   expectedPath: string,
@@ -273,11 +275,14 @@ export function parseBlsReleaseCalendar(source: string): PublicMacroEvent[] {
     const startLine = block.split(/\r?\n/).find((line) => /^DTSTART(?:;|:)/i.test(line));
     const summaryLine = block.split(/\r?\n/).find((line) => /^SUMMARY:/i.test(line));
     if (!startLine || !summaryLine) continue;
-    const start = startLine.match(/^DTSTART(?:;TZID=([^:;]+))?(?:;[^:]*)?:(.+)$/i);
-    if (!start) continue;
-    const [_, timezone, stamp] = start;
+    const separator = startLine.indexOf(":");
+    if (separator < 0) continue;
+    const parameters = startLine.slice(0, separator).split(";").slice(1);
+    if (parameters.some((value) => !/^(?:TZID=(?:US-Eastern|America\/New_York)|VALUE=DATE-TIME)$/i.test(value))) continue;
+    const timezone = parameters.find((value) => /^TZID=/i.test(value))?.slice(5);
+    const stamp = startLine.slice(separator + 1);
     let at: string | null = null;
-    if (timezone === "US-Eastern" && /^\d{8}T\d{6}$/.test(stamp!)) {
+    if ((timezone === "US-Eastern" || timezone === "America/New_York") && /^\d{8}T\d{6}$/.test(stamp!)) {
       const year = Number(stamp!.slice(0, 4));
       const month = Number(stamp!.slice(4, 6)) - 1;
       const day = Number(stamp!.slice(6, 8));
@@ -286,7 +291,11 @@ export function parseBlsReleaseCalendar(source: string): PublicMacroEvent[] {
       if (Number(stamp!.slice(13, 15)) === 0) at = zonedEasternToUtc(year, month, day, hour, minute);
     } else if (!timezone && /^\d{8}T\d{6}Z$/.test(stamp!)) {
       const parsed = Date.parse(`${stamp!.slice(0, 4)}-${stamp!.slice(4, 6)}-${stamp!.slice(6, 8)}T${stamp!.slice(9, 11)}:${stamp!.slice(11, 13)}:${stamp!.slice(13, 15)}Z`);
-      if (Number.isFinite(parsed)) at = new Date(parsed).toISOString();
+      if (Number.isFinite(parsed)) {
+        const normalized = new Date(parsed).toISOString();
+        const expected = `${stamp!.slice(0, 4)}-${stamp!.slice(4, 6)}-${stamp!.slice(6, 8)}T${stamp!.slice(9, 11)}:${stamp!.slice(11, 13)}:${stamp!.slice(13, 15)}.000Z`;
+        if (normalized === expected) at = normalized;
+      }
     }
     const title = summaryLine.slice("SUMMARY:".length)
       .replace(/\\([,;\\])/g, "$1")
@@ -296,7 +305,7 @@ export function parseBlsReleaseCalendar(source: string): PublicMacroEvent[] {
       events.push({
         at,
         title: title.slice(0, 240),
-        timezone: timezone === "US-Eastern" ? "America/New_York" : "UTC",
+        timezone: timezone ? "America/New_York" : "UTC",
       });
     }
   }
@@ -304,27 +313,33 @@ export function parseBlsReleaseCalendar(source: string): PublicMacroEvent[] {
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-function zonedEasternToUtc(year: number, month: number, day: number, hour: number, minute: number): string | null {
+export function zonedEasternToUtc(year: number, month: number, day: number, hour: number, minute: number): string | null {
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
   const wallTime = Date.UTC(year, month, day, hour, minute);
   const date = new Date(wallTime);
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month || date.getUTCDate() !== day) return null;
   const formatter = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York",
-    timeZoneName: "short",
     hour: "numeric",
-    hour12: false,
+    minute: "2-digit",
+    hourCycle: "h23",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   });
-  const parts = formatter.formatToParts(date);
-  const zone = parts.find((part) => part.type === "timeZoneName")?.value;
-  const offsetMinutes = zone === "EDT" ? -4 * 60 : zone === "EST" ? -5 * 60 : null;
-  if (offsetMinutes === null) return null;
-  return new Date(wallTime - offsetMinutes * 60_000).toISOString();
+  // Round-trip both Eastern offsets. Zero matches means a spring DST gap;
+  // two matches means an ambiguous fall hour. Neither may be guessed.
+  const matches = [-4, -5].map((offset) => new Date(wallTime - offset * 60 * 60_000))
+    .filter((candidate) => {
+      const parts = formatter.formatToParts(candidate);
+      const number = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+      return number("year") === year && number("month") === month + 1 && number("day") === day
+        && number("hour") === hour && number("minute") === minute;
+    });
+  return matches.length === 1 ? matches[0]!.toISOString() : null;
 }
 
-function htmlToText(html: string): string {
+export function htmlToText(html: string): string {
   return html
     .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, " ")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ")
@@ -660,7 +675,19 @@ export function selectFiveBrainsProvider(
       };
     }
   }
-  if (kind === "macroCalendar" && (requested === undefined || requested === "federal-reserve-public")) {
+  if (kind === "macroCalendar" && (requested === undefined || requested === "official-us-public")) {
+    return {
+      providerId: "official-us-macro-calendar",
+      displayName: "Official US macro calendar · Fed / BLS / BEA",
+      kind,
+      mode: "public",
+      configured: true,
+      authenticationConfigured: false,
+      sourceUrl: FEDERAL_RESERVE_CALENDAR_URL,
+      detail: "Official Fed, CPI, Employment Situation and national GDP calendars. Coverage is partial until all four categories have fresh publisher timestamps and future timed events; otherwise WAIT.",
+    };
+  }
+  if (kind === "macroCalendar" && requested === "federal-reserve-public") {
     return {
       providerId: "federal-reserve-calendar",
       displayName: "Federal Reserve public events calendar",
@@ -669,7 +696,7 @@ export function selectFiveBrainsProvider(
       configured: true,
       authenticationConfigured: false,
       sourceUrl: FEDERAL_RESERVE_CALENDAR_URL,
-      detail: "Official Federal Reserve calendar JSON, fetched with publisher Last-Modified and explicit event-time validation.",
+      detail: "Fed-only coverage; CPI, employment and GDP are missing, so the verified macro input remains WAIT.",
     };
   }
   if (kind === "macroCalendar" && requested === "bls-public") {
