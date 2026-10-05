@@ -50,3 +50,9 @@ During remote Windows setup, establish the launcher's actual location on the cur
 **Why:** Reusing an older screenshot's absolute path led to a missing-path error in a later Windows session. Archive layout alone does not establish where the user extracted it.
 
 **How to apply:** Confirm the current extracted folder and adjacent Python files before launch. If a path is needed, obtain it from the current Explorer address bar; do not assume a Windows profile or reuse the legacy bridge package.
+
+An account-ID mismatch during hidden console entry does not by itself establish that Python is reading the wrong MT5 session.
+
+**Why:** Repeated hidden-entry attempts failed even though a separate native read, in the same launch context, was confirmed by the user to match the visible DEMO account. The precise input discrepancy was not established.
+
+**How to apply:** Check native identity locally using the same Python interpreter and Windows launch context before changing terminals or accounts. If the native identity matches, allow the user to verify the numeric account ID visibly on their own PC while retaining exact account matching and DEMO validation. Keep pairing codes and credentials hidden, and do not request account numbers in chat.
