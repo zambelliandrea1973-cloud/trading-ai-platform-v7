@@ -44,3 +44,9 @@ For Berto performance measurement, a native candle's timestamp is its opening ti
 **Why:** OHLC data does not reveal intraminute event order. Treating a candle opening as the touch instant, or updating a closed-M1 trailing rule on each quote, can manufacture early fills and change the strategy being measured.
 
 **How to apply:** A same-minute fill needs ordered executable evidence establishing touch before breakout; OHLC alone cannot establish this. Reject lookahead and incomplete timelines, and never substitute a theoretical stop price for an evidenced executable exit. Monetary P&L also requires a verified contract point value; a US500 price point must not be assumed to equal one USD per lot.
+
+During remote Windows setup, establish the launcher's actual location on the current PC rather than presenting a path inferred from earlier screenshots as exact.
+
+**Why:** Reusing an older screenshot's absolute path led to a missing-path error in a later Windows session. Archive layout alone does not establish where the user extracted it.
+
+**How to apply:** Confirm the current extracted folder and adjacent Python files before launch. If a path is needed, obtain it from the current Explorer address bar; do not assume a Windows profile or reuse the legacy bridge package.
