@@ -22,3 +22,9 @@ timeoutMs = 20000
 [nix]
 channel = "stable-25_05"
 packages = ["freetype", "lcms2", "libimagequant", "libjpeg", "libtiff", "libwebp", "libxcrypt", "openjpeg", "tcl", "tk", "zlib"]
+
+[userenv]
+
+[userenv.production]
+MT5_BRIDGE_TRANSPORT = "outbound"
+MT5_OUTBOUND_DEVICE_ID = "1d07d7c47b5fc4375efae59062b27e77"
