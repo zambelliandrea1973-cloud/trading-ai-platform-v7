@@ -90,6 +90,44 @@ all-day events and unknown timezone identifiers are rejected rather than guessed
   event was **2026-10-05T20:15:00Z**. A future event does not turn old publisher
   metadata into fresh evidence.
 
+### Additional runtime investigation, October 6, 2026
+
+Direct requests from the application environment confirmed:
+
+- The official New York Fed monthly calendars returned HTTP **200**:
+  `https://www.newyorkfed.org/research/calendars/i-oct26.html` and
+  `https://www.newyorkfed.org/research/calendars/i-nov26.html`.
+  They explicitly state that all release times are Eastern Time. The October
+  page lists Consumer Price Index on October 14 at 08:30
+  (`2026-10-14T12:30:00Z`); the November page lists Employment Situation on
+  November 6 at 08:30 (`2026-11-06T13:30:00Z`). These are scheduled events,
+  not published economic results.
+- Neither the monthly pages, current-calendar page, nor the officially linked
+  printer version supplied a publisher `Last-Modified` or explicit content
+  publication/update timestamp. A HEAD request to the October page also
+  returned 200 without `Last-Modified`. HTTP `Date`, `Expires`, the event's
+  scheduled time, and the robots file's own modification time are not
+  publication timestamps for these calendars.
+- FRED's official release-calendar pages returned HTTP **200**, but did not
+  supply a publisher modification timestamp. The tested public calendar JSON
+  request did not provide usable future CPI events. Reachability alone does
+  not establish a verified timed calendar.
+- The BLS annual schedule and Department of Labor news page returned HTTP
+  **403**. The public Fair Economy weekly JSON export also returned **403**.
+  No challenge, proxy, alternative IP, or browser impersonation was used.
+- The documented Trading Economics demonstration request for the US calendar
+  returned HTTP **410**. FXStreet's own API documentation states that calendar
+  endpoints require OAuth2; no token was extracted from its public website.
+  The integration catalog search did not return a matching economic-calendar
+  connector. No registration, subscription, or paid access was activated.
+
+The New York Fed is a reachable official candidate with explicit dates,
+times, timezone and citations, but **not yet an eligible replacement** under
+the mandatory publisher-timestamp rule. Its dates have not been inserted into
+the verified trading feed. WAIT remains unchanged. Authorizing a different
+calendar-validation policy is a separate owner decision, not an automatic
+fallback or a completed performance comparison.
+
 Each source's publisher `Last-Modified` timestamp is retained as its observation
 time; fetch time is not substituted. Macro freshness remains
 24 hours. These calendars are scheduled publisher events, not market prices,

@@ -32,3 +32,9 @@ For S&P 500 fundamentals, distinguish aggregate publisher forecasts from company
 **Why:** A CFD price and an index aggregate forecast have different accounting bases. Treating weekly forecasts as live company financials, or using the retrieval time as publication time, gives misleading precision.
 
 **How to apply:** Label annual earnings forecasts and quarterly revenue forecasts explicitly, leave company-only metrics unavailable, and keep macro-calendar freshness requirements independent of the weekly fundamental-report policy.
+
+Reachable official monthly calendars can provide exact future release dates and Eastern times while providing no content publication/update timestamp.
+
+**Why:** Direct New York Fed calendar requests exposed this distinction. HTTP success and a future event do not establish the publisher freshness required by the verified-feed policy.
+
+**How to apply:** Bind publisher metadata to the actual cited document. Never use HTTP Date/Expires, the event time, or another document's modification time as its publication time. Keep WAIT unless the required evidence is present or the owner explicitly changes the calendar-validation policy.
