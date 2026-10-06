@@ -12,6 +12,9 @@ import type { NewsItem } from './newsItem';
 import type { NewsSource } from './newsSource';
 import type { NewsSourceCoverage } from './newsSourceCoverage';
 
+/**
+ * Source-status metadata for private internal interpretation. Source headlines/content are not republished; items, conflicts and duplicates are empty in public responses.
+ */
 export interface NewsFeed {
   items: NewsItem[];
   updatedAt: Date;

@@ -9,11 +9,11 @@ Keep the verified DEMO decision path separate from manual score evaluation. Requ
 
 **How to apply:** New provider adapters should preserve source attribution, timestamps and explicit unhealthy states. Do not relax the verified path's gate or interpret quote-based virtual returns as broker fills or realized performance.
 
-Official macro schedules can publish valid future events while their publisher update is old. Do not replace that update with retrieval time or a future event date to make the source look fresh.
+Official macro schedules use the owner-authorized schedule-revalidation policy: verify the current official document, future dates, explicit times, timezone and citations. Retain old or unknown publisher update metadata honestly, separately from verification time.
 
-**Why:** Reachable BEA calendars carried future GDP dates but old publisher metadata, while BLS was blocked from the application environment. Treating either research visibility or future dates as fresh runtime evidence would bypass the verified WAIT gate.
+**Why:** The owner selected “Accetta date e orari ufficiali verificati” on October 6, 2026, because official reachable calendars can omit update metadata. This is a calendar-specific exception, not permission to fabricate publisher timestamps or relax current news verification.
 
-**How to apply:** Preserve partial scheduled events and individual citations for inspection; require independently fresh evidence for every requested category. Research fetch access is not proof that the runtime provider is reachable.
+**How to apply:** Require a recent actual runtime check for every calendar category; stale checks and missing timed coverage retain WAIT. Never use check time as publication time. Research access is not proof of runtime availability.
 
 The user wants the Cinque Cervelli to work in parallel with BERTO for performance comparison.
 
@@ -21,11 +21,11 @@ The user wants the Cinque Cervelli to work in parallel with BERTO for performanc
 
 **How to apply:** Make the comparison use consistent market periods, risk assumptions and reporting currency. Keep simulated outcomes distinct from actual Axi-confirmed DEMO fills; incomplete feeds must not be presented as a functioning five-brain comparison.
 
-Use only public free data sources for this comparison.
+Use public free sources now. Prepare authorized professional/paid sources as a subsequent step; do not activate subscriptions or licensed ingestion without approval and appropriate usage rights.
 
-**Why:** The user selected “Solo fonti pubbliche gratuite”.
+**Why:** The user selected “Solo fonti pubbliche gratuite”, then said “i siti autorevoli a pagamento sarà lo step sucessivo da integrare che va comunque predisposto”.
 
-**How to apply:** Do not add subscriptions or paid providers. If public-source coverage remains incomplete, report the missing evidence instead of switching silently to paid data or claiming the comparison is running.
+**How to apply:** Keep paid adapters disabled until specifically provisioned and authorized. Report missing evidence rather than switching silently to paid data or claiming that the full comparison is running.
 
 For S&P 500 fundamentals, distinguish aggregate publisher forecasts from company statements and preserve a reported valuation ratio directly; do not manufacture company EPS from a CFD price. Weekly index reports retain their actual publication time and use their own publication-frequency freshness policy.
 
@@ -35,6 +35,24 @@ For S&P 500 fundamentals, distinguish aggregate publisher forecasts from company
 
 Reachable official monthly calendars can provide exact future release dates and Eastern times while providing no content publication/update timestamp.
 
-**Why:** Direct New York Fed calendar requests exposed this distinction. HTTP success and a future event do not establish the publisher freshness required by the verified-feed policy.
+**Why:** Direct New York Fed calendar requests exposed this distinction. HTTP success and a future event do not establish publisher freshness even when the owner accepts separately revalidated official schedules.
 
-**How to apply:** Bind publisher metadata to the actual cited document. Never use HTTP Date/Expires, the event time, or another document's modification time as its publication time. Keep WAIT unless the required evidence is present or the owner explicitly changes the calendar-validation policy.
+**How to apply:** Bind publisher metadata to the cited document. Never use HTTP Date/Expires, the event time, or another document's modification time as its publication time. State explicitly which validation policy qualified a calendar.
+
+News must be verified and current. Prioritize recent flash reports and previews; distinguish original agency dispatches from syndicated copies and expectations from released results.
+
+**Why:** The user said “le notizie economiche devono essere verificate e attuali”, “dare priorità alle notizie flash o le anteprime”, and identified ANSA dispatches as potentially preceding newspapers.
+
+**How to apply:** Use genuine publication clocks, preserve original-source identities and avoid counting copies as independent confirmations. An authoritative original is not the same claim as multiple independent sources. No guaranteed market impact follows from freshness.
+
+Source news is for internal interpretation only, not republication. Discard temporary content when consumed, obsolete or explicitly superseded; retain only derived signals and minimal verification evidence.
+
+**Why:** The user said “non vanno pubblicate le informazioni... vanno solo lette e interpretate” and permits deleting them after use, at trading-task closure or when newer information supersedes them.
+
+**How to apply:** Do not return source headlines, summaries or content through public news/asset responses, persist them in trading evidence or cache them beyond their use. Supersession needs a real event identity, not just the same broad topic. A later newspaper copy is not an updated original agency dispatch.
+
+Reading/interpreting news and republishing it are distinct uses; do not equate a prohibition on republication with a blanket prohibition on deriving predictions.
+
+**Why:** The user corrected that distinction for ANSA.
+
+**How to apply:** Check the actual access/usage conditions separately. ANSA's published RSS conditions limit free feeds to noncommercial reader use; do not assume this authorizes automated platform use, nor assert that all internal inference is prohibited.

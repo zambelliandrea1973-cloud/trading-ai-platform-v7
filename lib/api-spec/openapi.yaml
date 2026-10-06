@@ -700,6 +700,7 @@ components:
       required: [symbol, name, price, decision, confidence, riskLevel, regime, explanation, technical, fundamental, risk, indicators, invalidation, news, historicalPrecedents, thesis, riskLimits, dataStatus, newsSourceStatus, newsSourceLabel, newsSources, newsSourceCoverage, newsConflicts, newsDuplicates]
     NewsFeed:
       type: object
+      description: Source-status metadata for private internal interpretation. Source headlines/content are not republished; items, conflicts and duplicates are empty in public responses.
       properties:
         items:
           type: array
@@ -722,6 +723,12 @@ components:
     NewsItem:
       type: object
       properties:
+        originSourceId:
+          type: string
+          description: Declared original publisher/wire identity, used to avoid counting syndicated copies as independent confirmations.
+        agencyOriginalVerified:
+          type: boolean
+          description: Original-agency provenance validated through an explicitly licensed provider and matching agency article domain; does not mean independently corroborated or proven market impact.
         id: { type: string }
         publishedAt: { type: string, format: date-time }
         source: { type: string }

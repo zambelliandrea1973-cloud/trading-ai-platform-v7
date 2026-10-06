@@ -38,8 +38,8 @@ successfully parsed events from other sources or becomes a fabricated event.
   column. BLS release schedules use Eastern Time (`America/New_York`).
   The official monthly calendar confirms “All times on calendar are Eastern
   Time”: `https://www.bls.gov/schedule/2026/10_sched.htm`.
-  A valid non-future publisher HTTP `Last-Modified` is mandatory for these
-  alternatives too. Search results, cached research pages and retrieval time
+   In strict publisher-timestamp mode, valid non-future HTTP `Last-Modified`
+   is mandatory for these alternatives too. Search results and cached research pages
   are not runtime evidence. `bls-public` selects BLS only and therefore leaves
   Fed and GDP missing.
 - BEA official subscription —
@@ -53,11 +53,15 @@ successfully parsed events from other sources or becomes a fabricated event.
   time, establishes publisher freshness.
 
 Coverage records retain category, health, citation, publisher `observedAt`,
-retrieval `checkedAt`, event count and next release timestamp. Every category
-must have a publisher update within the existing 24-hour macro policy and at
-least one timed upcoming publication within 120 days (including quarterly GDP).
-The aggregate observation is the oldest available publisher timestamp, never
-the newest or fetch time. Missing or stale categories produce `DEGRADED`/partial
+retrieval `checkedAt`, validation basis, event count and next release timestamp.
+On October 6, 2026 the owner authorized `OFFICIAL_SCHEDULE_RECHECK`: all four
+categories require a runtime document check less than one minute old, explicit
+dates/times/timezone/citations, and an upcoming release within 120 days.
+The application collector explicitly uses this policy; standalone adapters
+retain strict publisher-timestamp defaults unless passed the approved policy.
+The aggregate observation is still the oldest actual available publisher time,
+never retrieval time. Publisher updates may remain old or unknown/null.
+Missing or expired schedule checks produce `DEGRADED`/partial
 coverage and WAIT; total unavailability remains `UNAVAILABLE`. Readiness details
 surface these checks in the existing Five Brains operational panel, and saved
 verified evaluations retain the structured coverage in macro evidence.
@@ -121,20 +125,36 @@ Direct requests from the application environment confirmed:
   The integration catalog search did not return a matching economic-calendar
   connector. No registration, subscription, or paid access was activated.
 
-The New York Fed is a reachable official candidate with explicit dates,
-times, timezone and citations, but **not yet an eligible replacement** under
-the mandatory publisher-timestamp rule. Its dates have not been inserted into
-the verified trading feed. WAIT remains unchanged. Authorizing a different
-calendar-validation policy is a separate owner decision, not an automatic
-fallback or a completed performance comparison.
+This investigation preceded the owner's explicit authorization of the
+schedule-revalidation policy. Under that approved policy, the collector now
+uses fixed current/next-month New York Fed pages when BLS cannot supply CPI or
+Employment Situation. Only explicit BLS-linked titles and times are accepted.
+Initial Claims is not a substitute for Employment Situation. Wrong months,
+missing timezone/time, malformed dates, redirects and future publisher metadata
+fail closed. No actual result or market-impact rating is inferred.
+
+The real read-only adapter probe ran at **2026-10-06T17:16:20.992Z**:
+
+| Category | Next scheduled release (UTC) | Actual publisher update |
+| --- | --- | --- |
+| Fed | 2026-10-06T20:15:00Z | 2026-10-02T18:30:12Z |
+| CPI | 2026-10-14T12:30:00Z | Unknown (`null`) |
+| Employment Situation | 2026-11-06T13:30:00Z | Unknown (`null`) |
+| GDP | 2026-10-29T12:30:00Z | 2026-07-13T12:09:32Z |
+
+All four were `OK` under the approved schedule policy. The CPI/employment
+citations are the October/November New York Fed pages above. This verifies
+calendar coverage, not released economic results, full feed/broker readiness,
+orders or a functioning Five Brains/BERTO performance comparison.
 
 Each source's publisher `Last-Modified` timestamp is retained as its observation
-time; fetch time is not substituted. Macro freshness remains
-24 hours. These calendars are scheduled publisher events, not market prices,
+time; fetch time is not substituted. Strict/gateway publisher freshness remains
+24 hours; approved official schedule checks expire after one minute.
+These calendars are scheduled publisher events, not market prices,
 forecasts, event-impact ratings, or a complete global economic-release calendar.
 A source that does not meet freshness or parsing requirements remains `STALE`,
-`INVALID`, or `UNAVAILABLE`; no source cadence silently relaxes the freshness
-gate.
+`INVALID`, or `UNAVAILABLE`; verification policy is explicit, never a silent
+replacement of publisher metadata.
 
 The default issuer fundamentals source is the official, free SEC EDGAR XBRL
 Company Facts service:
@@ -231,7 +251,8 @@ name `QQQ` or `SPY` to count for that ETF. A broad Nasdaq or S&P 500 headline is
 not ticker-specific evidence.
 
 Technical and statistical native-M1 evidence must be fresh within 15 minutes;
-quotes within one minute; macro within 24 hours; SEC fundamentals within 120
+quotes within one minute; official schedule checks within one minute (strict/gateway
+macro publication within 24 hours); SEC fundamentals within 120
 days (gateway fundamentals within seven days); and cited RSS within six hours.
 All six evidence categories must be `OK` before an indicative virtual entry can
 be recorded. Missing, stale, malformed, or symbol-mismatched data remains
@@ -245,3 +266,48 @@ and indicative performance from the latest saved mark per proposal.
 quote (bid for a virtual BUY exit, ask for a SELL exit). Percentage returns
 are unrealized and exclude fees/slippage; no account P&L or broker order is
 created. A missing fresh quote returns a wait status and no result is invented.
+
+## Private news interpretation and prepared professional providers
+
+Source information is read and interpreted internally, not republished.
+`/api/news` returns source-status metadata with empty items/conflicts/duplicates.
+Asset responses omit source news text too, and the client guards against old
+cached article responses. The server does not cache or persist article text;
+it is request-scoped and discarded after interpretation. Only derived scores
+and minimal citation/publication/verification evidence remain. There is no
+article store retaining text beyond the trading task.
+
+Expired/future news is discarded. Supersession requires an explicit publisher
+event identity or the same article URL; a shared broad theme alone cannot erase
+different economic releases.
+
+Symbol-specific reports must be at most six hours old. They need fresh directly
+corroborating publisher evidence within one hour of each other, or a validated
+original agency dispatch through a licensed provider. A single original remains
+single-source, not independently corroborated. Recent flash/preview reports
+(within one hour) get priority among eligible reports; at most five distinct
+stories contribute. Copies add no votes. Previews remain expectations, not
+released results or proof of market impact.
+
+`licensedNewsProvider.ts` provides a tested, disabled-by-default provisioning
+seam for the later professional integration. No subscription is activated.
+A server-side provisioner must confirm applicable usage rights and choose the
+provider, HTTPS endpoint, publisher citation-host allowlist and optional
+authorization header through the workspace secrets flow. Credentials must not
+appear in URLs, client code or returned evidence.
+
+JSON contract: `items[]` with id, title, summary, actual `publishedAt`, canonical
+article URL, explicit symbols and sentiment; optional
+`origin: { kind, sourceId, eventId }` declares original/syndicated provenance.
+An original agency identity must match its actual ANSA/AP/Reuters article
+domain. A newspaper copy cannot claim original-agency verification. Declared
+wire origins prevent copies counting as independent sources. Redirects, bodies
+over 512 KB, over 100 items, invalid dates/citations and expired news fail closed.
+Professional data feeds internal interpretation only, not article publication.
+
+ANSA's RSS conditions at `https://www.ansa.it/sito/static/ansa_rss.html`
+distinguish noncommercial reader use from republication and other uses.
+Prohibiting republication is not a blanket prohibition on reading/inference;
+equally, free RSS is not assumed to authorize the platform's automated use.
+ANSA ingestion is not activated pending suitable authorization. A consumer
+website subscription is not assumed to grant professional API/processing rights.

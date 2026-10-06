@@ -227,7 +227,8 @@ const messages = {
     // News
     'news.eyebrow': 'Osserva / contesto',
     'news.title': 'Notizie & macro',
-    'news.subtitle': 'Un breve riassunto orientato alle decisioni. Niente teatro dei titoli; solo ciò che può cambiare il portafoglio simulato.',
+    'news.subtitle': 'Stato delle fonti per l’analisi interna. Titoli e contenuti delle notizie non vengono ripubblicati.',
+    'news.internalOnly': 'Le notizie vengono lette e interpretate internamente, con priorità a flash e anteprime recenti verificati. I testi sono temporanei: restano solo segnali ed evidenze minime di verifica.',
     'news.updated': 'Aggiornato 09:18 UTC',
     'news.mockFeed': 'Feed MOCK.',
     'news.illustrative': 'I titoli sono illustrativi finché non viene connesso un fornitore di notizie.',
@@ -288,7 +289,7 @@ const messages = {
     'asset.risk.limitations': 'Limitazioni',
     'asset.news': 'Notizie collegate',
     'asset.newsSource': 'Provenienza notizie',
-    'asset.noNews': 'Nessuna notizia rilevante trovata.',
+    'asset.noNews': 'Le notizie sono interpretate internamente: titoli e contenuti non vengono ripubblicati.',
     'asset.noPrecedents': 'Nessun precedente storico trovato.',
 
     // Risk
@@ -716,7 +717,8 @@ const messages = {
     // News
     'news.eyebrow': 'Observe / context',
     'news.title': 'News & macro',
-    'news.subtitle': 'A short, decision-oriented brief. No headline theater; only what can change the paper book.',
+    'news.subtitle': 'Source status for internal analysis. News headlines and content are not republished.',
+    'news.internalOnly': 'News is read and interpreted internally, prioritizing verified recent flashes and previews. Text is temporary; only signals and minimal verification evidence remain.',
     'news.updated': 'Updated 09:18 UTC',
     'news.mockFeed': 'MOCK feed.',
     'news.illustrative': 'Headlines are illustrative until a news provider is connected.',
@@ -777,7 +779,7 @@ const messages = {
     'asset.risk.limitations': 'Limitations',
     'asset.news': 'Linked news',
     'asset.newsSource': 'News provenance',
-    'asset.noNews': 'No relevant news found.',
+    'asset.noNews': 'News is interpreted internally: headlines and content are not republished.',
     'asset.noPrecedents': 'No historical precedents found.',
 
     // Risk

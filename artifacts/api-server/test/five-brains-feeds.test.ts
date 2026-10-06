@@ -361,7 +361,10 @@ test("collector validates company-gateway values but leaves QQQ fundamentals exp
       symbols: ["AAPL"],
       canonicalUrl: "https://www.cnbc.com/2026/09/29/aapl-gains.html",
     };
-    const companyNewsReader = async () => snapshotFrom([companyArticle], [news.source], "en");
+    const companyNewsReader = async () => snapshotFrom([companyArticle, {
+      ...companyArticle, id: "company-peer", sourceId: "wsj", source: "WSJ",
+      canonicalUrl: "https://www.wsj.com/articles/aapl-gains",
+    }], [news.source], "en");
     const snapshot = await collectFiveBrainsFeeds(request, broker, now, companyNewsReader);
     assert.equal(snapshot.ready, true, JSON.stringify(snapshot.evidence));
     assert.ok(Object.values(snapshot.evidence).every((item) => item.health === "OK" && item.observedAt));

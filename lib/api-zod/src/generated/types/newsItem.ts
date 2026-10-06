@@ -10,6 +10,10 @@ import type { NewsItemSentiment } from './newsItemSentiment';
 import type { NewsVerification } from './newsVerification';
 
 export interface NewsItem {
+  /** Declared original publisher/wire identity, used to avoid counting syndicated copies as independent confirmations. */
+  originSourceId?: string;
+  /** Original-agency provenance validated through an explicitly licensed provider and matching agency article domain; does not mean independently corroborated or proven market impact. */
+  agencyOriginalVerified?: boolean;
   id: string;
   publishedAt: Date;
   source: string;

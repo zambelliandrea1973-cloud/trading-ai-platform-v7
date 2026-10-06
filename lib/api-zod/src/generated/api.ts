@@ -87,6 +87,8 @@ export const GetNewsQueryParams = zod.object({
 
 export const GetNewsResponse = zod.object({
   "items": zod.array(zod.object({
+  "originSourceId": zod.string().optional().describe('Declared original publisher\/wire identity, used to avoid counting syndicated copies as independent confirmations.'),
+  "agencyOriginalVerified": zod.boolean().optional().describe('Original-agency provenance validated through an explicitly licensed provider and matching agency article domain; does not mean independently corroborated or proven market impact.'),
   "id": zod.string(),
   "publishedAt": zod.coerce.date(),
   "source": zod.string(),
@@ -135,7 +137,7 @@ export const GetNewsResponse = zod.object({
   "itemIds": zod.array(zod.string()),
   "sources": zod.array(zod.string())
 }))
-})
+}).describe('Source-status metadata for private internal interpretation. Source headlines\/content are not republished; items, conflicts and duplicates are empty in public responses.')
 
 
 /**
@@ -179,6 +181,8 @@ export const GetAssetAnalysisResponse = zod.object({
   "indicators": zod.record(zod.string(), zod.number()),
   "invalidation": zod.string(),
   "news": zod.array(zod.object({
+  "originSourceId": zod.string().optional().describe('Declared original publisher\/wire identity, used to avoid counting syndicated copies as independent confirmations.'),
+  "agencyOriginalVerified": zod.boolean().optional().describe('Original-agency provenance validated through an explicitly licensed provider and matching agency article domain; does not mean independently corroborated or proven market impact.'),
   "id": zod.string(),
   "publishedAt": zod.coerce.date(),
   "source": zod.string(),

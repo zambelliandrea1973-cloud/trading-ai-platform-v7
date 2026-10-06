@@ -145,7 +145,11 @@ test("the real collector accepts the public index report rather than rejecting i
       getPositions: async () => [], getHistory: async () => [], getStatus: async () => ({ connected: true }),
     } as unknown as Parameters<typeof collectRealFeeds>[1];
     const newsReader = (async () => ({
-      items: [{ symbols: ["US500"], canonicalUrl: "https://publisher.example/sp500",
+      items: [{ id: "story", title: "US500 gains", sourceId: "publisher", symbols: ["US500"], canonicalUrl: "https://publisher.example/sp500",
+        verification: { status: "confirmed", sourceCount: 2, relatedItemIds: ["peer"] },
+        publishedAt: new Date(now - 60_000).toISOString(), sentiment: "supportive" },
+        { id: "peer", title: "US500 gains", sourceId: "peer", symbols: ["US500"], canonicalUrl: "https://peer.example/sp500",
+        verification: { status: "confirmed", sourceCount: 2, relatedItemIds: ["story"] },
         publishedAt: new Date(now - 60_000).toISOString(), sentiment: "supportive" }],
     })) as unknown as Parameters<typeof collectRealFeeds>[3];
     const collected = await collectRealFeeds({ accountId: "test-demo", symbol: "US500",

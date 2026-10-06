@@ -1,4 +1,6 @@
 import { Router, type IRouter } from "express";
+import { compareNewsPriority } from "../lib/newsPriority";
+import { fetchSelectedLicensedNews } from "../lib/licensedNewsProvider";
 
 const router: IRouter = Router();
 
@@ -39,6 +41,9 @@ export type NewsItem = {
     relatedItemIds: string[];
     sourceCount: number;
   };
+  originSourceId?: string;
+  agencyOriginalVerified?: boolean;
+  eventKey?: string;
 };
 
 export type NewsSource = {
@@ -211,7 +216,39 @@ type NewsSnapshot = {
   duplicates: NewsDuplicate[];
 };
 
-const cachedNewsSnapshots: Partial<Record<Locale, { expiresAt: number; value: NewsSnapshot }>> = {};
+/** Content is request-scoped: never cached, persisted or returned to the UI. */
+export function discardNewsContent(snapshot: NewsSnapshot): void {
+  snapshot.items.length = 0;
+  snapshot.conflicts.length = 0;
+  snapshot.duplicates.length = 0;
+}
+
+export function currentNewsVersions(items: NewsItem[], now: number): NewsItem[] {
+  const versions = new Map<string, NewsItem>();
+  for (const item of items) {
+    const publication = Date.parse(item.publishedAt);
+    if (!Number.isFinite(publication) || publication > now || now - publication > 6 * 60 * 60_000) continue;
+    // Only an explicit publisher event identity or the same article URL supports
+    // supersession. A broad theme alone must not erase different economic events.
+    // A later newspaper copy is not an update to the original agency dispatch.
+    const key = `${item.sourceId}:${item.eventKey ?? item.canonicalUrl}`;
+    const previous = versions.get(key);
+    if (!previous || Date.parse(previous.publishedAt) < publication) versions.set(key, item);
+  }
+  return [...versions.values()];
+}
+
+export function privateNewsMetadata(snapshot: NewsSnapshot, locale: Locale) {
+  const metadata = {
+    sourceStatus: snapshot.sourceStatus, sources: snapshot.sources, sourceCoverage: snapshot.sourceCoverage,
+    sourceLabel: locale === "it"
+      ? "Analisi interna: titoli e contenuti non vengono ripubblicati. I testi sono temporanei e scartati dopo l'interpretazione."
+      : "Internal analysis: headlines and content are not republished. Text is temporary and discarded after interpretation.",
+    items: [], conflicts: [], duplicates: [],
+  };
+  discardNewsContent(snapshot);
+  return metadata;
+}
 
 function textFromXml(value: string) {
   return value
@@ -326,8 +363,11 @@ export function annotateNews(items: NewsItem[]) {
     const previous = verification.get(item.id)!;
     const relatedItemIds = [...new Set([...previous.relatedItemIds, other.id])];
     const sourceCount = new Set([
-      item.sourceId,
-      ...relatedItemIds.map((id) => items.find((candidate) => candidate.id === id)?.sourceId),
+      item.originSourceId ?? item.sourceId,
+      ...relatedItemIds.map((id) => {
+        const related = items.find((candidate) => candidate.id === id);
+        return related?.originSourceId ?? related?.sourceId;
+      }),
     ]).size;
     if (priority[status] < priority[previous.status]) {
       verification.set(item.id, { ...previous, relatedItemIds, sourceCount });
@@ -389,6 +429,9 @@ export function snapshotFrom(
   locale: Locale,
 ): NewsSnapshot {
   const annotated = annotateNews(items);
+  // Display uses the same freshness-aware priority as verified signal collection.
+  const rankedAt = Date.now();
+  annotated.items.sort((a, b) => compareNewsPriority(a, b, rankedAt));
   const available = sources.filter((source) => source.kind === "live" && source.status === "live" && source.itemCount > 0).length;
   const expected = sources.filter((source) => source.kind === "live").length;
   const sourceStatus = available === 0 ? "degraded" : available === expected ? "live" : "partial";
@@ -469,13 +512,14 @@ export async function fetchNewsSource(config: NewsSourceConfig, locale: Locale, 
 }
 
 export async function getNewsSnapshot(locale: Locale): Promise<NewsSnapshot> {
-  const cached = cachedNewsSnapshots[locale];
-  if (cached && cached.expiresAt > Date.now()) return cached.value;
-  const results = await Promise.all(newsSourceConfigs.map((config) => fetchNewsSource(config, locale)));
-  const liveItems = results.flatMap((result) => result.items);
+  const [rssResults, licensed] = await Promise.all([
+    Promise.all(newsSourceConfigs.map((config) => fetchNewsSource(config, locale))),
+    fetchSelectedLicensedNews(),
+  ]);
+  const results = licensed ? [...rssResults, licensed] : rssResults;
+  const liveItems = currentNewsVersions(results.flatMap((result) => result.items), Date.now());
   const sources = results.map((result) => result.source);
   const value = snapshotFrom(liveItems, sources, locale);
-  cachedNewsSnapshots[locale] = { expiresAt: Date.now() + (liveItems.length ? 120_000 : 30_000), value };
   return value;
 }
 
@@ -666,20 +710,9 @@ router.get("/markets", (_req, res) => res.json(markets));
 router.get("/opportunities", (_req, res) => res.json(opportunities));
 
 router.get("/news", async (req, res) => {
-  const symbol = typeof req.query.symbol === "string" ? req.query.symbol.toUpperCase() : undefined;
-  const theme = typeof req.query.theme === "string" ? req.query.theme : undefined;
-  const horizon = typeof req.query.horizon === "string" ? req.query.horizon : undefined;
   const locale = localeFrom(req.query.locale);
   const feed = await getNewsSnapshot(locale);
-  const items = feed.items.filter((item) =>
-    (!symbol || item.symbols.some((itemSymbol) => itemSymbol.toUpperCase() === symbol)) &&
-    (!theme || item.theme === theme) &&
-    (!horizon || item.horizon === horizon),
-  );
-  res.json({
-    ...feed,
-    items,
-  });
+  res.json(privateNewsMetadata(feed, locale));
 });
 
 router.get("/assets/:symbol", async (req, res) => {
@@ -694,7 +727,7 @@ router.get("/assets/:symbol", async (req, res) => {
   const newsSnapshot = await getNewsSnapshot(locale);
   const liveAssetNews = newsSnapshot.items.filter((item) => item.symbols.some((itemSymbol) => itemSymbol.toUpperCase() === symbol));
   const usingContextualNews = liveAssetNews.length === 0;
-  const news = liveAssetNews.slice(0, 4);
+  const news: NewsItem[] = [];
   const historicalPrecedents = historicalFor(symbol, locale);
   const content = assetContent(locale, symbol);
   const newsSourceStatus = usingContextualNews
@@ -704,12 +737,13 @@ router.get("/assets/:symbol", async (req, res) => {
     ? locale === "en"
       ? "No verified live item matches this asset"
       : "Nessun elemento live verificabile corrisponde a questo asset"
-    : newsSnapshot.sourceLabel;
+    : locale === "it" ? "Fonti analizzate internamente; contenuti non ripubblicati"
+      : "Sources analyzed internally; content is not republished";
   const assetNewsSources = usingContextualNews ? [] : newsSnapshot.sources;
   const assetNewsSourceCoverage = usingContextualNews
     ? { expected: newsSnapshot.sourceCoverage.expected, available: 0 }
     : newsSnapshot.sourceCoverage;
-  const matchingItemIds = new Set(news.map((item) => item.id));
+  discardNewsContent(newsSnapshot);
   res.json({
     symbol: market.symbol,
     name: content.name,
@@ -745,8 +779,8 @@ router.get("/assets/:symbol", async (req, res) => {
     newsSourceLabel,
     newsSources: assetNewsSources,
     newsSourceCoverage: assetNewsSourceCoverage,
-    newsConflicts: newsSnapshot.conflicts.filter((conflict) => conflict.itemIds.some((id) => matchingItemIds.has(id))),
-    newsDuplicates: newsSnapshot.duplicates.filter((duplicate) => duplicate.itemIds.some((id) => matchingItemIds.has(id))),
+    newsConflicts: [],
+    newsDuplicates: [],
   });
 });
 

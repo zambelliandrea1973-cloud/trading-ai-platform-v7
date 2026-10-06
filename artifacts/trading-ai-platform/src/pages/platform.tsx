@@ -111,7 +111,8 @@ export function AssetPage() {
   const analysisParams = { locale };
   const query = useGetAssetAnalysis(symbol, analysisParams, { query: { queryKey: getGetAssetAnalysisQueryKey(symbol, analysisParams) } });
 
-  const asset = query.data;
+  // Never display source news, including an older cached server response.
+  const asset: typeof query.data = query.data ? { ...query.data, news: [], newsConflicts: [], newsDuplicates: [] } : undefined;
   const brain = asset ? [{ label: t('asset.techBrain'), data: asset.technical, color: 'text-accent' }, { label: t('asset.fundBrain'), data: asset.fundamental, color: 'text-primary' }, { label: t('asset.riskBrain'), data: asset.risk, color: 'text-[hsl(209_78%_65%)]' }] : [];
 
   return <div className="content-wrap">
@@ -219,7 +220,7 @@ export function NewsPage() {
   ];
   const horizons: Array<{ label: string; value: '' | 'short' | 'medium' | 'long' }> = [{ label: t('news.all'), value: '' }, { label: t('news.horizon.short'), value: 'short' }, { label: t('news.horizon.medium'), value: 'medium' }, { label: t('news.horizon.long'), value: 'long' }];
 
-  const feed = query.data;
+  const feed: typeof query.data = query.data ? { ...query.data, items: [], conflicts: [], duplicates: [] } : undefined;
 
   return <div className="content-wrap">
     <PageHeader
@@ -257,7 +258,7 @@ export function NewsPage() {
       {feed.conflicts.length > 0 && <div className="mt-3"><Notice tone="negative"><span>{t('news.conflicts')}: {feed.conflicts.map((conflict) => `${conflict.theme} (${conflict.sources.join(' / ')})`).join('; ')}.</span></Notice></div>}
       {feed.duplicates.length > 0 && <p className="mt-3 text-xs text-muted-foreground">{t('news.duplicates')}: {feed.duplicates.length} · {t('news.duplicateNote')}</p>}
     </section>}
-    <div className="mb-6 grid gap-4 lg:grid-cols-2">
+    <div hidden className="mb-6 gap-4 lg:grid-cols-2">
       <div>
         <span className="eyebrow block mb-2">{t('news.theme')}</span>
         <div className="flex flex-wrap gap-2">
@@ -345,7 +346,7 @@ export function NewsPage() {
           </article>
         ))}
         {(!feed?.items || feed.items.length === 0) && (
-          <Notice><span>{t('asset.noNews')}</span></Notice>
+          <Notice><span>{t('news.internalOnly')}</span></Notice>
         )}
       </div>
     )}

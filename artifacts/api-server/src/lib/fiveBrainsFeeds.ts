@@ -1,10 +1,12 @@
 import { mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
 import type { NormalizedM1Candle, NormalizedQuote } from "./broker/contract";
 import { completedM1Window } from "./broker/completed-m1-window";
-import { getNewsSnapshot } from "../routes/trading";
+import { getNewsSnapshot, discardNewsContent, type NewsItem } from "../routes/trading";
 import type { FundamentalInput } from "./fundamentalBrain";
 import type { MasterDecisionInput } from "./masterDecisionEngine";
 import { logger } from "./logger";
+import { compareNewsPriority, newsEdition } from "./newsPriority";
+import { licensedNewsConfigured } from "./licensedNewsProvider";
 import { fetchPublicIndexFundamentals, publicIndexProvider, supportsPublicIndexFundamentals } from "./fiveBrainsIndexFundamentals";
 import { describeMacroCoverage, fetchOfficialMacroCalendar, macroCoverageAt, type MacroCoverage } from "./fiveBrainsPublicSources";
 import {
@@ -82,6 +84,48 @@ function currentEvidence(source: string, checkedAt: string, observedAt: unknown,
 const unavailable = (source: string, checkedAt: string, detail: string): FeedEvidence =>
   ({ source, checkedAt, observedAt: null, health: "UNAVAILABLE", detail });
 
+/** This is a schedule check time, NOT a publisher publication/update timestamp. */
+export function officialScheduleCheckedAt(coverage?: MacroCoverage[]): string | null {
+  if (!coverage || coverage.length !== 4 || new Set(coverage.map(item => item.category)).size !== 4
+    || coverage.some(item => item.health !== "OK" || item.validationBasis !== "OFFICIAL_SCHEDULE_RECHECK"
+      || !Number.isFinite(Date.parse(item.checkedAt)))) return null;
+  return new Date(Math.min(...coverage.map(item => Date.parse(item.checkedAt)))).toISOString();
+}
+
+/** Only fresh, directly corroborated, symbol-specific publisher reports influence the news score. */
+export function verifiedCurrentNews(items: NewsItem[], symbol: string, now: number): NewsItem[] {
+  const fresh = (item: NewsItem) => {
+    const at = Date.parse(item.publishedAt);
+    try {
+      trustedUrl(item.canonicalUrl);
+      return Number.isFinite(at) && at <= now && now - at <= 6 * 60 * 60_000 && item.symbols.includes(symbol);
+    } catch { return false; }
+  };
+  const accepted = items.filter(item => {
+    if (!fresh(item) || item.verification?.status === "contradicted") return false;
+    if (item.agencyOriginalVerified === true) return true;
+    if (!["confirmed", "duplicate"].includes(item.verification?.status) || item.verification.sourceCount < 2) return false;
+    return item.verification.relatedItemIds.some(id => {
+      const peer = items.find(candidate => candidate.id === id);
+      return peer && fresh(peer) && peer.sourceId !== item.sourceId && peer.canonicalUrl !== item.canonicalUrl
+        && (peer.originSourceId ?? peer.sourceId) !== (item.originSourceId ?? item.sourceId)
+        && new URL(peer.canonicalUrl).hostname !== new URL(item.canonicalUrl).hostname
+        && peer.sentiment === item.sentiment
+        && Math.abs(Date.parse(peer.publishedAt) - Date.parse(item.publishedAt)) <= 60 * 60_000
+        && (newsEdition(peer) === "PREVIEW") === (newsEdition(item) === "PREVIEW")
+        && ["confirmed", "duplicate"].includes(peer.verification?.status);
+    });
+  });
+  // Direct copies/corroboration are evidence, not extra votes for the same story.
+  const seen = new Set<string>();
+  return accepted.sort((a, b) => compareNewsPriority(a, b, now)).filter(item => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    item.verification.relatedItemIds.forEach(id => seen.add(id));
+    return true;
+  }).slice(0, 5);
+}
+
 async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, now: number): Promise<{
   value: RemoteFeed | null;
   error?: string;
@@ -104,7 +148,7 @@ async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, no
     let item: RemoteFeed;
     if (kind === "macroCalendar" && provider.mode === "public") {
       const calendar = await fetchOfficialMacroCalendar(now, provider.providerId === "federal-reserve-calendar" ? "fed"
-        : provider.providerId === "bls-release-calendar" ? "bls" : "all");
+        : provider.providerId === "bls-release-calendar" ? "bls" : "all", "OFFICIAL_SCHEDULE_RECHECK");
       item = { symbol, ...calendar };
     } else if (kind === "fundamentals" && provider.providerId === "factset-public-sp500-report") {
       item = await fetchPublicIndexFundamentals(symbol, now);
@@ -147,7 +191,7 @@ async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, no
 /** Read-only public-source probe; this does not touch the terminal or start a strategy. */
 export async function refreshFiveBrainsPublicFundamentals(symbol: string, now = Date.now()): Promise<void> {
   if (activeSymbols.size < 100) activeSymbols.add(symbol);
-  await remote("fundamentals", symbol, now);
+  await Promise.all([remote("fundamentals", symbol, now), remote("macroCalendar", symbol, now)]);
 }
 
 export function getFiveBrainsFeedReadiness(
@@ -188,6 +232,7 @@ export function getFiveBrainsFeedReadiness(
       health: notApplicable ? "UNAVAILABLE" as const
         : cached?.value?.health === "UNAVAILABLE" ? "UNAVAILABLE" as const
         : partialCoverage ? "DEGRADED" as const
+        : officialScheduleCheckedAt(coverage) ? "OK" as const
         : evidence?.health ?? cached?.health ?? (provider.configured ? "NOT_CHECKED" as const : "UNAVAILABLE" as const),
       ...(coverage ? { coverage } : {}),
       ...(cached ? { checkedAt: new Date(cached.at).toISOString(), observedAt: cached.value?.observedAt ?? null } : {}),
@@ -215,7 +260,7 @@ export function getFiveBrainsFeedReadiness(
       macroCalendar: toReadiness(macroProvider),
       fundamentals: toReadiness(fundamentalProvider),
       news: requestScoped("publisher-rss-verification", "Publisher RSS source-verification pipeline",
-        "Health is evaluated per request from fresh publisher-cited headlines naming the requested ticker."),
+        `Private internal analysis; fresh publication clocks and symbol relevance required. Recent flash/preview priority; agency originals and syndication stay distinct. Professional adapter ${licensedNewsConfigured() ? "configured" : "prepared but disabled; usage rights required"}. Content is discarded after interpretation, never republished.`),
       nativeM1: requestScoped("axi-mt5-native-m1", "Bound MT5 bridge native M1 history",
         "Request-scoped; only validated continuous broker-native M1 is used. Connection and symbol mapping are not assumed."),
       statistical: requestScoped("axi-mt5-native-m1-statistical", "Statistics derived from bound native M1",
@@ -343,7 +388,8 @@ export async function collectFiveBrainsFeeds(
     evidence.macroCalendar = { ...evidence.macroCalendar, coverage,
       detail: describeMacroCoverage(coverage),
       health: macro.value.health === "UNAVAILABLE" ? "UNAVAILABLE"
-        : coverage.every((item) => item.health === "OK") ? evidence.macroCalendar.health : "DEGRADED" };
+        : !coverage.every((item) => item.health === "OK") ? "DEGRADED"
+        : validEvents && officialScheduleCheckedAt(coverage) ? "OK" : evidence.macroCalendar.health };
   }
   if (evidence.macroCalendar.health === "OK" && Array.isArray(events)) {
     const macroEvents = events as MacroEvent[];
@@ -351,15 +397,17 @@ export async function collectFiveBrainsFeeds(
       .map((event) => (Date.parse(event.at) - now) / 60_000).sort((a, b) => a - b)[0];
     if (upcoming !== undefined) input.safety = { minutesToHighImpactEvent: upcoming };
   }
-  const articles = news?.items.filter((item) => item.symbols.includes(symbol) &&
-    item.canonicalUrl.startsWith("https://") && Number.isFinite(Date.parse(item.publishedAt)) &&
-    now - Date.parse(item.publishedAt) <= 6 * 60 * 60_000 && now >= Date.parse(item.publishedAt)) ?? [];
-  evidence.news = articles.length ? currentEvidence("PUBLISHER_RSS", checkedAt, articles[0]!.publishedAt, 6 * 60 * 60_000, now, articles[0]!.canonicalUrl)
-    : unavailable("PUBLISHER_RSS", checkedAt, "No fresh cited symbol-specific articles");
+  const articles = verifiedCurrentNews(news?.items ?? [], symbol, now);
+  evidence.news = articles.length ? {
+    ...currentEvidence("PUBLISHER_RSS", checkedAt, articles[0]!.publishedAt, 6 * 60 * 60_000, now, articles[0]!.canonicalUrl),
+    detail: `${articles.length} current reports selected using publisher corroboration or licensed original-agency provenance; recent flash/preview reports take priority. Leading report: ${newsEdition(articles[0]!)}. Previews are expectations, not released economic results; no actual market impact is inferred.`,
+  }
+    : unavailable("PUBLISHER_RSS", checkedAt, "No current symbol-specific publisher reports corroborated by an independent fresh source; standalone, contradictory and expired news do not influence the signal.");
   if (articles.length && evidence.macroCalendar.health === "OK") {
     const weighted = articles.reduce((sum, item) => sum + (item.sentiment === "supportive" ? 1 : item.sentiment === "adverse" ? -1 : 0), 0);
     input.macroNews = { score: Math.max(0, Math.min(100, 50 + weighted * 8)), confidence: Math.min(75, 40 + articles.length * 5) };
   }
+  if (newsReader === getNewsSnapshot && news) discardNewsContent(news);
   const fundamentalProvider = fundamentalProviderFor(symbol);
   const metrics = fundamentals.value?.metrics;
   const numericMetrics = ["epsTtm", "epsForward", "expectedEpsGrowthPct", "revenueGrowthPct", "operatingMarginPct", "roePct", "debtToEquity", "sectorPeMedian"];

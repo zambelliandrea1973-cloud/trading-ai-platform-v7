@@ -17,9 +17,9 @@ export type PublicMacroEvent = {
 };
 
 export type PublicMacroCalendar = {
-  provider: "federal-reserve-calendar" | "bls-release-calendar" | "bea-release-calendar";
+  provider: "federal-reserve-calendar" | "bls-release-calendar" | "bea-release-calendar" | "new-york-fed-calendar";
   sourceUrl: string;
-  observedAt: string;
+  observedAt: string | null;
   events: PublicMacroEvent[];
 };
 
@@ -180,6 +180,7 @@ async function fetchSecJson(path: string, maxBytes: number): Promise<unknown> {
 
 export async function fetchFederalReserveCalendar(
   now = Date.now(),
+  revalidateSchedule = false,
 ): Promise<PublicMacroCalendar> {
   const { body, lastModified } = await fetchFixedPublicDocument(
     FEDERAL_RESERVE_CALENDAR_URL,
@@ -187,11 +188,11 @@ export async function fetchFederalReserveCalendar(
     FED_PATH,
     "application/json",
   );
-  if (!lastModified || !Number.isFinite(Date.parse(lastModified))) {
+  if (!revalidateSchedule && (!lastModified || !Number.isFinite(Date.parse(lastModified)))) {
     throw new ProviderFetchError("Federal Reserve calendar response has no valid HTTP Last-Modified timestamp; freshness cannot be established.", "INVALID");
   }
-  const observedAt = new Date(lastModified).toISOString();
-  if (Date.parse(observedAt) > now + 60_000) {
+  const observedAt = lastModified && Number.isFinite(Date.parse(lastModified)) ? new Date(lastModified).toISOString() : null;
+  if (lastModified && (!observedAt || Date.parse(observedAt) > now + 60_000)) {
     throw new ProviderFetchError("Federal Reserve calendar HTTP Last-Modified timestamp is in the future.", "INVALID");
   }
   let payload: unknown;
@@ -243,18 +244,18 @@ export function parseFederalReserveCalendarJson(payload: unknown): PublicMacroEv
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-export async function fetchBlsReleaseCalendar(now = Date.now()): Promise<PublicMacroCalendar> {
+export async function fetchBlsReleaseCalendar(now = Date.now(), revalidateSchedule = false): Promise<PublicMacroCalendar> {
   const { body, lastModified } = await fetchFixedPublicDocument(
     BLS_RELEASE_CALENDAR_ICS_URL,
     "www.bls.gov",
     "/schedule/news_release/bls.ics",
     "text/calendar",
   );
-  if (!lastModified || !Number.isFinite(Date.parse(lastModified))) {
+  if (!revalidateSchedule && (!lastModified || !Number.isFinite(Date.parse(lastModified)))) {
     throw new ProviderFetchError("BLS calendar response has no valid HTTP Last-Modified timestamp; freshness cannot be established.", "INVALID");
   }
-  const observedAt = new Date(lastModified).toISOString();
-  if (Date.parse(observedAt) > now + 60_000) {
+  const observedAt = lastModified && Number.isFinite(Date.parse(lastModified)) ? new Date(lastModified).toISOString() : null;
+  if (lastModified && (!observedAt || Date.parse(observedAt) > now + 60_000)) {
     throw new ProviderFetchError("BLS calendar HTTP Last-Modified timestamp is in the future.", "INVALID");
   }
   const events = parseBlsReleaseCalendar(body);
@@ -678,13 +679,13 @@ export function selectFiveBrainsProvider(
   if (kind === "macroCalendar" && (requested === undefined || requested === "official-us-public")) {
     return {
       providerId: "official-us-macro-calendar",
-      displayName: "Official US macro calendar · Fed / BLS / BEA",
+       displayName: "Official US macro calendar · Fed / BLS / New York Fed / BEA",
       kind,
       mode: "public",
       configured: true,
       authenticationConfigured: false,
       sourceUrl: FEDERAL_RESERVE_CALENDAR_URL,
-      detail: "Official Fed, CPI, Employment Situation and national GDP calendars. Coverage is partial until all four categories have fresh publisher timestamps and future timed events; otherwise WAIT.",
+       detail: "Owner-authorized official schedule revalidation: Fed, CPI, Employment Situation and national GDP. All four require recently checked future dates, explicit times, timezone and citations. Publisher update timestamps remain separate and may be unknown. This calendar contains no economic results or news sentiment.",
     };
   }
   if (kind === "macroCalendar" && requested === "federal-reserve-public") {
@@ -708,7 +709,7 @@ export function selectFiveBrainsProvider(
       configured: true,
       authenticationConfigured: false,
       sourceUrl: BLS_RELEASE_CALENDAR_ICS_URL,
-      detail: "Official BLS iCalendar endpoint; event timezone and HTTP publisher Last-Modified are required.",
+       detail: "Official BLS schedules with owner-authorized runtime revalidation of dates, explicit clocks and timezone. Publisher update is separate and may be unknown; Fed/GDP remain missing under this selection.",
     };
   }
   if (kind === "fundamentals" && (requested === undefined || requested === "sec-edgar-public")) {

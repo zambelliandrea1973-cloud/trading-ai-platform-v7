@@ -1,4 +1,4 @@
-import { collectFiveBrainsFeeds } from "./fiveBrainsFeeds";
+import { collectFiveBrainsFeeds, officialScheduleCheckedAt } from "./fiveBrainsFeeds";
 import type { DemoQualityInput } from "./demoInputQuality";
 import type { FiveBrainsInputProvider } from "./strategyDemoCycle";
 import { mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
@@ -30,17 +30,24 @@ export function createFiveBrainsCycleProvider(
         ? [snapshot.evidence.macroCalendar, snapshot.evidence.news]
         : [snapshot.evidence[name === "safety" ? "account" : name]];
       const value = snapshot.input[name];
-      if (value == null || evidence.some(item => item.health !== "OK" || !item.observedAt)) continue;
-      const oldest = evidence.reduce((a, b) =>
-        Date.parse(a.observedAt!) <= Date.parse(b.observedAt!) ? a : b);
+      const effectiveTimes = evidence.map(item => name === "macroNews" && item === snapshot.evidence.macroCalendar
+        ? officialScheduleCheckedAt(item.coverage) ?? item.observedAt : item.observedAt);
+      if (value == null || evidence.some(item => item.health !== "OK")
+        || effectiveTimes.some(time => !time || !Number.isFinite(Date.parse(time)))) continue;
+      const oldestIndex = effectiveTimes.reduce((oldest, time, index) =>
+        Date.parse(time!) < Date.parse(effectiveTimes[oldest]!) ? index : oldest, 0);
+      const oldest = evidence[oldestIndex]!;
+      // News publication remains the actual publisher clock; calendar recheck time
+      // is only freshness evidence for a schedule, never a fabricated publication.
+      const publishedAt = name === "macroNews" ? snapshot.evidence.news.observedAt : oldest.observedAt;
       qualityInputs[name] = {
         value, source: evidence.map(item => item.source).join("+"),
-        observedAt: oldest.observedAt!, symbol: context.symbol,
+        observedAt: effectiveTimes[oldestIndex]!, symbol: context.symbol,
         provenance: {
           source: "verified-five-brains-feeds",
           provider: name === "fundamentals" ? oldest.source : "verified-five-brains-feeds",
           sourceId: evidence.map(item => item.sourceUrl ?? item.source).join("+"),
-          publishedAt: oldest.observedAt!,
+          ...(publishedAt ? { publishedAt } : {}),
           verified: snapshot.ready,
           evidence: JSON.stringify(evidence),
         },

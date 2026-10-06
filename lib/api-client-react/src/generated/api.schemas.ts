@@ -302,6 +302,10 @@ export interface NewsVerification {
 }
 
 export interface NewsItem {
+  /** Declared original publisher/wire identity, used to avoid counting syndicated copies as independent confirmations. */
+  originSourceId?: string;
+  /** Original-agency provenance validated through an explicitly licensed provider and matching agency article domain; does not mean independently corroborated or proven market impact. */
+  agencyOriginalVerified?: boolean;
   id: string;
   publishedAt: string;
   source: string;
@@ -442,6 +446,9 @@ export const NewsFeedSourceStatus = {
   degraded: 'degraded',
 } as const;
 
+/**
+ * Source-status metadata for private internal interpretation. Source headlines/content are not republished; items, conflicts and duplicates are empty in public responses.
+ */
 export interface NewsFeed {
   items: NewsItem[];
   updatedAt: string;
