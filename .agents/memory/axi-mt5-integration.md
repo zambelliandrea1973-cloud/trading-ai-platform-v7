@@ -51,6 +51,12 @@ For Berto performance measurement, a native candle's timestamp is its opening ti
 
 **How to apply:** A same-minute fill needs ordered executable evidence establishing touch before breakout; OHLC alone cannot establish this. Reject lookahead and incomplete timelines, and never substitute a theoretical stop price for an evidenced executable exit. Monetary P&L also requires a verified contract point value; a US500 price point must not be assumed to equal one USD per lot.
 
+Native provenance alone does not establish UTC alignment. Real Axi DEMO M1 reads have shown timestamps roughly three hours ahead of the UTC request time.
+
+**Why:** On 2026-10-06, native rates were successfully returned and persisted, but the latest candle's timestamp was in the future relative to the server clock. Broker-server wall-time encoding is a suspected, not yet established, cause.
+
+**How to apply:** Qualify the terminal's time basis separately before using these reads for BERTO timing or claiming candle freshness. Compare broker and UTC clocks; do not silently subtract a fixed offset or assume today's offset proves historical daylight-saving behavior. Keep order execution disabled while chronology is unresolved.
+
 During remote Windows setup, establish the launcher's actual location on the current PC rather than presenting a path inferred from earlier screenshots as exact.
 
 **Why:** Reusing an older screenshot's absolute path led to a missing-path error in a later Windows session. Archive layout alone does not establish where the user extracted it.
