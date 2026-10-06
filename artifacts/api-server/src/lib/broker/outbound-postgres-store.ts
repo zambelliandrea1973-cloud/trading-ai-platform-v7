@@ -1,4 +1,5 @@
-import { and, asc, eq, gt, isNotNull, isNull, lte, lt, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, isNull, lte, lt, or } from "drizzle-orm";
+import { assessBridgeInstallation } from "./bridge-installation";
 import {
   db,
   mt5OutboundCommandsTable,
@@ -37,7 +38,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
   }
 
   async listDevices(clerkUserId: string) {
-    return db
+    const devices = await db
       .select({
         deviceId: mt5OutboundDevicesTable.id,
         status: mt5OutboundDevicesTable.status,
@@ -48,6 +49,17 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
       .from(mt5OutboundDevicesTable)
       .where(eq(mt5OutboundDevicesTable.clerkUserId, clerkUserId))
       .orderBy(asc(mt5OutboundDevicesTable.pairedAt));
+    // Scope devices to the authenticated owner BEFORE looking up health. No
+    // machine token, account response or raw health body reaches the browser.
+    return Promise.all(devices.map(async device => {
+      const [health] = await db.select({ body: mt5OutboundCommandsTable.responseBody })
+        .from(mt5OutboundCommandsTable)
+        .where(and(eq(mt5OutboundCommandsTable.deviceId, device.deviceId),
+          eq(mt5OutboundCommandsTable.path, "health"),
+          eq(mt5OutboundCommandsTable.status, "completed")))
+        .orderBy(desc(mt5OutboundCommandsTable.createdAt)).limit(1);
+      return { ...device, installation: assessBridgeInstallation(health?.body) };
+    }));
   }
 
   async enrollDevice(

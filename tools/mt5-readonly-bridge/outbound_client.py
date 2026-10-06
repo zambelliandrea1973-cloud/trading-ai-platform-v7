@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from bridge import BridgeError, BridgeService
+from bridge_release import public_identity
 
 APPROVED_APP_URL = "https://trading-ai-platform-v-7.replit.app"
 DEFAULT_TERMINAL_PATH = r"C:\Program Files\Axi MetaTrader 5 Terminal\terminal64.exe"
@@ -352,6 +353,10 @@ class OutboundClient:
         self.transport = transport
 
     def _post_result(self, command_id: str, status_code: int, body: dict[str, Any]) -> None:
+        # Health-only public identity. Association and
+        # credentials remain in the existing Windows configuration, never here.
+        if "heartbeatAt" in body:
+            body = {**body, **public_identity()}
         # Deliberately send each result once. A lost result is never blindly retried.
         try:
             body_size = len(json.dumps(body, separators=(",", ":"),

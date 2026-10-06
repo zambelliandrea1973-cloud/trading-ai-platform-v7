@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { Mt5BridgeInstallation } from './mt5BridgeInstallation';
 import type { Mt5OutboundDeviceStatusStatus } from './mt5OutboundDeviceStatusStatus';
 
 export interface Mt5OutboundDeviceStatus {
@@ -15,4 +16,5 @@ export interface Mt5OutboundDeviceStatus {
   lastSeenAt: Date | null;
   /** @nullable */
   lastAccountId: string | null;
+  installation?: Mt5BridgeInstallation;
 }

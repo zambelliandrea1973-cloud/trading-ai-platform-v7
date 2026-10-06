@@ -1,5 +1,6 @@
 - [Localization approach](localization-approach.md) — Italian and English are first-class UI locales, managed through one central dictionary and persisted user choice.
 - [Axi MT5 integration boundary](axi-mt5-integration.md) — broker work stays behind an explicit MT5 bridge adapter; LIVE execution begins disabled and requires a separate approval stage.
+- [Bridge release identity](bridge-release-identity.md) — repeated version labels cannot prove installed fixes; unknown or stale identity must not force Windows updates or re-pairing.
 - [OpenAPI codegen compatibility](openapi-integer-codegen.md) — generated Zod schemas have workspace-specific integer and parameter-export compatibility constraints.
 - [Market-news verification evidence](market-news-verification-evidence.md) — source corroboration is evidence-backed only when publisher URLs, timestamps, and direct event matches are verified.
 - [Ephemeral PostgreSQL validation](ephemeral-postgres-validation.md) — local initdb clusters need an explicit test database before schema push.
@@ -15,6 +16,7 @@
 - [Five Brains feed policy](five-brains-feed-policy.md) — six verified sources, owner-approved schedule checks, private temporary news, and future professional feeds kept disabled.
 - [Shared-source isolation](source-cache-isolation.md) — a shared calendar is not shared trading context; reused checks must keep their original clocks and failures must not trigger retry floods.
 - [BERTO guide interpretation](berto-guide-interpretation.md) — resolve guide/source ambiguities through explicit choices; keep strategy rules separate from broker and backtest evidence.
+- [Strategy validation goal](strategy-validation-goal.md) — operational BERTO DEMO trial and reporting first, Five Brains next, then compare recorded performance; MOCK is not acceptance.
 - [BERTO numeric boundaries](berto-numeric-boundaries.md) — test exact decimal thresholds with realistic prices in both directions; displayed equality can conceal binary comparison errors.
 - [App brand identity](app-brand-identity.md) — use the creator's bull/chart artwork with B&Z lettering; the earlier unlettered mark was withdrawn.
 - [API contract publication](api-contract-publication.md) — persisted proof can be correct while stale response schemas silently strip it; verify the owner-facing HTTP response.

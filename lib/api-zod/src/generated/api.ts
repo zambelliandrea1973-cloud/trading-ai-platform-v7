@@ -386,6 +386,10 @@ export const GetBrokerHistoryResponse = zod.array(GetBrokerHistoryResponseItem)
  */
 export const SubmitMt5HeartbeatBody = zod.object({
   "bridgeVersion": zod.string().optional(),
+  "bridgeRelease": zod.string().optional(),
+  "bridgeBuildId": zod.string().nullish(),
+  "bridgeProtocol": zod.number().optional(),
+  "bridgeCapabilities": zod.array(zod.string()).optional(),
   "status": zod.enum(['healthy', 'degraded']),
   "heartbeatAt": zod.coerce.date()
 })
@@ -464,7 +468,18 @@ export const GetMt5OutboundDeviceStatusResponse = zod.object({
   "status": zod.enum(['paired', 'revoked']),
   "pairedAt": zod.coerce.date(),
   "lastSeenAt": zod.coerce.date().nullable(),
-  "lastAccountId": zod.string().nullable()
+  "lastAccountId": zod.string().nullable(),
+  "installation": zod.object({
+  "status": zod.enum(['CURRENT', 'COMPATIBLE', 'UPDATE_REQUIRED', 'UNKNOWN']),
+  "expectedRelease": zod.string(),
+  "expectedBuildId": zod.string(),
+  "installedRelease": zod.string().optional(),
+  "installedBuildId": zod.string().optional(),
+  "protocol": zod.number().optional(),
+  "checkedAt": zod.coerce.date().optional(),
+  "capabilities": zod.array(zod.string()),
+  "missingCapabilities": zod.array(zod.string())
+}).optional()
 }))
 })
 

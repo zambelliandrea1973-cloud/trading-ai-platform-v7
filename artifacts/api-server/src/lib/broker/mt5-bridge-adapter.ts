@@ -68,6 +68,10 @@ interface BridgeConfig {
 
 export interface BridgeHeartbeatPayload {
   bridgeVersion?: unknown;
+  bridgeRelease?: unknown;
+  bridgeBuildId?: unknown;
+  bridgeProtocol?: unknown;
+  bridgeCapabilities?: unknown;
   status?: unknown;
   heartbeatAt?: unknown;
 }
@@ -682,7 +686,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     this.lastHeartbeatAt = heartbeatAt;
     this.lastHealthCheckAt = this.now().toISOString();
     this.bridgeVersion =
-      readOptionalString(payload.bridgeVersion) ?? this.bridgeVersion;
+      readOptionalString(payload.bridgeRelease ?? payload.bridgeVersion) ?? this.bridgeVersion;
     this.health = normalizeHealthStatus(payload.status, "heartbeat.status");
     this.lastError = undefined;
     await this.recordAudit(
@@ -1322,7 +1326,10 @@ function normalizeBridgeHealth(
   return {
     status: normalizeHealthStatus(health.status, "health.status"),
     heartbeatAt,
-    bridgeVersion: readOptionalString(health.bridgeVersion ?? health.version),
+    // Release is authoritative when supplied; the version-only legacy
+    // protocol remains accepted. Public installation diagnostics are exposed
+    // separately through owner-scoped device status, not global broker status.
+    bridgeVersion: readOptionalString(health.bridgeRelease ?? health.bridgeVersion ?? health.version),
   };
 }
 

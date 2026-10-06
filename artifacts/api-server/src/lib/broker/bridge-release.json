@@ -1,0 +1,11 @@
+{
+  "release": "1.1.0",
+  "buildId": "sha256:d2cd5b1cf61acade40e1761fc9e2ef289ea07da9c2443cd160bd95259a76d263",
+  "protocol": 1,
+  "capabilities": [
+    "readonly-v1",
+    "outbound-pairing-v1",
+    "closed-m1-window-v1",
+    "qualified-native-clock-v1"
+  ]
+}

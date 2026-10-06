@@ -23,6 +23,7 @@ export interface OutboundCommandResult {
 }
 
 export interface OutboundDeviceStatus {
+  installation?: import("./bridge-installation").BridgeInstallation;
   deviceId: string;
   status: string;
   pairedAt: Date;

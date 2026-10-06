@@ -9,6 +9,11 @@ import type { Mt5BridgeHeartbeatStatus } from './mt5BridgeHeartbeatStatus';
 
 export interface Mt5BridgeHeartbeat {
   bridgeVersion?: string;
+  bridgeRelease?: string;
+  /** @nullable */
+  bridgeBuildId?: string | null;
+  bridgeProtocol?: number;
+  bridgeCapabilities?: string[];
   status: Mt5BridgeHeartbeatStatus;
   heartbeatAt: Date;
 }

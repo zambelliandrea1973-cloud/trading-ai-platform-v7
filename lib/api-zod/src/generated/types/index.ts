@@ -51,6 +51,8 @@ export * from './historicalPrecedent';
 export * from './market';
 export * from './mt5BridgeHeartbeat';
 export * from './mt5BridgeHeartbeatStatus';
+export * from './mt5BridgeInstallation';
+export * from './mt5BridgeInstallationStatus';
 export * from './mt5OutboundCommand';
 export * from './mt5OutboundCommandStatus';
 export * from './mt5OutboundDeviceInput';

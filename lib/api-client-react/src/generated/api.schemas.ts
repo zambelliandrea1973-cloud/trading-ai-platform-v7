@@ -635,6 +635,11 @@ export const Mt5BridgeHeartbeatStatus = {
 
 export interface Mt5BridgeHeartbeat {
   bridgeVersion?: string;
+  bridgeRelease?: string;
+  /** @nullable */
+  bridgeBuildId?: string | null;
+  bridgeProtocol?: number;
+  bridgeCapabilities?: string[];
   status: Mt5BridgeHeartbeatStatus;
   heartbeatAt: string;
 }
@@ -690,6 +695,28 @@ export const Mt5OutboundDeviceStatusStatus = {
   revoked: 'revoked',
 } as const;
 
+export type Mt5BridgeInstallationStatus = typeof Mt5BridgeInstallationStatus[keyof typeof Mt5BridgeInstallationStatus];
+
+
+export const Mt5BridgeInstallationStatus = {
+  CURRENT: 'CURRENT',
+  COMPATIBLE: 'COMPATIBLE',
+  UPDATE_REQUIRED: 'UPDATE_REQUIRED',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+export interface Mt5BridgeInstallation {
+  status: Mt5BridgeInstallationStatus;
+  expectedRelease: string;
+  expectedBuildId: string;
+  installedRelease?: string;
+  installedBuildId?: string;
+  protocol?: number;
+  checkedAt?: string;
+  capabilities: string[];
+  missingCapabilities: string[];
+}
+
 export interface Mt5OutboundDeviceStatus {
   deviceId: string;
   status: Mt5OutboundDeviceStatusStatus;
@@ -698,6 +725,7 @@ export interface Mt5OutboundDeviceStatus {
   lastSeenAt: string | null;
   /** @nullable */
   lastAccountId: string | null;
+  installation?: Mt5BridgeInstallation;
 }
 
 export interface Mt5OutboundDeviceStatusList {

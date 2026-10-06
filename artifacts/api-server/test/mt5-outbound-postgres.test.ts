@@ -5,6 +5,11 @@ import { eq } from "drizzle-orm";
 import { db, mt5OutboundCommandsTable, mt5OutboundDevicesTable, mt5OutboundPairingsTable } from "@workspace/db";
 import { PostgresMt5OutboundStore } from "../src/lib/broker/outbound-postgres-store";
 import { Mt5OutboundService } from "../src/lib/broker/outbound-store";
+import express from "express";
+import type { AddressInfo } from "node:net";
+import { once } from "node:events";
+import expectedRelease from "../src/lib/broker/bridge-release.json";
+import { createMt5OutboundRouter } from "../src/routes/mt5-outbound";
 
 test("PostgreSQL enrollment and queue persist across independent service instances", {
   skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
@@ -30,6 +35,46 @@ test("PostgreSQL enrollment and queue persist across independent service instanc
     await assert.rejects(() => restarted.authenticateDevice(deviceId!, "wrong-token"));
     assert.equal((await restarted.listDevices(owner)).length, 1);
     assert.equal((await restarted.listDevices(`other-${owner}`)).length, 0);
+    // Exercise the real plain outbound path through persistence, then the
+    // authenticated owner response (not just the identity classifier).
+    const healthCommand = await store.enqueue(deviceId, "health", new Date(Date.now() + 10_000), new Date());
+    const healthPoll = await restarted.poll(deviceId);
+    assert.equal(healthPoll.commands[0]?.path, "health");
+    await restarted.acceptResult({
+      deviceId, commandId: healthCommand.id, statusCode: 200,
+      body: { status: "healthy", bridgeRelease: expectedRelease.release,
+        bridgeBuildId: expectedRelease.buildId, bridgeProtocol: expectedRelease.protocol,
+        bridgeCapabilities: expectedRelease.capabilities, heartbeatAt: new Date().toISOString(),
+        token: "private-test-only", config: "private-test-only" },
+    });
+    const app = express();
+    app.use((req, _res, next) => {
+      // Test authentication fixture only; production still uses Clerk.
+      const userId = req.header("x-test-owner") ?? null;
+      const auth = Object.assign(() => ({
+        tokenType: "session_token", userId, sessionClaims: userId ? { userId } : null,
+        isAuthenticated: !!userId,
+      }), { [Symbol.for("@clerk/express.auth")]: true });
+      Object.defineProperty(req, "auth", { value: auth });
+      next();
+    });
+    app.use("/api", createMt5OutboundRouter({ store }));
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/broker/mt5/outbound/device-status`;
+      const response = await fetch(url, { headers: { "x-test-owner": owner } });
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.equal(body.devices[0]?.installation?.status, "CURRENT");
+      assert.equal(body.devices[0]?.installation?.installedBuildId, expectedRelease.buildId);
+      assert.ok(!JSON.stringify(body).includes("private-test-only"));
+      const other = await fetch(url, { headers: { "x-test-owner": `other-${owner}` } });
+      assert.deepEqual((await other.json()).devices, []);
+      assert.equal((await fetch(url)).status, 401);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
     const command = await store.enqueue(deviceId, "account", new Date(Date.now() + 10_000), new Date());
     const polls = await Promise.all([first.poll(deviceId), restarted.poll(deviceId)]);
     assert.equal(polls.reduce((sum, poll) => sum + poll.commands.length, 0), 1);

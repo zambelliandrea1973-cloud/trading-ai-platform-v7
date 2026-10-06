@@ -43,6 +43,19 @@ INSTALLAZIONE E PRIMO ABBINAMENTO
    %LOCALAPPDATA%\VectorAI\MT5Bridge\client.log; non contiene token, codici,
    ID del dispositivo o ID del conto.
 
+AGGIORNAMENTI
+Pubblicare il sito non richiede scaricare il bridge o associarlo di nuovo.
+La pagina Sistema distingue copia corrente, compatibile, aggiornamento
+necessario e copia vecchia non identificabile. La sola versione 1.0.0 non
+identifica le correzioni presenti. Il nuovo health include release, impronta
+del codice e capacità: nessuna credenziale o configurazione viene inclusa.
+Se Sistema richiede un aggiornamento, ferma il client e sostituisci i file
+della cartella del bridge con quelli del nuovo pacchetto; poi riavvia
+AVVIA_BRIDGE.cmd. Mantieni il percorso della cartella se usi l'avvio automatico.
+Non eliminare %LOCALAPPDATA%\VectorAI\MT5Bridge\config.json: contiene
+l'associazione esistente protetta da Windows. Non generare un altro codice.
+I file nuovi non vengono installati o eseguiti automaticamente dalla piattaforma.
+
 Il collegamento riporta esclusivamente richieste di lettura e mantiene il
 controllo del conto DEMO già presente nel bridge. Non abilita ordini, non
 significa che MT5 sia pronto al trading e non certifica che il report della

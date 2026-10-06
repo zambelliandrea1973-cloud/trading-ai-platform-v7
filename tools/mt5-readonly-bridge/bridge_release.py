@@ -1,0 +1,40 @@
+"""Public code identity only. Never hash configuration, logs or credentials."""
+import hashlib
+from pathlib import Path
+
+RELEASE_VERSION = "1.1.0"
+PROTOCOL_VERSION = 1
+CAPABILITIES = (
+    "readonly-v1", "outbound-pairing-v1",
+    "closed-m1-window-v1", "qualified-native-clock-v1",
+)
+CODE_FILES = (
+    "bridge.py", "outbound_client.py", "bridge_release.py",
+    "AVVIA_BRIDGE.cmd", "INSTALLA_AVVIO_AUTOMATICO.cmd",
+)
+
+
+def code_build_id(directory: Path) -> str:
+    digest = hashlib.sha256()
+    for name in sorted(CODE_FILES):
+        # The Windows ZIP uses CRLF for launchers; line endings are not code changes.
+        contents = (directory / name).read_bytes().replace(b"\r\n", b"\n")
+        digest.update(name.encode("ascii") + b"\0" + contents + b"\0")
+    return "sha256:" + digest.hexdigest()
+
+
+# Freeze at process start: replacing files without restarting cannot claim a
+# newly installed copy is already the code running in this process.
+try:
+    BUILD_ID = code_build_id(Path(__file__).resolve().parent)
+except OSError:
+    BUILD_ID = None
+
+
+def public_identity() -> dict:
+    return {
+        "bridgeRelease": RELEASE_VERSION,
+        "bridgeBuildId": BUILD_ID,
+        "bridgeProtocol": PROTOCOL_VERSION,
+        "bridgeCapabilities": list(CAPABILITIES),
+    }

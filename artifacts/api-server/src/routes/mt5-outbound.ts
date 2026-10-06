@@ -17,6 +17,7 @@ import {
 } from "../lib/broker/outbound-store";
 import { mt5OutboundStore } from "../lib/broker/outbound-postgres-store";
 import { createMt5ReadVerificationRouter } from "./mt5-read-verification";
+import { assessBridgeInstallation } from "../lib/broker/bridge-installation";
 
 export interface Mt5OutboundRouterOptions {
   service?: Mt5OutboundService;
@@ -71,6 +72,7 @@ export function createMt5OutboundRouter(
       res.json(GetMt5OutboundDeviceStatusResponse.parse({
         devices: devices.map((device) => ({
           ...device,
+          installation: device.installation ?? assessBridgeInstallation(undefined),
           pairedAt: device.pairedAt.toISOString(),
           lastSeenAt: device.lastSeenAt?.toISOString() ?? null,
         })),

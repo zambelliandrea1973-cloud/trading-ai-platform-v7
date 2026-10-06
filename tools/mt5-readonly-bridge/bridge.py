@@ -20,7 +20,9 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
-BRIDGE_VERSION = "1.0.0"
+from bridge_release import RELEASE_VERSION, public_identity
+
+BRIDGE_VERSION = RELEASE_VERSION
 HOST = "127.0.0.1"
 PORT = 8765
 MAX_COUNT = 10_000
@@ -236,7 +238,7 @@ class BridgeService:
             if endpoint == "health":
                 validate_query_keys(query, set())
                 return {"status": "healthy", "bridgeVersion": BRIDGE_VERSION,
-                        "heartbeatAt": iso_utc(utc_now())}
+                        "heartbeatAt": iso_utc(utc_now()), **public_identity()}
             if endpoint == "account":
                 validate_query_keys(query, set())
                 return {"account": self._account_payload(account)}
@@ -571,7 +573,7 @@ def side_name(value: Any) -> str:
 
 
 class BridgeHandler(BaseHTTPRequestHandler):
-    server_version = "MT5ReadOnlyBridge/1.0"
+    server_version = f"MT5ReadOnlyBridge/{BRIDGE_VERSION}"
     sys_version = ""
 
     def log_message(self, format: str, *args: Any) -> None:

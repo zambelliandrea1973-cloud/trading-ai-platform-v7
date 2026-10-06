@@ -962,6 +962,10 @@ components:
       type: object
       properties:
         bridgeVersion: { type: string }
+        bridgeRelease: { type: string }
+        bridgeBuildId: { type: [string, "null"] }
+        bridgeProtocol: { type: number }
+        bridgeCapabilities: { type: array, items: { type: string } }
         status: { type: string, enum: [healthy, degraded] }
         heartbeatAt: { type: string, format: date-time }
       required: [status, heartbeatAt]
@@ -1009,6 +1013,21 @@ components:
         pairedAt: { type: string, format: date-time }
         lastSeenAt: { type: [string, "null"], format: date-time }
         lastAccountId: { type: [string, "null"] }
+        installation: { $ref: "#/components/schemas/Mt5BridgeInstallation" }
+    Mt5BridgeInstallation:
+      type: object
+      additionalProperties: false
+      required: [status, expectedRelease, expectedBuildId, capabilities, missingCapabilities]
+      properties:
+        status: { type: string, enum: [CURRENT, COMPATIBLE, UPDATE_REQUIRED, UNKNOWN] }
+        expectedRelease: { type: string }
+        expectedBuildId: { type: string }
+        installedRelease: { type: string }
+        installedBuildId: { type: string }
+        protocol: { type: number }
+        checkedAt: { type: string, format: date-time }
+        capabilities: { type: array, items: { type: string } }
+        missingCapabilities: { type: array, items: { type: string } }
     Mt5OutboundDeviceStatusList:
       type: object
       additionalProperties: false

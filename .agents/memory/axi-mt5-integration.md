@@ -11,6 +11,18 @@ Run an external Windows-side bridge on a local Windows PC or a full Windows VPS,
 
 The user wants BERTO's trial orders on the Axi DEMO account, with reports also in the platform, not just internal virtual buys.
 
+The user reiterated: “voglio che berto se è collegato ad axi in demo inizi a
+tradare simulazioni per verificare la bontà del suo programma”.
+An idle connection, evaluations without orders and a static MOCK portfolio do
+not fulfill this goal.
+
+**Why:** The requested test is execution of the strategy, not a demonstration
+of the interface or just access to broker data.
+
+**How to apply:** Treat connected-and-ready DEMO operation plus broker-confirmed
+platform reporting as the acceptance target. Do not describe the strategy as
+running until runtime evidence establishes that its authorized loop is active.
+
 **Why:** The user selected “Sul conto Axi DEMO” and added “ma con report anche sulla mia piattaforma”.
 
 **How to apply:** Prepare DEMO order capability and broker-confirmed reporting together, keeping initial submission disabled until the existing safety checks pass. Do not present internal virtual results as this requested trial.
