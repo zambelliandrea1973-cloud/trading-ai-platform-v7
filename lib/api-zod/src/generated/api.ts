@@ -400,6 +400,52 @@ export const CreateMt5OutboundPairingResponse = zod.object({
 
 
 /**
+ * @summary Last persisted native read verification for the owner's selected device
+ */
+export const getMt5ReadVerificationResponseReportOneCandleCountMin = 0;
+
+
+
+export const GetMt5ReadVerificationResponse = zod.object({
+  "report": zod.union([zod.object({
+  "deviceId": zod.string(),
+  "checkedAt": zod.coerce.date(),
+  "reason": zod.enum(['verified', 'health_unavailable', 'account_unavailable', 'account_not_demo', 'candles_unavailable', 'candles_empty']),
+  "accountVerified": zod.boolean(),
+  "candlesVerified": zod.boolean(),
+  "candleCount": zod.number().min(getMt5ReadVerificationResponseReportOneCandleCountMin),
+  "latestCandleAt": zod.string().nullable(),
+  "latestClose": zod.number().nullable(),
+  "readOnly": zod.literal(true),
+  "liveEnabled": zod.literal(false)
+}),zod.null()])
+})
+
+
+/**
+ * @summary Verify native DEMO account and US500 M1 reads; never dispatch orders
+ */
+export const verifyMt5ReadsResponseReportOneCandleCountMin = 0;
+
+
+
+export const VerifyMt5ReadsResponse = zod.object({
+  "report": zod.union([zod.object({
+  "deviceId": zod.string(),
+  "checkedAt": zod.coerce.date(),
+  "reason": zod.enum(['verified', 'health_unavailable', 'account_unavailable', 'account_not_demo', 'candles_unavailable', 'candles_empty']),
+  "accountVerified": zod.boolean(),
+  "candlesVerified": zod.boolean(),
+  "candleCount": zod.number().min(verifyMt5ReadsResponseReportOneCandleCountMin),
+  "latestCandleAt": zod.string().nullable(),
+  "latestClose": zod.number().nullable(),
+  "readOnly": zod.literal(true),
+  "liveEnabled": zod.literal(false)
+}),zod.null()])
+})
+
+
+/**
  * @summary List the authenticated user's paired outbound MT5 devices
  */
 export const GetMt5OutboundDeviceStatusResponse = zod.object({

@@ -45,6 +45,7 @@ import type {
   Mt5OutboundPollResult,
   Mt5OutboundResultAck,
   Mt5OutboundResultInput,
+  Mt5ReadVerificationResult,
   NewsFeed,
   NormalizedHistoryEntry,
   NormalizedPosition,
@@ -1103,6 +1104,154 @@ export const useCreateMt5OutboundPairing = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateMt5OutboundPairingMutationOptions(options));
+    }
+
+export const getGetMt5ReadVerificationUrl = () => {
+
+
+
+
+  return `/api/broker/mt5/outbound/read-verification`
+}
+
+/**
+ * @summary Last persisted native read verification for the owner's selected device
+ */
+export const getMt5ReadVerification = async ( options?: Parameters<typeof customFetch>[1]): Promise<Mt5ReadVerificationResult> => {
+
+  return customFetch<Mt5ReadVerificationResult>(getGetMt5ReadVerificationUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMt5ReadVerificationQueryKey = () => {
+    return [
+    `/api/broker/mt5/outbound/read-verification`
+    ] as const;
+    }
+
+
+export const getGetMt5ReadVerificationQueryOptions = <TData = Awaited<ReturnType<typeof getMt5ReadVerification>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMt5ReadVerification>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMt5ReadVerificationQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMt5ReadVerification>>> = ({ signal }) => getMt5ReadVerification({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMt5ReadVerification>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetMt5ReadVerificationQueryResult = NonNullable<Awaited<ReturnType<typeof getMt5ReadVerification>>>
+export type GetMt5ReadVerificationQueryError = ErrorType<void>
+
+
+/**
+ * @summary Last persisted native read verification for the owner's selected device
+ */
+
+export function useGetMt5ReadVerification<TData = Awaited<ReturnType<typeof getMt5ReadVerification>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMt5ReadVerification>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetMt5ReadVerificationQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getVerifyMt5ReadsUrl = () => {
+
+
+
+
+  return `/api/broker/mt5/outbound/read-verification`
+}
+
+/**
+ * @summary Verify native DEMO account and US500 M1 reads; never dispatch orders
+ */
+export const verifyMt5Reads = async ( options?: Parameters<typeof customFetch>[1]): Promise<Mt5ReadVerificationResult> => {
+
+  return customFetch<Mt5ReadVerificationResult>(getVerifyMt5ReadsUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getVerifyMt5ReadsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyMt5Reads>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyMt5Reads>>, TError,void, TContext> => {
+
+const mutationKey = ['verifyMt5Reads'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyMt5Reads>>, void> = () => {
+
+
+          return  verifyMt5Reads(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyMt5ReadsMutationResult = NonNullable<Awaited<ReturnType<typeof verifyMt5Reads>>>
+
+    export type VerifyMt5ReadsMutationError = ErrorType<void>
+
+    /**
+ * @summary Verify native DEMO account and US500 M1 reads; never dispatch orders
+ */
+export const useVerifyMt5Reads = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyMt5Reads>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof verifyMt5Reads>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getVerifyMt5ReadsMutationOptions(options));
     }
 
 export const getGetMt5OutboundDeviceStatusUrl = () => {

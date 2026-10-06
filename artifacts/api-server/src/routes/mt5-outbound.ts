@@ -16,6 +16,7 @@ import {
   type Mt5OutboundStore,
 } from "../lib/broker/outbound-store";
 import { mt5OutboundStore } from "../lib/broker/outbound-postgres-store";
+import { createMt5ReadVerificationRouter } from "./mt5-read-verification";
 
 export interface Mt5OutboundRouterOptions {
   service?: Mt5OutboundService;
@@ -31,6 +32,8 @@ export function createMt5OutboundRouter(
 ): IRouter {
   const router: IRouter = Router();
   const service = createService(options);
+
+  router.use(createMt5ReadVerificationRouter({ devices: options.store }));
 
   router.post("/broker/mt5/outbound/pairing", async (req, res): Promise<void> => {
     const userId = authenticatedUserId(req);

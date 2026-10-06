@@ -25,6 +25,14 @@ export const mt5OutboundDevicesTable = pgTable("mt5_outbound_devices", {
   lastAccountId: text("last_account_id"),
 });
 
+export const mt5ReadVerificationsTable = pgTable("mt5_read_verifications", {
+  deviceId: text("device_id").primaryKey()
+    .references(() => mt5OutboundDevicesTable.id, { onDelete: "cascade" }),
+  report: jsonb("report"),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  attemptId: text("attempt_id"),
+});
+
 export const mt5OutboundCommandsTable = pgTable("mt5_outbound_commands", {
   id: text("id").primaryKey(),
   deviceId: text("device_id").notNull(),

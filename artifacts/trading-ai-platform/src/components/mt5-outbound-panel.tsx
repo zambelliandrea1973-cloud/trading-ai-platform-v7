@@ -4,6 +4,7 @@ import { useCreateMt5OutboundPairing, useGetMt5OutboundDeviceStatus, type Mt5Out
 import { Copy, Download, KeyRound, RefreshCw } from 'lucide-react';
 import { Badge, Notice, SectionLabel } from '@/components/common';
 import { useI18n } from '@/lib/i18n';
+import { Mt5ReadVerification } from './mt5-read-verification';
 
 const downloadPath = `${import.meta.env.BASE_URL}downloads/VectorAI-MT5-Bridge.zip`;
 
@@ -94,6 +95,7 @@ export function Mt5OutboundPanel() {
         </div>;
       })}
     </div>
+    <Mt5ReadVerification />
     <div className="mt-4"><Notice>{t('mt5Outbound.safety')}</Notice></div>
   </section>;
 }

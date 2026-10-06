@@ -632,6 +632,38 @@ export interface Mt5BridgeHeartbeat {
   heartbeatAt: string;
 }
 
+export type Mt5ReadVerificationReportReason = typeof Mt5ReadVerificationReportReason[keyof typeof Mt5ReadVerificationReportReason];
+
+
+export const Mt5ReadVerificationReportReason = {
+  verified: 'verified',
+  health_unavailable: 'health_unavailable',
+  account_unavailable: 'account_unavailable',
+  account_not_demo: 'account_not_demo',
+  candles_unavailable: 'candles_unavailable',
+  candles_empty: 'candles_empty',
+} as const;
+
+export interface Mt5ReadVerificationReport {
+  deviceId: string;
+  checkedAt: string;
+  reason: Mt5ReadVerificationReportReason;
+  accountVerified: boolean;
+  candlesVerified: boolean;
+  /** @minimum 0 */
+  candleCount: number;
+  /** @nullable */
+  latestCandleAt: string | null;
+  /** @nullable */
+  latestClose: number | null;
+  readOnly: true;
+  liveEnabled: false;
+}
+
+export interface Mt5ReadVerificationResult {
+  report: Mt5ReadVerificationReport | null;
+}
+
 export interface Mt5OutboundPairing {
   pairingCode: string;
   expiresAt: string;

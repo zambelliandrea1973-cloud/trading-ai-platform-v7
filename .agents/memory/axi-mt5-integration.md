@@ -33,6 +33,12 @@ The legacy MT5 heartbeat may bypass the user session only when its dedicated bri
 
 **How to apply:** Leave the legacy heartbeat's IP checks intact. Only the dedicated authenticated device transport runs before the browser-session guard. Mount pairing-code creation, owner status and ordinary broker reads after user authentication; test route order, not only isolated routers.
 
+Owner-initiated native qualification is a separate, owner-scoped flow, not a reason to relax the legacy broker-read key and network restrictions.
+
+**Why:** The paired Windows device must support changing networks, while its owner needs to see read evidence in the authenticated app without exposing server credentials in the browser.
+
+**How to apply:** Derive the selected device on the server, verify ownership before native reads and report access, and retain the legacy broker-read guards. A successful DEMO account/candle check proves reads at that time only; it does not authorize orders or qualify strategy performance.
+
 Use durable request/result storage for the outbound bridge rather than assuming a persistent socket or a single server process.
 
 **Why:** The platform's hosting can replace or scale API workers while the Windows client is connected; process-local queues would lose the association between a requested read and its result.

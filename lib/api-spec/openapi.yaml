@@ -252,6 +252,37 @@ paths:
               schema: { $ref: "#/components/schemas/Mt5OutboundPairing" }
         "401": { description: Authentication required }
         "429": { description: A live pairing code already exists }
+  /broker/mt5/outbound/read-verification:
+    get:
+      operationId: getMt5ReadVerification
+      tags: [broker]
+      summary: Last persisted native read verification for the owner's selected device
+      responses:
+        "200":
+          description: Sanitized verification report, without account identifiers or balances
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5ReadVerificationResult" }
+        "401": { description: Authentication required }
+        "403": { description: Selected device is not owned by this user }
+        "409": { description: No outbound device selected }
+        "503": { description: Verification storage unavailable }
+    post:
+      operationId: verifyMt5Reads
+      tags: [broker]
+      summary: Verify native DEMO account and US500 M1 reads; never dispatch orders
+      responses:
+        "200":
+          description: Persisted native read verification, including explicit failure states
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5ReadVerificationResult" }
+        "400": { description: Body must be empty }
+        "401": { description: Authentication required }
+        "403": { description: Selected device is not owned by this user }
+        "409": { description: No outbound device selected }
+        "429": { description: Verification already in progress }
+        "503": { description: Verification storage unavailable }
   /broker/mt5/outbound/device-status:
     get:
       operationId: getMt5OutboundDeviceStatus
@@ -927,6 +958,30 @@ components:
         status: { type: string, enum: [healthy, degraded] }
         heartbeatAt: { type: string, format: date-time }
       required: [status, heartbeatAt]
+    Mt5ReadVerificationReport:
+      type: object
+      required: [deviceId, checkedAt, reason, accountVerified, candlesVerified, candleCount, latestCandleAt, latestClose, readOnly, liveEnabled]
+      properties:
+        deviceId: { type: string }
+        checkedAt: { type: string, format: date-time }
+        reason:
+          type: string
+          enum: [verified, health_unavailable, account_unavailable, account_not_demo, candles_unavailable, candles_empty]
+        accountVerified: { type: boolean }
+        candlesVerified: { type: boolean }
+        candleCount: { type: number, minimum: 0 }
+        latestCandleAt: { type: [string, "null"] }
+        latestClose: { type: [number, "null"] }
+        readOnly: { type: boolean, enum: [true] }
+        liveEnabled: { type: boolean, enum: [false] }
+    Mt5ReadVerificationResult:
+      type: object
+      required: [report]
+      properties:
+        report:
+          oneOf:
+            - { $ref: "#/components/schemas/Mt5ReadVerificationReport" }
+            - { type: "null" }
     Mt5OutboundPairing:
       type: object
       additionalProperties: false
