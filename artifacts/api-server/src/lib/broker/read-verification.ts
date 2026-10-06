@@ -2,6 +2,7 @@ import { and, eq, isNull, lt, or } from "drizzle-orm";
 import { db, mt5ReadVerificationsTable } from "@workspace/db";
 import { GetMt5ReadVerificationResponse, type Mt5ReadVerificationReport } from "@workspace/api-zod";
 import type { Mt5BridgeAdapter } from "./mt5-bridge-adapter";
+import { axiTimestamp, romeTimestamp } from "./axi-time";
 
 export type ReadVerificationAdapter = Pick<Mt5BridgeAdapter,
   "getStatus" | "getAccountSnapshot" | "getNativeCandles" | "recordDataReadSuccess" | "recordDataReadFailure">;
@@ -17,7 +18,14 @@ export class PostgresReadVerificationStore implements ReadVerificationStore {
   async load(deviceId: string): Promise<Mt5ReadVerificationReport | null> {
     const [row] = await db.select({ report: mt5ReadVerificationsTable.report })
       .from(mt5ReadVerificationsTable).where(eq(mt5ReadVerificationsTable.deviceId, deviceId)).limit(1);
-    return GetMt5ReadVerificationResponse.parse({ report: row?.report ?? null }).report;
+    const report = GetMt5ReadVerificationResponse.parse({ report: row?.report ?? null }).report;
+    // Old successes predate UTC qualification. Never relabel an old raw epoch as a new proof.
+    if (report?.candlesVerified && !report.clockAligned) {
+      return { ...report, candlesVerified: false, candleCount: 0,
+        latestCandleAt: null, latestClose: null, latestCandleAxiAt: null,
+        latestCandleRomeAt: null, clockAligned: false, reason: "clock_unverified" };
+    }
+    return report;
   }
 
   async claim(deviceId: string, startedAt: Date, attemptId: string): Promise<boolean> {
@@ -56,6 +64,7 @@ export async function verifyNativeReads(
     deviceId, checkedAt: now(), reason: "health_unavailable",
     accountVerified: false, candlesVerified: false, candleCount: 0,
     latestCandleAt: null, latestClose: null, readOnly: true, liveEnabled: false,
+    clockAligned: false, latestCandleAxiAt: null, latestCandleRomeAt: null,
   };
   const finish = () => ({ ...report, checkedAt: now() });
   try {
@@ -88,9 +97,16 @@ export async function verifyNativeReads(
       return finish();
     }
     const latest = candles[candles.length - 1]!;
+    if (candles.some(candle => !Number.isFinite(Date.parse(candle.timestamp))
+      || Date.parse(candle.timestamp) + 60_000 > now().getTime())) {
+      return finish();
+    }
     report.candlesVerified = true;
+    report.clockAligned = true;
     report.candleCount = candles.length;
     report.latestCandleAt = latest.timestamp;
+    report.latestCandleAxiAt = axiTimestamp(latest.timestamp);
+    report.latestCandleRomeAt = romeTimestamp(latest.timestamp);
     report.latestClose = latest.close;
     report.reason = "verified";
   } catch {

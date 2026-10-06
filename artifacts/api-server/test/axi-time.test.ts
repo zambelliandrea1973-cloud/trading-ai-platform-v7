@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { axiTimestamp, romeTimestamp, axiServerTimestampToUtc } from "../src/lib/broker/axi-time";
+import { Mt5BridgeAdapter } from "../src/lib/broker/mt5-bridge-adapter";
+import { verifyNativeReads } from "../src/lib/broker/read-verification";
+
+test("Axi and Italy use independent event-date IANA daylight saving rules", () => {
+  const cases = [
+    ["2026-01-15T10:00:00.000Z", "12:00:00.000+02:00", "11:00:00.000+01:00"],
+    ["2026-03-07T10:00:00.000Z", "12:00:00.000+02:00", "11:00:00.000+01:00"],
+    ["2026-03-08T10:00:00.000Z", "13:00:00.000+03:00", "11:00:00.000+01:00"],
+    ["2026-03-29T10:00:00.000Z", "13:00:00.000+03:00", "12:00:00.000+02:00"],
+    ["2026-10-06T10:03:00.000Z", "13:03:00.000+03:00", "12:03:00.000+02:00"],
+    ["2026-10-25T10:00:00.000Z", "13:00:00.000+03:00", "11:00:00.000+01:00"],
+    ["2026-11-01T10:00:00.000Z", "12:00:00.000+02:00", "11:00:00.000+01:00"],
+    ["2027-03-15T10:00:00.000Z", "13:00:00.000+03:00", "11:00:00.000+01:00"],
+  ];
+  for (const [utc, axi, rome] of cases) {
+    assert.equal(axiTimestamp(utc!).slice(11), axi);
+    assert.equal(romeTimestamp(utc!).slice(11), rome);
+    const encodedWall = axiTimestamp(utc!).slice(0, 23) + "Z";
+    assert.equal(axiServerTimestampToUtc(encodedWall), utc);
+    assert.equal(Date.parse(axiTimestamp(utc!)), Date.parse(utc!));
+    assert.equal(Date.parse(romeTimestamp(utc!)), Date.parse(utc!));
+  }
+});
+
+test("transition instants and invalid/ambiguous wall times fail safely", () => {
+  assert.equal(axiTimestamp("2026-03-08T06:59:00.000Z"), "2026-03-08T08:59:00.000+02:00");
+  assert.equal(axiTimestamp("2026-03-08T07:00:00.000Z"), "2026-03-08T10:00:00.000+03:00");
+  assert.equal(axiTimestamp("2026-11-01T05:59:00.000Z"), "2026-11-01T08:59:00.000+03:00");
+  assert.equal(axiTimestamp("2026-11-01T06:00:00.000Z"), "2026-11-01T08:00:00.000+02:00");
+  assert.throws(() => axiServerTimestampToUtc("2026-03-08T09:30:00.000Z"), /nonexistent/);
+  assert.throws(() => axiServerTimestampToUtc("2026-11-01T08:30:00.000Z"), /ambiguous/);
+  assert.throws(() => axiServerTimestampToUtc("bad"), /Invalid/);
+  assert.equal(romeTimestamp("2026-03-29T00:59:00.000Z"), "2026-03-29T01:59:00.000+01:00");
+  assert.equal(romeTimestamp("2026-03-29T01:00:00.000Z"), "2026-03-29T03:00:00.000+02:00");
+  assert.equal(romeTimestamp("2026-10-25T00:59:00.000Z"), "2026-10-25T02:59:00.000+02:00");
+  assert.equal(romeTimestamp("2026-10-25T01:00:00.000Z"), "2026-10-25T02:00:00.000+01:00");
+});
+
+function terminal(now: Date, utcBasis = false, future = false) {
+  const paths: string[] = [];
+  const account = { externalAccountId: "test-account", balance: 1000, equity: 1000,
+    currency: "USD", terminalType: "MT5", accountEnvironment: "DEMO", identityVerified: true,
+    connected: true, observedAt: now.toISOString() };
+  const adapter = new Mt5BridgeAdapter({
+    env: { MT5_BRIDGE_TRANSPORT: "outbound", MT5_OUTBOUND_DEVICE_ID: "test-device" },
+    now: () => now,
+    outboundTransport: { request: async (_device, path) => {
+      paths.push(path);
+      if (path === "health") return { status: "healthy", bridgeVersion: "1.0.0", heartbeatAt: now.toISOString() };
+      if (path === "account") return { account };
+      if (path.startsWith("symbols")) return { accountId: "test-account",
+        symbols: [{ symbol: "US500", brokerSymbol: "US500", timeframes: ["M1"] }] };
+      if (path.startsWith("rates")) {
+        const count = Number(new URLSearchParams(path.split("?")[1]).get("count"));
+        const end = now.getTime() - 90_000;
+        const candles = Array.from({ length: count }, (_, i) => {
+          const utc = new Date(Math.floor(end / 60_000) * 60_000 - (count - 1 - i) * 60_000
+            + (future ? 600_000 : 0)).toISOString();
+          return { timestamp: utcBasis ? utc : axiTimestamp(utc).slice(0, 23) + "Z",
+            open: 100, high: 102, low: 99, close: 101, tickVolume: 20 };
+        });
+        return { accountId: "test-account", normalizedSymbol: "US500", brokerSymbol: "US500",
+          timeframe: "M1", provenance: { source: "mt5-terminal", dataType: "native-rates",
+            ...(utcBasis ? { timestampBasis: "UTC" } : {}) }, candles };
+      }
+      throw new Error("Unexpected read endpoint");
+    } },
+  });
+  return { adapter, paths };
+}
+
+test("realistic legacy Axi count read is normalized once and report displays Axi plus Rome", async () => {
+  const now = new Date("2026-10-06T10:04:37.645Z");
+  const { adapter, paths } = terminal(now);
+  const report = await verifyNativeReads("test-device", adapter, () => now);
+  assert.equal(report.reason, "verified");
+  assert.equal(report.candleCount, 20);
+  assert.equal(report.clockAligned, true);
+  assert.equal(report.latestCandleAt, "2026-10-06T10:03:00.000Z");
+  assert.equal(report.latestCandleAxiAt, "2026-10-06T13:03:00.000+03:00");
+  assert.equal(report.latestCandleRomeAt, "2026-10-06T12:03:00.000+02:00");
+  assert.equal(paths.some(path => /orders/.test(path)), false);
+});
+
+test("explicit canonical UTC is not converted twice; future native data cannot pass", async () => {
+  const now = new Date("2026-10-06T10:04:37.645Z");
+  const canonical = await verifyNativeReads("test-device", terminal(now, true).adapter, () => now);
+  assert.equal(canonical.latestCandleAt, "2026-10-06T10:03:00.000Z");
+  for (const utcBasis of [false, true]) {
+    const failed = await verifyNativeReads("test-device", terminal(now, utcBasis, true).adapter, () => now);
+    assert.equal(failed.candlesVerified, false);
+    assert.equal(failed.clockAligned, false);
+  }
+});
+
+test("legacy M1 UTC ranges use bounded native count reads, not the broken Windows range clock", async () => {
+  const { adapter, paths } = terminal(new Date("2026-10-06T10:04:37.645Z"));
+  const candles = await adapter.getNativeCandles({ accountId: "test-account", symbol: "US500",
+    timeframe: "M1", from: "2026-10-06T10:00:00.000Z", to: "2026-10-06T10:02:00.000Z" });
+  assert.deepEqual(candles.map(c => c.timestamp), [
+    "2026-10-06T10:00:00.000Z", "2026-10-06T10:01:00.000Z", "2026-10-06T10:02:00.000Z",
+  ]);
+  assert.ok(paths.find(p => p.startsWith("rates"))?.includes("count=7"));
+  assert.ok(!paths.find(p => p.startsWith("rates"))?.includes("from="));
+  await assert.rejects(adapter.getNativeCandles({ accountId: "test-account", symbol: "US500",
+    timeframe: "M1", from: "2025-01-01T10:00:00.000Z", to: "2025-01-01T10:02:00.000Z" }), /bounded/);
+});

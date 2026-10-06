@@ -966,11 +966,14 @@ components:
         checkedAt: { type: string, format: date-time }
         reason:
           type: string
-          enum: [verified, health_unavailable, account_unavailable, account_not_demo, candles_unavailable, candles_empty]
+          enum: [verified, health_unavailable, account_unavailable, account_not_demo, candles_unavailable, candles_empty, clock_unverified]
         accountVerified: { type: boolean }
         candlesVerified: { type: boolean }
         candleCount: { type: number, minimum: 0 }
         latestCandleAt: { type: [string, "null"] }
+        clockAligned: { type: boolean }
+        latestCandleAxiAt: { type: [string, "null"] }
+        latestCandleRomeAt: { type: [string, "null"] }
         latestClose: { type: [number, "null"] }
         readOnly: { type: boolean, enum: [true] }
         liveEnabled: { type: boolean, enum: [false] }

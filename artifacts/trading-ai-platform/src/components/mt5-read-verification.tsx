@@ -39,7 +39,13 @@ export function Mt5ReadVerification() {
   }
 
   const report = query.isError ? null : query.data?.report;
-  const formatTime = (value: string) => new Date(value).toLocaleString();
+  const formatTime = (value: string) => new Date(value).toLocaleString(
+    undefined, { timeZone: 'Europe/Rome' },
+  );
+  // These offset-bearing values are formatted by the server using event-date DST rules.
+  const formatBrokerTime = (value: string) => value.slice(0, 19).replace('T', ' ')
+    + ` (UTC${value.slice(-6)})`;
+  const candlesVerified = !!report?.candlesVerified && report.clockAligned === true;
   return <div className="mt-4 rounded-md border border-border p-4" data-testid="mt5-read-verification">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm font-semibold text-foreground">{t('mt5Read.title')}</p>
@@ -63,14 +69,17 @@ export function Mt5ReadVerification() {
       </div>
       <div className="flex items-center justify-between gap-3 text-xs">
         <span>{t('mt5Read.candles')}</span>
-        <Badge tone={report.candlesVerified ? 'positive' : 'amber'}>{t(report.candlesVerified ? 'mt5Read.passed' : 'mt5Read.notVerified')}</Badge>
+        <Badge tone={candlesVerified ? 'positive' : 'amber'}>{t(candlesVerified ? 'mt5Read.passed' : 'mt5Read.notVerified')}</Badge>
       </div>
       <p className="text-xs text-muted-foreground">{t(`mt5Read.reason.${report.reason}`)}</p>
-      {report.candlesVerified && <p className="mono text-xs text-foreground">
+      {!report.clockAligned && report.candlesVerified && <p className="text-xs text-amber-400">{t('mt5Read.clockRecheck')}</p>}
+      {candlesVerified && <p className="mono text-xs text-foreground">
         {t('mt5Read.count')}: {report.candleCount}<br />
-        {t('mt5Read.latest')}: {report.latestCandleAt ? formatTime(report.latestCandleAt) : '—'}<br />
+        {t('mt5Read.latestAxi')}: {report.latestCandleAxiAt ? formatBrokerTime(report.latestCandleAxiAt) : '—'}<br />
+        {t('mt5Read.latestRome')}: {report.latestCandleRomeAt ? formatBrokerTime(report.latestCandleRomeAt) : '—'}<br />
         {t('mt5Read.close')}: {report.latestClose?.toLocaleString() ?? '—'}
       </p>}
+      <p className="text-xs text-muted-foreground">{t('mt5Read.clockPolicy')}</p>
       <Notice>{t('mt5Read.historical')}</Notice>
     </div>}
   </div>;

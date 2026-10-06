@@ -16,4 +16,5 @@ export const Mt5ReadVerificationReportReason = {
   account_not_demo: 'account_not_demo',
   candles_unavailable: 'candles_unavailable',
   candles_empty: 'candles_empty',
+  clock_unverified: 'clock_unverified',
 } as const;

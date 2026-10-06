@@ -42,6 +42,9 @@ test("verifies account and bounded native reads without exposing identity or bal
   assert.equal(result.latestClose, 5700);
   assert.equal(result.readOnly, true);
   assert.equal(result.liveEnabled, false);
+  assert.equal(result.clockAligned, true);
+  assert.equal(result.latestCandleAxiAt, "2026-10-06T12:14:00.000+03:00");
+  assert.equal(result.latestCandleRomeAt, "2026-10-06T11:14:00.000+02:00");
   assert.equal(JSON.stringify(result).includes("private-account"), false);
   assert.equal(JSON.stringify(result).includes("balance"), false);
 });
@@ -191,6 +194,16 @@ test("PostgreSQL lease and report survive store instances; expired workers canno
       assert.equal(await first.claim(deviceId, new Date(replacement.getTime() + 1), "new"), true);
       await second.release(deviceId, "replacement");
       assert.equal(await second.claim(deviceId, new Date(replacement.getTime() + 1), "same-timestamp"), false);
+      await first.release(deviceId, "new");
+      assert.equal(await first.claim(deviceId, replacement, "old-format"), true);
+      assert.equal(await first.save(deviceId, "old-format", {
+        ...report, clockAligned: undefined, latestCandleAxiAt: undefined, latestCandleRomeAt: undefined,
+      }), true);
+      const historical = await second.load(deviceId);
+      assert.equal(historical?.reason, "clock_unverified");
+      assert.equal(historical?.accountVerified, true);
+      assert.equal(historical?.candlesVerified, false);
+      assert.equal(historical?.latestCandleAt, null);
     } finally {
       await db.delete(mt5OutboundDevicesTable).where(eq(mt5OutboundDevicesTable.id, deviceId));
     }

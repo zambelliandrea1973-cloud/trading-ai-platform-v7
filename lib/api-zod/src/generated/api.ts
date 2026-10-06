@@ -410,11 +410,14 @@ export const GetMt5ReadVerificationResponse = zod.object({
   "report": zod.union([zod.object({
   "deviceId": zod.string(),
   "checkedAt": zod.coerce.date(),
-  "reason": zod.enum(['verified', 'health_unavailable', 'account_unavailable', 'account_not_demo', 'candles_unavailable', 'candles_empty']),
+  "reason": zod.enum(['verified', 'health_unavailable', 'account_unavailable', 'account_not_demo', 'candles_unavailable', 'candles_empty', 'clock_unverified']),
   "accountVerified": zod.boolean(),
   "candlesVerified": zod.boolean(),
   "candleCount": zod.number().min(getMt5ReadVerificationResponseReportOneCandleCountMin),
   "latestCandleAt": zod.string().nullable(),
+  "clockAligned": zod.boolean().optional(),
+  "latestCandleAxiAt": zod.string().nullish(),
+  "latestCandleRomeAt": zod.string().nullish(),
   "latestClose": zod.number().nullable(),
   "readOnly": zod.literal(true),
   "liveEnabled": zod.literal(false)
@@ -433,11 +436,14 @@ export const VerifyMt5ReadsResponse = zod.object({
   "report": zod.union([zod.object({
   "deviceId": zod.string(),
   "checkedAt": zod.coerce.date(),
-  "reason": zod.enum(['verified', 'health_unavailable', 'account_unavailable', 'account_not_demo', 'candles_unavailable', 'candles_empty']),
+  "reason": zod.enum(['verified', 'health_unavailable', 'account_unavailable', 'account_not_demo', 'candles_unavailable', 'candles_empty', 'clock_unverified']),
   "accountVerified": zod.boolean(),
   "candlesVerified": zod.boolean(),
   "candleCount": zod.number().min(verifyMt5ReadsResponseReportOneCandleCountMin),
   "latestCandleAt": zod.string().nullable(),
+  "clockAligned": zod.boolean().optional(),
+  "latestCandleAxiAt": zod.string().nullish(),
+  "latestCandleRomeAt": zod.string().nullish(),
   "latestClose": zod.number().nullable(),
   "readOnly": zod.literal(true),
   "liveEnabled": zod.literal(false)

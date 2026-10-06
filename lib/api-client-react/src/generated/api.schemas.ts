@@ -642,6 +642,7 @@ export const Mt5ReadVerificationReportReason = {
   account_not_demo: 'account_not_demo',
   candles_unavailable: 'candles_unavailable',
   candles_empty: 'candles_empty',
+  clock_unverified: 'clock_unverified',
 } as const;
 
 export interface Mt5ReadVerificationReport {
@@ -654,6 +655,11 @@ export interface Mt5ReadVerificationReport {
   candleCount: number;
   /** @nullable */
   latestCandleAt: string | null;
+  clockAligned?: boolean;
+  /** @nullable */
+  latestCandleAxiAt?: string | null;
+  /** @nullable */
+  latestCandleRomeAt?: string | null;
   /** @nullable */
   latestClose: number | null;
   readOnly: true;

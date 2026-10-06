@@ -17,6 +17,11 @@ export interface Mt5ReadVerificationReport {
   candleCount: number;
   /** @nullable */
   latestCandleAt: string | null;
+  clockAligned?: boolean;
+  /** @nullable */
+  latestCandleAxiAt?: string | null;
+  /** @nullable */
+  latestCandleRomeAt?: string | null;
   /** @nullable */
   latestClose: number | null;
   readOnly: true;

@@ -38,6 +38,7 @@ import {
   OutboundRequestError,
 } from "./outbound-store";
 import { mt5OutboundStore } from "./outbound-postgres-store";
+import { axiServerTimestampToUtc } from "./axi-time";
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 const DEFAULT_HEARTBEAT_TTL_MS = 30_000;
@@ -424,35 +425,69 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
       symbol,
       timeframe,
     );
+    // Only the known, paired Axi Windows protocol uses server-wall epochs.
+    // Existing inbound bridges retain their explicit UTC contract.
+    if (this.outboundConfig && !this.bridgeVersion) {
+      if (!(await this.getStatus()).connected) {
+        throw new BrokerUnavailableError("MT5 clock context cannot be verified.");
+      }
+    }
+    const legacyAxiTime = !!this.outboundConfig && this.bridgeVersion === "1.0.0";
+    let transportCount = count;
+    if (legacyAxiTime && from && to) {
+      // The legacy Python range reader compares raw server time with UTC.
+      // Read a bounded closed-bar window instead, then validate UTC coverage here.
+      const elapsed = this.now().getTime() - Date.parse(from);
+      if (timeframe !== "M1" || elapsed < 0 || Date.parse(to) > this.now().getTime()) {
+        throw new BrokerProtocolError("Legacy Axi range reads require a completed M1 UTC range.");
+      }
+      transportCount = Math.ceil(elapsed / 60_000) + 2;
+      if (transportCount > 10_000) {
+        throw new BrokerProtocolError("Legacy Axi UTC range exceeds the bounded native history window.");
+      }
+    }
     const params = new URLSearchParams({
       accountId,
       symbol: verifiedSymbol.brokerSymbol,
       normalizedSymbol: symbol,
       timeframe,
     });
-    if (from && to) {
+    if (from && to && !legacyAxiTime) {
       params.set("from", from);
       params.set("to", to);
-    } else if (count !== undefined) {
-      params.set("count", String(count));
+    } else if (transportCount !== undefined) {
+      params.set("count", String(transportCount));
     }
     const payload = await this.request<unknown>(`rates?${params.toString()}`);
-    return normalizeNativeRates(
+    const candles = normalizeNativeRates(
       payload,
       {
         accountId,
         symbol,
         brokerSymbol: verifiedSymbol.brokerSymbol,
         timeframe,
-        from,
-        to,
-        count: "count" in request ? request.count : undefined,
+        from: legacyAxiTime ? undefined : from,
+        to: legacyAxiTime ? undefined : to,
+        count: transportCount,
       },
       {
         retrievedAt: this.now().toISOString(),
         bridgeVersion: this.bridgeVersion,
+        axiServerTime: legacyAxiTime,
       },
     );
+    if (legacyAxiTime && from && to) {
+      const first = Date.parse(candles[0]!.timestamp);
+      const last = Date.parse(candles[candles.length - 1]!.timestamp);
+      if (first > Date.parse(from) || last + 60_000 <= Date.parse(to)) {
+        throw new BrokerProtocolError("Native Axi history does not prove both UTC range boundaries.");
+      }
+      const inRange = candles.filter(c => Date.parse(c.timestamp) >= Date.parse(from!)
+        && Date.parse(c.timestamp) <= Date.parse(to!));
+      if (!inRange.length) throw new BrokerProtocolError("No native candles inside the UTC range.");
+      return inRange;
+    }
+    return candles;
   }
 
   async submitOrder(_request: BrokerOrderRequest): Promise<never> {
@@ -1025,7 +1060,7 @@ function normalizeNativeRates(
     to?: string;
     count?: number;
   },
-  read: { retrievedAt: string; bridgeVersion?: string },
+  read: { retrievedAt: string; bridgeVersion?: string; axiServerTime?: boolean },
 ): NormalizedNativeCandle[] {
   const envelope = requireRecord(payload, "native rates response");
   if (requireString(envelope.accountId, "rates.accountId") !== request.accountId) {
@@ -1049,6 +1084,10 @@ function normalizeNativeRates(
     );
   }
   const bridgeProvenance = requireRecord(envelope.provenance, "rates.provenance");
+  const timestampBasis = bridgeProvenance.timestampBasis;
+  if (timestampBasis !== undefined && timestampBasis !== "UTC" && timestampBasis !== "axi-server") {
+    throw new BrokerProtocolError("Native rates timestamp basis is not supported.");
+  }
   if (
     bridgeProvenance.source !== "mt5-terminal" ||
     bridgeProvenance.dataType !== "native-rates"
@@ -1087,8 +1126,17 @@ function normalizeNativeRates(
         "Bridge native candle broker symbol does not match the verified mapping.",
       );
     }
-    const timestamp = requireUtcDate(row.timestamp, "rates.candle.timestamp");
+    const wireTimestamp = requireUtcDate(row.timestamp, "rates.candle.timestamp");
+    let timestamp = wireTimestamp;
+    if (timestampBasis === "axi-server" || (read.axiServerTime && timestampBasis !== "UTC")) {
+      try { timestamp = axiServerTimestampToUtc(wireTimestamp); }
+      catch { throw new BrokerProtocolError("Native Axi candle has an ambiguous or invalid broker time."); }
+    }
     const time = Date.parse(timestamp);
+    if (time > Date.parse(read.retrievedAt) + MAX_FUTURE_CLOCK_SKEW_MS
+      || (request.timeframe === "M1" && time + 60_000 > Date.parse(read.retrievedAt) + MAX_FUTURE_CLOCK_SKEW_MS)) {
+      throw new BrokerProtocolError("Native candle is future-dated or not yet closed in UTC.");
+    }
     if (request.timeframe === "M1" && time % 60_000 !== 0) {
       throw new BrokerProtocolError(
         "M1 candle timestamp must be aligned to a UTC minute.",
