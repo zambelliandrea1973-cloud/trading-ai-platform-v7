@@ -5,6 +5,7 @@ import { getNewsSnapshot } from "../routes/trading";
 import type { FundamentalInput } from "./fundamentalBrain";
 import type { MasterDecisionInput } from "./masterDecisionEngine";
 import { logger } from "./logger";
+import { fetchPublicIndexFundamentals, publicIndexProvider, supportsPublicIndexFundamentals } from "./fiveBrainsIndexFundamentals";
 import { describeMacroCoverage, fetchOfficialMacroCalendar, macroCoverageAt, type MacroCoverage } from "./fiveBrainsPublicSources";
 import {
   fetchJsonGateway,
@@ -68,6 +69,11 @@ const trustedUrl = (value: string) => {
 };
 const isIndexLikeInstrument = (symbol: string): boolean =>
   /^(?:QQQ|QQQM|SPY|US500|USA500|SPX|SPX500|SP500|NAS100|NDX)$/i.test(symbol.trim());
+function fundamentalProviderFor(symbol?: string) {
+  const configured = selectFiveBrainsProvider("fundamentals");
+  return symbol && supportsPublicIndexFundamentals(symbol) && configured.providerId === "sec-edgar-companyfacts"
+    ? publicIndexProvider() : configured;
+}
 function currentEvidence(source: string, checkedAt: string, observedAt: unknown, ttlMs: number, now: number, sourceUrl?: string): FeedEvidence {
   const time = typeof observedAt === "string" ? Date.parse(observedAt) : NaN;
   return { source, checkedAt, observedAt: Number.isFinite(time) ? observedAt as string : null,
@@ -81,11 +87,11 @@ async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, no
   error?: string;
   health?: FeedHealth;
 }> {
-  const provider = selectFiveBrainsProvider(kind);
+  const provider = kind === "fundamentals" ? fundamentalProviderFor(symbol) : selectFiveBrainsProvider(kind);
   const key = remoteCacheKey(kind, symbol, provider);
   const cached = remoteCache.get(key);
   if (cached && now - cached.at < REFRESH_MS) return cached;
-  if (kind === "fundamentals" && isIndexLikeInstrument(symbol)) {
+  if (kind === "fundamentals" && isIndexLikeInstrument(symbol) && provider.providerId !== "factset-public-sp500-report") {
     const result = {
       value: null,
       error: "Company-style EPS and fundamentals are not applicable to an ETF or index/CFD.",
@@ -100,6 +106,8 @@ async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, no
       const calendar = await fetchOfficialMacroCalendar(now, provider.providerId === "federal-reserve-calendar" ? "fed"
         : provider.providerId === "bls-release-calendar" ? "bls" : "all");
       item = { symbol, ...calendar };
+    } else if (kind === "fundamentals" && provider.providerId === "factset-public-sp500-report") {
+      item = await fetchPublicIndexFundamentals(symbol, now);
     } else if (kind === "fundamentals" && provider.mode === "public" && provider.providerId === "sec-edgar-companyfacts") {
       item = await fetchSecPublicFundamentals(symbol, now);
     } else if (provider.mode === "gateway") {
@@ -136,12 +144,18 @@ async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, no
   }
 }
 
+/** Read-only public-source probe; this does not touch the terminal or start a strategy. */
+export async function refreshFiveBrainsPublicFundamentals(symbol: string, now = Date.now()): Promise<void> {
+  if (activeSymbols.size < 100) activeSymbols.add(symbol);
+  await remote("fundamentals", symbol, now);
+}
+
 export function getFiveBrainsFeedReadiness(
   symbol?: string,
   now = Date.now(),
 ): FiveBrainsProviderReadiness {
   const macroProvider = selectFiveBrainsProvider("macroCalendar");
-  const fundamentalProvider = selectFiveBrainsProvider("fundamentals");
+  const fundamentalProvider = fundamentalProviderFor(symbol);
   const cachedFor = (provider: ReturnType<typeof selectFiveBrainsProvider>) => {
     const kind = provider.kind;
     if (symbol) return remoteCache.get(remoteCacheKey(kind, symbol, provider));
@@ -150,11 +164,12 @@ export function getFiveBrainsFeedReadiness(
       .sort((a, b) => b[1].at - a[1].at)[0]?.[1];
   };
   const toReadiness = (provider: ReturnType<typeof selectFiveBrainsProvider>) => {
-    const notApplicable = provider.kind === "fundamentals" && !!symbol && isIndexLikeInstrument(symbol);
+    const notApplicable = provider.kind === "fundamentals" && !!symbol && isIndexLikeInstrument(symbol)
+      && provider.providerId !== "factset-public-sp500-report";
     const cached = cachedFor(provider);
     const freshnessMs = provider.providerId === "sec-edgar-companyfacts"
       ? SEC_FUNDAMENTALS_FRESHNESS_MS
-      : 7 * 24 * 60 * 60_000;
+      : provider.providerId === "factset-public-sp500-report" ? 8 * 24 * 60 * 60_000 : 7 * 24 * 60 * 60_000;
     const evidence = cached?.value
       ? currentEvidence(provider.providerId, new Date(now).toISOString(), cached.value.observedAt,
         provider.kind === "macroCalendar" ? 24 * 60 * 60_000 : freshnessMs, now, cached.value.sourceUrl)
@@ -215,7 +230,7 @@ export function getFiveBrainsFeedReadiness(
 // Refresh public source data independently of requests. The account and broker reads remain request-scoped.
 const refreshTimer = setInterval(() => {
   for (const symbol of activeSymbols) for (const kind of ["macroCalendar", "fundamentals"] as const) {
-    const provider = selectFiveBrainsProvider(kind);
+    const provider = kind === "fundamentals" ? fundamentalProviderFor(symbol) : selectFiveBrainsProvider(kind);
     remoteCache.delete(remoteCacheKey(kind, symbol, provider));
     void remote(kind, symbol, Date.now()).catch((error: unknown) => logger.warn({ error }, "Five Brains feed refresh failed"));
   }
@@ -345,22 +360,30 @@ export async function collectFiveBrainsFeeds(
     const weighted = articles.reduce((sum, item) => sum + (item.sentiment === "supportive" ? 1 : item.sentiment === "adverse" ? -1 : 0), 0);
     input.macroNews = { score: Math.max(0, Math.min(100, 50 + weighted * 8)), confidence: Math.min(75, 40 + articles.length * 5) };
   }
-  const fundamentalProvider = selectFiveBrainsProvider("fundamentals");
+  const fundamentalProvider = fundamentalProviderFor(symbol);
   const metrics = fundamentals.value?.metrics;
   const numericMetrics = ["epsTtm", "epsForward", "expectedEpsGrowthPct", "revenueGrowthPct", "operatingMarginPct", "roePct", "debtToEquity", "sectorPeMedian"];
   const indexLikeInstrument = isIndexLikeInstrument(symbol);
-  const validMetrics = !indexLikeInstrument && metrics && typeof metrics === "object" && !Array.isArray(metrics) &&
+  const indexContext = (metrics as FundamentalInput | undefined)?.indexContext;
+  const compatibleIndexMetrics = fundamentalProvider.providerId === "factset-public-sp500-report"
+    && supportsPublicIndexFundamentals(symbol) && indexContext?.underlying === "S&P 500"
+    && indexContext.basis === "PUBLIC_INDEX_AGGREGATE_FORECAST"
+    && validPrice(indexContext.reportedForwardPe)
+    && ["epsTtm", "epsForward", "operatingMarginPct", "roePct", "debtToEquity"].every(key =>
+      (metrics as Record<string, unknown>)[key] == null);
+  const validMetrics = (!indexLikeInstrument || compatibleIndexMetrics) && metrics && typeof metrics === "object" && !Array.isArray(metrics) &&
     numericMetrics.some((key) => typeof (metrics as Record<string, unknown>)[key] === "number"
       && Number.isFinite((metrics as Record<string, number>)[key])) &&
     numericMetrics.every((key) => (metrics as Record<string, unknown>)[key] == null || typeof (metrics as Record<string, unknown>)[key] === "number"
       && Number.isFinite((metrics as Record<string, number>)[key]));
-  evidence.fundamentals = indexLikeInstrument
+  evidence.fundamentals = indexLikeInstrument && fundamentalProvider.providerId !== "factset-public-sp500-report"
     ? { source: fundamentalProvider.providerId, checkedAt, observedAt: fundamentals.value?.observedAt ?? null,
       health: "UNAVAILABLE", detail: "Company EPS, revenue and margin fields do not describe an ETF or index/CFD; no constituent aggregate is inferred.",
       ...(fundamentals.value?.sourceUrl ? { sourceUrl: fundamentals.value.sourceUrl } : {}) }
     : fundamentals.value
       ? { ...currentEvidence(fundamentalProvider.providerId, checkedAt, fundamentals.value.observedAt,
-        fundamentalProvider.providerId === "sec-edgar-companyfacts" ? SEC_FUNDAMENTALS_FRESHNESS_MS : 7 * 24 * 60 * 60_000,
+        fundamentalProvider.providerId === "sec-edgar-companyfacts" ? SEC_FUNDAMENTALS_FRESHNESS_MS
+          : fundamentalProvider.providerId === "factset-public-sp500-report" ? 8 * 24 * 60 * 60_000 : 7 * 24 * 60 * 60_000,
         now, fundamentals.value.sourceUrl),
         ...(typeof fundamentals.value.detail === "string" ? { detail: fundamentals.value.detail } : {}),
         ...(!validMetrics ? { health: "INVALID" as const } : {}) }

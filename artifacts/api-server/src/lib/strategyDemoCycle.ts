@@ -17,6 +17,8 @@ import type {
 } from "./broker/contract";
 import { mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
 import { evaluateVerifiedBertoDemo, evaluateFiveBrainsDemo } from "./strategyDemo";
+import { createFiveBrainsCycleProvider } from "./fiveBrainsCycleProvider";
+import { INDEX_REPORT_MAX_AGE_MS } from "./fiveBrainsIndexFundamentals";
 import {
   BERTO_RULES,
   fillBertoPending,
@@ -571,9 +573,14 @@ export interface FiveBrainsInputProvider {
     symbol: string;
     cycleAt: string;
     candles: NormalizedNativeCandle[];
+    quote?: NormalizedQuote;
+    account?: AccountSnapshot;
+    comparisonSymbol?: string;
   }): Promise<{
     input: unknown;
     qualityInputs: Record<string, DemoQualityInput | undefined>;
+    evidence?: unknown;
+    ready?: boolean;
   } | undefined>;
 }
 
@@ -934,17 +941,27 @@ export class StrategyDemoCycleService {
     }
 
     let fiveBrainsBundle: Awaited<ReturnType<FiveBrainsInputProvider>> | undefined;
-    if (this.dependencies.fiveBrainsInputProvider && candles) {
+    if (entitlements["FIVE_BRAINS_STRATEGY"] && this.dependencies.fiveBrainsInputProvider && candles) {
       try {
         fiveBrainsBundle = await this.dependencies.fiveBrainsInputProvider({
           accountId,
           symbol: request.symbol,
           cycleAt,
           candles,
+          quote,
+          account: snapshot,
         });
       } catch (error) {
         failures.push(error instanceof Error ? error.message : "Verified Five Brains feeds are unavailable.");
       }
+    }
+    if (fiveBrainsBundle?.evidence) {
+      provenance["fiveBrainsFeeds"] = {
+        ready: fiveBrainsBundle.ready === true,
+        evidence: fiveBrainsBundle.evidence,
+        executionEnabled: false,
+        comparisonMode: "VERIFIED_SIGNALS_ONLY",
+      };
     }
     const fiveBrainInputs = { ...inputs, ...(fiveBrainsBundle?.qualityInputs ?? {}) };
     const fiveBrainQuality = evaluateDemoInputQuality({
@@ -961,8 +978,10 @@ export class StrategyDemoCycleService {
           maxAgeMs: 90_000,
         },
         technical: { required: true, expectedSymbol: request.symbol, maxAgeMs: 90_000 },
-        macroNews: { required: true, maxAgeMs: 300_000 },
-        fundamentals: { required: true, maxAgeMs: 21_600_000 },
+        macroNews: { required: true, maxAgeMs: fiveBrainsBundle?.qualityInputs.macroNews?.provenance.provider === "verified-five-brains-feeds"
+          ? 24 * 60 * 60_000 : 300_000 },
+        fundamentals: { required: true, maxAgeMs: fiveBrainsBundle?.qualityInputs.fundamentals?.provenance.provider === "factset-public-sp500-report"
+          ? INDEX_REPORT_MAX_AGE_MS : 21_600_000 },
         statistical: { required: true, expectedSymbol: request.symbol, maxAgeMs: 300_000 },
         safety: { required: true, maxAgeMs: 60_000 },
       },
@@ -1894,4 +1913,5 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export const strategyDemoCycleService = new StrategyDemoCycleService({
   adapter: mt5BridgeAdapter,
+  fiveBrainsInputProvider: createFiveBrainsCycleProvider(mt5BridgeAdapter),
 });

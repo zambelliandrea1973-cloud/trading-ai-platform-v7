@@ -20,3 +20,15 @@ The user wants the Cinque Cervelli to work in parallel with BERTO for performanc
 **Why:** The user said “diamogli quello che necessita per farlo funzionare in parallelo a berto per il confronto delle performance”.
 
 **How to apply:** Make the comparison use consistent market periods, risk assumptions and reporting currency. Keep simulated outcomes distinct from actual Axi-confirmed DEMO fills; incomplete feeds must not be presented as a functioning five-brain comparison.
+
+Use only public free data sources for this comparison.
+
+**Why:** The user selected “Solo fonti pubbliche gratuite”.
+
+**How to apply:** Do not add subscriptions or paid providers. If public-source coverage remains incomplete, report the missing evidence instead of switching silently to paid data or claiming the comparison is running.
+
+For S&P 500 fundamentals, distinguish aggregate publisher forecasts from company statements and preserve a reported valuation ratio directly; do not manufacture company EPS from a CFD price. Weekly index reports retain their actual publication time and use their own publication-frequency freshness policy.
+
+**Why:** A CFD price and an index aggregate forecast have different accounting bases. Treating weekly forecasts as live company financials, or using the retrieval time as publication time, gives misleading precision.
+
+**How to apply:** Label annual earnings forecasts and quarterly revenue forecasts explicitly, leave company-only metrics unavailable, and keep macro-calendar freshness requirements independent of the weekly fundamental-report policy.

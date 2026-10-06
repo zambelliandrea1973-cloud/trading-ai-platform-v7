@@ -9,7 +9,7 @@ import {
   readBertoConfiguration,
 } from "../lib/bertoSettingsStore";
 import { getNyseSession } from "../lib/nyseCalendar";
-import { getFiveBrainsFeedReadiness } from "../lib/fiveBrainsFeeds";
+import { getFiveBrainsFeedReadiness, refreshFiveBrainsPublicFundamentals } from "../lib/fiveBrainsFeeds";
 import { mt5BridgeAdapter } from "../lib/broker/mt5-bridge-adapter";
 import { getBoundBertoTrialProgress } from "../lib/broker/demo-readiness-store";
 
@@ -46,6 +46,7 @@ router.get("/strategy-demo/operational-status", async (req, res) => {
     const config = await readBertoConfiguration(userId);
     const broker = await mt5BridgeAdapter.getStatus();
     const { reason: trialReason, ...trial } = await getBoundBertoTrialProgress(userId);
+    if (brains) await refreshFiveBrainsPublicFundamentals("US500");
     const providers = getFiveBrainsFeedReadiness("US500").providers;
     const fiveBrainsReadiness: OperationalReadinessItem[] = brains
       ? Object.entries(providers).map(([id, provider]) => ({

@@ -1,5 +1,12 @@
 export type FundamentalInput = {
   price: number;
+  indexContext?: {
+    underlying: "S&P 500";
+    reportedForwardPe: number;
+    forwardPeFiveYearAverage?: number;
+    forecastYear: number;
+    basis: "PUBLIC_INDEX_AGGREGATE_FORECAST";
+  };
   epsTtm?: number | null;
   epsForward?: number | null;
   expectedEpsGrowthPct?: number | null;
@@ -136,9 +143,13 @@ export function evaluateFundamentals(input: FundamentalInput): FundamentalBrainR
     };
   }
 
-  const pe = validPositive(input.epsTtm) ? price / input.epsTtm : null;
-  const forwardPe = validPositive(input.epsForward) ? price / input.epsForward : null;
-  const peg = pe !== null && validPositive(input.expectedEpsGrowthPct) ? pe / input.expectedEpsGrowthPct : null;
+  const index = input.indexContext;
+  const pe = !index && validPositive(input.epsTtm) ? price / input.epsTtm : null;
+  const forwardPe = index
+    ? validPositive(index.reportedForwardPe) ? index.reportedForwardPe : null
+    : validPositive(input.epsForward) ? price / input.epsForward : null;
+  const peg = !index && pe !== null && validPositive(input.expectedEpsGrowthPct) ? pe / input.expectedEpsGrowthPct : null;
+  if (index) warnings.push(`S&P 500 aggregate forecasts for ${index.forecastYear}; quarterly revenue growth. Reported forward P/E is not a live valuation or company EPS. Missing company metrics are not synthesized.`);
 
   if (input.epsTtm !== undefined && input.epsTtm !== null && input.epsTtm <= 0) warnings.push("EPS TTM non positivo: P/E non significativo.");
   if (input.epsForward !== undefined && input.epsForward !== null && input.epsForward <= 0) warnings.push("EPS forward non positivo: Forward P/E non significativo.");
@@ -146,7 +157,8 @@ export function evaluateFundamentals(input: FundamentalInput): FundamentalBrainR
 
   const metrics = {
     pe: pe === null ? metricUnavailable() : metric(pe, peScore(pe, input.sectorPeMedian)),
-    forwardPe: forwardPe === null ? metricUnavailable() : metric(forwardPe, peScore(forwardPe, input.sectorPeMedian)),
+    forwardPe: forwardPe === null ? metricUnavailable() : metric(forwardPe, peScore(forwardPe,
+      index ? index.forwardPeFiveYearAverage : input.sectorPeMedian)),
     peg: peg === null ? metricUnavailable() : metric(peg, pegScore(peg)),
     epsGrowth: typeof input.expectedEpsGrowthPct === "number" && Number.isFinite(input.expectedEpsGrowthPct)
       ? metric(input.expectedEpsGrowthPct, growthScore(input.expectedEpsGrowthPct), true) : metricUnavailable(),
