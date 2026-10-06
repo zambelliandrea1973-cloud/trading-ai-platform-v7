@@ -158,8 +158,12 @@ test("HTTP owner gate, selector rejection, persistence, serialization, busy and 
     const success = await fetch(url, { method: "POST" });
     assert.equal(success.status, 200);
     assert.equal(success.headers.get("cache-control"), "private, no-store");
-    const result = await success.json() as { report: { reason: string; checkedAt: string } };
+    const result = await success.json() as { report: { reason: string; checkedAt: string;
+      clockAligned: boolean; latestCandleAxiAt: string; latestCandleRomeAt: string } };
     assert.equal(result.report.reason, "verified");
+    assert.equal(result.report.clockAligned, true);
+    assert.equal(result.report.latestCandleAxiAt, "2026-10-06T12:14:00.000+03:00");
+    assert.equal(result.report.latestCandleRomeAt, "2026-10-06T11:14:00.000+02:00");
     assert.equal(typeof result.report.checkedAt, "string");
     assert.deepEqual(await (await fetch(url)).json(), result);
     reports.busy = true;

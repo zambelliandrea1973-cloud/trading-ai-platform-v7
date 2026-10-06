@@ -16,3 +16,4 @@
 - [BERTO guide interpretation](berto-guide-interpretation.md) — resolve guide/source ambiguities through explicit choices; keep strategy rules separate from broker and backtest evidence.
 - [BERTO numeric boundaries](berto-numeric-boundaries.md) — test exact decimal thresholds with realistic prices in both directions; displayed equality can conceal binary comparison errors.
 - [App brand identity](app-brand-identity.md) — use the creator's bull/chart artwork with B&Z lettering; the earlier unlettered mark was withdrawn.
+- [API contract publication](api-contract-publication.md) — persisted proof can be correct while stale response schemas silently strip it; verify the owner-facing HTTP response.
