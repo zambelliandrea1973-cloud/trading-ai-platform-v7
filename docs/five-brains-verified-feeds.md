@@ -269,6 +269,27 @@ created. A missing fresh quote returns a wait status and no result is invented.
 
 ## Private news interpretation and prepared professional providers
 
+### Shared public calendar reads
+
+Official calendar data is independent of the asset. The remote-source cache
+shares it by provider/selection and source URL, deduplicating concurrent reads.
+Complete snapshots last at most 60 seconds from the original check start;
+failed/partial snapshots have a 10-second retry cooldown. The cooldown does not
+turn missing coverage into usable evidence. Publisher `observedAt`, individual
+coverage clocks/citations and the original top-level `checkedAt` are preserved.
+Looking up a cached snapshot never refreshes its verification timestamp.
+
+The periodic refresh groups identical scopes once and does not invalidate
+still-fresh checks. Broker/account/quotes remain request-scoped; gateways and
+fundamental feeds remain symbol-scoped. Public payloads are isolated on return
+so consumers cannot mutate the shared source snapshot. Expired schedules still
+produce partial/STALE coverage and WAIT until an actual recheck succeeds.
+
+The concurrency tests cover four symbols, one fetch per official endpoint,
+unchanged publication/check clocks, retry cooldown and recovery, missing GDP,
+freshness expiry, refresh/request overlap, and separate gateway events and
+broker contexts.
+
 Source information is read and interpreted internally, not republished.
 `/api/news` returns source-status metadata with empty items/conflicts/duplicates.
 Asset responses omit source news text too, and the client guards against old

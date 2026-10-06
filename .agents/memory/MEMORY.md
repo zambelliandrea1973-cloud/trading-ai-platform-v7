@@ -13,6 +13,7 @@
 - [BERTO strategy identifier](berto-strategy-identifier.md) — keep the historical strategy ID stable when changing execution rules; version the rules instead.
 - [Managed DB publish schema](managed-db-publish-schema.md) — rely on the schema diff for publishing; custom SQL triggers and dev-only migrations must not be assumed in production.
 - [Five Brains feed policy](five-brains-feed-policy.md) — six verified sources, owner-approved schedule checks, private temporary news, and future professional feeds kept disabled.
+- [Shared-source isolation](source-cache-isolation.md) — a shared calendar is not shared trading context; reused checks must keep their original clocks and failures must not trigger retry floods.
 - [BERTO guide interpretation](berto-guide-interpretation.md) — resolve guide/source ambiguities through explicit choices; keep strategy rules separate from broker and backtest evidence.
 - [BERTO numeric boundaries](berto-numeric-boundaries.md) — test exact decimal thresholds with realistic prices in both directions; displayed equality can conceal binary comparison errors.
 - [App brand identity](app-brand-identity.md) — use the creator's bull/chart artwork with B&Z lettering; the earlier unlettered mark was withdrawn.

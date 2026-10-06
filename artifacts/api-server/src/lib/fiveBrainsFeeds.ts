@@ -7,6 +7,7 @@ import type { MasterDecisionInput } from "./masterDecisionEngine";
 import { logger } from "./logger";
 import { compareNewsPriority, newsEdition } from "./newsPriority";
 import { licensedNewsConfigured } from "./licensedNewsProvider";
+import { FiveBrainsRemoteCache } from "./fiveBrainsRemoteCache";
 import { fetchPublicIndexFundamentals, publicIndexProvider, supportsPublicIndexFundamentals } from "./fiveBrainsIndexFundamentals";
 import { describeMacroCoverage, fetchOfficialMacroCalendar, macroCoverageAt, type MacroCoverage } from "./fiveBrainsPublicSources";
 import {
@@ -49,18 +50,20 @@ export type FeedSnapshot = {
   evidence: Record<FeedName, FeedEvidence>;
   ready: boolean;
 };
-type RemoteFeed = { symbol: string; observedAt: string | null; sourceUrl: string; [key: string]: unknown };
+type RemoteFeed = { symbol?: string; observedAt: string | null; sourceUrl: string; [key: string]: unknown };
 type MacroEvent = { at: string; impact?: "HIGH" | "MEDIUM" | "LOW"; title?: string };
 type BrokerReader = Pick<typeof mt5BridgeAdapter, "getM1Candles" | "getQuotes" | "getAccountSnapshot" | "getPositions" | "getHistory" | "getStatus">;
-const remoteCache = new Map<string, { at: number; value: RemoteFeed | null; error?: string; health?: FeedHealth }>();
+type RemoteResult = { value: RemoteFeed | null; error?: string; health?: FeedHealth };
+const remoteCache = new FiveBrainsRemoteCache<RemoteResult>();
 const activeSymbols = new Set<string>();
 const REFRESH_MS = 60_000;
+const FAILED_SOURCE_RETRY_MS = 10_000;
 const SEC_FUNDAMENTALS_FRESHNESS_MS = 120 * 24 * 60 * 60_000;
 const remoteCacheKey = (
   kind: "macroCalendar" | "fundamentals",
   symbol: string,
   provider: ReturnType<typeof selectFiveBrainsProvider>,
-) => `${kind}:${provider.providerId}:${provider.sourceUrl ?? "none"}:${symbol}`;
+) => `${kind}:${provider.providerId}:${provider.sourceUrl ?? "none"}:${kind === "macroCalendar" && provider.mode === "public" ? "PUBLIC_CALENDAR" : symbol}`;
 const trustedUrl = (value: string) => {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash
@@ -126,22 +129,28 @@ export function verifiedCurrentNews(items: NewsItem[], symbol: string, now: numb
   }).slice(0, 5);
 }
 
-async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, now: number): Promise<{
-  value: RemoteFeed | null;
-  error?: string;
-  health?: FeedHealth;
-}> {
+async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, now: number) {
   const provider = kind === "fundamentals" ? fundamentalProviderFor(symbol) : selectFiveBrainsProvider(kind);
   const key = remoteCacheKey(kind, symbol, provider);
-  const cached = remoteCache.get(key);
-  if (cached && now - cached.at < REFRESH_MS) return cached;
+  const result = await remoteCache.get(key, now, () => loadRemote(kind, symbol, now, provider), result =>
+    !result.value || (typeof result.value.health === "string" && result.value.health !== "OK")
+      ? FAILED_SOURCE_RETRY_MS : REFRESH_MS);
+  // Source provenance is shared, not the requesting asset's context. Isolate
+  // returned public objects so one consumer cannot change another's snapshot.
+  return { ...result, value: result.value && kind === "macroCalendar" && provider.mode === "public"
+    ? { ...structuredClone(result.value), symbol } : result.value };
+}
+
+async function loadRemote(
+  kind: "macroCalendar" | "fundamentals", symbol: string, now: number,
+  provider: ReturnType<typeof selectFiveBrainsProvider>,
+): Promise<RemoteResult> {
   if (kind === "fundamentals" && isIndexLikeInstrument(symbol) && provider.providerId !== "factset-public-sp500-report") {
     const result = {
       value: null,
       error: "Company-style EPS and fundamentals are not applicable to an ETF or index/CFD.",
       health: "UNAVAILABLE" as const,
     };
-    remoteCache.set(key, { at: now, ...result });
     return result;
   }
   try {
@@ -149,7 +158,7 @@ async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, no
     if (kind === "macroCalendar" && provider.mode === "public") {
       const calendar = await fetchOfficialMacroCalendar(now, provider.providerId === "federal-reserve-calendar" ? "fed"
         : provider.providerId === "bls-release-calendar" ? "bls" : "all", "OFFICIAL_SCHEDULE_RECHECK");
-      item = { symbol, ...calendar };
+      item = calendar;
     } else if (kind === "fundamentals" && provider.providerId === "factset-public-sp500-report") {
       item = await fetchPublicIndexFundamentals(symbol, now);
     } else if (kind === "fundamentals" && provider.mode === "public" && provider.providerId === "sec-edgar-companyfacts") {
@@ -175,7 +184,6 @@ async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, no
         provider.providerId === "none" ? "UNAVAILABLE" : "INVALID");
     }
     const result = { value: item };
-    remoteCache.set(key, { at: now, ...result });
     return result;
   } catch (error) {
     const result = {
@@ -183,7 +191,6 @@ async function remote(kind: "macroCalendar" | "fundamentals", symbol: string, no
       error: error instanceof ProviderFetchError ? error.message : "Provider request failed.",
       health: error instanceof ProviderFetchError ? error.health : "UNAVAILABLE" as const,
     };
-    remoteCache.set(key, { at: now, ...result });
     return result;
   }
 }
@@ -202,7 +209,7 @@ export function getFiveBrainsFeedReadiness(
   const fundamentalProvider = fundamentalProviderFor(symbol);
   const cachedFor = (provider: ReturnType<typeof selectFiveBrainsProvider>) => {
     const kind = provider.kind;
-    if (symbol) return remoteCache.get(remoteCacheKey(kind, symbol, provider));
+    if (symbol) return remoteCache.peek(remoteCacheKey(kind, symbol, provider));
     return [...remoteCache.entries()]
       .filter(([key]) => key.startsWith(`${kind}:${provider.providerId}:${provider.sourceUrl ?? "none"}:`))
       .sort((a, b) => b[1].at - a[1].at)[0]?.[1];
@@ -272,14 +279,18 @@ export function getFiveBrainsFeedReadiness(
   };
 }
 
-// Refresh public source data independently of requests. The account and broker reads remain request-scoped.
-const refreshTimer = setInterval(() => {
+/** Refresh each distinct source scope once, without evicting a still-fresh check. */
+export async function refreshActiveFiveBrainsFeeds(now = Date.now()): Promise<void> {
+  const scopes = new Map<string, { kind: "macroCalendar" | "fundamentals"; symbol: string }>();
   for (const symbol of activeSymbols) for (const kind of ["macroCalendar", "fundamentals"] as const) {
     const provider = kind === "fundamentals" ? fundamentalProviderFor(symbol) : selectFiveBrainsProvider(kind);
-    remoteCache.delete(remoteCacheKey(kind, symbol, provider));
-    void remote(kind, symbol, Date.now()).catch((error: unknown) => logger.warn({ error }, "Five Brains feed refresh failed"));
+    scopes.set(remoteCacheKey(kind, symbol, provider), { kind, symbol });
   }
-}, REFRESH_MS);
+  await Promise.all([...scopes.values()].map(({ kind, symbol }) => remote(kind, symbol, now)
+    .catch((error: unknown) => logger.warn({ error }, "Five Brains feed refresh failed"))));
+}
+// Broker/account context remains request-scoped; no forced invalidation per asset.
+const refreshTimer = setInterval(() => { void refreshActiveFiveBrainsFeeds(); }, REFRESH_MS);
 refreshTimer.unref();
 
 const validPrice = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
@@ -375,8 +386,9 @@ export async function collectFiveBrainsFeeds(
   }
 
   const macroProvider = selectFiveBrainsProvider("macroCalendar");
-  const macroEvidence = macro.value ? currentEvidence(macroProvider.providerId, checkedAt, macro.value.observedAt, 24 * 60 * 60_000, now, macro.value.sourceUrl)
-    : { source: macroProvider.providerId, checkedAt, observedAt: null, health: macro.health ?? "UNAVAILABLE", detail: macro.error };
+  const macroCheckedAt = new Date(macro.at).toISOString();
+  const macroEvidence = macro.value ? currentEvidence(macroProvider.providerId, macroCheckedAt, macro.value.observedAt, 24 * 60 * 60_000, now, macro.value.sourceUrl)
+    : { source: macroProvider.providerId, checkedAt: macroCheckedAt, observedAt: null, health: macro.health ?? "UNAVAILABLE", detail: macro.error };
   const events = macro.value?.events;
   const validEvents = Array.isArray(events) && events.length > 0 && events.every((event) => event && typeof event === "object"
     && typeof event.at === "string" && Number.isFinite(Date.parse(event.at))

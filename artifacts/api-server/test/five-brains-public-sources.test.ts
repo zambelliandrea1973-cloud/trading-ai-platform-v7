@@ -9,7 +9,7 @@ import {
   BLS_RELEASE_CALENDAR_ICS_URL, FEDERAL_RESERVE_CALENDAR_URL,
   parseBlsReleaseCalendar, zonedEasternToUtc,
 } from "../src/lib/fiveBrainsFeedProviders";
-import { collectFiveBrainsFeeds, getFiveBrainsFeedReadiness } from "../src/lib/fiveBrainsFeeds";
+import { collectFiveBrainsFeeds, getFiveBrainsFeedReadiness, refreshActiveFiveBrainsFeeds } from "../src/lib/fiveBrainsFeeds";
 import { evaluateVerifiedFiveBrainsDemo } from "../src/lib/strategyDemo";
 
 const now = Date.parse("2026-10-05T12:00:00Z");
@@ -176,4 +176,147 @@ test("real feed collection and provider readiness expose partial coverage and pr
     if (oldSelection === undefined) delete process.env.FIVE_BRAINS_MACRO_PROVIDER; else process.env.FIVE_BRAINS_MACRO_PROVIDER = oldSelection;
     if (oldUrl === undefined) delete process.env.FIVE_BRAINS_MACRO_FEED_URL; else process.env.FIVE_BRAINS_MACRO_FEED_URL = oldUrl;
   }
+});
+
+async function withMacroSource(
+  fetcher: typeof fetch, run: () => Promise<void>, gateway = false,
+) {
+  const original = globalThis.fetch;
+  const provider = process.env.FIVE_BRAINS_MACRO_PROVIDER;
+  const url = process.env.FIVE_BRAINS_MACRO_FEED_URL;
+  process.env.FIVE_BRAINS_MACRO_PROVIDER = gateway ? "gateway" : "official-us-public";
+  if (gateway) process.env.FIVE_BRAINS_MACRO_FEED_URL = "https://calendar.example/events";
+  else delete process.env.FIVE_BRAINS_MACRO_FEED_URL;
+  globalThis.fetch = fetcher;
+  try { await run(); } finally {
+    globalThis.fetch = original;
+    if (provider === undefined) delete process.env.FIVE_BRAINS_MACRO_PROVIDER; else process.env.FIVE_BRAINS_MACRO_PROVIDER = provider;
+    if (url === undefined) delete process.env.FIVE_BRAINS_MACRO_FEED_URL; else process.env.FIVE_BRAINS_MACRO_FEED_URL = url;
+  }
+}
+
+function isolatedCollection(symbol: string, at: number, bid: number, onAccountRead = () => {}) {
+  const accountId = `account-${symbol}-${bid}`;
+  const reject = async () => { throw new Error("history intentionally absent"); };
+  const broker = {
+    getM1Candles: reject,
+    getQuotes: async () => [{ symbol, bid, ask: bid + 1, timestamp: new Date(at).toISOString() }],
+    getAccountSnapshot: async () => {
+      onAccountRead();
+      return { externalAccountId: accountId, balance: 1000, equity: 1000, margin: bid, currency: "EUR" };
+    },
+    getPositions: async () => [], getHistory: async () => [], getStatus: async () => ({ connected: true }),
+  } as unknown as Parameters<typeof collectFiveBrainsFeeds>[1];
+  return collectFiveBrainsFeeds({ accountId, symbol, comparisonSymbol: "SPY", horizon: "intraday" },
+    broker, at, async () => ({ items: [] }) as never);
+}
+
+const nativeSymbols = ["QQQ", "SPY", "QQQM", "NAS100"];
+const officialUrls = [FEDERAL_RESERVE_CALENDAR_URL, BLS_RELEASE_CALENDAR_ICS_URL, BEA_RELEASE_CALENDAR_URL];
+
+test("concurrent assets and periodic refresh share one public calendar while broker context and real source clocks stay isolated", async () => {
+  const at = now + 3_600_000;
+  const requests = new Map<string, number>();
+  let accountReads = 0;
+  await withMacroSource(async input => {
+    const url = String(input);
+    requests.set(url, (requests.get(url) ?? 0) + 1);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    return publicResponse(url);
+  }, async () => {
+    const first = await Promise.all(nativeSymbols.map((symbol, i) =>
+      isolatedCollection(symbol, at, 100 + i, () => { accountReads++; })));
+    assert.deepEqual(officialUrls.map(url => requests.get(url)), [1, 1, 1]);
+    assert.equal(accountReads, 4);
+    first.forEach((snapshot, i) => {
+      assert.equal(snapshot.market?.symbol, nativeSymbols[i]);
+      assert.equal(snapshot.market?.bid, 100 + i);
+      assert.ok(Math.abs(snapshot.input.safety!.riskScore! - (100 + i) / 10) < 1e-9);
+      assert.equal(snapshot.evidence.account.health, "OK");
+      assert.equal(snapshot.evidence.macroCalendar.health, "OK");
+      assert.equal(snapshot.evidence.macroCalendar.observedAt, "2026-10-05T11:00:00.000Z");
+      assert.equal(snapshot.evidence.macroCalendar.checkedAt, new Date(at).toISOString());
+    });
+    first[0]!.evidence.macroCalendar.coverage![0]!.health = "INVALID";
+    const cached = await isolatedCollection("NAS100", at + 5000, 999, () => { accountReads++; });
+    assert.equal(cached.market?.bid, 999);
+    assert.equal(cached.evidence.macroCalendar.health, "OK");
+    assert.equal(cached.evidence.macroCalendar.checkedAt, new Date(at).toISOString());
+    assert.ok(cached.evidence.macroCalendar.coverage!.every(item => item.checkedAt === new Date(at).toISOString()));
+    await Promise.all([refreshActiveFiveBrainsFeeds(at + 5000), refreshActiveFiveBrainsFeeds(at + 5000)]);
+    assert.deepEqual(officialUrls.map(url => requests.get(url)), [1, 1, 1]);
+    assert.equal(accountReads, 5); // refresh never reads an account
+    const stale = getFiveBrainsFeedReadiness("QQQ", at + 60_001).providers.macroCalendar;
+    assert.notEqual(stale.health, "OK");
+    assert.ok(stale.coverage!.every(item => item.health === "STALE"));
+    await Promise.all(nativeSymbols.map(symbol => isolatedCollection(symbol, at + 60_001, 100)));
+    assert.deepEqual(officialUrls.map(url => requests.get(url)), [2, 2, 2]);
+    assert.equal(getFiveBrainsFeedReadiness("SPY", at + 60_001).providers.macroCalendar.checkedAt,
+      new Date(at + 60_001).toISOString());
+  });
+});
+
+test("unreachable calendars cache failures briefly, deduplicate retries, recover and never invent publisher observations", async () => {
+  const at = now + 2 * 3_600_000;
+  const requests = new Map<string, number>();
+  let offline = true;
+  await withMacroSource(async input => {
+    const url = String(input); requests.set(url, (requests.get(url) ?? 0) + 1);
+    if (offline) throw new Error("unreachable");
+    return publicResponse(url);
+  }, async () => {
+    const first = await Promise.all(nativeSymbols.map(symbol => isolatedCollection(symbol, at, 100)));
+    assert.ok(first.every(snapshot => !snapshot.ready && snapshot.evidence.macroCalendar.health === "UNAVAILABLE"
+      && snapshot.evidence.macroCalendar.observedAt === null
+      && evaluateVerifiedFiveBrainsDemo(snapshot).state === "WAIT"));
+    assert.ok([...requests.values()].every(count => count === 1));
+    const count = [...requests.values()].reduce((sum, n) => sum + n, 0);
+    const cached = await isolatedCollection("QQQ", at + 9999, 100);
+    assert.equal(cached.evidence.macroCalendar.checkedAt, new Date(at).toISOString());
+    assert.equal([...requests.values()].reduce((sum, n) => sum + n, 0), count);
+    await Promise.all(nativeSymbols.map(symbol => isolatedCollection(symbol, at + 10_000, 100)));
+    assert.ok([...requests.values()].every(count => count === 2));
+    offline = false;
+    const recovered = await Promise.all(nativeSymbols.map(symbol => isolatedCollection(symbol, at + 20_000, 100)));
+    assert.ok(recovered.every(snapshot => snapshot.evidence.macroCalendar.health === "OK"
+      && snapshot.evidence.macroCalendar.observedAt === "2026-10-05T11:00:00.000Z"));
+    assert.deepEqual(officialUrls.map(url => requests.get(url)), [3, 3, 3]);
+  });
+});
+
+test("a shared partial calendar preserves per-category citations and WAIT across symbols", async () => {
+  const at = now + 3 * 3_600_000;
+  const requests = new Map<string, number>();
+  await withMacroSource(async input => {
+    const url = String(input); requests.set(url, (requests.get(url) ?? 0) + 1);
+    return url === BEA_RELEASE_CALENDAR_URL ? new Response("", { status: 503 }) : publicResponse(url);
+  }, async () => {
+    const results = await Promise.all(nativeSymbols.map(symbol => isolatedCollection(symbol, at, 100)));
+    assert.deepEqual(officialUrls.map(url => requests.get(url)), [1, 1, 1]);
+    results.forEach(snapshot => {
+      assert.equal(snapshot.evidence.macroCalendar.health, "DEGRADED");
+      assert.equal(snapshot.evidence.macroCalendar.coverage!.find(item => item.category === "GDP")!.health, "UNAVAILABLE");
+      assert.equal(snapshot.evidence.macroCalendar.coverage![3]!.sourceUrl, BEA_RELEASE_CALENDAR_URL);
+      assert.equal(snapshot.ready, false);
+      assert.equal(evaluateVerifiedFiveBrainsDemo(snapshot).state, "WAIT");
+    });
+  });
+});
+
+test("gateway requests coalesce only for the same symbol and never reuse another symbol's events", async () => {
+  const at = now + 4 * 3_600_000;
+  const requests = new Map<string, number>();
+  await withMacroSource(async input => {
+    const url = new URL(String(input));
+    if (url.hostname !== "calendar.example") return new Response("", { status: 503 });
+    const symbol = url.searchParams.get("symbol")!;
+    requests.set(symbol, (requests.get(symbol) ?? 0) + 1);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    return Response.json({ symbol, sourceUrl: url.href, observedAt: new Date(at).toISOString(),
+      events: [{ at: new Date(at + (symbol === "QQQ" ? 60 : 120) * 60_000).toISOString(), impact: "HIGH" }] });
+  }, async () => {
+    const results = await Promise.all(["QQQ", "QQQ", "SPY", "SPY"].map(symbol => isolatedCollection(symbol, at, 100)));
+    assert.deepEqual([...requests.entries()].sort(), [["QQQ", 1], ["SPY", 1]]);
+    assert.deepEqual(results.map(snapshot => snapshot.input.safety?.minutesToHighImpactEvent), [60, 60, 120, 120]);
+  }, true);
 });
