@@ -16,3 +16,15 @@ files are already executing. Project diagnostics only to the device owner;
 missing or stale identity is UNKNOWN, not proof an update is required. Keep
 local configuration and pairing outside the package. Compatibility does not
 authorize trading, and LIVE authorization remains separate.
+
+A release change must not be treated as a change in the timestamp wire
+contract. Declare the actual timestamp basis separately and preserve known
+legacy compatibility without converting explicitly UTC-native data twice.
+
+**Why:** Adding release identity to unchanged Windows rates made the former
+version-specific Axi clock conversion stop applying, despite the wire data
+still containing server-wall epochs.
+
+**How to apply:** Exercise both count and UTC-bounded range reads against new
+release metadata before distributing a bridge. Changes to metadata, code
+identity or version labels alone must not alter native market instants.

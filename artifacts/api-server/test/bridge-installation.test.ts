@@ -13,7 +13,7 @@ test("identity distinguishes exact code, compatible custom copy and missing requ
   assert.equal(assessBridgeInstallation({ ...body(), bridgeBuildId: `sha256:${"f".repeat(64)}` }, at).status, "COMPATIBLE");
   const missing = assessBridgeInstallation({ ...body(), bridgeCapabilities: ["readonly-v1"] }, at);
   assert.equal(missing.status, "UPDATE_REQUIRED");
-  assert.ok(missing.missingCapabilities.includes("qualified-native-clock-v1"));
+  assert.ok(missing.missingCapabilities.includes("axi-server-epoch-v1"));
   assert.equal(assessBridgeInstallation({ ...body(), bridgeProtocol: 2 }, at).status, "UPDATE_REQUIRED");
 });
 test("legacy, stale, future and malformed health do not mandate an update", () => {

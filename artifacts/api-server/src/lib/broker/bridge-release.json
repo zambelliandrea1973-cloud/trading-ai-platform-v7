@@ -1,11 +1,11 @@
 {
   "release": "1.1.0",
-  "buildId": "sha256:d2cd5b1cf61acade40e1761fc9e2ef289ea07da9c2443cd160bd95259a76d263",
+  "buildId": "sha256:2a6146d91b561a7509bc2abb6907fc4091c15d1ff37942d6961b22200d0211c8",
   "protocol": 1,
   "capabilities": [
     "readonly-v1",
     "outbound-pairing-v1",
     "closed-m1-window-v1",
-    "qualified-native-clock-v1"
+    "axi-server-epoch-v1"
   ]
 }

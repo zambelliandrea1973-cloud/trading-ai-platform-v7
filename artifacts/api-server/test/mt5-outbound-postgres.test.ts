@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import { once } from "node:events";
 import expectedRelease from "../src/lib/broker/bridge-release.json";
 import { createMt5OutboundRouter } from "../src/routes/mt5-outbound";
+import { GetMt5OutboundDeviceStatusResponse } from "@workspace/api-zod";
 
 test("PostgreSQL enrollment and queue persist across independent service instances", {
   skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
@@ -65,12 +66,12 @@ test("PostgreSQL enrollment and queue persist across independent service instanc
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/broker/mt5/outbound/device-status`;
       const response = await fetch(url, { headers: { "x-test-owner": owner } });
       assert.equal(response.status, 200);
-      const body = await response.json();
+      const body = GetMt5OutboundDeviceStatusResponse.parse(await response.json());
       assert.equal(body.devices[0]?.installation?.status, "CURRENT");
       assert.equal(body.devices[0]?.installation?.installedBuildId, expectedRelease.buildId);
       assert.ok(!JSON.stringify(body).includes("private-test-only"));
       const other = await fetch(url, { headers: { "x-test-owner": `other-${owner}` } });
-      assert.deepEqual((await other.json()).devices, []);
+      assert.deepEqual(GetMt5OutboundDeviceStatusResponse.parse(await other.json()).devices, []);
       assert.equal((await fetch(url)).status, 401);
     } finally {
       await new Promise<void>(resolve => server.close(() => resolve()));

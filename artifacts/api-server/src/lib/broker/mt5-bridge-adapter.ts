@@ -101,6 +101,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
   private lastHeartbeatAt: string | undefined;
   private lastHealthCheckAt: string | undefined;
   private bridgeVersion: string | undefined;
+  private bridgeTimestampBasis: "UTC" | "AXI_SERVER_EPOCH" | undefined;
   private lastError: string | undefined;
   private health: BrokerStatus["health"] = "unknown";
   private dataStatus: BrokerStatus["dataStatus"] = {
@@ -228,6 +229,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
       this.lastHealthCheckAt = checkedAt.toISOString();
       this.lastHeartbeatAt = health.heartbeatAt;
       this.bridgeVersion = health.bridgeVersion;
+      this.bridgeTimestampBasis = health.timestampBasis;
       this.lastError = undefined;
       this.health = health.status;
       await this.recordAudit(
@@ -436,7 +438,13 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
         throw new BrokerUnavailableError("MT5 clock context cannot be verified.");
       }
     }
-    const legacyAxiTime = !!this.outboundConfig && this.bridgeVersion === "1.0.0";
+    // The release label is not a timestamp contract. In particular, 1.1.0
+    // retains the Python 1.0.0 server-wall epochs and range-reader behavior.
+    // Prefer the explicit basis; retain the two known historical wire versions.
+    const legacyAxiTime = !!this.outboundConfig &&
+      (this.bridgeTimestampBasis === "AXI_SERVER_EPOCH" ||
+        (this.bridgeTimestampBasis === undefined &&
+          ["1.0.0", "1.1.0"].includes(this.bridgeVersion ?? "")));
     let transportCount = count;
     if (legacyAxiTime && from && to) {
       // The legacy Python range reader compares raw server time with UTC.
@@ -1316,13 +1324,18 @@ function readOptionalString(value: unknown): string | undefined {
 function normalizeBridgeHealth(
   value: unknown,
   now: Date,
-): { status: BrokerStatus["health"]; heartbeatAt: string; bridgeVersion?: string } {
+): { status: BrokerStatus["health"]; heartbeatAt: string; bridgeVersion?: string;
+  timestampBasis?: "UTC" | "AXI_SERVER_EPOCH" } {
   const health = requireRecord(value, "health");
   const heartbeatAt = requireIsoDate(
     health.heartbeatAt ?? health.timestamp,
     "health.heartbeatAt",
   );
   assertHeartbeatNotInFuture(heartbeatAt, now);
+  const timestampBasis = health.bridgeTimestampBasis;
+  if (timestampBasis !== undefined && timestampBasis !== "UTC" && timestampBasis !== "AXI_SERVER_EPOCH") {
+    throw new BrokerProtocolError("Bridge timestamp basis is unsupported.");
+  }
   return {
     status: normalizeHealthStatus(health.status, "health.status"),
     heartbeatAt,
@@ -1330,6 +1343,7 @@ function normalizeBridgeHealth(
     // protocol remains accepted. Public installation diagnostics are exposed
     // separately through owner-scoped device status, not global broker status.
     bridgeVersion: readOptionalString(health.bridgeRelease ?? health.bridgeVersion ?? health.version),
+    ...(timestampBasis ? { timestampBasis } : {}),
   };
 }
 

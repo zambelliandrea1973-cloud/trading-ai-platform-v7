@@ -39,7 +39,8 @@ test("transition instants and invalid/ambiguous wall times fail safely", () => {
   assert.equal(romeTimestamp("2026-10-25T01:00:00.000Z"), "2026-10-25T02:00:00.000+01:00");
 });
 
-function terminal(now: Date, utcBasis = false, future = false) {
+function terminal(now: Date, utcBasis = false, future = false, release = "1.0.0",
+  timestampBasis?: "UTC" | "AXI_SERVER_EPOCH") {
   const paths: string[] = [];
   const account = { externalAccountId: "test-account", balance: 1000, equity: 1000,
     currency: "USD", terminalType: "MT5", accountEnvironment: "DEMO", identityVerified: true,
@@ -49,7 +50,11 @@ function terminal(now: Date, utcBasis = false, future = false) {
     now: () => now,
     outboundTransport: { request: async (_device, path) => {
       paths.push(path);
-      if (path === "health") return { status: "healthy", bridgeVersion: "1.0.0", heartbeatAt: now.toISOString() };
+      if (path === "health") return { status: "healthy", bridgeVersion: release,
+        ...(release !== "1.0.0" ? { bridgeRelease: release, bridgeProtocol: 1,
+          bridgeCapabilities: ["readonly-v1", "outbound-pairing-v1", "closed-m1-window-v1", "axi-server-epoch-v1"] } : {}),
+        ...(timestampBasis ? { bridgeTimestampBasis: timestampBasis } : {}),
+        heartbeatAt: now.toISOString() };
       if (path === "account") return { account };
       if (path.startsWith("symbols")) return { accountId: "test-account",
         symbols: [{ symbol: "US500", brokerSymbol: "US500", timeframes: ["M1"] }] };
@@ -94,6 +99,30 @@ test("explicit canonical UTC is not converted twice; future native data cannot p
     assert.equal(failed.candlesVerified, false);
     assert.equal(failed.clockAligned, false);
   }
+});
+
+test("1.1.0 retains Axi count and UTC range handling, with or without the explicit clock basis", async () => {
+  const now = new Date("2026-10-06T10:04:37.645Z");
+  for (const basis of [undefined, "AXI_SERVER_EPOCH"] as const) {
+    const { adapter, paths } = terminal(now, false, false, "1.1.0", basis);
+    const report = await verifyNativeReads("test-device", adapter, () => now);
+    assert.equal(report.reason, "verified");
+    assert.equal(report.latestCandleAt, "2026-10-06T10:03:00.000Z");
+    const candles = await adapter.getNativeCandles({ accountId: "test-account", symbol: "US500",
+      timeframe: "M1", from: "2026-10-06T10:00:00.000Z", to: "2026-10-06T10:03:00.000Z" });
+    assert.equal(candles.length, 4);
+    assert.equal(candles[0]?.timestamp, "2026-10-06T10:00:00.000Z");
+    assert.equal(candles.at(-1)?.timestamp, "2026-10-06T10:03:00.000Z");
+    assert.ok(paths.filter(path => path.startsWith("rates")).every(path => !path.includes("from=")));
+  }
+});
+
+test("explicit UTC basis overrides the historical release fallback", async () => {
+  const now = new Date("2026-10-06T10:04:37.645Z");
+  const { adapter } = terminal(now, true, false, "1.1.0", "UTC");
+  const report = await verifyNativeReads("test-device", adapter, () => now);
+  assert.equal(report.reason, "verified");
+  assert.equal(report.latestCandleAt, "2026-10-06T10:03:00.000Z");
 });
 
 test("legacy M1 UTC ranges use bounded native count reads, not the broken Windows range clock", async () => {

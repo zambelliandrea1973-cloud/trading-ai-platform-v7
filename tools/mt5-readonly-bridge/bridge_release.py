@@ -6,7 +6,7 @@ RELEASE_VERSION = "1.1.0"
 PROTOCOL_VERSION = 1
 CAPABILITIES = (
     "readonly-v1", "outbound-pairing-v1",
-    "closed-m1-window-v1", "qualified-native-clock-v1",
+    "closed-m1-window-v1", "axi-server-epoch-v1",
 )
 CODE_FILES = (
     "bridge.py", "outbound_client.py", "bridge_release.py",
@@ -37,4 +37,5 @@ def public_identity() -> dict:
         "bridgeBuildId": BUILD_ID,
         "bridgeProtocol": PROTOCOL_VERSION,
         "bridgeCapabilities": list(CAPABILITIES),
+        "bridgeTimestampBasis": "AXI_SERVER_EPOCH",
     }
