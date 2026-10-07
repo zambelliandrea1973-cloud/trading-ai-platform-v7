@@ -1,6 +1,7 @@
 - [Localization approach](localization-approach.md) — Italian and English are first-class UI locales, managed through one central dictionary and persisted user choice.
 - [Axi MT5 integration boundary](axi-mt5-integration.md) — broker work stays behind an explicit MT5 bridge adapter; LIVE execution begins disabled and requires a separate approval stage.
 - [Bridge release identity](bridge-release-identity.md) — repeated version labels cannot prove installed fixes; unknown or stale identity must not force Windows updates or re-pairing.
+- [Windows security prompts](windows-security-prompts.md) — the bridge security block cannot be screenshotted in this setup; ask for the alert text instead.
 - [OpenAPI codegen compatibility](openapi-integer-codegen.md) — generated Zod schemas have workspace-specific integer and parameter-export compatibility constraints.
 - [Market-news verification evidence](market-news-verification-evidence.md) — source corroboration is evidence-backed only when publisher URLs, timestamps, and direct event matches are verified.
 - [Ephemeral PostgreSQL validation](ephemeral-postgres-validation.md) — local initdb clusters need an explicit test database before schema push.
