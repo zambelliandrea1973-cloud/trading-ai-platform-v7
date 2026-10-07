@@ -35,6 +35,7 @@ MAX_PATH_LENGTH = 1536
 MAX_QUERY_LENGTH = 1024
 MAX_RESULT_BODY_BYTES = 2 * 1024 * 1024
 READ_ENDPOINTS = {
+    "berto/state": set(),
     "health": set(),
     "account": set(),
     "symbols": {"accountId"},
@@ -295,6 +296,12 @@ def enroll(app_url: str, pairing_code: str, transport: HttpsTransport) -> tuple[
 
 
 def _safe_command_path(value: Any) -> tuple[str, dict[str, list[str]]] | None:
+    # Separate closed DEMO intent family. Old read-path validation is unchanged.
+    if isinstance(value, str) and value.startswith("berto/execute?intent="):
+        encoded = value[len("berto/execute?intent="):]
+        if 0 < len(encoded) <= 4096 and all(c in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-" for c in encoded):
+            return "berto/execute", {"intent": [encoded]}
+        return None
     if not isinstance(value, str) or not value or len(value) > MAX_PATH_LENGTH:
         return None
     if ("#" in value or "\\" in value or
@@ -545,6 +552,7 @@ def install_startup_task() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Client outbound MT5 esclusivamente in lettura")
     parser.add_argument("--once", action="store_true", help="esegue un solo ciclo di polling")
+    parser.add_argument("--berto-demo", action="store_true", help="abilita esclusivamente gli intenti BERTO sul conto DEMO associato")
     parser.add_argument("--install-startup-task", action="store_true",
                         help="configura l'avvio al logon dell'utente corrente")
     args = parser.parse_args()
@@ -558,9 +566,15 @@ def main() -> int:
             loaded = load_config(path)
         else:
             loaded = first_run(path, transport)
+        service = BridgeService(loaded["service_config"], _load_mt5())
+        demo_marker = path.with_name("berto-demo.enabled")
+        if args.berto_demo:
+            demo_marker.write_text("1", encoding="ascii")
+        service.berto_demo_enabled = demo_marker.exists() and demo_marker.read_text(encoding="ascii") == "1"
+        service.berto_journal_path = path.with_name("berto-demo-journal.sqlite")
         client = OutboundClient(
             loaded["stored"]["app_url"], loaded["stored"]["device_id"],
-            loaded["token"], BridgeService(loaded["service_config"], _load_mt5()),
+            loaded["token"], service,
             transport,
         )
         return client.run(once=args.once)
@@ -568,7 +582,7 @@ def main() -> int:
         print(str(error), file=sys.stderr, flush=True)
         return 1
     except KeyboardInterrupt:
-        print("Client arrestato; nessuna operazione di trading è stata eseguita.", flush=True)
+        print("Client arrestato. Gli ordini già presenti restano sul broker con le loro protezioni.", flush=True)
         return 0
     except Exception:
         print("Avvio non riuscito in sicurezza; controllare l'installazione locale.", file=sys.stderr, flush=True)

@@ -7,12 +7,9 @@ import sys
 root = Path(__file__).resolve().parents[1]
 source = root / "tools" / "mt5-readonly-bridge"
 sys.path.insert(0, str(source))
-from bridge_release import RELEASE_VERSION, PROTOCOL_VERSION, CAPABILITIES, code_build_id
+from bridge_release import RELEASE_VERSION, PROTOCOL_VERSION, CAPABILITIES, CODE_FILES, code_build_id
 target = root / "artifacts" / "trading-ai-platform" / "public" / "downloads" / "VectorAI-MT5-Bridge.zip"
-files = (
-    "bridge.py", "outbound_client.py", "bridge_release.py", "AVVIA_BRIDGE.cmd",
-    "INSTALLA_AVVIO_AUTOMATICO.cmd", "LEGGIMI.txt",
-)
+files = (*CODE_FILES, "LEGGIMI.txt")
 target.parent.mkdir(parents=True, exist_ok=True)
 with ZipFile(target, "w", compression=ZIP_DEFLATED) as archive:
     for filename in files:

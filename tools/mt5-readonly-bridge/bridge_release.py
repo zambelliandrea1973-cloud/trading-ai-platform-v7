@@ -2,15 +2,16 @@
 import hashlib
 from pathlib import Path
 
-RELEASE_VERSION = "1.1.0"
+RELEASE_VERSION = "1.2.0"
 PROTOCOL_VERSION = 1
 CAPABILITIES = (
     "readonly-v1", "outbound-pairing-v1",
-    "closed-m1-window-v1", "axi-server-epoch-v1",
+    "closed-m1-window-v1", "axi-server-epoch-v1", "berto-demo-orders-v1",
 )
 CODE_FILES = (
     "bridge.py", "outbound_client.py", "bridge_release.py",
     "AVVIA_BRIDGE.cmd", "INSTALLA_AVVIO_AUTOMATICO.cmd",
+    "berto_demo.py", "AVVIA_BERTO_DEMO.cmd",
 )
 
 

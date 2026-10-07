@@ -1,0 +1,289 @@
+import { createHash, randomUUID } from "node:crypto";
+import { and, eq, or, isNull, lt, sql } from "drizzle-orm";
+import { db, bertoDemoRunsTable as runs, bertoDemoOrdersTable as orders } from "@workspace/db";
+import { Mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
+import { mt5OutboundStore } from "./broker/outbound-postgres-store";
+import { Mt5OutboundService } from "./broker/outbound-store";
+import { encodeBertoCommand, type BertoCommand } from "./broker/berto-command";
+import { getBertoSettings } from "./bertoSettingsStore";
+import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
+import { resolveNyseSessions } from "./nyseCalendar";
+import { derivePreviousSession } from "./strategyDemoCycle";
+import { BERTO_RULES, createBertoDailyPlan, evaluateFirstTouch, updateBertoTrailingStop,
+  type BertoDailyPlan, type BertoLevelState } from "./bertoGoldenSetup";
+
+export const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const transport = new Mt5OutboundService(mt5OutboundStore);
+const qqqSource = createConfiguredGuideQqqSource(async url => {
+  const response = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: "error" });
+  if (!response.ok) throw new Error("QQQ provider unavailable.");
+  return response.json();
+});
+type NativeItem = Record<string, number | string>;
+export type NativeBertoState = {
+  accountId: string; environment: string; observedAt: string; executionAvailable: boolean;
+  brokerSymbol: string; balance: number; freeMargin: number; currency: string;
+  quote: { bid: number; ask: number; time: number };
+  contract: { minimumLot: number; maximumLot: number; lotStep: number; pointValuePerLot: number };
+  orders: NativeItem[]; positions: NativeItem[]; deals: NativeItem[];
+};
+type Book = { date?: string; plan?: BertoDailyPlan; levels?: BertoLevelState[]; lastCandle?: string;
+  phase?: string; message?: string; settingsHash?: string; initialBalance?: number; currency?: string };
+type Run = typeof runs.$inferSelect;
+const nyDate = (at: Date) => new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
+}).format(at);
+const positive = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
+
+export function validateNativeBertoState(value: unknown, accountId: string, now: Date): NativeBertoState {
+  const data = value as NativeBertoState;
+  if (!data || data.accountId !== accountId || data.environment !== "DEMO" ||
+    !data.executionAvailable || !data.brokerSymbol || !Number.isFinite(data.balance) || data.balance < 0 ||
+    !positive(data.quote?.bid) || !positive(data.quote?.ask) || data.quote.ask < data.quote.bid ||
+    !Number.isFinite(Date.parse(data.observedAt)) ||
+    Math.abs(now.getTime() - Date.parse(data.observedAt)) > 15_000 ||
+    !Array.isArray(data.orders) || !Array.isArray(data.positions) || !Array.isArray(data.deals)) {
+    throw new Error("Bridge DEMO non pronto: verificare aggiornamento, avvio DEMO e conto associato.");
+  }
+  return data;
+}
+
+export function bertoVolume(balance: number, stop: number, risk: number, fixed: number,
+  cap: number, contract: NativeBertoState["contract"]): number {
+  if (![balance, stop, cap, contract.minimumLot, contract.maximumLot, contract.lotStep,
+    contract.pointValuePerLot].every(positive)) throw new Error("Contratto monetario nativo non verificato.");
+  const raw = risk > 0 ? balance * risk / 100 / (stop * contract.pointValuePerLot) : fixed;
+  const lots = Math.floor((Math.min(raw, cap, contract.maximumLot) + 1e-10) / contract.lotStep) * contract.lotStep;
+  if (lots < contract.minimumLot) throw new Error("Il rischio configurato non consente il lotto minimo Axi.");
+  return Number(lots.toFixed(8));
+}
+
+export function sessionExitUtc(nyseExit: string, now: Date): string {
+  const rome = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome",
+    year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  // Rome is UTC+1/+2. Resolve by checking the event's local time, not today's NY offset.
+  for (const hour of [19, 20]) {
+    const candidate = `${rome}T${hour}:55:00.000Z`;
+    const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(candidate));
+    if (clock === "21:55") return new Date(Math.min(Date.parse(candidate), Date.parse(nyseExit))).toISOString();
+  }
+  throw new Error("Chiusura italiana non risolta.");
+}
+
+function adapter(deviceId: string) {
+  return new Mt5BridgeAdapter({ env: { MT5_BRIDGE_TRANSPORT: "outbound", MT5_OUTBOUND_DEVICE_ID: deviceId },
+    outboundTransport: transport });
+}
+
+export async function startBertoDemo(userId: string) {
+  const devices = (await mt5OutboundStore.listDevices(userId)).filter(d => d.status === "paired");
+  if (devices.length !== 1) throw new Error("Selezione conto non univoca: occorre un solo dispositivo DEMO associato.");
+  const device = devices[0]!;
+  const account = await adapter(device.deviceId).getAccountSnapshot();
+  if (account.accountEnvironment !== "DEMO" || account.identityVerified !== true ||
+    account.terminalType !== "MT5" || !/^\d{1,20}$/.test(account.externalAccountId)) {
+    throw new Error("Il conto attivo non è verificato come MT5 DEMO.");
+  }
+  const settings = await getBertoSettings(userId);
+  const [existing] = await db.select().from(runs).where(eq(runs.userId, userId));
+  if (existing?.enabled) return;
+  const active = await db.select().from(orders).where(and(eq(orders.userId, userId),
+    sql`${orders.status} NOT IN ('CLOSED','REJECTED','CANCELLED','EXPIRED')`));
+  if (active.length) throw new Error("Prima di riavviare occorre riconciliare o chiudere le operazioni precedenti.");
+  await db.insert(runs).values({ userId, deviceId: device.deviceId, accountId: account.externalAccountId,
+    enabled: true, activatedAt: new Date(), state: { phase: "WAIT_PC_UPDATE", message: "Consenso DEMO acquisito. Attendo il bridge BERTO.",
+      settingsHash: digest({ rules: BERTO_RULES, settings }), initialBalance: account.balance, currency: account.currency } })
+    .onConflictDoUpdate({ target: runs.userId, set: { enabled: true, deviceId: device.deviceId,
+      accountId: account.externalAccountId, activatedAt: new Date(),
+      state: { phase: "WAIT_PC_UPDATE", settingsHash: digest({ rules: BERTO_RULES, settings }),
+        initialBalance: account.balance, currency: account.currency }, error: null } });
+}
+
+export async function stopBertoDemo(userId: string) {
+  // Never clear the book/lease: the current or next fenced worker must cancel
+  // pending orders and obtain actual broker closure before declaring PAUSED.
+  await db.update(runs).set({ enabled: false }).where(eq(runs.userId, userId));
+}
+
+async function send(run: Run, intent: BertoCommand) {
+  const owner = await mt5OutboundStore.getDevice(run.deviceId);
+  if (owner?.clerkUserId !== run.userId || owner.status !== "paired") throw new Error("Associazione del dispositivo non valida.");
+  return await transport.request(run.deviceId, encodeBertoCommand(intent), 10_000, true) as
+    { status: string; requestId: string; accountId: string; orderId?: string };
+}
+
+async function reconcile(run: Run, native: NativeBertoState) {
+  const rows = await db.select().from(orders).where(eq(orders.userId, run.userId));
+  for (const row of rows) {
+    const comment = `BERTO_${row.id.slice(0, 24)}`;
+    const pending = native.orders.find(o => o.comment === comment);
+    const opening = native.deals.find(d => (String(d.order) === row.brokerOrderId || d.comment === comment) && Number(d.entry) === 0);
+    const positionId = row.positionId ?? (opening ? String(opening.position_id) : undefined);
+    const position = native.positions.find(p => p.comment === comment || String(p.identifier) === positionId);
+    const fills = positionId ? native.deals.filter(d => String(d.position_id) === positionId) : [];
+    const exits = fills.filter(d => Number(d.entry) === 1);
+    const status = position ? "OPEN" : pending ? "PENDING" : exits.length ? "CLOSED" : row.status;
+    await db.update(orders).set({ status, positionId: positionId ?? (position ? String(position.identifier) : null),
+      ...(pending ? { brokerOrderId: String(pending.ticket) } :
+        opening ? { brokerOrderId: String(opening.order) } : {}), fills, updatedAt: new Date() })
+      .where(and(eq(orders.id, row.id), eq(orders.userId, run.userId)));
+  }
+}
+
+export async function runBertoCycle(run: Run, lease: string) {
+  const now = new Date();
+  const owner = await mt5OutboundStore.getDevice(run.deviceId);
+  if (owner?.clerkUserId !== run.userId || owner.status !== "paired") throw new Error("Dispositivo non più associato.");
+  const native = validateNativeBertoState(await transport.request(run.deviceId, "berto/state", 10_000), run.accountId, now);
+  await reconcile(run, native);
+  let book = (run.state ?? {}) as Book;
+  const settings = await getBertoSettings(run.userId);
+  const settingsHash = digest({ rules: BERTO_RULES, settings });
+  const calendar = resolveNyseSessions(nyDate(now));
+  const exitAt = calendar.state === "READY" ? sessionExitUtc(calendar.current.forcedExitAt!, now) : now.toISOString();
+  const [fresh] = await db.select().from(runs).where(and(eq(runs.userId, run.userId), eq(runs.leaseOwner, lease)));
+  if (!fresh || !fresh.leaseUntil || fresh.leaseUntil <= new Date()) return;
+  const closing = !fresh.enabled || now.getTime() >= Date.parse(exitAt) || settingsHash !== book.settingsHash;
+  const makeIntent = (action: BertoCommand["action"], ticket: string, extra: Partial<BertoCommand> = {}): BertoCommand => ({
+    action, ticket, requestId: digest([run.accountId, action, ticket, extra]),
+    accountId: run.accountId, brokerSymbol: native.brokerSymbol, settingsHash,
+    expiresAt: new Date(Date.now() + 15_000).toISOString(), ...extra,
+  });
+  if (closing) {
+    for (const pending of native.orders) await send(run, makeIntent("cancel", String(pending.ticket)));
+    for (const position of native.positions) await send(run, makeIntent("close", String(position.ticket)));
+    book = { ...book, phase: native.orders.length || native.positions.length ? "PAUSING" :
+      fresh.enabled ? "WAIT_SESSION" : "PAUSED", message: "Nessuna nuova entrata; chiusure verificate sul broker." };
+  } else {
+    if (calendar.state !== "READY") throw new Error(calendar.reason);
+    const quoteTime = native.quote.time * 1000;
+    if (quoteTime > Date.now() + 1000 || Date.now() - quoteTime > 5000) throw new Error("Quotazione eseguibile nativa non recente.");
+    const broker = adapter(run.deviceId);
+    const bars = await broker.getNativeCandles({ accountId: run.accountId, symbol: "US500", timeframe: "M1", count: 5000 });
+    const current = calendar.current, previous = calendar.previous;
+    if (book.date !== current.date || !book.plan) {
+      const priorBars = bars.filter(b => b.timestamp >= previous.openAt! && b.timestamp < previous.closeAt!);
+      const prior = derivePreviousSession(priorBars, previous.openAt!,
+        new Date(Date.parse(previous.closeAt!) - 60_000).toISOString(), previous.date, previous.kind as "REGULAR" | "HALF_DAY");
+      if (!prior.value) throw new Error(prior.reason ?? "Sessione precedente incompleta.");
+      const qqq = await qqqSource.getPreviousDaily({ sessionDate: current.date, previousSessionDate: previous.date,
+        sessionKind: current.kind as "REGULAR" | "HALF_DAY", previousSessionKind: previous.kind as "REGULAR" | "HALF_DAY",
+        dataSource: settings.dataSource, now });
+      if (qqq.state !== "READY") throw new Error(qqq.reason);
+      const opening = bars.find(b => b.timestamp === current.openAt);
+      if (!opening) throw new Error("La candela M1 di apertura non è ancora chiusa e verificata.");
+      const plan = createBertoDailyPlan(qqq.data.candle, opening.open, {
+        previousSession: prior.value, sessionKind: current.kind, settings });
+      book = { ...book, date: current.date, plan, levels: plan.levels.map(level => ({ price: level.price, state: "ARMED" })),
+        lastCandle: undefined };
+    }
+    const plan = book.plan!;
+    if (!plan.active || plan.direction === "NONE") {
+      book = { ...book, phase: "MONITORING", message: plan.suspensionReason ?? "Nessun setup valido." };
+    } else {
+      let levels = book.levels!;
+      const rows = await db.select().from(orders).where(eq(orders.userId, run.userId));
+      for (let i = 0; i < bars.length; i++) {
+        const bar = bars[i]!;
+        if (bar.timestamp < current.openAt! || (book.lastCandle && bar.timestamp <= book.lastCandle)) continue;
+        if (Date.parse(bar.timestamp) + 60_000 > Date.now()) break;
+        levels = levels.map(level => {
+          const next = evaluateFirstTouch(level, { low: bar.low, high: bar.high,
+            previousClose: bars[i - 1]?.close ?? bar.open, at: bar.timestamp },
+          plan.direction as "LONG" | "SHORT", current.kind as "REGULAR" | "HALF_DAY", settings);
+          if (level.state === "ARMED" && next.state === "PENDING_BREAKOUT" && Date.parse(bar.timestamp) < run.activatedAt.getTime()) {
+            return { ...next, state: "EXPIRED" as const }; // Never replay historical entries onto the broker.
+          }
+          return next;
+        });
+        for (const position of native.positions) {
+          const row = rows.find(o => String(o.positionId) === String(position.identifier));
+          const level = row && levels.find(l => String(l.price) === row.level);
+          if (!level?.order || Number(position.sl) <= 0) {
+            await send(run, makeIntent("close", String(position.ticket)));
+            continue;
+          }
+          if (Date.parse(bar.timestamp) < Number(position.time) * 1000) continue;
+          const trailing = updateBertoTrailingStop({ ...level, state: "POSITION_OPEN", currentStop: Number(position.sl) },
+            { low: bar.low, high: bar.high });
+          levels = levels.map(l => l.price === level.price ? { ...l, favorableExtreme: trailing.favorableExtreme } : l);
+          if (trailing.currentStop !== Number(position.sl)) {
+            const receipt = await send(run, makeIntent("protect", String(position.ticket), { stopLoss: trailing.currentStop }));
+            if (receipt.status !== "CONFIRMED") throw new Error("Il broker non ha confermato il trailing stop.");
+            position.sl = trailing.currentStop!;
+          }
+        }
+        book.lastCandle = bar.timestamp;
+      }
+      book.levels = levels;
+      const occupied = native.orders.length || native.positions.length ||
+        rows.some(r => ["SUBMITTING", "UNCERTAIN", "OPEN", "PENDING"].includes(r.status));
+      if (!occupied) {
+        const candidate = levels.filter(l => l.state === "PENDING_BREAKOUT" && l.order &&
+          !rows.some(r => r.level === String(l.price) && r.createdAt >= run.activatedAt))
+          .sort((a, b) => String(a.firstTouchedAt).localeCompare(String(b.firstTouchedAt)))[0];
+        if (candidate?.order) {
+          const order = candidate.order;
+          const volume = bertoVolume(native.balance, settings.stopPoints, settings.riskPercent,
+            settings.fixedLots, settings.maximumLots, native.contract);
+          const id = digest(["BERTO_GOLDEN_SETUP", run.userId, run.activatedAt.toISOString(), current.date, candidate.price]);
+          const intent: BertoCommand = { action: "place", requestId: id, accountId: run.accountId,
+            brokerSymbol: native.brokerSymbol, settingsHash, side: order.direction === "LONG" ? "buy" : "sell",
+            entry: order.entryStop, stopLoss: order.stopLoss, takeProfit: order.takeProfit,
+            volume, riskBudget: settings.riskPercent > 0 ? native.balance * settings.riskPercent / 100 :
+              volume * settings.stopPoints * native.contract.pointValuePerLot,
+            expiresAt: new Date(Math.min(Date.now() + 15_000, Date.parse(exitAt))).toISOString(), sessionExitAt: exitAt };
+          const [stillEnabled] = await db.select().from(runs).where(and(eq(runs.userId, run.userId),
+            eq(runs.enabled, true), eq(runs.leaseOwner, lease), sql`${runs.leaseUntil} > now()`));
+          if (stillEnabled) {
+            const created = await db.insert(orders).values({ id, userId: run.userId, deviceId: run.deviceId,
+              accountId: run.accountId, level: String(candidate.price), intent }).onConflictDoNothing().returning();
+            if (created.length) {
+              try {
+                const receipt = await send(run, intent);
+                if (receipt.accountId !== run.accountId || receipt.requestId !== id) throw new Error("Conferma broker non corrispondente.");
+                await db.update(orders).set({ receipt, brokerOrderId: receipt.orderId ?? null,
+                  status: receipt.status === "CONFIRMED" ? "PENDING" : "REJECTED", updatedAt: new Date() }).where(eq(orders.id, id));
+              } catch {
+                await db.update(orders).set({ status: "UNCERTAIN", error: "Esito da riconciliare, nessun secondo invio." }).where(eq(orders.id, id));
+              }
+            }
+          }
+        }
+      }
+      book = { ...book, phase: "MONITORING", message: "BERTO DEMO operativo; segnali e ordini registrati sul broker." };
+    }
+  }
+  await db.update(runs).set({ state: book, error: null, lastCycleAt: new Date(), leaseUntil: null, leaseOwner: null })
+    .where(and(eq(runs.userId, run.userId), eq(runs.leaseOwner, lease)));
+}
+
+export function startBertoDemoScheduler() {
+  let busy = false;
+  const tick = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const candidates = await db.select().from(runs).where(or(eq(runs.enabled, true),
+        sql`${runs.state}->>'phase' <> 'PAUSED'`)).limit(20);
+      for (const candidate of candidates) {
+        const lease = randomUUID();
+        const [run] = await db.update(runs).set({ leaseOwner: lease, leaseUntil: new Date(Date.now() + 90_000) })
+          .where(and(eq(runs.userId, candidate.userId), or(isNull(runs.leaseUntil), lt(runs.leaseUntil, new Date())))).returning();
+        if (!run) continue;
+        try { await runBertoCycle(run, lease); }
+        catch (error) {
+          await db.update(runs).set({ error: error instanceof Error ? error.message : "Verifica broker non riuscita.",
+            state: { ...(run.state as Book), phase: "WAIT_DATA" }, lastCycleAt: new Date(),
+            leaseUntil: new Date(Date.now() + BERTO_RULES.reconnectDelaySeconds * 1000), leaseOwner: null })
+            .where(and(eq(runs.userId, run.userId), eq(runs.leaseOwner, lease)));
+        }
+      }
+    } catch { /* Missing schema/unavailable DB never enables or fabricates activity. */ }
+    finally { busy = false; }
+  };
+  const interval = setInterval(() => { void tick(); }, 3000);
+  interval.unref();
+  void tick();
+}

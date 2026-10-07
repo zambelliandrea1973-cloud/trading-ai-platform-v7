@@ -234,6 +234,18 @@ class BridgeService:
                     pass
 
     def handle(self, endpoint: str, query: dict[str, list[str]]) -> dict[str, Any]:
+        if endpoint == "berto/state":
+            validate_query_keys(query, set())
+            from berto_demo import native_state
+            return native_state(self)
+        if endpoint == "berto/execute":
+            if not getattr(self, "berto_demo_enabled", False):
+                raise BridgeError("BERTO DEMO is disabled locally.", 403)
+            validate_query_keys(query, {"intent"})
+            from berto_demo import execute
+            if len(query.get("intent", [])) != 1:
+                raise BridgeError("A single BERTO intent is required.", 400)
+            return execute(self, query["intent"][0], self.berto_journal_path)
         def run(account: Any) -> dict[str, Any]:
             if endpoint == "health":
                 validate_query_keys(query, set())

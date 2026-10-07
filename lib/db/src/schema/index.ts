@@ -24,3 +24,4 @@ export * from "./strategy-demo-cycle";
 export * from "./five-brains-evaluations";
 export * from "./berto-settings";
 export * from "./mt5-outbound";
+export * from "./berto-demo";

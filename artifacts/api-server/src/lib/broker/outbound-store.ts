@@ -12,6 +12,7 @@ import {
   type OutboundCommandResult,
   type OutboundDeviceStatus,
 } from "./outbound-contract";
+import { isBertoCommandPath } from "./berto-command";
 
 export interface OutboundPairingRecord {
   clerkUserId: string;
@@ -197,8 +198,9 @@ export class Mt5OutboundService {
     deviceId: string,
     path: string,
     timeoutMs: number,
+    bertoExecution = false,
   ): Promise<unknown> {
-    if (!isWhitelistedReadPath(path)) {
+    if (!(bertoExecution ? isBertoCommandPath(path) : isWhitelistedReadPath(path))) {
       throw new OutboundRequestError("Outbound bridge path is not an allowed read endpoint.", 400);
     }
     const boundedTimeout = Math.min(
