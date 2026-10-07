@@ -8,6 +8,7 @@ import { logger } from "./lib/logger";
 import { refreshAxiRules } from "./lib/axiRulesSentinel";
 import { strategyDemoCycleService } from "./lib/strategyDemoCycle";
 import { StrategyDemoScheduler } from "./lib/strategyDemoScheduler";
+import { startBertoDemoScheduler } from "./lib/berto-demo-runtime";
 import {
   CLERK_PROXY_PATH,
   clerkProxyMiddleware,
@@ -57,6 +58,7 @@ app.use("/api", router);
 if (process.env.NODE_ENV !== "test" && process.env.STRATEGY_DEMO_SCHEDULER_ENABLED !== "false") {
   const demoScheduler = new StrategyDemoScheduler(strategyDemoCycleService);
   demoScheduler.start();
+  startBertoDemoScheduler();
 }
 
 // Axi Select engagement parameters are checked periodically against trusted primary/support pages.

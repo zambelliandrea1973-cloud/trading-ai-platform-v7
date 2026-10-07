@@ -1,10 +1,37 @@
-CLIENT MT5 OUTBOUND — SOLA LETTURA
+CLIENT MT5 OUTBOUND — LETTURA E BERTO DEMO OPZIONALE
 
 Questo client inoltra al sito richieste di lettura che vengono eseguite
 direttamente dal servizio locale BridgeService. Non apre porte HTTP sul PC,
-non usa cloudflared o tunnel, e non può inviare ordini. La configurazione
+non usa cloudflared o tunnel. Gli ordini sono disabilitati finché non viene
+abilitato BERTO DEMO sul PC e avviato dalla piattaforma. La configurazione
 locale conserva l'identità del dispositivo; il token è cifrato con DPAPI per
 lo stesso utente Windows.
+
+ORDINI BERTO DEMO (VERSIONE 1.2.0)
+
+L'abbinamento esistente viene mantenuto aggiornando i soli file del pacchetto.
+Chiudi il vecchio client prima di avviare AVVIA_BERTO_DEMO.cmd nella nuova cartella.
+Questo avvio registra il consenso locale in %LOCALAPPDATA%\VectorAI\MT5Bridge;
+anche gli avvii successivi rispettano quel consenso. La sola apertura del
+client non avvia la strategia: serve il comando Avvia DEMO nella piattaforma.
+Sono consentiti esclusivamente gli intenti BERTO sul conto Axi DEMO associato
+e sul simbolo US500 mappato esplicitamente. LIVE viene sempre rifiutato.
+
+Il registro locale SQLite impedisce di reinviare un ordine dall'esito incerto.
+Gli stop protettivi sono inviati insieme all'ordine; non esiste fallback senza stop.
+Ordini pendenti senza supporto nativo alla scadenza e operazioni a mercato senza
+supporto FOK vengono rifiutati, non adattati silenziosamente.
+La piattaforma riporta soltanto ticket, deal, prezzi e costi letti dal broker.
+
+Mantieni PC, MT5 e il client accesi: la chiusura forzata delle posizioni richiede
+un terminale operativo. Un controllo locale richiede la chiusura anche se la
+rete verso la piattaforma non risponde. Se il PC/MT5 è spento o disconnesso dal
+broker, restano soltanto gli stop e le scadenze già accettati dal broker:
+non si può garantire la liquidazione delle posizioni all'orario previsto.
+Prima di spegnere il PC usa Arresta / cancella / chiudi nella piattaforma e
+attendi lo stato PAUSED e nessuna operazione irrisolta. Per revocare anche
+il consenso locale, dopo la pausa chiudi il client e rimuovi il file
+berto-demo.enabled dalla cartella locale sopra indicata.
 
 INSTALLAZIONE E PRIMO ABBINAMENTO
 

@@ -22,6 +22,8 @@ import type {
 import type {
   AccountSnapshot,
   AssetAnalysis,
+  BertoDemoControlInput,
+  BertoDemoStatus,
   BertoSettingsInput,
   BridgeProtocolFailureResponse,
   BridgeUnavailableResponse,
@@ -1698,6 +1700,154 @@ export function useGetStrategyOperationalStatus<TData = Awaited<ReturnType<typeo
 
 
 
+
+export const getGetBertoDemoExecutionUrl = () => {
+
+
+
+
+  return `/api/strategy-demo/berto-execution`
+}
+
+/**
+ * @summary Owner-scoped native Axi DEMO execution and broker-confirmed report
+ */
+export const getBertoDemoExecution = async ( options?: Parameters<typeof customFetch>[1]): Promise<BertoDemoStatus> => {
+
+  return customFetch<BertoDemoStatus>(getGetBertoDemoExecutionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBertoDemoExecutionQueryKey = () => {
+    return [
+    `/api/strategy-demo/berto-execution`
+    ] as const;
+    }
+
+
+export const getGetBertoDemoExecutionQueryOptions = <TData = Awaited<ReturnType<typeof getBertoDemoExecution>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBertoDemoExecution>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBertoDemoExecutionQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBertoDemoExecution>>> = ({ signal }) => getBertoDemoExecution({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBertoDemoExecution>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBertoDemoExecutionQueryResult = NonNullable<Awaited<ReturnType<typeof getBertoDemoExecution>>>
+export type GetBertoDemoExecutionQueryError = ErrorType<void>
+
+
+/**
+ * @summary Owner-scoped native Axi DEMO execution and broker-confirmed report
+ */
+
+export function useGetBertoDemoExecution<TData = Awaited<ReturnType<typeof getBertoDemoExecution>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBertoDemoExecution>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBertoDemoExecutionQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getControlBertoDemoExecutionUrl = () => {
+
+
+
+
+  return `/api/strategy-demo/berto-execution`
+}
+
+/**
+ * @summary Start DEMO monitoring or request cancellation and closure of owned operations
+ */
+export const controlBertoDemoExecution = async (bertoDemoControlInput: BertoDemoControlInput, options?: Parameters<typeof customFetch>[1]): Promise<BertoDemoStatus> => {
+
+  return customFetch<BertoDemoStatus>(getControlBertoDemoExecutionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(bertoDemoControlInput)
+  }
+);}
+
+
+
+
+
+export const getControlBertoDemoExecutionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoDemoExecution>>, TError,{data: BodyType<BertoDemoControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof controlBertoDemoExecution>>, TError,{data: BodyType<BertoDemoControlInput>}, TContext> => {
+
+const mutationKey = ['controlBertoDemoExecution'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof controlBertoDemoExecution>>, {data: BodyType<BertoDemoControlInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  controlBertoDemoExecution(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ControlBertoDemoExecutionMutationResult = NonNullable<Awaited<ReturnType<typeof controlBertoDemoExecution>>>
+    export type ControlBertoDemoExecutionMutationBody = BodyType<BertoDemoControlInput>
+    export type ControlBertoDemoExecutionMutationError = ErrorType<void>
+
+    /**
+ * @summary Start DEMO monitoring or request cancellation and closure of owned operations
+ */
+export const useControlBertoDemoExecution = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoDemoExecution>>, TError,{data: BodyType<BertoDemoControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof controlBertoDemoExecution>>,
+        TError,
+        {data: BodyType<BertoDemoControlInput>},
+        TContext
+      > => {
+      return useMutation(getControlBertoDemoExecutionMutationOptions(options));
+    }
 
 export const getSaveBertoSettingsUrl = () => {
 

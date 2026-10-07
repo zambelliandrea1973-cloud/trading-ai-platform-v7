@@ -670,6 +670,92 @@ export const GetStrategyOperationalStatusResponse = zod.object({
 
 
 /**
+ * @summary Owner-scoped native Axi DEMO execution and broker-confirmed report
+ */
+export const GetBertoDemoExecutionResponse = zod.object({
+  "enabled": zod.boolean(),
+  "liveEnabled": zod.literal(false),
+  "phase": zod.string(),
+  "message": zod.string(),
+  "error": zod.string().nullable(),
+  "activatedAt": zod.string().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "closedTrades": zod.number(),
+  "netProfit": zod.number().nullable(),
+  "orders": zod.array(zod.object({
+  "id": zod.string(),
+  "status": zod.string(),
+  "level": zod.string(),
+  "brokerOrderId": zod.string().nullable(),
+  "positionId": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "error": zod.string().nullable(),
+  "netProfit": zod.number().nullable(),
+  "fills": zod.array(zod.object({
+  "ticket": zod.string(),
+  "orderId": zod.string(),
+  "positionId": zod.string(),
+  "entry": zod.number(),
+  "price": zod.number(),
+  "volume": zod.number(),
+  "profit": zod.number(),
+  "commission": zod.number(),
+  "swap": zod.number(),
+  "fee": zod.number(),
+  "at": zod.string()
+}))
+}))
+})
+
+
+/**
+ * @summary Start DEMO monitoring or request cancellation and closure of owned operations
+ */
+export const ControlBertoDemoExecutionBody = zod.object({
+  "action": zod.enum(['start', 'stop'])
+})
+
+export const ControlBertoDemoExecutionResponse = zod.object({
+  "enabled": zod.boolean(),
+  "liveEnabled": zod.literal(false),
+  "phase": zod.string(),
+  "message": zod.string(),
+  "error": zod.string().nullable(),
+  "activatedAt": zod.string().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "closedTrades": zod.number(),
+  "netProfit": zod.number().nullable(),
+  "orders": zod.array(zod.object({
+  "id": zod.string(),
+  "status": zod.string(),
+  "level": zod.string(),
+  "brokerOrderId": zod.string().nullable(),
+  "positionId": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "error": zod.string().nullable(),
+  "netProfit": zod.number().nullable(),
+  "fills": zod.array(zod.object({
+  "ticket": zod.string(),
+  "orderId": zod.string(),
+  "positionId": zod.string(),
+  "entry": zod.number(),
+  "price": zod.number(),
+  "volume": zod.number(),
+  "profit": zod.number(),
+  "commission": zod.number(),
+  "swap": zod.number(),
+  "fee": zod.number(),
+  "at": zod.string()
+}))
+}))
+})
+
+
+/**
  * @summary Save user-owned BERTO parameters without enabling execution
  */
 export const saveBertoSettingsBodyRiskPercentMin = 0;

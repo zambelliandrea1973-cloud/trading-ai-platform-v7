@@ -1,0 +1,59 @@
+import { and, eq, desc } from "drizzle-orm";
+import { db, bertoDemoRunsTable, bertoDemoOrdersTable } from "@workspace/db";
+import type { BertoDemoStatus, BertoDemoFill } from "@workspace/api-zod";
+import { axiServerTimestampToUtc } from "./broker/axi-time";
+
+export function projectNativeFill(value: Record<string, unknown>): BertoDemoFill {
+  const number = (key: string) => {
+    const result = Number(value[key]);
+    if (value[key] == null || !Number.isFinite(result)) throw new Error("Invalid broker deal evidence.");
+    return result;
+  };
+  const identity = (key: string) => {
+    const result = String(value[key] ?? "");
+    if (!/^\d+$/.test(result)) throw new Error("Invalid native deal identity.");
+    return result;
+  };
+  return {
+    ticket: identity("ticket"), orderId: identity("order"), positionId: identity("position_id"),
+    entry: number("entry"), price: number("price"), volume: number("volume"),
+    profit: number("profit"), commission: number("commission"), swap: number("swap"), fee: number("fee"),
+    at: axiServerTimestampToUtc(new Date(number("time") * 1000).toISOString()),
+  };
+}
+
+export const nativeNetProfit = (fills: BertoDemoFill[]) =>
+  Number(fills.reduce((sum, fill) => sum + fill.profit + fill.commission + fill.swap + fill.fee, 0).toFixed(8));
+
+export function hasCompleteClosureEvidence(fills: BertoDemoFill[]): boolean {
+  if (!fills.length || fills.some(fill => fill.entry === 2)) return false;
+  const entries = fills.filter(fill => fill.entry === 0).reduce((sum, fill) => sum + fill.volume, 0);
+  const exits = fills.filter(fill => fill.entry === 1 || fill.entry === 3).reduce((sum, fill) => sum + fill.volume, 0);
+  return entries > 0 && Math.abs(entries - exits) < 1e-8;
+}
+
+export async function getBertoDemoReport(userId: string): Promise<BertoDemoStatus> {
+  const [run] = await db.select().from(bertoDemoRunsTable).where(eq(bertoDemoRunsTable.userId, userId));
+  const rows = await db.select().from(bertoDemoOrdersTable).where(and(eq(bertoDemoOrdersTable.userId, userId),
+    run ? eq(bertoDemoOrdersTable.accountId, run.accountId) : undefined))
+    .orderBy(desc(bertoDemoOrdersTable.createdAt));
+  const book = (run?.state ?? {}) as { phase?: string; message?: string; currency?: string };
+  const orders = rows.map(row => {
+    const fills = (row.fills as Record<string, unknown>[]).map(projectNativeFill);
+    return {
+      id: row.id, status: row.status, level: row.level, brokerOrderId: row.brokerOrderId,
+      positionId: row.positionId, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+      error: row.error, fills,
+      netProfit: row.status === "CLOSED" && hasCompleteClosureEvidence(fills) ? nativeNetProfit(fills) : null,
+    };
+  });
+  const closed = orders.filter(order => order.status === "CLOSED" && order.netProfit !== null);
+  return {
+    enabled: run?.enabled ?? false, liveEnabled: false, phase: book.phase ?? "NOT_STARTED",
+    message: book.message ?? "Nessuna esecuzione BERTO DEMO avviata.", error: run?.error ?? null,
+    activatedAt: run?.activatedAt.toISOString() ?? null, lastCycleAt: run?.lastCycleAt?.toISOString() ?? null,
+    currency: book.currency ?? null, closedTrades: closed.length,
+    netProfit: closed.length ? Number(closed.reduce((sum, order) => sum + order.netProfit!, 0).toFixed(8)) : null,
+    orders,
+  };
+}

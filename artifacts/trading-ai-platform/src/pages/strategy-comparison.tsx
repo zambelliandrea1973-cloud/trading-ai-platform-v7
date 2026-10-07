@@ -13,6 +13,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { BertoOperationalPanel } from "@/components/berto-operational-panel";
+import { BertoDemoExecutionPanel } from "@/components/berto-demo-execution-panel";
 import { Badge, Notice, PageHeader, SectionLabel } from "@/components/common";
 
 type Metrics = {
@@ -738,6 +739,7 @@ export function StrategyComparisonPage() {
       </Notice>
       {demoStatus && <div className="mt-3" data-testid="status-demo-broker"><Notice tone="teal"><span>Broker {demoStatus.broker.connected ? "connesso" : "non connesso"} · Modalità {demoStatus.mode} · LIVE disabilitato.</span></Notice></div>}
       <BertoOperationalPanel />
+      <BertoDemoExecutionPanel />
       <DemoCyclePanel status={demoStatus} loading={demoStatusLoading} />
       {snapshot && access && (!access.FIVE_BRAINS_STRATEGY || !access.BERTO_GOLDEN_SETUP) && <div className="mt-3"><Notice tone="amber"><span>Permessi DEMO parziali: sono mostrate solo le strategie autorizzate. I dettagli delle altre strategie sono omessi.</span></Notice></div>}
       {snapshot?.access.BERTO_GOLDEN_SETUP && snapshot.measurementAudit && (

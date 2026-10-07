@@ -8,6 +8,7 @@ import {
 import type { BertoSettingsInput, OperationalReadinessItem } from "@workspace/api-client-react";
 import { Badge, Notice, SectionLabel } from "@/components/common";
 import { useI18n } from "@/lib/i18n";
+import { useBertoExecutionLock } from "@/components/berto-demo-execution-panel";
 
 type NumKey = Exclude<keyof BertoSettingsInput, "dataSource">;
 const fields: { key: NumKey; step: string }[] = [
@@ -69,6 +70,7 @@ export function BertoOperationalPanel() {
     query: { queryKey: getGetStrategyOperationalStatusQueryKey(), staleTime: 15_000, refetchInterval: 30_000 },
   });
   const save = useSaveBertoSettings();
+  const execLocked = useBertoExecutionLock();
   const status = q.data;
   const [draft, setDraft] = useState<Draft>();
   const [dirty, setDirty] = useState(false);
@@ -111,7 +113,7 @@ export function BertoOperationalPanel() {
     });
   };
 
-  const locked = !status || q.isError || save.isPending;
+  const locked = !status || q.isError || save.isPending || execLocked;
   const na = t("bop.na");
   const fmt = (v: string | null) => (v ? new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Rome" }).format(new Date(v)) : null);
 
@@ -160,6 +162,7 @@ export function BertoOperationalPanel() {
                 <span className="mt-2 block text-[11px] leading-relaxed text-muted-foreground">{t("bop.dataSourceH")}</span>
               </label>
             </div>
+            {execLocked && <p className="text-xs text-amber" role="status" data-testid="text-bop-exec-locked">{t("bde.locked")}</p>}
             {problems.length > 0 && <p className="text-xs text-destructive" role="alert" data-testid="text-bop-invalid">{t("bop.invalid")}{problems.join(", ")}</p>}
             {msg && <p className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} role="status" data-testid="text-bop-message">{msg.text}</p>}
             <div className="flex flex-wrap gap-2">

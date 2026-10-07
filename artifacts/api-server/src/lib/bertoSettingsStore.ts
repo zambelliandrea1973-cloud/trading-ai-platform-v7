@@ -1,9 +1,11 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   db,
   bertoSettingsTable,
   instrumentLocksTable,
   strategyDemoVirtualPositionsTable,
+  bertoDemoRunsTable,
+  bertoDemoOrdersTable,
 } from "@workspace/db";
 import {
   DEFAULT_BERTO_SETTINGS,
@@ -48,6 +50,14 @@ export async function persistBertoSettings(userId: string, input: BertoSettingsI
   if (!parsed.valid) throw new Error(parsed.errors.join(" "));
   const settings = completeBertoSettings(parsed.settings);
   return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868450)`);
+    const [run] = await tx.select().from(bertoDemoRunsTable).where(eq(bertoDemoRunsTable.userId, userId));
+    const nativeOrders = await tx.select({ id: bertoDemoOrdersTable.id }).from(bertoDemoOrdersTable)
+      .where(and(eq(bertoDemoOrdersTable.userId, userId),
+        sql`${bertoDemoOrdersTable.status} NOT IN ('CLOSED','CANCELLED','EXPIRED','REJECTED')`)).limit(1);
+    if (run?.enabled || (run && (run.state as { phase?: string }).phase !== "PAUSED") || nativeOrders.length) {
+      throw new BertoSettingsConflict("Arrestare BERTO DEMO e attendere la riconciliazione broker prima di modificare i parametri.");
+    }
     // Parameters cannot be edited around an owned pending/open/closing position.
     const [locks, positions] = await Promise.all([
       tx.select({ symbol: instrumentLocksTable.canonicalSymbol }).from(instrumentLocksTable)

@@ -204,12 +204,11 @@ export const strategyDemoSchedulesTable = pgTable(
 export const strategyDemoWorkerLeasesTable = pgTable(
   "strategy_demo_worker_leases",
   {
-    leaseName: text("lease_name").notNull(),
+    leaseName: text("lease_name").primaryKey(),
     ownerId: text("owner_id").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [primaryKey({ columns: [table.leaseName] })],
 );
 
 export const strategyDemoScheduleWindowsTable = pgTable(

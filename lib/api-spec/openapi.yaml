@@ -397,6 +397,40 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Strategy entitlement required }
         "503": { description: Persistent settings or audit storage unavailable }
+  /strategy-demo/berto-execution:
+    get:
+      operationId: getBertoDemoExecution
+      tags: [comparison]
+      summary: Owner-scoped native Axi DEMO execution and broker-confirmed report
+      responses:
+        "200":
+          description: Native execution state, never virtual portfolio results
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BertoDemoStatus" }
+        "401": { description: Authentication required }
+        "403": { description: BERTO entitlement required }
+        "503": { description: Persistent report unavailable }
+    post:
+      operationId: controlBertoDemoExecution
+      tags: [comparison]
+      summary: Start DEMO monitoring or request cancellation and closure of owned operations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BertoDemoControlInput" }
+      responses:
+        "200":
+          description: Updated authorization state; stop is complete only after broker reconciliation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BertoDemoStatus" }
+        "400": { description: Invalid action }
+        "401": { description: Authentication required }
+        "403": { description: BERTO entitlement required }
+        "409": { description: Bridge or account not ready; no new authorization }
+        "503": { description: Persistent report unavailable }
   /strategy-demo/berto-settings:
     put:
       operationId: saveBertoSettings
@@ -492,6 +526,60 @@ components:
         kind: { type: string, enum: [REGULAR, HALF_DAY, CLOSED, UNKNOWN] }
         openAt: { type: [string, "null"] }
         forcedExitAt: { type: [string, "null"] }
+    BertoDemoControlInput:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: { type: string, enum: [start, stop] }
+    BertoDemoFill:
+      type: object
+      required: [ticket, orderId, positionId, entry, price, volume, profit, commission, swap, fee, at]
+      properties:
+        ticket: { type: string }
+        orderId: { type: string }
+        positionId: { type: string }
+        entry: { type: number }
+        price: { type: number }
+        volume: { type: number }
+        profit: { type: number }
+        commission: { type: number }
+        swap: { type: number }
+        fee: { type: number }
+        at: { type: string }
+    BertoDemoOrder:
+      type: object
+      required: [id, status, level, brokerOrderId, positionId, createdAt, updatedAt, error, fills, netProfit]
+      properties:
+        id: { type: string }
+        status: { type: string }
+        level: { type: string }
+        brokerOrderId: { type: [string, "null"] }
+        positionId: { type: [string, "null"] }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+        error: { type: [string, "null"] }
+        netProfit: { type: [number, "null"] }
+        fills:
+          type: array
+          items: { $ref: "#/components/schemas/BertoDemoFill" }
+    BertoDemoStatus:
+      type: object
+      required: [enabled, liveEnabled, phase, message, error, activatedAt, lastCycleAt, currency, closedTrades, netProfit, orders]
+      properties:
+        enabled: { type: boolean }
+        liveEnabled: { type: boolean, enum: [false] }
+        phase: { type: string }
+        message: { type: string }
+        error: { type: [string, "null"] }
+        activatedAt: { type: [string, "null"] }
+        lastCycleAt: { type: [string, "null"] }
+        currency: { type: [string, "null"] }
+        closedTrades: { type: number }
+        netProfit: { type: [number, "null"] }
+        orders:
+          type: array
+          items: { $ref: "#/components/schemas/BertoDemoOrder" }
     StrategyOperationalStatus:
       type: object
       required: [liveEnabled, brokerOrdersEnabled, internalDemoOnly, settings, settingsUpdatedAt, session, readiness, fiveBrainsReadiness, trial]

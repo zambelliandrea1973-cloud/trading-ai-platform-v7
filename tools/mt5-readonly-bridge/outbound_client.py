@@ -429,14 +429,29 @@ class OutboundClient:
         return handled
 
     def run(self, once: bool = False) -> int:
+        def guard():
+            if getattr(self.service, "berto_demo_enabled", False):
+                from berto_demo import enforce_session_exit
+                try:
+                    enforce_session_exit(self.service)
+                except Exception:
+                    print("BERTO: chiusura locale non ancora verificata; stop broker mantenuti, nessun nuovo ingresso locale.", flush=True)
+        def wait(seconds):
+            remaining = seconds
+            while remaining > 0:
+                guard()
+                step = min(1, remaining)
+                time.sleep(step)
+                remaining -= step
         delay = POLL_INTERVAL_SECONDS
         while True:
             try:
+                guard()
                 self.poll_once()
                 delay = POLL_INTERVAL_SECONDS
                 if once:
                     return 0
-                time.sleep(POLL_INTERVAL_SECONDS)
+                wait(POLL_INTERVAL_SECONDS)
             except RedirectRefused as error:
                 print(str(error), flush=True)
                 return 2
@@ -446,7 +461,7 @@ class OutboundClient:
                     return 2
                 if once:
                     return 1
-                time.sleep(delay)
+                wait(delay)
                 delay = min(MAX_BACKOFF_SECONDS, delay * 2)
 
 

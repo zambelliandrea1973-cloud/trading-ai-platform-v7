@@ -86,6 +86,68 @@ export interface NyseOperationalSession {
   forcedExitAt: string | null;
 }
 
+export type BertoDemoControlInputAction = typeof BertoDemoControlInputAction[keyof typeof BertoDemoControlInputAction];
+
+
+export const BertoDemoControlInputAction = {
+  start: 'start',
+  stop: 'stop',
+} as const;
+
+export interface BertoDemoControlInput {
+  action: BertoDemoControlInputAction;
+}
+
+export interface BertoDemoFill {
+  ticket: string;
+  orderId: string;
+  positionId: string;
+  entry: number;
+  price: number;
+  volume: number;
+  profit: number;
+  commission: number;
+  swap: number;
+  fee: number;
+  at: string;
+}
+
+export interface BertoDemoOrder {
+  id: string;
+  status: string;
+  level: string;
+  /** @nullable */
+  brokerOrderId: string | null;
+  /** @nullable */
+  positionId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** @nullable */
+  error: string | null;
+  /** @nullable */
+  netProfit: number | null;
+  fills: BertoDemoFill[];
+}
+
+export interface BertoDemoStatus {
+  enabled: boolean;
+  liveEnabled: false;
+  phase: string;
+  message: string;
+  /** @nullable */
+  error: string | null;
+  /** @nullable */
+  activatedAt: string | null;
+  /** @nullable */
+  lastCycleAt: string | null;
+  /** @nullable */
+  currency: string | null;
+  closedTrades: number;
+  /** @nullable */
+  netProfit: number | null;
+  orders: BertoDemoOrder[];
+}
+
 export interface StrategyOperationalStatus {
   liveEnabled: false;
   brokerOrdersEnabled: false;

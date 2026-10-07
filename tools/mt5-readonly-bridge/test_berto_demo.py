@@ -1,0 +1,202 @@
+"""Offline safety tests; no actual terminal or broker order is used."""
+import base64
+import json
+import tempfile
+from contextlib import closing
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace as Obj
+
+from bridge import BridgeError
+from berto_demo import execute, native_state, axi_offset, native_utc, enforce_session_exit, MAGIC
+
+
+class FakeMt5:
+    ACCOUNT_TRADE_MODE_DEMO = 0
+    ORDER_TYPE_BUY = 0
+    ORDER_TYPE_SELL = 1
+    ORDER_TYPE_BUY_STOP = 4
+    ORDER_TYPE_SELL_STOP = 5
+    POSITION_TYPE_BUY = 0
+    TRADE_ACTION_DEAL = 1
+    TRADE_ACTION_PENDING = 5
+    TRADE_ACTION_SLTP = 6
+    TRADE_ACTION_REMOVE = 8
+    ORDER_TIME_GTC = 0
+    ORDER_TIME_SPECIFIED = 2
+    ORDER_FILLING_FOK = 0
+    ORDER_FILLING_RETURN = 2
+    TRADE_RETCODE_DONE = 10009
+    TRADE_RETCODE_PLACED = 10008
+
+    def __init__(self):
+        now = datetime.now(timezone.utc)
+        self.tick = Obj(bid=6000, ask=6000.5, time=int((now + axi_offset(now)).timestamp()), time_msc=0)
+        self.info = Obj(volume_min=.01, volume_max=100, volume_step=.01, expiration_mode=4, filling_mode=1)
+        self.positions, self.orders, self.deals, self.history_orders = [], [], [], []
+        self.sent = []
+        self.checkcode = 0
+        self.resultcode = self.TRADE_RETCODE_PLACED
+        self.empty_result = False
+
+    def symbol_info(self, symbol): return self.info
+    def symbol_info_tick(self, symbol): return self.tick
+    def terminal_info(self): return Obj(trade_allowed=True)
+    def positions_get(self, **kw):
+        if self.positions is None: return None
+        return [p for p in self.positions if not kw.get("ticket") or p.ticket == kw["ticket"]]
+    def orders_get(self, **kw):
+        if self.orders is None: return None
+        return [p for p in self.orders if not kw.get("ticket") or p.ticket == kw["ticket"]]
+    def history_deals_get(self, *args): return self.deals
+    def history_orders_get(self, *args): return self.history_orders
+    def order_calc_profit(self, side, symbol, volume, price, stop): return volume * (stop - price) * (1 if side == 0 else -1)
+    def order_calc_margin(self, *args): return 100
+    def order_check(self, request): return Obj(retcode=self.checkcode)
+    def order_send(self, request):
+        self.sent.append(request)
+        if self.empty_result: return None
+        return Obj(retcode=self.resultcode, order=1234, deal=0, price=request.get("price", 0), volume=request.get("volume", 0))
+
+
+class SafetyTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "journal.sqlite"
+        self.mt5 = FakeMt5()
+        self.account = Obj(login=12345, trade_mode=0, server="Axi-Demo", company="Axi",
+                           trade_allowed=True, balance=10000, margin_free=10000, currency="USD")
+        self.service = Obj(mt5=self.mt5, config={"account_id": "12345", "symbols": {"US500": {"broker_symbol": "US500.cash"}}},
+                           berto_demo_enabled=True, berto_journal_path=self.path,
+                           _with_terminal=lambda callback: callback(self.account))
+
+    def tearDown(self): self.temp.cleanup()
+
+    def intent(self, **changes):
+        value = dict(action="place", requestId="a" * 64, settingsHash="b" * 64,
+                     accountId="12345", brokerSymbol="US500.cash", expiresAt=(datetime.now(timezone.utc)+timedelta(seconds=15)).isoformat(),
+                     sessionExitAt=(datetime.now(timezone.utc)+timedelta(minutes=20)).isoformat(),
+                     side="buy", volume=1.0, entry=6001, stopLoss=5988, takeProfit=None, riskBudget=13)
+        value.update(changes)
+        return value
+
+    def send(self, value):
+        return execute(self.service, base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("="), self.path)
+
+    def test_protected_pending_and_idempotent_delivery(self):
+        intent = self.intent()
+        first = self.send(intent)
+        second = self.send(intent)
+        self.assertEqual(first, second)
+        self.assertEqual(first["status"], "CONFIRMED")
+        self.assertEqual(len(self.mt5.sent), 1)
+        request = self.mt5.sent[0]
+        self.assertEqual(request["sl"], 5988)
+        self.assertEqual(request["type"], self.mt5.ORDER_TYPE_BUY_STOP)
+        exit_at = datetime.fromisoformat(intent["sessionExitAt"])
+        self.assertEqual(request["expiration"], int((exit_at + axi_offset(exit_at)).timestamp()))
+
+    def test_live_and_wrong_symbol_never_send(self):
+        self.account.trade_mode = 2
+        self.assertEqual(self.send(self.intent())["status"], "REJECTED")
+        self.account.trade_mode = 0
+        self.assertEqual(self.send(self.intent(brokerSymbol="EURUSD"))["status"], "REJECTED")
+        self.assertEqual(self.mt5.sent, [])
+
+    def test_no_opt_in_no_order(self):
+        self.service.berto_demo_enabled = False
+        with self.assertRaises(BridgeError): self.send(self.intent())
+        self.assertEqual(self.mt5.sent, [])
+
+    def test_occupancy_read_failure_is_not_an_empty_account(self):
+        self.mt5.positions = None
+        self.assertEqual(self.send(self.intent())["status"], "REJECTED")
+        self.assertEqual(self.mt5.sent, [])
+
+    def test_no_expiration_support_refuses_pending(self):
+        self.mt5.info.expiration_mode = 0
+        self.assertEqual(self.send(self.intent())["status"], "REJECTED")
+        self.assertEqual(self.mt5.sent, [])
+
+    def test_stale_quote_spread_and_risk_refused(self):
+        self.mt5.tick.time -= 60
+        self.assertEqual(self.send(self.intent())["status"], "REJECTED")
+        self.mt5.tick.time += 60
+        self.mt5.tick.ask = 6003
+        self.assertEqual(self.send(self.intent())["status"], "REJECTED")
+        self.mt5.tick.ask = 6000.5
+        self.assertEqual(self.send(self.intent(riskBudget=12))["status"], "REJECTED")
+        self.assertEqual(self.mt5.sent, [])
+
+    def test_uncertain_submission_cannot_be_replayed(self):
+        intent = self.intent()
+        self.mt5.empty_result = True
+        with self.assertRaises(BridgeError): self.send(intent)
+        with self.assertRaises(BridgeError): self.send(intent)
+        self.assertEqual(len(self.mt5.sent), 1)
+
+    def test_timeout_and_partial_are_uncertain_not_rejected(self):
+        for code in (10012, 10010):
+            with self.subTest(code=code):
+                value = self.intent(requestId=f"{code:064x}")
+                self.mt5.resultcode = code
+                self.assertEqual(self.send(value)["status"], "UNCERTAIN")
+                count = len(self.mt5.sent)
+                self.assertEqual(self.send(value)["status"], "UNCERTAIN")
+                self.assertEqual(len(self.mt5.sent), count)
+
+    def test_preflight_refusal_can_retry_exit_without_duplicate_order(self):
+        self.mt5.positions = [Obj(ticket=99, magic=MAGIC, symbol="US500.cash", type=0, volume=1,
+                                  sl=5988, tp=0, comment="BERTO_" + "a"*24)]
+        intent = self.intent(action="close", ticket="99")
+        self.mt5.checkcode = 1
+        self.assertEqual(self.send(intent)["status"], "REJECTED")
+        self.assertEqual(len(self.mt5.sent), 0)
+        self.mt5.checkcode = 0
+        self.mt5.resultcode = self.mt5.TRADE_RETCODE_DONE
+        self.assertEqual(self.send(intent)["status"], "CONFIRMED")
+        self.send(intent)
+        self.assertEqual(len(self.mt5.sent), 1)
+
+    def test_stop_cannot_loosen_or_act_on_unowned_position(self):
+        position = Obj(ticket=99, magic=MAGIC, symbol="US500.cash", type=0, volume=1, sl=5988, tp=0)
+        self.mt5.positions = [position]
+        self.assertEqual(self.send(self.intent(action="protect", ticket="99", stopLoss=5987))["status"], "REJECTED")
+        position.magic = 42
+        self.assertEqual(self.send(self.intent(action="close", ticket="99"))["status"], "REJECTED")
+        self.assertEqual(self.mt5.sent, [])
+
+    def test_state_includes_cancellation_history_and_costs(self):
+        self.mt5.history_orders = [Obj(ticket=1234, state=2, position_id=0, time_done=123,
+                                      magic=MAGIC, symbol="US500.cash", comment="BERTO_" + "a"*24)]
+        state = native_state(self.service)
+        self.assertEqual(state["historyOrders"][0]["state"], 2)
+        self.assertTrue(state["executionAvailable"])
+
+    def test_local_session_guard_closes_only_expired_owned_operations(self):
+        value = self.intent()
+        self.send(value)
+        import sqlite3
+        with closing(sqlite3.connect(self.path)) as journal:
+            journal.execute("UPDATE sessions SET exit_at=?", ((datetime.now(timezone.utc)-timedelta(minutes=1)).isoformat(),))
+            journal.commit()
+        self.mt5.orders = [Obj(ticket=1234, magic=MAGIC, symbol="US500.cash", comment="BERTO_"+"a"*24),
+                           Obj(ticket=9999, magic=42, symbol="US500.cash", comment="MANUAL")]
+        enforce_session_exit(self.service)
+        self.assertEqual(self.mt5.sent[-1]["action"], self.mt5.TRADE_ACTION_REMOVE)
+        self.assertEqual(self.mt5.sent[-1]["order"], 1234)
+        count = len(self.mt5.sent)
+        enforce_session_exit(self.service)
+        self.assertEqual(len(self.mt5.sent), count)
+
+    def test_clock_follows_us_not_rome_dst(self):
+        for iso, hours in (("2026-01-15T12:00:00+00:00", 2), ("2026-03-20T12:00:00+00:00", 3),
+                           ("2026-10-28T12:00:00+00:00", 3), ("2026-11-15T12:00:00+00:00", 2)):
+            moment = datetime.fromisoformat(iso)
+            self.assertEqual(axi_offset(moment), timedelta(hours=hours))
+            self.assertEqual(native_utc((moment+axi_offset(moment)).timestamp()), moment)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,11 +1,12 @@
 {
-  "release": "1.1.0",
-  "buildId": "sha256:2a6146d91b561a7509bc2abb6907fc4091c15d1ff37942d6961b22200d0211c8",
+  "release": "1.2.0",
+  "buildId": "sha256:cae0b0cbe950dd6fd9b252c4661d7bba2af308078a115f5f34b948e3f00b3511",
   "protocol": 1,
   "capabilities": [
     "readonly-v1",
     "outbound-pairing-v1",
     "closed-m1-window-v1",
-    "axi-server-epoch-v1"
+    "axi-server-epoch-v1",
+    "berto-demo-orders-v1"
   ]
 }

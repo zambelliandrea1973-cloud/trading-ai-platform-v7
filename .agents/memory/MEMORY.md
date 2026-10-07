@@ -5,6 +5,7 @@
 - [Market-news verification evidence](market-news-verification-evidence.md) — source corroboration is evidence-backed only when publisher URLs, timestamps, and direct event matches are verified.
 - [Ephemeral PostgreSQL validation](ephemeral-postgres-validation.md) — local initdb clusters need an explicit test database before schema push.
 - [Clerk React compatibility](clerk-react-compatibility.md) — Clerk must use a React patch release listed in its peer range; unsupported patches can cause invalid hook calls.
+- [Clerk test identity](clerk-test-identity.md) — programmatic test sessions can select a backend identity different from the visible Clerk user; grant fixtures to the effective identity.
 - [GitHub initial import](github-initial-import.md) — initialize empty repositories before Git-data uploads and avoid burst blob requests through the connector proxy.
 - [Git alignment diffing](git-alignment-diffing.md) — detect real upstream drift by diffing recursive blob SHAs, not commit messages or file counts alone.
 - [GitHub connector commit mirroring](github-connector-commit-mirroring.md) — preserve exact Git object bytes and verify hashes when Git HTTPS push credentials are unavailable.

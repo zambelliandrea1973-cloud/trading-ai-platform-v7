@@ -5,6 +5,8 @@ import json
 import math
 import sqlite3
 from datetime import datetime, timedelta, timezone
+import calendar
+from contextlib import closing
 from pathlib import Path
 
 from bridge import BridgeError, field
@@ -20,6 +22,37 @@ def positive(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
 
 
+def axi_offset(moment):
+    """Axi follows US DST, independently of the Windows/Rome clock (2007+)."""
+    year = moment.year
+    if year < 2007:
+        raise BridgeError("Unsupported Axi clock date.", 409)
+    def sunday(month, ordinal):
+        first = datetime(year, month, 1, tzinfo=timezone.utc)
+        day = 1 + (calendar.SUNDAY - first.weekday()) % 7 + (ordinal - 1) * 7
+        return datetime(year, month, day, tzinfo=timezone.utc)
+    start = sunday(3, 2).replace(hour=7)
+    end = sunday(11, 1).replace(hour=6)
+    return timedelta(hours=3 if start <= moment < end else 2)
+
+
+def native_utc(epoch):
+    wall = datetime.fromtimestamp(epoch, timezone.utc)
+    candidates = [wall - timedelta(hours=hours) for hours in (2, 3)
+                  if axi_offset(wall - timedelta(hours=hours)) == timedelta(hours=hours)]
+    if len(candidates) != 1:
+        raise BridgeError("Ambiguous native Axi clock.", 409)
+    return candidates[0]
+
+
+def verify_quote(tick):
+    now = datetime.now(timezone.utc)
+    age = (now - native_utc(field(tick, "time"))).total_seconds()
+    bid, ask = field(tick, "bid"), field(tick, "ask")
+    if not positive(bid) or not positive(ask) or ask < bid or not -1 <= age <= 5:
+        raise BridgeError("Native executable quote is stale or invalid.", 409)
+
+
 def native_state(service):
     def read(account):
         mt5 = service.mt5
@@ -31,12 +64,15 @@ def native_state(service):
             raise BridgeError("Native US500 quote/contract is unavailable.", 503)
         now = datetime.now(timezone.utc)
         orders, positions = mt5.orders_get(), mt5.positions_get()
-        deals = mt5.history_deals_get(now - timedelta(days=7), now + timedelta(days=1))
-        if orders is None or positions is None or deals is None:
+        # Native history, like rates, uses the Axi server-wall epoch.
+        deals = mt5.history_deals_get(now - timedelta(days=90), now + timedelta(hours=4))
+        history_orders = mt5.history_orders_get(now - timedelta(days=90), now + timedelta(hours=4))
+        if orders is None or positions is None or deals is None or history_orders is None:
             raise BridgeError("Native order/position/history reconciliation failed.", 503)
         def project(item, names):
             return {name: field(item, name) for name in names}
-        own = lambda item: field(item, "magic") == MAGIC and str(field(item, "comment", "")).startswith(PREFIX)
+        own = lambda item: (field(item, "magic") == MAGIC and field(item, "symbol") == symbol
+                            and str(field(item, "comment", "")).startswith(PREFIX))
         owned_positions = {field(d, "position_id") for d in deals if field(d, "magic") == MAGIC}
         return {
             "accountId": str(field(account, "login")), "environment": "DEMO",
@@ -56,6 +92,8 @@ def native_state(service):
             "deals": [project(d, ("ticket", "order", "position_id", "type", "entry", "price", "volume",
                                  "profit", "commission", "swap", "fee", "time", "comment", "magic"))
                       for d in deals if field(d, "magic") == MAGIC or field(d, "position_id") in owned_positions],
+            "historyOrders": [project(o, ("ticket", "state", "position_id", "time_done", "comment"))
+                              for o in history_orders if own(o)],
             "executionAvailable": bool(getattr(service, "berto_demo_enabled", False)),
         }
     return service._with_terminal(read)
@@ -73,7 +111,7 @@ def execute(service, encoded, journal_path):
         if body["action"] not in ("place", "protect", "close", "cancel"):
             raise ValueError()
         for key in ("requestId", "settingsHash"):
-            if len(body[key]) != 64 or any(c not in "0123456789abcdef" for c in body[key]):
+            if not isinstance(body[key], str) or len(body[key]) != 64 or any(c not in "0123456789abcdef" for c in body[key]):
                 raise ValueError()
         expiry = datetime.fromisoformat(body["expiresAt"].replace("Z", "+00:00"))
         if expiry.tzinfo is None:
@@ -87,6 +125,7 @@ def execute(service, encoded, journal_path):
     journal = sqlite3.connect(str(Path(journal_path)), timeout=10)
     try:
         journal.execute("CREATE TABLE IF NOT EXISTS intents (id TEXT PRIMARY KEY, fingerprint TEXT, result TEXT)")
+        journal.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, account TEXT, symbol TEXT, settings TEXT, exit_at TEXT)")
         journal.execute("BEGIN IMMEDIATE")
         old = journal.execute("SELECT fingerprint,result FROM intents WHERE id=?", (body["requestId"],)).fetchone()
         if old:
@@ -123,11 +162,15 @@ def execute(service, encoded, journal_path):
             action = body["action"]
             if action == "place":
                 # One asset cannot be mixed with manual or other strategy positions.
-                if mt5.positions_get(symbol=symbol) or mt5.orders_get(symbol=symbol):
+                positions, pending = mt5.positions_get(symbol=symbol), mt5.orders_get(symbol=symbol)
+                if positions is None or pending is None:
+                    raise BridgeError("US500 occupancy could not be verified.", 503)
+                if positions or pending:
                     raise BridgeError("US500 is already occupied by an order or position.", 409)
                 volume, entry, sl = body.get("volume"), body.get("entry"), body.get("stopLoss")
                 tp, budget = body.get("takeProfit"), body.get("riskBudget")
                 buy = body.get("side") == "buy"
+                verify_quote(tick)
                 if body.get("side") not in ("buy", "sell") or not all(positive(v) for v in (volume, entry, sl, budget)):
                     raise BridgeError("BERTO volume, risk and protected entry must be valid.", 400)
                 if not (sl < entry if buy else sl > entry) or (tp is not None and
@@ -154,6 +197,10 @@ def execute(service, encoded, journal_path):
                         raise ValueError()
                 except (KeyError, ValueError, TypeError):
                     raise BridgeError("BERTO session is closed or unresolved.", 409) from None
+                if session_exit > datetime.now(timezone.utc) + timedelta(hours=8):
+                    raise BridgeError("BERTO session expiry is outside today's session.", 409)
+                if market and not (field(info, "filling_mode", 0) & 1):
+                    raise BridgeError("Axi contract does not support all-or-nothing market fills.", 409)
                 if not market and not (field(info, "expiration_mode", 0) & 4):
                     raise BridgeError("Axi contract cannot expire this pending order at session close.", 409)
                 request.update(action=mt5.TRADE_ACTION_DEAL if market else mt5.TRADE_ACTION_PENDING,
@@ -162,7 +209,10 @@ def execute(service, encoded, journal_path):
                                type_time=mt5.ORDER_TIME_GTC if market else mt5.ORDER_TIME_SPECIFIED,
                                type_filling=mt5.ORDER_FILLING_FOK if market else mt5.ORDER_FILLING_RETURN)
                 if not market:
-                    request["expiration"] = int(session_exit.timestamp())
+                    request["expiration"] = int((session_exit + axi_offset(session_exit)).timestamp())
+                journal.execute("INSERT OR IGNORE INTO sessions VALUES (?,?,?,?,?)",
+                                (body["requestId"], body["accountId"], symbol, body["settingsHash"], session_exit.isoformat()))
+                journal.commit()
             elif action == "cancel":
                 orders = mt5.orders_get(ticket=int(body["ticket"]))
                 if not orders or len(orders) != 1 or field(orders[0], "magic") != MAGIC or field(orders[0], "symbol") != symbol:
@@ -182,6 +232,9 @@ def execute(service, encoded, journal_path):
                     request.update(action=mt5.TRADE_ACTION_SLTP, position=int(body["ticket"]),
                                    sl=sl, tp=field(position, "tp"))
                 else:
+                    verify_quote(tick)
+                    if not (field(info, "filling_mode", 0) & 1):
+                        raise BridgeError("Axi contract does not support all-or-nothing closure.", 409)
                     request.update(action=mt5.TRADE_ACTION_DEAL, position=int(body["ticket"]),
                                    type=mt5.ORDER_TYPE_SELL if buy else mt5.ORDER_TYPE_BUY,
                                    volume=field(position, "volume"), price=field(tick, "bid" if buy else "ask"),
@@ -195,20 +248,77 @@ def execute(service, encoded, journal_path):
                 raise BridgeError("BERTO order outcome uncertain; no automatic resubmission.", 503)
             retcode = field(result, "retcode")
             if retcode not in (mt5.TRADE_RETCODE_DONE, mt5.TRADE_RETCODE_PLACED):
-                return {"status": "REJECTED", "requestId": body["requestId"], "accountId": body["accountId"],
+                definite_refusal = retcode in (10004, 10006, 10007, 10013, 10014, 10015, 10016,
+                                              10017, 10018, 10019, 10020, 10021, 10022, 10024, 10030, 10035)
+                if definite_refusal:
+                    # Explicit broker refusal cannot have created a fill.
+                    # Retrying protection/exit is safe; opening attempts are
+                    # separately recorded as REJECTED by the platform.
+                    journal.execute("DELETE FROM intents WHERE id=?", (body["requestId"],))
+                    journal.commit()
+                return {"status": "REJECTED" if definite_refusal else "UNCERTAIN",
+                        "requestId": body["requestId"], "accountId": body["accountId"],
                         "retcode": retcode}
             return {"status": "CONFIRMED", "requestId": body["requestId"], "accountId": body["accountId"],
                     "orderId": str(field(result, "order")), "dealId": str(field(result, "deal")),
                     "price": field(result, "price"), "volume": field(result, "volume"), "retcode": retcode}
         try:
             result = service._with_terminal(send)
-        except BridgeError:
+        except BridgeError as error:
             if attempted:
                 raise
             result = {"status": "REJECTED", "requestId": body["requestId"], "accountId": body["accountId"],
-                      "reason": "Native DEMO preflight refused this intent; no order was sent."}
+                       "reason": str(error)}
+            # A preflight refusal has no broker side effect. Protection/closure
+            # may safely be attempted later with a fresh quote.
+            journal.execute("DELETE FROM intents WHERE id=?", (body["requestId"],))
+            journal.commit()
+            return result
         journal.execute("UPDATE intents SET result=? WHERE id=?", (json.dumps(result), body["requestId"]))
         journal.commit()
         return result
     finally:
         journal.close()
+
+
+def enforce_session_exit(service):
+    """Local close guard also runs without the platform network connection.
+
+    It sends no entries and never re-sends a journalled uncertain request.
+    Broker SL and pending expiration remain in force if MT5/PC is offline.
+    """
+    if not getattr(service, "berto_demo_enabled", False):
+        return
+    path = service.berto_journal_path
+    if not Path(path).exists():
+        return
+    with closing(sqlite3.connect(str(path), timeout=10)) as journal:
+        exists = journal.execute("SELECT name FROM sqlite_master WHERE name='sessions'").fetchone()
+        if not exists:
+            return
+        sessions = journal.execute("SELECT id,account,symbol,settings,exit_at FROM sessions").fetchall()
+    due = [s for s in sessions if datetime.fromisoformat(s[4]) <= datetime.now(timezone.utc)]
+    if not due:
+        return
+    def active(account):
+        symbol = service.config["symbols"].get("US500", {}).get("broker_symbol")
+        pending, positions = service.mt5.orders_get(), service.mt5.positions_get()
+        if pending is None or positions is None:
+            raise BridgeError("Local exit occupancy unavailable.", 503)
+        def own(item):
+            return field(item, "magic") == MAGIC and field(item, "symbol") == symbol and str(field(item, "comment", "")).startswith(PREFIX)
+        def project(item):
+            return {key: field(item, key, 0) for key in ("ticket", "comment", "volume")}
+        return {"orders": [project(o) for o in pending if own(o)],
+                "positions": [project(p) for p in positions if own(p)]}
+    state = service._with_terminal(active)
+    for item, action in [(o, "cancel") for o in state["orders"]] + [(p, "close") for p in state["positions"]]:
+        session = next((s for s in due if item["comment"] == PREFIX + s[0][:24]), None)
+        if session is None:
+            continue
+        identity = hashlib.sha256(f"local-exit:{action}:{item['ticket']}:{item.get('volume', 0)}".encode()).hexdigest()
+        intent = {"action": action, "requestId": identity, "accountId": session[1],
+                  "brokerSymbol": session[2], "settingsHash": session[3], "ticket": str(item["ticket"]),
+                  "expiresAt": (datetime.now(timezone.utc) + timedelta(seconds=15)).isoformat()}
+        encoded = base64.urlsafe_b64encode(json.dumps(intent).encode()).decode().rstrip("=")
+        execute(service, encoded, path)
