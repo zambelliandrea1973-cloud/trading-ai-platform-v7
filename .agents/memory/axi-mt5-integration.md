@@ -23,6 +23,12 @@ of the interface or just access to broker data.
 platform reporting as the acceptance target. Do not describe the strategy as
 running until runtime evidence establishes that its authorized loop is active.
 
+The user specified the next LIVE-control work: “collegare la possibilita di passaggio a live solo dopo mia autorizzazione con un comando specifico nella pagina preferenze”.
+
+**Why:** The user explicitly requires personal authorization and named Preferenze as the location of that command.
+
+**How to apply:** Place the dedicated LIVE-authorization command in Preferenze, not merely on the strategy comparison or operating-mode page. A DEMO permission, publication, bridge update, or account switch must never count as this authorization.
+
 **Why:** The user selected “Sul conto Axi DEMO” and added “ma con report anche sulla mia piattaforma”.
 
 **How to apply:** Prepare DEMO order capability and broker-confirmed reporting together, keeping initial submission disabled until the existing safety checks pass. Do not present internal virtual results as this requested trial.
