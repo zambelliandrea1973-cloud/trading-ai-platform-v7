@@ -38,3 +38,9 @@ For continuous local operation, prefer preparing the desktop rather than relying
 **Why:** The user stated: “il fisso al lavoro posso lasciarlo in stanby sempre ...il portatile no”, then clarified: “no posso al massimo tenerlo bloccato quando non presidio la scrivania”.
 
 **How to apply:** Explain that locking the Windows session and turning off the screen are compatible with the bridge; suspension and signing out are not. Keep the desktop awake, online and running MT5 and the bridge without requiring an unlocked unattended session.
+
+The user wants the bridge to open automatically when opening VECTOR / AI, not when opening MetaTrader.
+
+**Why:** After asking to remove repeated manual bridge starts, the user explicitly clarified “VECTOR / AI”.
+
+**How to apply:** Provide a per-PC Windows app launcher, distinct from the optional Windows-logon startup. Preserve existing local pairing and manual PC selection. Connection startup must not create new DEMO/LIVE trading authorization or kill a bridge handling already-authorized operations.

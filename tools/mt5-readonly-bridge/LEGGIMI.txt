@@ -35,6 +35,33 @@ berto-demo.enabled dalla cartella locale sopra indicata.
 
 INSTALLAZIONE E PRIMO ABBINAMENTO
 
+APRIRE VECTOR AI E IL BRIDGE CON UN SOLO COLLEGAMENTO
+
+Su un PC gia associato, esegui ATTIVA_APERTURA_VECTOR_AI.cmd una sola volta.
+Crea sul desktop il collegamento "VECTOR AI - automatico".
+Da quel collegamento VECTOR AI apre anche il bridge, minimizzato. Se il
+bridge e gia aperto, lo riutilizza senza chiuderlo. Il programma usa la
+configurazione locale esistente: nessun nuovo codice e nessuna credenziale
+copiata. Non serve tenere la cartella nei Download: i soli file pubblici
+del programma vengono copiati in %LOCALAPPDATA%\VectorAI\MT5Bridge\program.
+
+Quando trova VECTOR AI installato come app Chrome/Edge, apre quella app;
+altrimenti apre il sito verificato in una finestra Chrome/Edge o nel browser
+predefinito. Il nuovo collegamento non cambia i vecchi collegamenti del
+browser, non aggiunge avvio al logon e non modifica la scelta del PC operativo.
+La normale apertura di un sito dal browser non puo avviare da sola Python.
+
+L'apertura automatica NON abilita BERTO o LIVE e non scrive il consenso DEMO.
+Eventuali attivazioni DEMO gia autorizzate nella piattaforma restano tali:
+ricollegare il bridge permette a quelle attivazioni di riprendere.
+Non chiudere il bridge o spegnere il PC finche la piattaforma non conferma
+PAUSED e la riconciliazione delle operazioni. Chiudere solo VECTOR AI non
+ferma automaticamente il bridge, per non interrompere operazioni autorizzate.
+Per tornare all'apertura manuale elimina solo "VECTOR AI - automatico.lnk";
+associazione, vecchi collegamenti e report rimangono intatti.
+
+INSTALLAZIONE E PRIMO ABBINAMENTO (SE IL PC NON E ANCORA ASSOCIATO)
+
 1. Usa un PC Windows con MetaTrader 5 installato, connesso e già aperto sul
    conto Axi DEMO corretto. Mantieni il PC e MT5 accesi e online durante l'uso.
 2. Avvia AVVIA_BRIDGE.cmd con doppio clic. Serve il Python 3.12 già confermato

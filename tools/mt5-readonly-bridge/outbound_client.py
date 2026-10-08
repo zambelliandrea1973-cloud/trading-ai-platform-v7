@@ -10,6 +10,7 @@ import base64
 import ctypes
 import datetime as dt
 import getpass
+import hashlib
 import json
 import os
 import re
@@ -564,6 +565,42 @@ def install_startup_task() -> int:
     return 0
 
 
+class BridgeInstance:
+    """A per-profile Windows mutex, shared by manual and automatic launchers."""
+
+    def __init__(self, path: Path, kernel: Any = None):
+        self.handle = None
+        self.kernel = kernel
+        self.path = path
+
+    def acquire(self) -> bool:
+        if self.kernel is None:
+            if os.name != "nt":
+                return True
+            self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        from ctypes import wintypes
+        self.kernel.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+        self.kernel.CreateMutexW.restype = wintypes.HANDLE
+        self.kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        self.kernel.ReleaseMutex.argtypes = [wintypes.HANDLE]
+        digest = hashlib.sha256(str(self.path).casefold().encode("utf-8")).hexdigest()
+        self.kernel.SetLastError(0)
+        handle = self.kernel.CreateMutexW(None, True, "Global\\VectorAI-MT5-" + digest)
+        if not handle:
+            raise SafeClientError("Windows non consente di verificare l'istanza del bridge. Nessun client avviato.")
+        if self.kernel.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+            self.kernel.CloseHandle(handle)
+            return False
+        self.handle = handle
+        return True
+
+    def close(self) -> None:
+        if self.handle is not None:
+            self.kernel.ReleaseMutex(self.handle)
+            self.kernel.CloseHandle(self.handle)
+            self.handle = None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Client outbound MT5 esclusivamente in lettura")
     parser.add_argument("--once", action="store_true", help="esegue un solo ciclo di polling")
@@ -573,9 +610,17 @@ def main() -> int:
     args = parser.parse_args()
     if args.install_startup_task:
         return install_startup_task()
+    instance = None
     try:
         transport = HttpsTransport()
         path = config_path()
+        instance = BridgeInstance(path)
+        if not instance.acquire():
+            if args.berto_demo:
+                print("Bridge gia attivo: non cambio il consenso DEMO del processo in esecuzione.", flush=True)
+                return 1
+            print("Bridge gia attivo per questo utente Windows; riutilizzo il collegamento.", flush=True)
+            return 0
         if path.exists():
             secure_storage_directory(path.parent)
             loaded = load_config(path)
@@ -598,10 +643,13 @@ def main() -> int:
         return 1
     except KeyboardInterrupt:
         print("Client arrestato. Gli ordini già presenti restano sul broker con le loro protezioni.", flush=True)
-        return 0
     except Exception:
         print("Avvio non riuscito in sicurezza; controllare l'installazione locale.", file=sys.stderr, flush=True)
         return 1
+    finally:
+        if instance is not None:
+            instance.close()
+    return 0
 
 
 def _load_mt5() -> Any:

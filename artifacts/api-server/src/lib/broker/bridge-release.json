@@ -1,6 +1,6 @@
 {
-  "release": "1.2.0",
-  "buildId": "sha256:cae0b0cbe950dd6fd9b252c4661d7bba2af308078a115f5f34b948e3f00b3511",
+  "release": "1.3.0",
+  "buildId": "sha256:bf5d39e3203b091c556aed78f14fbf693e220137166a528df8244e8d94a49f82",
   "protocol": 1,
   "capabilities": [
     "readonly-v1",
