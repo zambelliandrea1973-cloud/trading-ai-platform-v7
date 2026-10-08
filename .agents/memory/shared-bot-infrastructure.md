@@ -21,8 +21,8 @@ The user stated: “Vorrei usare una vps gratuita se possibile”.
 
 **How to apply:** Verify actual Windows and bridge compatibility, expiry, eligibility and ancillary charges before recommending a free offer. Do not treat a trial or broker subsidy as unconditional permanent free hosting.
 
-For continuous local operation, prefer preparing the desktop rather than relying on the laptop.
+For continuous local operation, prefer preparing the desktop rather than relying on the laptop. The desktop must remain locked when the user is away.
 
-**Why:** The user stated: “il fisso al lavoro posso lasciarlo in stanby sempre ...il portatile no”.
+**Why:** The user stated: “il fisso al lavoro posso lasciarlo in stanby sempre ...il portatile no”, then clarified: “no posso al massimo tenerlo bloccato quando non presidio la scrivania”.
 
-**How to apply:** Explain that screen-off operation is compatible with the bridge, but Windows standby/suspension is not. Do not assume “standby” means the desktop will remain awake, online and running MT5 and the bridge.
+**How to apply:** Explain that locking the Windows session and turning off the screen are compatible with the bridge; suspension and signing out are not. Keep the desktop awake, online and running MT5 and the bridge without requiring an unlocked unattended session.
