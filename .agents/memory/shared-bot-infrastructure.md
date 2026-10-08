@@ -9,6 +9,12 @@ The user stated: “l'infrastruttura per il collegamento dei bot e cinque cervel
 
 **How to apply:** Design shared connectivity and lifecycle controls for all strategies from the outset. This does not mean that unfinished strategy engines should be enabled.
 
+The shared connection must support both the desktop and the laptop, rather than requiring the user to abandon one installation.
+
+**Why:** The user stated: “vorrei che il programma supportasse entrambi i pc sia per berto che 5 cervelli e i futuri bot da installare in futuro perche vorrei avere accesso sia a casa che al lavoro”.
+
+**How to apply:** Scope multi-device support as common infrastructure for BERTO, Five Brains and future bots. Distinguish remote viewing from execution-device selection; do not interpret this requirement alone as authorization for simultaneous execution against the same account or automatic trading failover.
+
 The user suggested: “Eventualmente si dà l'accesso con un pulsante switch ai programmi singolarmente man mano che vengono sviluppati e inseriti nel programma di confronto strategie”.
 
 **Why:** The user wants individual activation as programs are developed and added to the strategy comparison.
