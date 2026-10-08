@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, gt, isNotNull, isNull, lte, lt, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, isNull, lte, lt, or, sql } from "drizzle-orm";
 import { assessBridgeInstallation } from "./bridge-installation";
 import {
   db,
   mt5OutboundCommandsTable,
   mt5OutboundDevicesTable,
   mt5OutboundPairingsTable,
+  mt5ExecutionSelectionsTable,
 } from "@workspace/db";
 import type {
   OutboundCommand,
@@ -43,6 +44,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         deviceId: mt5OutboundDevicesTable.id,
         status: mt5OutboundDevicesTable.status,
         pairedAt: mt5OutboundDevicesTable.pairedAt,
+        displayName: mt5OutboundDevicesTable.displayName,
         lastSeenAt: mt5OutboundDevicesTable.lastSeenAt,
         lastAccountId: mt5OutboundDevicesTable.lastAccountId,
       })
@@ -80,6 +82,18 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         )
         .returning({ clerkUserId: mt5OutboundPairingsTable.clerkUserId });
       if (!pairing) return undefined;
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${pairing.clerkUserId}), 868450)`);
+      // Pairing another PC must not silently stop or switch the legacy sole PC.
+      const previous = await tx.select({ id: mt5OutboundDevicesTable.id })
+        .from(mt5OutboundDevicesTable).where(and(
+          eq(mt5OutboundDevicesTable.clerkUserId, pairing.clerkUserId),
+          eq(mt5OutboundDevicesTable.status, "paired"),
+        ));
+      if (previous.length === 1) {
+        await tx.insert(mt5ExecutionSelectionsTable).values({
+          userId: pairing.clerkUserId, deviceId: previous[0]!.id, selectedAt: now,
+        }).onConflictDoNothing();
+      }
       const [created] = await tx
         .insert(mt5OutboundDevicesTable)
         .values({

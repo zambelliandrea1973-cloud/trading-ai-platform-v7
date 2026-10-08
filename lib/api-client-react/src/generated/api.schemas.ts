@@ -788,10 +788,44 @@ export interface Mt5OutboundDeviceStatus {
   /** @nullable */
   lastAccountId: string | null;
   installation?: Mt5BridgeInstallation;
+  /** @nullable */
+  displayName?: string | null;
 }
 
 export interface Mt5OutboundDeviceStatusList {
+  /** @nullable */
+  selectedDeviceId?: string | null;
   devices: Mt5OutboundDeviceStatus[];
+}
+
+export interface Mt5ExecutionSelectionInput {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  deviceId: string;
+}
+
+export interface Mt5ExecutionSelectionResult {
+  selectedDeviceId: string;
+}
+
+export interface Mt5DeviceNameInput {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  deviceId: string;
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  displayName: string;
+}
+
+export interface Mt5DeviceNameResult {
+  deviceId: string;
+  displayName: string;
 }
 
 export interface Mt5OutboundEnrollInput {

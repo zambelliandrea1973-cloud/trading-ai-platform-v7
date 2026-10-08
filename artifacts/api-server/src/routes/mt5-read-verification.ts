@@ -2,9 +2,9 @@ import { getAuth } from "@clerk/express";
 import { randomUUID } from "node:crypto";
 import { Router, type Request } from "express";
 import { GetMt5ReadVerificationResponse } from "@workspace/api-zod";
-import { mt5BridgeAdapter } from "../lib/broker/mt5-bridge-adapter";
 import { mt5OutboundStore } from "../lib/broker/outbound-postgres-store";
 import type { Mt5OutboundStore } from "../lib/broker/outbound-store";
+import { createDeviceAdapter, resolveOwnerExecutionDevice } from "../lib/broker/execution-device";
 import {
   PostgresReadVerificationStore, verifyNativeReads,
   type ReadVerificationAdapter, type ReadVerificationStore,
@@ -22,7 +22,6 @@ export function createMt5ReadVerificationRouter(options: Options = {}) {
   const router = Router();
   const devices = options.devices ?? mt5OutboundStore;
   const reports = options.reports ?? new PostgresReadVerificationStore();
-  const adapter = options.adapter ?? mt5BridgeAdapter;
   const env = options.env ?? process.env;
   const userId = options.userId ?? ((req: Request) => {
     try { return getAuth(req).userId ?? undefined; } catch { return undefined; }
@@ -32,11 +31,13 @@ export function createMt5ReadVerificationRouter(options: Options = {}) {
     .all(async (req, res, next) => {
       const owner = userId(req);
       if (!owner) { res.status(401).json({ error: "Authentication required." }); return; }
-      const deviceId = env.MT5_OUTBOUND_DEVICE_ID?.trim();
-      if (env.MT5_BRIDGE_TRANSPORT !== "outbound" || !deviceId) {
-        res.status(409).json({ error: "No outbound device selected." }); return;
-      }
       try {
+        const deviceId = options.env
+          ? env.MT5_OUTBOUND_DEVICE_ID?.trim()
+          : (await resolveOwnerExecutionDevice(owner))?.deviceId;
+        if (!deviceId || (options.env && env.MT5_BRIDGE_TRANSPORT !== "outbound")) {
+          res.status(409).json({ error: "No outbound device selected." }); return;
+        }
         const device = await devices.getDevice(deviceId);
         if (!device || device.clerkUserId !== owner || device.status !== "paired") {
           res.status(403).json({ error: "Selected device is not available to this owner." }); return;
@@ -66,7 +67,7 @@ export function createMt5ReadVerificationRouter(options: Options = {}) {
       try {
         claimed = await reports.claim(deviceId, startedAt, attemptId);
         if (!claimed) { res.status(429).json({ error: "Verification already in progress." }); return; }
-        const report = await verifyNativeReads(deviceId, adapter);
+        const report = await verifyNativeReads(deviceId, options.adapter ?? createDeviceAdapter(deviceId));
         const current = await devices.getDevice(deviceId);
         if (!current || current.status !== "paired" || current.clerkUserId !== res.locals.mt5VerificationOwner) {
           res.status(403).json({ error: "Device ownership changed during verification." }); return;

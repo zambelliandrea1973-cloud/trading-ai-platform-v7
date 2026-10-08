@@ -1,4 +1,7 @@
-import { Router, type IRouter, type Response } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
+import { getAuth } from "@clerk/express";
+import { getOwnerExecutionAdapter } from "../lib/broker/execution-device";
+import { mt5OutboundStore } from "../lib/broker/outbound-postgres-store";
 import {
   GetBrokerAccountResponse,
   GetBrokerHistoryResponse,
@@ -79,16 +82,25 @@ export function createMt5HeartbeatRouter({
   return router;
 }
 
-export function createBrokerRouter({
+export function createBrokerRouter(options: BrokerRouterOptions = {}): IRouter {
+  const {
   adapter = mt5BridgeAdapter,
   axiMcpAdapter = axiMcpShadowAdapter,
   env = process.env,
-}: BrokerRouterOptions = {}): IRouter {
+  } = options;
   const router: IRouter = Router();
+  async function readerFor(req: Request): Promise<Mt5BridgeAdapter> {
+    if (options.adapter) return adapter;
+    const owner = getAuth(req).userId;
+    if (!owner) throw new BrokerUnavailableError("Authentication required.");
+    const paired = (await mt5OutboundStore.listDevices(owner)).filter(device => device.status === "paired");
+    if (!paired.length) return adapter; // Existing explicitly configured legacy transport.
+    return getOwnerExecutionAdapter(owner);
+  }
 
-  router.get("/broker/status", async (_req, res): Promise<void> => {
+  router.get("/broker/status", async (req, res): Promise<void> => {
     await respondWithBrokerData(res, undefined, undefined, () =>
-      adapter.getStatus().then((status) => GetBrokerStatusResponse.parse(status)),
+      readerFor(req).then(reader => reader.getStatus()).then((status) => GetBrokerStatusResponse.parse(status)),
     );
   });
 
@@ -114,7 +126,7 @@ export function createBrokerRouter({
       ? req.query.symbols.split(",").map((symbol) => symbol.trim()).filter(Boolean)
       : [];
     await respondWithBrokerData(res, adapter, "quotes", () =>
-      adapter.getQuotes(symbols).then((data) => GetBrokerQuotesResponse.parse(data)),
+      readerFor(req).then(reader => reader.getQuotes(symbols)).then((data) => GetBrokerQuotesResponse.parse(data)),
     );
   });
 
@@ -129,7 +141,7 @@ export function createBrokerRouter({
       ))
     ) return;
     await respondWithBrokerData(res, adapter, "account", () =>
-      adapter.getAccountSnapshot().then((data) => GetBrokerAccountResponse.parse(data)),
+      readerFor(_req).then(reader => reader.getAccountSnapshot()).then((data) => GetBrokerAccountResponse.parse(data)),
     );
   });
 
@@ -144,7 +156,7 @@ export function createBrokerRouter({
       ))
     ) return;
     await respondWithBrokerData(res, adapter, "positions", () =>
-      adapter.getPositions().then((data) => GetBrokerPositionsResponse.parse(data)),
+      readerFor(_req).then(reader => reader.getPositions()).then((data) => GetBrokerPositionsResponse.parse(data)),
     );
   });
 
@@ -161,7 +173,7 @@ export function createBrokerRouter({
     const from = typeof req.query.from === "string" ? req.query.from : undefined;
     const to = typeof req.query.to === "string" ? req.query.to : undefined;
     await respondWithBrokerData(res, adapter, "history", () =>
-      adapter.getHistory(from, to).then((data) => GetBrokerHistoryResponse.parse(data)),
+      readerFor(req).then(reader => reader.getHistory(from, to)).then((data) => GetBrokerHistoryResponse.parse(data)),
     );
   });
 

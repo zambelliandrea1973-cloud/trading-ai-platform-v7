@@ -29,6 +29,7 @@ export interface OutboundDeviceStatus {
   pairedAt: Date;
   lastSeenAt: Date | null;
   lastAccountId: string | null;
+  displayName?: string | null;
 }
 
 export function newSecret(): string {

@@ -295,6 +295,42 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Mt5OutboundDeviceStatusList" }
         "401": { description: Authentication required }
+  /broker/mt5/outbound/execution-device:
+    put:
+      operationId: selectMt5ExecutionDevice
+      tags: [broker]
+      summary: Manually select the owner's common DEMO execution PC without starting any strategy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mt5ExecutionSelectionInput" }
+      responses:
+        "200":
+          description: Selected PC, shared by all strategies
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5ExecutionSelectionResult" }
+        "401": { description: Authentication required }
+        "409": { description: "Device offline, not DEMO, or trading must be paused and reconciled first" }
+  /broker/mt5/outbound/device-name:
+    put:
+      operationId: renameMt5Device
+      tags: [broker]
+      summary: Give an owned bridge a recognizable name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mt5DeviceNameInput" }
+      responses:
+        "200":
+          description: Owner-scoped name saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5DeviceNameResult" }
+        "401": { description: Authentication required }
+        "404": { description: Owned device not found }
   /broker/mt5/outbound/enroll:
     post:
       operationId: enrollMt5OutboundDevice
@@ -1102,6 +1138,7 @@ components:
         lastSeenAt: { type: [string, "null"], format: date-time }
         lastAccountId: { type: [string, "null"] }
         installation: { $ref: "#/components/schemas/Mt5BridgeInstallation" }
+        displayName: { type: [string, "null"] }
     Mt5BridgeInstallation:
       type: object
       additionalProperties: false
@@ -1121,9 +1158,36 @@ components:
       additionalProperties: false
       required: [devices]
       properties:
+        selectedDeviceId: { type: [string, "null"] }
         devices:
           type: array
           items: { $ref: "#/components/schemas/Mt5OutboundDeviceStatus" }
+    Mt5ExecutionSelectionInput:
+      type: object
+      additionalProperties: false
+      required: [deviceId]
+      properties:
+        deviceId: { type: string, minLength: 1, maxLength: 64 }
+    Mt5ExecutionSelectionResult:
+      type: object
+      additionalProperties: false
+      required: [selectedDeviceId]
+      properties:
+        selectedDeviceId: { type: string }
+    Mt5DeviceNameInput:
+      type: object
+      additionalProperties: false
+      required: [deviceId, displayName]
+      properties:
+        deviceId: { type: string, minLength: 1, maxLength: 64 }
+        displayName: { type: string, minLength: 1, maxLength: 60 }
+    Mt5DeviceNameResult:
+      type: object
+      additionalProperties: false
+      required: [deviceId, displayName]
+      properties:
+        deviceId: { type: string }
+        displayName: { type: string }
     Mt5OutboundEnrollInput:
       type: object
       additionalProperties: false

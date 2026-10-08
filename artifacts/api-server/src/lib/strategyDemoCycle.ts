@@ -16,6 +16,7 @@ import type {
   NormalizedQuote,
 } from "./broker/contract";
 import { mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
+import { getOwnerExecutionAdapter } from "./broker/execution-device";
 import { evaluateVerifiedBertoDemo, evaluateFiveBrainsDemo } from "./strategyDemo";
 import { createFiveBrainsCycleProvider } from "./fiveBrainsCycleProvider";
 import { INDEX_REPORT_MAX_AGE_MS } from "./fiveBrainsIndexFundamentals";
@@ -558,6 +559,7 @@ async function persistVirtualTrade(
 
 export interface DemoCycleServiceDependencies {
   adapter: DemoCycleAdapter;
+  adapterForUser?: (userId: string) => Promise<DemoCycleAdapter>;
   repository?: DemoCycleRepository;
   now?: () => Date;
   qqqSource?: QqqPreviousDailyProvider;
@@ -609,9 +611,10 @@ export class StrategyDemoCycleService {
       throw new Error("DEMO account binding requires an allowlisted administrator self-binding.");
     }
     if (!nonEmpty(accountId)) throw new Error("A non-empty explicit accountId is required.");
-    const status = await this.dependencies.adapter.getStatus();
+    const adapter = await this.adapterForUser(userId);
+    const status = await adapter.getStatus();
     if (!status.connected) throw new Error("Connected MT5 bridge is required to verify account binding.");
-    const snapshot = await this.dependencies.adapter.getAccountSnapshot();
+    const snapshot = await adapter.getAccountSnapshot();
     if (snapshot.externalAccountId !== accountId) {
       throw new Error("Selected accountId does not match the connected bridge account snapshot.");
     }
@@ -620,6 +623,11 @@ export class StrategyDemoCycleService {
 
   getStatus(userId: string): Promise<Record<string, unknown>> {
     return this.repository.getStatus(userId);
+  }
+
+  private adapterForUser(userId: string): Promise<DemoCycleAdapter> {
+    return this.dependencies.adapterForUser
+      ? this.dependencies.adapterForUser(userId) : Promise.resolve(this.dependencies.adapter);
   }
 
   async run(
@@ -776,20 +784,21 @@ export class StrategyDemoCycleService {
       ? { state: "READY", settings: bertoSettings }
       : { state: "WAIT_DATA", reason: "Persisted Berto settings are unavailable; no settings were inferred." };
     try {
-      if (!(await this.dependencies.adapter.getStatus()).connected) {
+      const adapter = await this.adapterForUser(userId);
+      if (!(await adapter.getStatus()).connected) {
         throw new Error("Connected MT5 bridge is unavailable.");
       }
       [snapshot, quote, candles, previousCandles] = await Promise.all([
-        this.dependencies.adapter.getAccountSnapshot(),
-        this.readQuote(request.symbol),
-        this.dependencies.adapter.getNativeCandles({
+        adapter.getAccountSnapshot(),
+        this.readQuote(request.symbol, adapter),
+        adapter.getNativeCandles({
           accountId,
           symbol: request.symbol,
           timeframe: "M1",
           from: request.from,
           to: request.to,
         }),
-        this.dependencies.adapter.getNativeCandles({
+        adapter.getNativeCandles({
           accountId,
           symbol: request.symbol,
           timeframe: "M1",
@@ -1252,8 +1261,8 @@ export class StrategyDemoCycleService {
     };
   }
 
-  private async readQuote(symbol: string): Promise<NormalizedQuote | undefined> {
-    const quotes = await this.dependencies.adapter.getQuotes([symbol]);
+  private async readQuote(symbol: string, adapter: DemoCycleAdapter): Promise<NormalizedQuote | undefined> {
+    const quotes = await adapter.getQuotes([symbol]);
     const matching = quotes.filter((quote) => quote.symbol === symbol);
     return matching.length === 1 ? matching[0] : undefined;
   }
@@ -1913,5 +1922,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export const strategyDemoCycleService = new StrategyDemoCycleService({
   adapter: mt5BridgeAdapter,
+  adapterForUser: getOwnerExecutionAdapter,
   fiveBrainsInputProvider: createFiveBrainsCycleProvider(mt5BridgeAdapter),
 });

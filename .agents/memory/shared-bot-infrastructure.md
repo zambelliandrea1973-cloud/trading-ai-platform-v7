@@ -15,6 +15,12 @@ The shared connection must support both the desktop and the laptop, rather than 
 
 **How to apply:** Scope multi-device support as common infrastructure for BERTO, Five Brains and future bots. Distinguish remote viewing from execution-device selection; do not interpret this requirement alone as authorization for simultaneous execution against the same account or automatic trading failover.
 
+Keep both PCs associated, with a manual execution-PC choice from the platform; do not implement automatic failover.
+
+**Why:** The user chose “Scelta manuale dalla piattaforma (consigliato)” rather than automatic failover, for home/work access.
+
+**How to apply:** One execution PC per account. Selection must not enable any strategy or authorize LIVE. Require confirmed pause and broker reconciliation before switching; do not silently migrate open positions or unresolved commands. Future native bot engines must participate in these same handoff protections before being enabled; shared connectivity alone is not permission to trade.
+
 The user suggested: “Eventualmente si dà l'accesso con un pulsante switch ai programmi singolarmente man mano che vengono sviluppati e inseriti nel programma di confronto strategie”.
 
 **Why:** The user wants individual activation as programs are developed and added to the strategy comparison.

@@ -3,6 +3,7 @@ import { and, eq, or, isNull, lt, sql } from "drizzle-orm";
 import { db, bertoDemoRunsTable as runs, bertoDemoOrdersTable as orders } from "@workspace/db";
 import { Mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
+import { resolveOwnerExecutionDevice } from "./broker/execution-device";
 import { Mt5OutboundService } from "./broker/outbound-store";
 import { encodeBertoCommand, type BertoCommand } from "./broker/berto-command";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
@@ -82,9 +83,8 @@ function adapter(deviceId: string) {
 }
 
 export async function startBertoDemo(userId: string) {
-  const devices = (await mt5OutboundStore.listDevices(userId)).filter(d => d.status === "paired");
-  if (devices.length !== 1) throw new Error("Selezione conto non univoca: occorre un solo dispositivo DEMO associato.");
-  const device = devices[0]!;
+  const device = await resolveOwnerExecutionDevice(userId);
+  if (!device) throw new Error("Scegli il PC operativo in Preferenze: nessun passaggio automatico tra dispositivi.");
   const account = await adapter(device.deviceId).getAccountSnapshot();
   if (account.accountEnvironment !== "DEMO" || account.accountIdentityVerified !== true ||
     account.terminalType !== "MT5" || !account.externalAccountId || !/^\d{1,20}$/.test(account.externalAccountId)) {
@@ -94,6 +94,10 @@ export async function startBertoDemo(userId: string) {
   const accountId = account.externalAccountId;
   await db.transaction(async tx => {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868450)`);
+    const currentDevice = await resolveOwnerExecutionDevice(userId);
+    if (currentDevice?.deviceId !== device.deviceId) {
+      throw new Error("Il PC operativo è cambiato durante la verifica: riprova l'avvio DEMO.");
+    }
   const settings = await getBertoSettings(userId);
   const [existing] = await tx.select().from(runs).where(eq(runs.userId, userId));
   if (existing?.enabled) return;

@@ -9,6 +9,10 @@ import {
   PollMt5OutboundCommandsResponse,
   SubmitMt5OutboundCommandResultBody,
   SubmitMt5OutboundCommandResultResponse,
+  SelectMt5ExecutionDeviceBody,
+  SelectMt5ExecutionDeviceResponse,
+  RenameMt5DeviceBody,
+  RenameMt5DeviceResponse,
 } from "@workspace/api-zod";
 import {
   Mt5OutboundService,
@@ -18,6 +22,7 @@ import {
 import { mt5OutboundStore } from "../lib/broker/outbound-postgres-store";
 import { createMt5ReadVerificationRouter } from "./mt5-read-verification";
 import { assessBridgeInstallation } from "../lib/broker/bridge-installation";
+import { renameOwnerDevice, resolveOwnerExecutionDevice, selectOwnerExecutionDevice } from "../lib/broker/execution-device";
 
 export interface Mt5OutboundRouterOptions {
   service?: Mt5OutboundService;
@@ -70,6 +75,8 @@ export function createMt5OutboundRouter(
     try {
       const devices = await service.listDevices(userId);
       res.json(GetMt5OutboundDeviceStatusResponse.parse({
+        selectedDeviceId: options.store || options.service ? null
+          : (await resolveOwnerExecutionDevice(userId))?.deviceId ?? null,
         devices: devices.map((device) => ({
           ...device,
           installation: device.installation ?? assessBridgeInstallation(undefined),
@@ -82,6 +89,36 @@ export function createMt5OutboundRouter(
     }
   });
 
+  router.put("/broker/mt5/outbound/execution-device", async (req, res) => {
+    const owner = authenticatedUserId(req);
+    if (!owner) { res.status(401).json({ error: "Authentication required." }); return; }
+    const parsed = SelectMt5ExecutionDeviceBody.safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: "Invalid device selection." }); return; }
+    try {
+      res.json(SelectMt5ExecutionDeviceResponse.parse(
+        await selectOwnerExecutionDevice(owner, parsed.data.deviceId),
+      ));
+    } catch (error) {
+      req.log.warn({ err: error }, "Manual MT5 PC selection refused safely");
+      res.status(409).json({ error: error instanceof Error ? error.message : "PC selection unavailable." });
+    }
+  });
+
+  router.put("/broker/mt5/outbound/device-name", async (req, res) => {
+    const owner = authenticatedUserId(req);
+    if (!owner) { res.status(401).json({ error: "Authentication required." }); return; }
+    const parsed = RenameMt5DeviceBody.safeParse(req.body);
+    if (!parsed.success || !parsed.data.displayName.trim()) {
+      res.status(400).json({ error: "Invalid device name." }); return;
+    }
+    try {
+      const saved = await renameOwnerDevice(owner, parsed.data.deviceId, parsed.data.displayName);
+      if (!saved) { res.status(404).json({ error: "Owned device not found." }); return; }
+      res.json(RenameMt5DeviceResponse.parse(saved));
+    } catch {
+      res.status(503).json({ error: "Device name unavailable." });
+    }
+  });
   return router;
 }
 

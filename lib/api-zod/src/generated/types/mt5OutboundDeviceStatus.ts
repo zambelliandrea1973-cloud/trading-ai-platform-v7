@@ -17,4 +17,6 @@ export interface Mt5OutboundDeviceStatus {
   /** @nullable */
   lastAccountId: string | null;
   installation?: Mt5BridgeInstallation;
+  /** @nullable */
+  displayName?: string | null;
 }

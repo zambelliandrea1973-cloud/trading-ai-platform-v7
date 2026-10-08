@@ -5,6 +5,7 @@ import { Copy, Download, KeyRound, RefreshCw } from 'lucide-react';
 import { Badge, Notice, SectionLabel } from '@/components/common';
 import { useI18n } from '@/lib/i18n';
 import { Mt5ReadVerification } from './mt5-read-verification';
+import { Mt5ExecutionSelector } from './mt5-execution-selector';
 
 const downloadPath = `${import.meta.env.BASE_URL}downloads/VectorAI-MT5-Bridge.zip`;
 
@@ -107,7 +108,10 @@ export function Mt5OutboundPanel() {
         </div>;
       })}
     </div>
-    <Mt5ReadVerification />
+    {status.data && status.data.devices.length > 0 && <Mt5ExecutionSelector
+      devices={status.data.devices} selectedDeviceId={status.data.selectedDeviceId ?? null}
+      onSaved={() => { void status.refetch(); }} />}
+    <Mt5ReadVerification key={status.data?.selectedDeviceId ?? 'unselected'} />
     <div className="mt-4"><Notice>{t('mt5Outbound.safety')}</Notice></div>
   </section>;
 }

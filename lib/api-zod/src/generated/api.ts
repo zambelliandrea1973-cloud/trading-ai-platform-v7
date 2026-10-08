@@ -463,6 +463,7 @@ export const VerifyMt5ReadsResponse = zod.object({
  * @summary List the authenticated user's paired outbound MT5 devices
  */
 export const GetMt5OutboundDeviceStatusResponse = zod.object({
+  "selectedDeviceId": zod.string().nullish(),
   "devices": zod.array(zod.object({
   "deviceId": zod.string(),
   "status": zod.enum(['paired', 'revoked']),
@@ -479,8 +480,45 @@ export const GetMt5OutboundDeviceStatusResponse = zod.object({
   "checkedAt": zod.coerce.date().optional(),
   "capabilities": zod.array(zod.string()),
   "missingCapabilities": zod.array(zod.string())
-}).optional()
+}).optional(),
+  "displayName": zod.string().nullish()
 }))
+})
+
+
+/**
+ * @summary Manually select the owner's common DEMO execution PC without starting any strategy
+ */
+export const selectMt5ExecutionDeviceBodyDeviceIdMax = 64;
+
+
+
+export const SelectMt5ExecutionDeviceBody = zod.object({
+  "deviceId": zod.string().min(1).max(selectMt5ExecutionDeviceBodyDeviceIdMax)
+})
+
+export const SelectMt5ExecutionDeviceResponse = zod.object({
+  "selectedDeviceId": zod.string()
+})
+
+
+/**
+ * @summary Give an owned bridge a recognizable name
+ */
+export const renameMt5DeviceBodyDeviceIdMax = 64;
+
+export const renameMt5DeviceBodyDisplayNameMax = 60;
+
+
+
+export const RenameMt5DeviceBody = zod.object({
+  "deviceId": zod.string().min(1).max(renameMt5DeviceBodyDeviceIdMax),
+  "displayName": zod.string().min(1).max(renameMt5DeviceBodyDisplayNameMax)
+})
+
+export const RenameMt5DeviceResponse = zod.object({
+  "deviceId": zod.string(),
+  "displayName": zod.string()
 })
 
 

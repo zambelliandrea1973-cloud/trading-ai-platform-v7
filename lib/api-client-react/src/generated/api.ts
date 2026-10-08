@@ -39,6 +39,10 @@ import type {
   HealthStatus,
   Market,
   Mt5BridgeHeartbeat,
+  Mt5DeviceNameInput,
+  Mt5DeviceNameResult,
+  Mt5ExecutionSelectionInput,
+  Mt5ExecutionSelectionResult,
   Mt5OutboundDeviceInput,
   Mt5OutboundDeviceStatusList,
   Mt5OutboundEnrollInput,
@@ -1332,6 +1336,148 @@ export function useGetMt5OutboundDeviceStatus<TData = Awaited<ReturnType<typeof 
 
 
 
+
+export const getSelectMt5ExecutionDeviceUrl = () => {
+
+
+
+
+  return `/api/broker/mt5/outbound/execution-device`
+}
+
+/**
+ * @summary Manually select the owner's common DEMO execution PC without starting any strategy
+ */
+export const selectMt5ExecutionDevice = async (mt5ExecutionSelectionInput: Mt5ExecutionSelectionInput, options?: Parameters<typeof customFetch>[1]): Promise<Mt5ExecutionSelectionResult> => {
+
+  return customFetch<Mt5ExecutionSelectionResult>(getSelectMt5ExecutionDeviceUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(mt5ExecutionSelectionInput)
+  }
+);}
+
+
+
+
+
+export const getSelectMt5ExecutionDeviceMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof selectMt5ExecutionDevice>>, TError,{data: BodyType<Mt5ExecutionSelectionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof selectMt5ExecutionDevice>>, TError,{data: BodyType<Mt5ExecutionSelectionInput>}, TContext> => {
+
+const mutationKey = ['selectMt5ExecutionDevice'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof selectMt5ExecutionDevice>>, {data: BodyType<Mt5ExecutionSelectionInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  selectMt5ExecutionDevice(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SelectMt5ExecutionDeviceMutationResult = NonNullable<Awaited<ReturnType<typeof selectMt5ExecutionDevice>>>
+    export type SelectMt5ExecutionDeviceMutationBody = BodyType<Mt5ExecutionSelectionInput>
+    export type SelectMt5ExecutionDeviceMutationError = ErrorType<void>
+
+    /**
+ * @summary Manually select the owner's common DEMO execution PC without starting any strategy
+ */
+export const useSelectMt5ExecutionDevice = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof selectMt5ExecutionDevice>>, TError,{data: BodyType<Mt5ExecutionSelectionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof selectMt5ExecutionDevice>>,
+        TError,
+        {data: BodyType<Mt5ExecutionSelectionInput>},
+        TContext
+      > => {
+      return useMutation(getSelectMt5ExecutionDeviceMutationOptions(options));
+    }
+
+export const getRenameMt5DeviceUrl = () => {
+
+
+
+
+  return `/api/broker/mt5/outbound/device-name`
+}
+
+/**
+ * @summary Give an owned bridge a recognizable name
+ */
+export const renameMt5Device = async (mt5DeviceNameInput: Mt5DeviceNameInput, options?: Parameters<typeof customFetch>[1]): Promise<Mt5DeviceNameResult> => {
+
+  return customFetch<Mt5DeviceNameResult>(getRenameMt5DeviceUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(mt5DeviceNameInput)
+  }
+);}
+
+
+
+
+
+export const getRenameMt5DeviceMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof renameMt5Device>>, TError,{data: BodyType<Mt5DeviceNameInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof renameMt5Device>>, TError,{data: BodyType<Mt5DeviceNameInput>}, TContext> => {
+
+const mutationKey = ['renameMt5Device'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof renameMt5Device>>, {data: BodyType<Mt5DeviceNameInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  renameMt5Device(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RenameMt5DeviceMutationResult = NonNullable<Awaited<ReturnType<typeof renameMt5Device>>>
+    export type RenameMt5DeviceMutationBody = BodyType<Mt5DeviceNameInput>
+    export type RenameMt5DeviceMutationError = ErrorType<void>
+
+    /**
+ * @summary Give an owned bridge a recognizable name
+ */
+export const useRenameMt5Device = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof renameMt5Device>>, TError,{data: BodyType<Mt5DeviceNameInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof renameMt5Device>>,
+        TError,
+        {data: BodyType<Mt5DeviceNameInput>},
+        TContext
+      > => {
+      return useMutation(getRenameMt5DeviceMutationOptions(options));
+    }
 
 export const getEnrollMt5OutboundDeviceUrl = () => {
 

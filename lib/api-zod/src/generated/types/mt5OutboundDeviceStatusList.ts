@@ -8,5 +8,7 @@
 import type { Mt5OutboundDeviceStatus } from './mt5OutboundDeviceStatus';
 
 export interface Mt5OutboundDeviceStatusList {
+  /** @nullable */
+  selectedDeviceId?: string | null;
   devices: Mt5OutboundDeviceStatus[];
 }

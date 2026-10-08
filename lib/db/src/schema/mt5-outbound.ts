@@ -23,6 +23,14 @@ export const mt5OutboundDevicesTable = pgTable("mt5_outbound_devices", {
   pairedAt: timestamp("paired_at", { withTimezone: true }).notNull().defaultNow(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   lastAccountId: text("last_account_id"),
+  displayName: text("display_name"),
+});
+
+export const mt5ExecutionSelectionsTable = pgTable("mt5_execution_selections", {
+  userId: text("user_id").primaryKey(),
+  deviceId: text("device_id").notNull()
+    .references(() => mt5OutboundDevicesTable.id),
+  selectedAt: timestamp("selected_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const mt5ReadVerificationsTable = pgTable("mt5_read_verifications", {
