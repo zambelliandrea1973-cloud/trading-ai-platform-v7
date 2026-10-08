@@ -1,9 +1,10 @@
-import { ArrowRightLeft, BarChart3, Cpu, History, LayoutDashboard, LineChart, LogOut, Newspaper, Radar, Settings, ShieldCheck, SlidersHorizontal, ToggleLeft, WalletCards, X } from 'lucide-react';
+import { ArrowRightLeft, BarChart3, Cpu, History, LayoutDashboard, LineChart, LogOut, Menu, Newspaper, Radar, Settings, ShieldCheck, SlidersHorizontal, ToggleLeft, WalletCards, X } from 'lucide-react';
 import { useClerk, useUser } from '@clerk/react';
 import { Link, useLocation } from 'wouter';
-import { type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useI18n, type Locale } from '@/lib/i18n';
 import { AppLogo } from '@/components/app-logo';
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
 const navGroups = [
   { key: 'observe', items: [
@@ -36,6 +37,8 @@ function Logo() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  useEffect(() => { setMobileMenuOpen(false); }, [location]);
   const { locale, setLocale, t } = useI18n();
   const { user } = useUser();
   const { signOut } = useClerk();
@@ -72,7 +75,31 @@ export function Shell({ children }: { children: ReactNode }) {
       {children}
     </main>
     <nav className="mobile-nav fixed bottom-0 left-0 right-0 z-10 hidden items-center justify-around border-t border-border bg-sidebar/95 p-2 backdrop-blur" aria-label="Mobile navigation">
-      {[navGroups[0].items[0], navGroups[0].items[2], navGroups[1].items[0], navGroups[2].items[0], navGroups[2].items[3]].map((item) => { const Icon = item.icon; const label = navLabel(item); return <Link key={item.href} href={item.href} className={`flex flex-col items-center gap-1 px-3 py-1.5 text-[9px] no-underline ${location === item.href ? 'text-primary' : 'text-muted-foreground'}`} data-testid={`link-mobile-${item.key}`}><Icon size={17} /><span>{label.split(' ')[0]}</span></Link>; })}
+      {[navGroups[0].items[0], navGroups[0].items[2], navGroups[1].items[0], navGroups[2].items[0]].map((item) => { const Icon = item.icon; const label = navLabel(item); return <Link key={item.href} href={item.href} className={`flex min-h-11 min-w-11 flex-col items-center gap-1 px-2 py-1.5 text-[9px] no-underline ${location === item.href ? 'text-primary' : 'text-muted-foreground'}`} data-testid={`link-mobile-${item.key}`}><Icon size={17} /><span>{label.split(' ')[0]}</span></Link>; })}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetTrigger asChild>
+          <button type="button" className="flex min-h-11 min-w-11 flex-col items-center gap-1 px-2 py-1.5 text-[9px] text-muted-foreground" data-testid="button-mobile-menu" aria-label={t('shell.allPages')}>
+            <Menu size={17} /><span>{t('shell.menu')}</span>
+          </button>
+        </SheetTrigger>
+        <SheetContent side="left" className="flex h-[100dvh] flex-col gap-0 overflow-y-auto bg-sidebar pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <SheetTitle className="display mb-1 text-lg">{t('shell.menu')}</SheetTitle>
+          <SheetDescription className="mb-5 text-xs">{t('shell.allPages')}</SheetDescription>
+          <nav className="space-y-5" aria-label={t('shell.allPages')}>
+            {navGroups.map(group => <div key={group.key}>
+              <p className="eyebrow mb-2 px-3">{t(`nav.${group.key}` as Parameters<typeof t>[0])}</p>
+              <div className="space-y-1">{group.items.map(item => {
+                const Icon = item.icon;
+                const active = item.href === '/' ? location === '/' : location.startsWith(item.href);
+                return <Link key={item.href} href={item.href} onClick={() => setMobileMenuOpen(false)} aria-current={active ? 'page' : undefined} data-testid={`link-mobile-menu-${item.key}`} className={`flex min-h-11 items-center gap-3 rounded-md px-3 py-2.5 text-sm font-semibold no-underline ${active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground'}`}>
+                  <Icon size={18} /><span>{navLabel(item)}</span>
+                </Link>;
+              })}</div>
+            </div>)}
+          </nav>
+          <button type="button" onClick={() => signOut({ redirectUrl: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' })} className="mt-5 flex min-h-11 items-center gap-3 rounded-md border border-border px-3 text-sm text-muted-foreground" data-testid="button-mobile-sign-out"><LogOut size={18} />{t('shell.signOut')}</button>
+        </SheetContent>
+      </Sheet>
     </nav>
   </div>;
 }
