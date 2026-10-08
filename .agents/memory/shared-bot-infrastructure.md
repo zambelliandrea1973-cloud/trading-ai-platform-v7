@@ -20,3 +20,9 @@ The user stated: “Vorrei usare una vps gratuita se possibile”.
 **Why:** The user prefers a free VPS where feasible.
 
 **How to apply:** Verify actual Windows and bridge compatibility, expiry, eligibility and ancillary charges before recommending a free offer. Do not treat a trial or broker subsidy as unconditional permanent free hosting.
+
+For continuous local operation, prefer preparing the desktop rather than relying on the laptop.
+
+**Why:** The user stated: “il fisso al lavoro posso lasciarlo in stanby sempre ...il portatile no”.
+
+**How to apply:** Explain that screen-off operation is compatible with the bridge, but Windows standby/suspension is not. Do not assume “standby” means the desktop will remain awake, online and running MT5 and the bridge.
