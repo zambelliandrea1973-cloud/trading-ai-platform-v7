@@ -41,9 +41,9 @@ The connection must retain its configuration across PC shutdowns and reconnect a
 
 For Axi MT5 DEMO credential recovery, prefer viewing existing account details in the current client portal before proposing a password reset.
 
-**Why:** A reset can disrupt the already-connected PC. Axi's official DEMO login guide, checked on 2026-10-08, says the current portal exposes the account number, password and server; the legacy portal and LIVE-account emails must not be assumed to describe that DEMO.
+**Why:** A reset can disrupt the already-connected PC. Axi's official DEMO login guide, checked on 2026-10-08, describes account-number/password/server lookup, but the user's actual MT5 DEMO dialog showed only account number, server and platform downloads. Documentation is not proof that this tenant exposes the password. Legacy-portal details and LIVE-account emails must not be assumed to describe that DEMO.
 
-**How to apply:** Check the current Axi guide and use https://my.axi.com/ for read-only account-detail lookup. Let the user handle credentials locally, without sharing emails or passwords in chat. Reference: https://help.axi.com/en-US/axiv2--axicorp-prod/article/AJ8nDQz7-how-do-i-log-into-my-demo-account
+**How to apply:** Check the current Axi guide and use https://my.axi.com/ for read-only account-detail lookup, verifying the actual visible controls before promising password recovery without a reset. Let the user handle credentials locally, without sharing emails or passwords in chat. Reference: https://help.axi.com/en-US/axiv2--axicorp-prod/article/AJ8nDQz7-how-do-i-log-into-my-demo-account
 
 The stable bridge must support changing networks, providers and public IP addresses without requiring reconfiguration.
 
