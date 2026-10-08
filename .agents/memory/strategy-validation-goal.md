@@ -25,3 +25,16 @@ or fabricated portfolio numbers with a running trial. Report actual recorded
 activity and blockers. Preserve the separate Axi DEMO-order requirement
 documented in the integration boundary, keep LIVE disabled, and later compare
 the two strategies using recorded performance rather than guide claims.
+
+## Diagnostic DEMO tests
+
+Forced DEMO operations used to test broker communication must not accumulate
+experience or contribute to BERTO's learning.
+
+**Why:** The user approved a diagnostic operation but explicitly required that
+it “non faccia da cumulo esperienza del cervello berto”.
+
+**How to apply:** Keep diagnostic activity identifiable and separate from
+strategy-generated activity throughout recording and any experience or learning
+inputs. Broker confirmation of a diagnostic trade proves connectivity and
+execution, not the validity of a BERTO trading signal.
