@@ -39,6 +39,12 @@ The connection must retain its configuration across PC shutdowns and reconnect a
 
 **How to apply:** Prefer a persistent configuration and automatic reconnect. Explain that stable configuration does not make an offline PC available. Distinguish software verification from actual Windows installation and native broker verification.
 
+For Axi MT5 DEMO credential recovery, prefer viewing existing account details in the current client portal before proposing a password reset.
+
+**Why:** A reset can disrupt the already-connected PC. Axi's official DEMO login guide, checked on 2026-10-08, says the current portal exposes the account number, password and server; the legacy portal and LIVE-account emails must not be assumed to describe that DEMO.
+
+**How to apply:** Check the current Axi guide and use https://my.axi.com/ for read-only account-detail lookup. Let the user handle credentials locally, without sharing emails or passwords in chat. Reference: https://help.axi.com/en-US/axiv2--axicorp-prod/article/AJ8nDQz7-how-do-i-log-into-my-demo-account
+
 The stable bridge must support changing networks, providers and public IP addresses without requiring reconfiguration.
 
 **Why:** The user explicitly raised using different connections at home and work.
