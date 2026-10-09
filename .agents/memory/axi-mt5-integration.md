@@ -81,11 +81,11 @@ Axi server time follows New York's daylight-saving calendar: UTC+2 in New York s
 
 **How to apply:** Keep canonical market instants in UTC and display Axi and Italian clocks separately. Correct only the known legacy Axi time basis; explicitly UTC-native data must never be converted twice. Reject ambiguous/nonexistent broker wall times and future/unclosed M1 bars rather than guessing. A change in display zone does not authorize shifting BERTO's Italian session rules, enabling orders, or treating OHLC as executable evidence.
 
-During remote Windows setup, establish the launcher's actual location on the current PC rather than presenting a path inferred from earlier screenshots as exact.
+During remote Windows setup, verify both the bridge folder and the running MT5 executable's actual location on the current PC. Neither an earlier screenshot nor a proposed default path proves the installation location.
 
-**Why:** Reusing an older screenshot's absolute path led to a missing-path error in a later Windows session. Archive layout alone does not establish where the user extracted it.
+**Why:** Reusing an older screenshot's absolute path led to a missing-path error in a later Windows session. The work PC's MT5 was also installed under user AppData/Roaming rather than the bridge's proposed Program Files path. A missing executable path is not evidence of a wrong account or password.
 
-**How to apply:** Confirm the current extracted folder and adjacent Python files before launch. If a path is needed, obtain it from the current Explorer address bar; do not assume a Windows profile or reuse the legacy bridge package.
+**How to apply:** Confirm the current extracted folder and adjacent Python files before launch. For MT5, locate the executable of the actual running terminal before configuring its path. Obtain full paths from the current Explorer window; do not assume a Windows profile, infer them from display-name breadcrumbs, or reinstall MT5 merely because a proposed default is absent.
 
 An account-ID mismatch during hidden console entry does not by itself establish that Python is reading the wrong MT5 session.
 
