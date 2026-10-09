@@ -19,6 +19,7 @@ export interface OutboundPairingRecord {
   pairingCodeHash: string;
   expiresAt: Date;
   consumedAt: Date | null;
+  displayName?: string | null;
 }
 
 export interface OutboundDeviceRecord extends OutboundDeviceStatus {
@@ -39,6 +40,7 @@ export interface Mt5OutboundStore {
     pairingCodeHash: string,
     expiresAt: Date,
     now: Date,
+    displayName?: string | null,
   ): Promise<boolean>;
   listDevices(clerkUserId: string): Promise<OutboundDeviceStatus[]>;
   enrollDevice(
@@ -93,7 +95,13 @@ export class Mt5OutboundService {
       new Promise((resolve) => setTimeout(resolve, ms)),
   ) {}
 
-  async createPairing(clerkUserId: string): Promise<OutboundPairing> {
+  async createPairing(clerkUserId: string, displayName?: string): Promise<OutboundPairing> {
+    if (displayName !== undefined && (
+      typeof displayName !== "string" || !displayName.trim() ||
+      displayName.length > 60 || /[\u0000-\u001f\u007f]/.test(displayName)
+    )) {
+      throw new OutboundRequestError("PC name must contain 1–60 characters without control characters.", 400);
+    }
     const pairingCode = newSecret();
     const expiresAt = new Date(this.now().getTime() + PAIRING_TTL_MS);
     const created = await this.store.createPairing(
@@ -101,6 +109,7 @@ export class Mt5OutboundService {
       hashSecret(pairingCode),
       expiresAt,
       this.now(),
+      displayName?.trim() ?? null,
     );
     if (!created) {
       throw new OutboundRequestError("A live pairing code already exists.", 429);

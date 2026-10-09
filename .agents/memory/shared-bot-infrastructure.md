@@ -21,6 +21,12 @@ Keep both PCs associated, with a manual execution-PC choice from the platform; d
 
 **How to apply:** One execution PC per account. Selection must not enable any strategy or authorize LIVE. Require confirmed pause and broker reconciliation before switching; do not silently migrate open positions or unresolved commands. Future native bot engines must participate in these same handoff protections before being enabled; shared connectivity alone is not permission to trade.
 
+Use recognizable PC names as the primary identity, requested during association. Technical alphanumeric IDs belong in secondary details. The selected master and the manual switch must be immediately understandable.
+
+**Why:** The user requested “una interfaccia più leggibile ... non codici alfanumerici e basta” and names such as “pc casa pc lavoro... portatile”, knowing which master trades and being able to switch when needed.
+
+**How to apply:** Preserve names across restarts and allow existing devices to be renamed without re-pairing. Do not guess home/work labels for unnamed devices. Clearly distinguish selected master, online connection, strategy authorization and actual trading activity.
+
 The user suggested: “Eventualmente si dà l'accesso con un pulsante switch ai programmi singolarmente man mano che vengono sviluppati e inseriti nel programma di confronto strategie”.
 
 **Why:** The user wants individual activation as programs are developed and added to the strategy comparison.

@@ -33,23 +33,24 @@ class MemoryOutboundStore implements Mt5OutboundStore {
     hash: string;
     expiresAt: Date;
     consumedAt: Date | null;
+    displayName?: string | null;
   }>();
   readonly devices = new Map<string, OutboundDeviceRecord>();
   readonly commands = new Map<string, OutboundCommandRecord>();
   private nextCommand = 0;
 
-  async createPairing(owner: string, hash: string, expiresAt: Date, now: Date) {
+  async createPairing(owner: string, hash: string, expiresAt: Date, now: Date, displayName?: string | null) {
     const old = this.pairings.get(owner);
     if (old && old.consumedAt === null && old.expiresAt > now) return false;
-    this.pairings.set(owner, { owner, hash, expiresAt, consumedAt: null });
+    this.pairings.set(owner, { owner, hash, expiresAt, consumedAt: null, displayName });
     return true;
   }
 
   async listDevices(owner: string): Promise<OutboundDeviceStatus[]> {
     return [...this.devices.values()]
       .filter((device) => device.clerkUserId === owner)
-      .map(({ deviceId, status, pairedAt, lastSeenAt, lastAccountId }) => ({
-        deviceId, status, pairedAt, lastSeenAt, lastAccountId,
+      .map(({ deviceId, status, pairedAt, lastSeenAt, lastAccountId, displayName }) => ({
+        deviceId, status, pairedAt, lastSeenAt, lastAccountId, displayName,
       }));
   }
 
@@ -72,6 +73,7 @@ class MemoryOutboundStore implements Mt5OutboundStore {
       pairedAt: device.pairedAt,
       lastSeenAt: null,
       lastAccountId: null,
+      displayName: pairing.displayName,
     };
     this.devices.set(enrolled.deviceId, enrolled);
     return enrolled;
@@ -168,6 +170,34 @@ class MemoryOutboundStore implements Mt5OutboundStore {
 function fixedTimeService(store: MemoryOutboundStore, now: () => Date) {
   return new Mt5OutboundService(store, now, async () => {});
 }
+
+test("a recognizable name belongs to its pairing and survives device enrollment and listing", async () => {
+  const store = new MemoryOutboundStore();
+  const service = new Mt5OutboundService(store, () => initialTime);
+  const home = await service.createPairing("owner-a", " Portatile casa ");
+  const homeDevice = await service.enroll(home.pairingCode);
+  const work = await service.createPairing("owner-a", "PC lavoro");
+  const workDevice = await service.enroll(work.pairingCode);
+  assert.equal((await store.getDevice(homeDevice.deviceId))?.displayName, "Portatile casa");
+  assert.equal((await store.getDevice(workDevice.deviceId))?.displayName, "PC lavoro");
+  assert.deepEqual((await service.listDevices("owner-a")).map(d => d.displayName), ["Portatile casa", "PC lavoro"]);
+  assert.equal((await store.getDevice(homeDevice.deviceId))?.status, "paired");
+  assert.equal((await service.listDevices("other-owner")).length, 0);
+});
+
+test("invalid PC names never create or replace an active pairing", async () => {
+  const store = new MemoryOutboundStore();
+  const service = new Mt5OutboundService(store, () => initialTime);
+  for (const name of ["", "   ", "a".repeat(61), "PC\nlavoro", "PC\u0000casa"]) {
+    await assert.rejects(service.createPairing("owner-a", name), (error: unknown) =>
+      error instanceof OutboundRequestError && error.statusCode === 400);
+  }
+  assert.equal(store.pairings.size, 0);
+  const valid = await service.createPairing("owner-a", "PC lavoro");
+  await assert.rejects(service.createPairing("owner-a", "   "));
+  const enrolled = await service.enroll(valid.pairingCode);
+  assert.equal((await store.getDevice(enrolled.deviceId))?.displayName, "PC lavoro");
+});
 
 test("pairing is owner-scoped, single-use, and never persists plaintext codes", async () => {
   const store = new MemoryOutboundStore();

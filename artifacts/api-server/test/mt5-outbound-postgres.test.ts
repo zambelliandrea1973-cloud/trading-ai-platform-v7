@@ -21,7 +21,7 @@ test("PostgreSQL enrollment and queue persist across independent service instanc
   const restarted = new Mt5OutboundService(new PostgresMt5OutboundStore());
   let deviceId: string | undefined;
   try {
-    const pairing = await first.createPairing(owner);
+    const pairing = await first.createPairing(owner, " PC lavoro ");
     await assert.rejects(() => first.createPairing(owner));
     const enrollmentAttempts = await Promise.allSettled([
       first.enroll(pairing.pairingCode), restarted.enroll(pairing.pairingCode),
@@ -33,6 +33,8 @@ test("PostgreSQL enrollment and queue persist across independent service instanc
     if (enrollment.status !== "fulfilled") throw new Error("Enrollment failed.");
     deviceId = enrollment.value.deviceId;
     await restarted.authenticateDevice(deviceId, enrollment.value.token);
+    assert.equal((await restarted.authenticateDevice(deviceId, enrollment.value.token)).displayName, "PC lavoro");
+    assert.equal((await restarted.listDevices(owner))[0]?.displayName, "PC lavoro");
     await assert.rejects(() => restarted.authenticateDevice(deviceId!, "wrong-token"));
     assert.equal((await restarted.listDevices(owner)).length, 1);
     assert.equal((await restarted.listDevices(`other-${owner}`)).length, 0);

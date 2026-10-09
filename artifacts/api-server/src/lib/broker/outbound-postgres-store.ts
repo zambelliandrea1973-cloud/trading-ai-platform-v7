@@ -22,13 +22,14 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
     pairingCodeHash: string,
     expiresAt: Date,
     now: Date,
+    displayName: string | null = null,
   ): Promise<boolean> {
     const [created] = await db
       .insert(mt5OutboundPairingsTable)
-      .values({ clerkUserId, pairingCodeHash, expiresAt, createdAt: now })
+      .values({ clerkUserId, pairingCodeHash, expiresAt, displayName, createdAt: now })
       .onConflictDoUpdate({
         target: mt5OutboundPairingsTable.clerkUserId,
-        set: { pairingCodeHash, expiresAt, consumedAt: null, createdAt: now },
+        set: { pairingCodeHash, expiresAt, displayName, consumedAt: null, createdAt: now },
         setWhere: or(
           lte(mt5OutboundPairingsTable.expiresAt, now),
           isNotNull(mt5OutboundPairingsTable.consumedAt),
@@ -80,7 +81,10 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
             gt(mt5OutboundPairingsTable.expiresAt, now),
           ),
         )
-        .returning({ clerkUserId: mt5OutboundPairingsTable.clerkUserId });
+        .returning({
+          clerkUserId: mt5OutboundPairingsTable.clerkUserId,
+          displayName: mt5OutboundPairingsTable.displayName,
+        });
       if (!pairing) return undefined;
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${pairing.clerkUserId}), 868450)`);
       // Pairing another PC must not silently stop or switch the legacy sole PC.
@@ -102,6 +106,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
           tokenHash: device.tokenHash,
           status: "paired",
           pairedAt: device.pairedAt,
+          displayName: pairing.displayName,
         })
         .returning();
       if (!created) return undefined;
@@ -333,6 +338,7 @@ function toDeviceRecord(device: typeof mt5OutboundDevicesTable.$inferSelect): Ou
     pairedAt: device.pairedAt,
     lastSeenAt: device.lastSeenAt,
     lastAccountId: device.lastAccountId,
+    displayName: device.displayName,
   };
 }
 

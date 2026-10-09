@@ -744,6 +744,15 @@ export interface Mt5ReadVerificationResult {
   report: Mt5ReadVerificationReport | null;
 }
 
+export interface Mt5PairingInput {
+  /**
+     * Recognizable name assigned atomically to the PC when it consumes this pairing code.
+     * @minLength 1
+     * @maxLength 60
+     */
+  displayName?: string;
+}
+
 export interface Mt5OutboundPairing {
   pairingCode: string;
   expiresAt: string;

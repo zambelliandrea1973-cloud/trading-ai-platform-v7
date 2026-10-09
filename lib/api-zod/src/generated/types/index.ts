@@ -74,6 +74,7 @@ export * from './mt5OutboundPairing';
 export * from './mt5OutboundPollResult';
 export * from './mt5OutboundResultAck';
 export * from './mt5OutboundResultInput';
+export * from './mt5PairingInput';
 export * from './mt5ReadVerificationReport';
 export * from './mt5ReadVerificationReportReason';
 export * from './mt5ReadVerificationResult';

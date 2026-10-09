@@ -401,6 +401,14 @@ export const SubmitMt5HeartbeatResponse = zod.void()
  * Requires an authenticated user session. A user may have at most one unconsumed, unexpired pairing code.
  * @summary Create a one-time MT5 outbound-device pairing code
  */
+export const createMt5OutboundPairingBodyDisplayNameMax = 60;
+
+
+
+export const CreateMt5OutboundPairingBody = zod.object({
+  "displayName": zod.string().min(1).max(createMt5OutboundPairingBodyDisplayNameMax).optional().describe('Recognizable name assigned atomically to the PC when it consumes this pairing code.')
+})
+
 export const CreateMt5OutboundPairingResponse = zod.object({
   "pairingCode": zod.string(),
   "expiresAt": zod.coerce.date()

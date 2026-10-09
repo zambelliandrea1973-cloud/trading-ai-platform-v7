@@ -2,6 +2,7 @@ import { getAuth } from "@clerk/express";
 import { Router, type IRouter, type Request, type Response } from "express";
 import {
   CreateMt5OutboundPairingResponse,
+  CreateMt5OutboundPairingBody,
   EnrollMt5OutboundDeviceBody,
   EnrollMt5OutboundDeviceResponse,
   GetMt5OutboundDeviceStatusResponse,
@@ -47,16 +48,13 @@ export function createMt5OutboundRouter(
       res.status(401).json({ error: "Authentication required." });
       return;
     }
-    if (req.body != null && (
-      typeof req.body !== "object" ||
-      Array.isArray(req.body) ||
-      Object.keys(req.body).length !== 0
-    )) {
-      res.status(400).json({ error: "Pairing request body must be empty." });
+    const parsed = CreateMt5OutboundPairingBody.strict().safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: "PC name must contain 1–60 characters." });
       return;
     }
     try {
-      const pairing = await service.createPairing(userId);
+      const pairing = await service.createPairing(userId, parsed.data.displayName);
       res.status(201).json(CreateMt5OutboundPairingResponse.parse({
         pairingCode: pairing.pairingCode,
         expiresAt: pairing.expiresAt.toISOString(),

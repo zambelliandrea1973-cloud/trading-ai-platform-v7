@@ -244,6 +244,11 @@ paths:
       tags: [broker]
       summary: Create a one-time MT5 outbound-device pairing code
       description: Requires an authenticated user session. A user may have at most one unconsumed, unexpired pairing code.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mt5PairingInput" }
       responses:
         "201":
           description: Pairing code shown once to its owner
@@ -1120,6 +1125,15 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/Mt5ReadVerificationReport" }
             - { type: "null" }
+    Mt5PairingInput:
+      type: object
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Recognizable name assigned atomically to the PC when it consumes this pairing code.
     Mt5OutboundPairing:
       type: object
       additionalProperties: false

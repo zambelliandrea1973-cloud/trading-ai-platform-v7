@@ -10,6 +10,7 @@ import {
 export const mt5OutboundPairingsTable = pgTable("mt5_outbound_pairings", {
   clerkUserId: text("clerk_user_id").primaryKey(),
   pairingCodeHash: text("pairing_code_hash").notNull().unique(),
+  displayName: text("display_name"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   consumedAt: timestamp("consumed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
