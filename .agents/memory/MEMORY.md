@@ -24,3 +24,4 @@
 - [App brand identity](app-brand-identity.md) — use the creator's bull/chart artwork with B&Z lettering; the earlier unlettered mark was withdrawn.
 - [API contract publication](api-contract-publication.md) — persisted proof can be correct while stale response schemas silently strip it; verify the owner-facing HTTP response.
 - [MT5 Market Watch readiness](mt5-market-watch-readiness.md) — an inventoried symbol may provide no ticks until enabled in Market Watch; missing quotes are not proof of broken pairing.
+- [Comunicazione dell’interfaccia](interface-communication.md) — spiegazioni dietro pulsanti Info cliccabili e messaggi coerenti, distinguendo simulazione ed esecuzione DEMO Axi.
