@@ -12,8 +12,10 @@ import {
   TrendingUp,
   WalletCards,
 } from "lucide-react";
+import { Link } from "wouter";
 import { BertoOperationalPanel } from "@/components/berto-operational-panel";
-import { BertoDemoExecutionPanel } from "@/components/berto-demo-execution-panel";
+import { InfoButton } from "@/components/info-button";
+import { useI18n } from "@/lib/i18n";
 import { Badge, Notice, PageHeader, SectionLabel } from "@/components/common";
 
 type Metrics = {
@@ -410,7 +412,7 @@ function StrategyCard({
       </p>
       <div className="mb-4 rounded-md border border-border bg-secondary/25 p-3" aria-live="polite" data-testid={`status-demo-strategy-${strategyId}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="eyebrow">Stato DEMO</p>
+          <p className="eyebrow">Stato simulazione interna</p>
           <Badge tone={demoStatus?.state === "READY" ? "positive" : "amber"}>
             {demoStatusLoading ? "CARICAMENTO" : demoStatus?.state ?? "NON DISPONIBILE"}
           </Badge>
@@ -457,6 +459,7 @@ function StrategyCard({
 }
 
 export function StrategyComparisonPage() {
+  const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
@@ -696,9 +699,9 @@ export function StrategyComparisonPage() {
   return (
     <div className="content-wrap">
       <PageHeader
-        eyebrow="STRATEGY COMPARISON LAB / DEMO"
-        title="5 Cervelli vs Berto"
-        subtitle="Stato indipendente per ciascuna strategia. Le metriche sono mostrate solo quando restituite dal registro del confronto."
+        eyebrow={t("lab.eyebrow")}
+        title={t("lab.title")}
+        subtitle={t("lab.sub")}
         action={
           <button
             onClick={() => { void load(); void loadDemoStatus(); void loadEntitlements(); }}
@@ -731,15 +734,21 @@ export function StrategyComparisonPage() {
       )}
       {demoStatusError && <div className="my-4"><Notice tone="negative"><span>{demoStatusError}</span></Notice></div>}
       {entitlementsError && <div className="my-4"><Notice tone="negative"><span>{entitlementsError}</span></Notice></div>}
-      <Notice tone="teal">
-        <span>
-          <strong>Modalità DEMO.</strong> LIVE è disabilitato per entrambe le strategie.
-          Lo stato DEMO non conferma la generazione di operazioni virtuali: i risultati compaiono solo quando restituiti dal registro.
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3" data-testid="banner-laboratory">
+        <span className="flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground"><Badge tone="amber">{t("lab.title")}</Badge>{t("lab.banner")}</span>
+        <span className="flex flex-wrap items-center gap-2">
+          <InfoButton title={t("lab.infoTitle")} testId="button-info-laboratory"><p>{t("lab.info")}</p></InfoButton>
+          <Link href="/axi-demo" className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-foreground no-underline hover:border-primary/50" data-testid="link-lab-to-axi">{t("lab.toAxi")}</Link>
         </span>
-      </Notice>
-      {demoStatus && <div className="mt-3" data-testid="status-demo-broker"><Notice tone="teal"><span>Broker {demoStatus.broker.connected ? "connesso" : "non connesso"} · Modalità {demoStatus.mode} · LIVE disabilitato.</span></Notice></div>}
-      <BertoOperationalPanel />
-      <BertoDemoExecutionPanel />
+      </div>
+      <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="lab-tools">
+        <span className="eyebrow">{t("lab.tools")}</span>
+        <InfoButton title={t("lab.tools")} testId="button-info-lab-tools"><p>{t("lab.toolsInfo")}</p></InfoButton>
+        <Link href="/simulator" className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground no-underline hover:text-foreground" data-testid="link-lab-simulator">{t("lab.toolSim")}</Link>
+        <Link href="/backtest" className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground no-underline hover:text-foreground" data-testid="link-lab-backtest">{t("lab.toolBacktest")}</Link>
+        <Link href="/strategy-control" className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground no-underline hover:text-foreground" data-testid="link-lab-control">{t("lab.toolControl")}</Link>
+      </div>
+      <BertoOperationalPanel mode="laboratory" />
       <DemoCyclePanel status={demoStatus} loading={demoStatusLoading} />
       {snapshot && access && (!access.FIVE_BRAINS_STRATEGY || !access.BERTO_GOLDEN_SETUP) && <div className="mt-3"><Notice tone="amber"><span>Permessi DEMO parziali: sono mostrate solo le strategie autorizzate. I dettagli delle altre strategie sono omessi.</span></Notice></div>}
       {snapshot?.access.BERTO_GOLDEN_SETUP && snapshot.measurementAudit && (

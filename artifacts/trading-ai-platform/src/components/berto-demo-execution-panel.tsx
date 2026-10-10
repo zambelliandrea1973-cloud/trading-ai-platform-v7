@@ -8,7 +8,8 @@ import {
   useGetBertoDemoExecution,
 } from "@workspace/api-client-react";
 import type { BertoDemoStatus } from "@workspace/api-client-react";
-import { Badge, Notice, SectionLabel } from "@/components/common";
+import { Badge, SectionLabel } from "@/components/common";
+import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 
 const TERMINAL = ["CLOSED", "CANCELLED", "REJECTED", "EXPIRED"];
@@ -89,9 +90,7 @@ export function BertoDemoExecutionPanel() {
 
   return (
     <section className="my-5 panel p-5 md:p-6" aria-labelledby="bde-title" data-testid="panel-berto-demo-execution">
-      <SectionLabel aside={<Badge tone="amber">DEMO AXI</Badge>}><span id="bde-title">{t("bde.title")}</span></SectionLabel>
-      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{t("bde.sub")}</p>
-      <div className="mt-3"><Notice tone="teal"><span>{t("bde.live")}</span></Notice></div>
+      <SectionLabel aside={<span className="flex items-center gap-2"><Badge tone="amber">DEMO AXI</Badge><InfoButton title={t("bde.title")} testId="button-info-bde"><p>{t("bde.sub")}</p><p>{t("bde.live")}</p><p>{t("bde.stopHelp")}</p></InfoButton></span>}><span id="bde-title">{t("bde.title")}</span></SectionLabel>
 
       {!user?.id && <p className="mt-4 rounded-md bg-secondary/25 p-3 text-xs text-muted-foreground" data-testid="status-bde-signin">{t("bde.signin")}</p>}
       {user?.id && q.isLoading && <div className="mt-4" aria-busy="true" data-testid="status-bde-loading"><p className="text-xs text-muted-foreground">{t("bde.loading")}</p><div className="skeleton mt-2 h-20" /></div>}
@@ -121,7 +120,6 @@ export function BertoDemoExecutionPanel() {
             <button type="button" disabled={!canStart || consent} onClick={() => setConsent(true)} data-testid="button-bde-start" className="rounded-md bg-primary px-4 py-2 text-xs font-bold text-primary-foreground disabled:opacity-40">{ctl.isPending && ctl.variables?.data.action === "start" ? t("bde.starting") : t("bde.start")}</button>
             <button type="button" disabled={!canStop} onClick={() => run("stop")} data-testid="button-bde-stop" className="rounded-md border border-destructive/50 px-4 py-2 text-xs font-semibold text-foreground disabled:opacity-40">{ctl.isPending && ctl.variables?.data.action === "stop" ? t("bde.stopping") : t("bde.stop")}</button>
           </div>
-          <p className="text-[11px] leading-relaxed text-muted-foreground" data-testid="text-bde-stop-help">{t("bde.stopHelp")}</p>
 
           {consent && (
             <div className="rounded-md border border-primary/40 bg-primary/10 p-3" role="alertdialog" aria-labelledby="bde-consent-t" data-testid="dialog-bde-consent">

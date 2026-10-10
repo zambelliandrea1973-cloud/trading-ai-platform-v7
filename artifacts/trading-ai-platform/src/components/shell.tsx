@@ -1,8 +1,9 @@
-import { ArrowRightLeft, BarChart3, Cpu, History, LayoutDashboard, LineChart, LogOut, Menu, Newspaper, Radar, Settings, ShieldCheck, SlidersHorizontal, ToggleLeft, WalletCards, X } from 'lucide-react';
+import { BarChart3, FlaskConical, Landmark, Cpu, History, LayoutDashboard, LineChart, LogOut, Menu, Newspaper, Radar, Settings, ShieldCheck, SlidersHorizontal, ToggleLeft, WalletCards, X } from 'lucide-react';
 import { useClerk, useUser } from '@clerk/react';
 import { Link, useLocation } from 'wouter';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useI18n, type Locale } from '@/lib/i18n';
+import { InfoButton } from '@/components/info-button';
 import { AppLogo } from '@/components/app-logo';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
@@ -15,23 +16,36 @@ const navGroups = [
   ]},
   { key: 'decide', items: [
     { href: '/portfolio', key: 'portfolio', icon: WalletCards },
-    { href: '/simulator', key: 'simulator', icon: SlidersHorizontal },
-    { href: '/strategies', key: 'strategies', label: 'Confronto strategie', icon: ArrowRightLeft },
     { href: '/history', key: 'history', icon: History },
+  ]},
+  { key: 'execution', items: [
+    { href: '/axi-demo', key: 'axiDemo', icon: Landmark },
+  ]},
+  { key: 'laboratory', items: [
+    { href: '/laboratory', key: 'laboratory', icon: FlaskConical },
+    { href: '/simulator', key: 'simulator', icon: SlidersHorizontal },
+    { href: '/backtest', key: 'backtest', icon: BarChart3 },
   ]},
   { key: 'control', items: [
     { href: '/risk', key: 'risk', icon: ShieldCheck },
     { href: '/strategy-control', key: 'strategyControl', label: 'Modalità operative', icon: ToggleLeft },
-    { href: '/backtest', key: 'backtest', icon: BarChart3 },
     { href: '/system', key: 'system', icon: Cpu },
     { href: '/settings', key: 'settings', icon: Settings },
   ]},
 ];
 
+type Section = 'axi' | 'lab' | 'neutral';
+function sectionOf(location: string): Section {
+  if (location.startsWith('/axi-demo')) return 'axi';
+  if (['/laboratory', '/simulator', '/backtest', '/strategy-control'].some((p) => location.startsWith(p))) return 'lab';
+  return 'neutral';
+}
+
 function Logo() {
+  const { t } = useI18n();
   return <Link href="/" className="flex items-center gap-3 no-underline" data-testid="link-brand">
     <AppLogo className="h-10 w-10 rounded-lg shadow-sm" />
-    <span className="leading-tight"><span className="block display text-[15px] font-bold tracking-tight text-foreground">VECTOR / AI</span><span className="mono text-[9px] uppercase tracking-[.2em] text-muted-foreground">paper cockpit</span></span>
+    <span className="leading-tight"><span className="block display text-[15px] font-bold tracking-tight text-foreground">VECTOR / AI</span><span className="mono text-[9px] uppercase tracking-[.2em] text-muted-foreground">{t('shell.tagline')}</span></span>
   </Link>;
 }
 
@@ -40,6 +54,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   useEffect(() => { setMobileMenuOpen(false); }, [location]);
   const { locale, setLocale, t } = useI18n();
+  const section = sectionOf(location);
   const { user } = useUser();
   const { signOut } = useClerk();
   const displayName = user?.firstName || user?.username || user?.primaryEmailAddress?.emailAddress?.split('@')[0] || t('shell.analyst');
@@ -61,28 +76,24 @@ export function Shell({ children }: { children: ReactNode }) {
           })}</div>
         </div>)}
       </nav>
-      <div className="mt-10 rounded-lg border border-primary/20 bg-primary/5 p-3">
-        <div className="mb-2 flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-accent shadow-[0_0_0_3px_hsl(var(--accent)/.15)]" /><span className="mono text-[10px] uppercase tracking-wider text-accent">{t('shell.paperMode')}</span></div>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">{t('shell.noRealOrders')}</p>
-      </div>
       <div className="mt-auto hidden border-t border-sidebar-border pt-5 md:block"><div className="flex items-center gap-2.5"><div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary mono text-xs text-primary">{initials}</div><div className="min-w-0"><p className="truncate text-xs font-semibold text-foreground">{displayName}</p><p className="mono text-[10px] text-muted-foreground">{t('shell.signedInAs')} · {t('shell.beginner')}</p></div></div><button type="button" onClick={() => signOut({ redirectUrl: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' })} className="mt-4 inline-flex w-full items-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground transition hover:border-destructive/40 hover:text-destructive" data-testid="button-sign-out"><LogOut size={14} />{t('shell.signOut')}</button></div>
     </aside>
     <main className="main-canvas">
       <header className="flex h-[68px] items-center justify-between border-b border-border px-5 md:px-9">
-        <div className="flex items-center gap-2"><AppLogo className="mr-1 h-9 w-9 rounded-lg md:hidden" /><span className="h-1.5 w-1.5 rounded-full bg-accent" /><span className="hidden mono text-[10px] uppercase tracking-[.16em] text-muted-foreground sm:inline">{t('shell.marketData')}</span><span className="hidden text-border sm:inline">/</span><span className="mono text-[10px] text-muted-foreground">{t('shell.delayed')}</span></div>
-        <div className="flex items-center gap-3"><span className="hidden rounded-full border border-accent/25 bg-accent/5 px-3 py-1.5 mono text-[10px] text-accent sm:inline-flex">{t('shell.paperOnly')}</span><div className="flex rounded-md border border-border p-0.5" role="group" aria-label={t('language.label')}><button onClick={() => setLocale('it')} className={`px-2 py-1 mono text-[10px] ${locale === 'it' ? 'rounded bg-primary text-primary-foreground' : 'text-muted-foreground'}`} aria-pressed={locale === 'it'}>IT</button><button onClick={() => setLocale('en')} className={`px-2 py-1 mono text-[10px] ${locale === 'en' ? 'rounded bg-primary text-primary-foreground' : 'text-muted-foreground'}`} aria-pressed={locale === 'en'}>EN</button></div><button className="rounded-md p-2 text-muted-foreground hover:bg-secondary hover:text-foreground" data-testid="button-dismiss-alert" onClick={() => undefined} aria-label={t('shell.dismiss')}><X size={16} /></button></div>
+        <div className="flex min-w-0 items-center gap-2"><AppLogo className="mr-1 h-9 w-9 rounded-lg md:hidden" />{section !== 'neutral' && <><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" /><span className="truncate mono text-[10px] uppercase tracking-[.12em] text-foreground" data-testid="text-shell-section">{t(section === 'lab' ? 'shell.labBadge' : 'shell.axiBadge')}</span><InfoButton title={t(section === 'lab' ? 'shell.labInfoTitle' : 'shell.axiInfoTitle')} testId="button-info-shell"><p>{t(section === 'lab' ? 'shell.labInfo' : 'shell.axiInfo')}</p></InfoButton></>}</div>
+        <div className="flex items-center gap-3"><div className="flex rounded-md border border-border p-0.5" role="group" aria-label={t('language.label')}><button onClick={() => setLocale('it')} className={`px-2 py-1 mono text-[10px] ${locale === 'it' ? 'rounded bg-primary text-primary-foreground' : 'text-muted-foreground'}`} aria-pressed={locale === 'it'}>IT</button><button onClick={() => setLocale('en')} className={`px-2 py-1 mono text-[10px] ${locale === 'en' ? 'rounded bg-primary text-primary-foreground' : 'text-muted-foreground'}`} aria-pressed={locale === 'en'}>EN</button></div><button className="rounded-md p-2 text-muted-foreground hover:bg-secondary hover:text-foreground" data-testid="button-dismiss-alert" onClick={() => undefined} aria-label={t('shell.dismiss')}><X size={16} /></button></div>
       </header>
       {children}
     </main>
     <nav className="mobile-nav fixed bottom-0 left-0 right-0 z-10 hidden items-center justify-around border-t border-border bg-sidebar/95 p-2 backdrop-blur" aria-label="Mobile navigation">
-      {[navGroups[0].items[0], navGroups[0].items[2], navGroups[1].items[0], navGroups[2].items[0]].map((item) => { const Icon = item.icon; const label = navLabel(item); return <Link key={item.href} href={item.href} className={`flex min-h-11 min-w-11 flex-col items-center gap-1 px-2 py-1.5 text-[9px] no-underline ${location === item.href ? 'text-primary' : 'text-muted-foreground'}`} data-testid={`link-mobile-${item.key}`}><Icon size={17} /><span>{label.split(' ')[0]}</span></Link>; })}
+      {[navGroups[0].items[0], navGroups[2].items[0], navGroups[3].items[0], navGroups[4].items[0]].map((item) => { const Icon = item.icon; const label = navLabel(item); return <Link key={item.href} href={item.href} className={`flex min-h-11 min-w-11 flex-col items-center gap-1 px-2 py-1.5 text-[9px] no-underline ${location === item.href ? 'text-primary' : 'text-muted-foreground'}`} data-testid={`link-mobile-${item.key}`}><Icon size={17} /><span>{label}</span></Link>; })}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <SheetTrigger asChild>
           <button type="button" className="flex min-h-11 min-w-11 flex-col items-center gap-1 px-2 py-1.5 text-[9px] text-muted-foreground" data-testid="button-mobile-menu" aria-label={t('shell.allPages')}>
             <Menu size={17} /><span>{t('shell.menu')}</span>
           </button>
         </SheetTrigger>
-        <SheetContent side="left" className="flex h-[100dvh] flex-col gap-0 overflow-y-auto bg-sidebar pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <SheetContent side="left" className="flex h-[100dvh] flex-col gap-0 overflow-y-auto bg-sidebar pb-[max(1.5rem,env(safe-area-inset-bottom))] data-[state=open]:animate-none data-[state=closed]:animate-none">
           <SheetTitle className="display mb-1 text-lg">{t('shell.menu')}</SheetTitle>
           <SheetDescription className="mb-5 text-xs">{t('shell.allPages')}</SheetDescription>
           <nav className="space-y-5" aria-label={t('shell.allPages')}>

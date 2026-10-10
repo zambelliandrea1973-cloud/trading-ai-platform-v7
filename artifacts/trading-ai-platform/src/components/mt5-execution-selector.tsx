@@ -8,6 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, Monitor } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { Badge, Notice } from './common';
+import { InfoButton } from './info-button';
 
 export function isDeviceOnline(device: Mt5OutboundDeviceStatus, now = Date.now()) {
   return device.status === 'paired' && !!device.lastSeenAt && now - Date.parse(device.lastSeenAt) < 30_000;
@@ -145,7 +146,7 @@ function MasterSummary({ devices, selectedDeviceId }: { devices: Mt5OutboundDevi
     <div className="mt-3 border-t border-border pt-3 text-xs" data-testid="mt5-berto-state">
       <span className="font-semibold">{t('mt5Execution.bertoStatus')}: </span>
       {berto.isError || !s ? t('mt5Execution.bertoUnknown') : <>{t(active ? 'mt5Execution.bertoActive' : 'mt5Execution.bertoInactive')} <span className="mono text-[10px] text-muted-foreground">({s.phase})</span></>}
-      <p className="mt-1 text-muted-foreground">{t('mt5Execution.bertoNote')}</p>
+      <InfoButton className="ml-2 align-middle" title={t('mt5Execution.bertoStatus')} testId="button-info-mt5-berto-note"><p>{t('mt5Execution.bertoNote')}</p></InfoButton>
     </div>
   </div>;
 }
@@ -160,10 +161,9 @@ export function Mt5ExecutionSelector({ devices, selectedDeviceId, onSaved }: {
   const row = (d: Mt5OutboundDeviceStatus) => <DeviceChoice key={`${user?.id}:${d.deviceId}`} device={d}
     selected={selectedDeviceId === d.deviceId} onSaved={onSaved} />;
   return <div className="space-y-4" data-testid="mt5-execution-selector">
-    <h3 className="text-sm font-semibold">{t('mt5Execution.title')}</h3>
-    <p className="text-xs leading-relaxed text-muted-foreground">{t('mt5Execution.description')}</p>
+    <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{t('mt5Execution.title')}</h3>
+      <InfoButton title={t('mt5Execution.title')} testId="button-info-mt5-selector"><p>{t('mt5Execution.description')}</p><p>{t('mt5Execution.safety')}</p></InfoButton></div>
     <MasterSummary devices={devices} selectedDeviceId={selectedDeviceId} />
-    <Notice>{t('mt5Execution.safety')}</Notice>
     {!selectedDeviceId && devices.length > 1 && <Notice tone="negative">{t('mt5Execution.choose')}</Notice>}
     {selected && row(selected)}
     {others.length > 0 && <p className="pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t('mt5Execution.otherPcs')}</p>}

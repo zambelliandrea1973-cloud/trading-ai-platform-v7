@@ -6,7 +6,8 @@ import {
   useSaveBertoSettings,
 } from "@workspace/api-client-react";
 import type { BertoSettingsInput, OperationalReadinessItem } from "@workspace/api-client-react";
-import { Badge, Notice, SectionLabel } from "@/components/common";
+import { Badge, SectionLabel } from "@/components/common";
+import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 import { useBertoExecutionLock } from "@/components/berto-demo-execution-panel";
 
@@ -62,7 +63,8 @@ function ReadinessList({ items, title, empty, id }: { items: OperationalReadines
   );
 }
 
-export function BertoOperationalPanel() {
+export function BertoOperationalPanel({ mode = "native" }: { mode?: "native" | "laboratory" }) {
+  const lab = mode === "laboratory";
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const loc = locale === "en" ? "en-GB" : "it-IT";
@@ -118,13 +120,8 @@ export function BertoOperationalPanel() {
   const fmt = (v: string | null) => (v ? new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Rome" }).format(new Date(v)) : null);
 
   return (
-    <section className="my-5 panel p-5 md:p-6" aria-labelledby="bop-title" data-testid="panel-berto-operational">
-      <SectionLabel aside={<Badge tone="amber">DEMO</Badge>}><span id="bop-title">{t("bop.title")}</span></SectionLabel>
-      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{t("bop.sub")}</p>
-      <div className="mt-3 grid gap-2 md:grid-cols-2">
-        <Notice tone="teal"><span>{t("bop.flags")}</span></Notice>
-        <Notice tone="amber"><span>{t("bop.notVerified")}</span></Notice>
-      </div>
+    <section className="my-5 panel p-5 md:p-6" aria-labelledby="bop-title" data-testid={lab ? "panel-berto-validation-lab" : "panel-berto-operational"}>
+      <SectionLabel aside={<span className="flex items-center gap-2"><Badge tone="amber">{lab ? "SIM" : "DEMO"}</Badge><InfoButton title={lab ? t("bop.labTitle") : t("bop.title")} testId={lab ? "button-info-bop-lab" : "button-info-bop"}>{lab ? <p>{t("bop.labInfo")}</p> : <><p>{t("bop.sub")}</p><p>{t("bop.flags")}</p></>}<p>{t("bop.notVerified")}</p><p>{t("bop.trialNote")} {t("bop.months")}.</p></InfoButton></span>}><span id="bop-title">{lab ? t("bop.labTitle") : t("bop.title")}</span></SectionLabel>
 
       {q.isLoading && <div className="mt-4 space-y-2" data-testid="status-bop-loading" aria-busy="true"><p className="text-xs text-muted-foreground">{t("bop.loading")}</p><div className="skeleton h-24" /></div>}
       {q.isError && (
@@ -135,8 +132,8 @@ export function BertoOperationalPanel() {
       )}
 
       {status && draft && (
-        <div className="mt-5 grid gap-5 xl:grid-cols-[1.3fr_1fr]">
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }} aria-label={t("bop.settings")}>
+        <div className={lab ? "mt-5 grid gap-5" : "mt-5 grid gap-5 xl:grid-cols-[1.3fr_1fr]"}>
+          {!lab && <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }} aria-label={t("bop.settings")}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="eyebrow">{t("bop.settings")}</h3>
               <span className="text-[11px] text-muted-foreground" data-testid="text-bop-updated">
@@ -145,22 +142,20 @@ export function BertoOperationalPanel() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {fields.map((f) => (
-                <label key={f.key} className="block rounded-md border border-border bg-secondary/25 p-3">
-                  <span className="text-xs font-semibold text-foreground">{t(`bop.${f.key}`)}</span>
-                  <input type="number" inputMode="decimal" step={f.step} min={0} value={draft[f.key]} disabled={locked}
+                <div key={f.key} className="block rounded-md border border-border bg-secondary/25 p-3">
+                  <div className="flex items-center justify-between gap-2"><label htmlFor={`bop-f-${f.key}`} className="text-xs font-semibold text-foreground">{t(`bop.${f.key}`)}</label><InfoButton title={t(`bop.${f.key}`)} testId={`button-info-bop-field-${f.key}`}><p>{t(`bop.${f.key}H` as "bop.riskPercentH")}</p></InfoButton></div>
+                  <input id={`bop-f-${f.key}`} type="number" inputMode="decimal" step={f.step} min={0} value={draft[f.key]} disabled={locked}
                     onChange={(e) => edit(f.key, e.target.value)} data-testid={`input-bop-${f.key}`}
                     className="mono mt-2 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground disabled:opacity-50" />
-                  <span className="mt-2 block text-[11px] leading-relaxed text-muted-foreground">{t(`bop.${f.key}H` as "bop.riskPercentH")}</span>
-                </label>
+                </div>
               ))}
-              <label className="block rounded-md border border-border bg-secondary/25 p-3">
-                <span className="text-xs font-semibold text-foreground">{t("bop.dataSource")}</span>
-                <select value={draft.dataSource} disabled={locked} onChange={(e) => edit("dataSource", e.target.value)} data-testid="select-bop-dataSource"
+              <div className="block rounded-md border border-border bg-secondary/25 p-3">
+                <div className="flex items-center justify-between gap-2"><label htmlFor="bop-f-dataSource" className="text-xs font-semibold text-foreground">{t("bop.dataSource")}</label><InfoButton title={t("bop.dataSource")} testId="button-info-bop-field-dataSource"><p>{t("bop.dataSourceH")}</p></InfoButton></div>
+                <select id="bop-f-dataSource" value={draft.dataSource} disabled={locked} onChange={(e) => edit("dataSource", e.target.value)} data-testid="select-bop-dataSource"
                   className="mono mt-2 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground disabled:opacity-50">
                   {sources.map((s) => <option key={s} value={s}>{s.replace("_", " ")}</option>)}
                 </select>
-                <span className="mt-2 block text-[11px] leading-relaxed text-muted-foreground">{t("bop.dataSourceH")}</span>
-              </label>
+              </div>
             </div>
             {execLocked && <p className="text-xs text-amber" role="status" data-testid="text-bop-exec-locked">{t("bde.locked")}</p>}
             {problems.length > 0 && <p className="text-xs text-destructive" role="alert" data-testid="text-bop-invalid">{t("bop.invalid")}{problems.join(", ")}</p>}
@@ -171,10 +166,10 @@ export function BertoOperationalPanel() {
               <button type="button" disabled={!dirty || save.isPending} onClick={reset} data-testid="button-bop-reset"
                 className="rounded-md border border-border px-4 py-2 text-xs font-semibold text-foreground disabled:opacity-40">{t("bop.discard")}</button>
             </div>
-          </form>
+          </form>}
 
           <div className="space-y-4">
-            <div className="rounded-md border border-border bg-secondary/25 p-3" data-testid="panel-bop-session">
+            {!lab && <div className="rounded-md border border-border bg-secondary/25 p-3" data-testid="panel-bop-session">
               <div className="flex items-center justify-between"><h3 className="eyebrow">{t("bop.session")}</h3><Badge tone="amber">{status.session.kind.replace("_", " ")}</Badge></div>
               <p className="mono mt-2 text-[11px] text-muted-foreground">{status.session.date}</p>
               {([["open", status.session.openAt], ["exit", status.session.forcedExitAt]] as const).map(([k, iso]) => (
@@ -184,24 +179,23 @@ export function BertoOperationalPanel() {
                   <p className="mt-1"><span className="eyebrow mr-2">{t("bop.ny")}</span><Clock iso={iso} zone="America/New_York" locale={loc} na={na} ahead={t("bop.countdown")} passed={t("bop.passed")} /></p>
                 </div>
               ))}
-            </div>
-            <div className="rounded-md border border-border bg-secondary/25 p-3" data-testid="panel-bop-trial">
+            </div>}
+            {lab && <div className="rounded-md border border-border bg-secondary/25 p-3" data-testid="panel-bop-trial">
               <div className="flex items-center justify-between"><h3 className="eyebrow">{t("bop.trial")}</h3>
                 <Badge tone={status.trial.durationSatisfied ? "positive" : "amber"}>{status.trial.durationSatisfied ? t("bop.durOk") : t("bop.durNo")}</Badge></div>
-              <p className="mt-2 text-[11px] text-muted-foreground">{t("bop.trialNote")} {t("bop.months")}.</p>
               <dl className="mt-2 space-y-1 text-xs">
                 <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{t("bop.started")}</dt><dd className="mono text-foreground">{fmt(status.trial.startedAt) ?? t("bop.notStarted")}</dd></div>
                 <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{t("bop.review")}</dt><dd className="mono text-foreground">{fmt(status.trial.earliestReviewAt) ?? na}</dd></div>
                 <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{t("bop.trades")}</dt><dd className="mono text-foreground" data-testid="text-bop-trades">{status.trial.verifiedClosedTrades}</dd></div>
               </dl>
               <p className="mt-2 text-[11px] text-muted-foreground">{t("bop.liveAuth")}</p>
-            </div>
+            </div>}
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2 xl:col-span-2">
+          {lab && <div className="grid gap-4 md:grid-cols-2 xl:col-span-2">
             <ReadinessList id="list-bop-berto" title={t("bop.berto")} items={status.readiness} empty={t("bop.empty")} />
             <ReadinessList id="list-bop-five" title={t("bop.five")} items={status.fiveBrainsReadiness} empty={t("bop.empty")} />
-          </div>
+          </div>}
         </div>
       )}
     </section>

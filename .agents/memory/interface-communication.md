@@ -8,3 +8,9 @@ description: Richiesta dell’utente di una comunicazione coerente con spiegazio
 **Why:** L’utente ha richiesto questa impostazione dopo aver visto sul cellulare messaggi di simulazione e broker non connesso insieme all’esecuzione nativa BERTO DEMO attiva.
 
 **How to apply:** Nelle revisioni dell’interfaccia distinguere lo stato operativo dalle spiegazioni; rendere queste ultime consultabili su richiesta tramite Info, senza confondere simulazione interna ed esecuzione DEMO Axi.
+
+La simulazione del programma deve stare in una pagina separata e identificata, non confondibile con DEMO Axi. La pagina Axi deve mantenere DEMO e la futura scelta LIVE nello stesso posto e con lo stesso layout.
+
+**Why:** L’utente ha richiesto esplicitamente la separazione della simulazione e un passaggio rapido nello stesso posto quando sarà verificata l’efficacia della logica.
+
+**How to apply:** Tenere separati registri simulati e risultati del broker. Preparare la scelta DEMO/LIVE senza far credere che LIVE sia già disponibile; preservare la distinta verifica e autorizzazione all’esecuzione reale.
