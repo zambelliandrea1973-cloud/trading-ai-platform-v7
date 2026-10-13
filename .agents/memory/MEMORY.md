@@ -25,3 +25,4 @@
 - [API contract publication](api-contract-publication.md) — persisted proof can be correct while stale response schemas silently strip it; verify the owner-facing HTTP response.
 - [MT5 Market Watch readiness](mt5-market-watch-readiness.md) — an inventoried symbol may provide no ticks until enabled in Market Watch; missing quotes are not proof of broken pairing.
 - [Comunicazione dell’interfaccia](interface-communication.md) — spiegazioni dietro pulsanti Info cliccabili e messaggi coerenti, distinguendo simulazione ed esecuzione DEMO Axi.
+- [BERTO quote freshness](berto-quote-freshness.md) — migliorare il recupero dei prezzi senza alzare il limite di cinque secondi né ripetere invii dall'esito incerto.
