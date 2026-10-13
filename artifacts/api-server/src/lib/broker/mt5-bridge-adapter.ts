@@ -421,7 +421,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     } else {
       from = requireUtcDate(request.from, "from");
       to = requireUtcDate(request.to, "to");
-      if (Date.parse(from) >= Date.parse(to)) {
+      if (Date.parse(from) > Date.parse(to)) {
         throw new BrokerProtocolError("from must be earlier than to.");
       }
     }
@@ -445,6 +445,11 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
       (this.bridgeTimestampBasis === "AXI_SERVER_EPOCH" ||
         (this.bridgeTimestampBasis === undefined &&
           ["1.0.0", "1.1.0"].includes(this.bridgeVersion ?? "")));
+    // A single closed M1 candle is an inclusive one-bar range. Only the
+    // verified Axi count reader supports this; keep other wire contracts intact.
+    if (from && to && from === to && !legacyAxiTime) {
+      throw new BrokerProtocolError("from must be earlier than to.");
+    }
     let transportCount = count;
     if (legacyAxiTime && from && to) {
       // The legacy Python range reader compares raw server time with UTC.

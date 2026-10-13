@@ -8,7 +8,7 @@ import { Mt5OutboundService } from "./broker/outbound-store";
 import { encodeBertoCommand, type BertoCommand } from "./broker/berto-command";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { BERTO_QUOTE_RETRY_SECONDS, BertoStaleQuoteError, createBertoQuoteRecovery,
-  hasBertoExecutionExposure, type NativeExecutableQuote } from "./berto-quote-recovery";
+  bertoLastClosedCandleAt, hasBertoExecutionExposure, type NativeExecutableQuote } from "./berto-quote-recovery";
 import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
 import { BertoExpectedWait, cycleStatePatch } from "./berto-demo-review";
@@ -207,13 +207,17 @@ export async function runBertoCycle(run: Run, lease: string) {
     if (now.getTime() < Date.parse(current.openAt!)) {
       throw new BertoExpectedWait("WAIT_SESSION", "In attesa dell'apertura NYSE.");
     }
-    const lastClosed = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000).toISOString();
-    if (lastClosed < current.openAt!) {
+    const wallLastClosed = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000).toISOString();
+    if (wallLastClosed < current.openAt!) {
       throw new BertoExpectedWait("WAIT_FIRST_CANDLE", "In attesa della prima candela M1 chiusa.");
     }
     const refreshed = await requireFreshQuote(native);
     if (refreshed !== native) await reconcile(run, refreshed);
     native = refreshed;
+    const lastClosed = bertoLastClosedCandleAt(native.quote, Date.now());
+    if (lastClosed < current.openAt!) {
+      throw new BertoExpectedWait("WAIT_FIRST_CANDLE", "In attesa della prima candela M1 chiusa anche sul terminale MT5.");
+    }
     const broker = adapter(run.deviceId);
     const bars = await broker.getNativeCandles({ accountId: run.accountId, symbol: "US500", timeframe: "M1",
       from: current.openAt!, to: lastClosed });

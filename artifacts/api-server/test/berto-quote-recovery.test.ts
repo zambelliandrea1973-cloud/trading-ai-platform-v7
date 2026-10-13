@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { axiOffsetMs } from "../src/lib/broker/axi-time";
 import { BERTO_MAX_QUOTE_AGE_MS, BERTO_QUOTE_RETRY_SECONDS, BertoStaleQuoteError,
-  bertoQuoteAgeMs, createBertoQuoteRecovery, hasBertoExecutionExposure } from "../src/lib/berto-quote-recovery";
+  bertoQuoteAgeMs, bertoLastClosedCandleAt, createBertoQuoteRecovery, hasBertoExecutionExposure } from "../src/lib/berto-quote-recovery";
 
 const start = Date.parse("2026-10-13T16:00:00.730Z");
 function snapshot(now: number, age: number, milliseconds = true) {
@@ -37,6 +37,22 @@ test("legacy ticks remain supported with conservative second precision in both A
   for (const now of [Date.parse("2026-10-13T16:00:00Z"), Date.parse("2026-01-13T16:00:00Z")]) {
     assert.equal(bertoQuoteAgeMs(snapshot(now, 4000, false).quote, now), 4000);
   }
+});
+
+test("minute rollover waits for a verified tick to close the MT5 forming candle", () => {
+  const now = Date.parse("2026-10-13T16:54:01.382Z");
+  const native = { bid: 7797.41, ask: 7797.7, time: 1791921238, time_msc: 1791921238686 };
+  assert.equal(bertoQuoteAgeMs(native, now), 2696);
+  assert.equal(bertoLastClosedCandleAt(native, now), "2026-10-13T16:52:00.000Z");
+  // After the new minute has a fresh tick, the previously forming bar is read,
+  // not skipped permanently or substituted with an invented candle.
+  assert.equal(bertoLastClosedCandleAt(snapshot(now, 0).quote, now), "2026-10-13T16:53:00.000Z");
+});
+
+test("closed-candle clock still refuses stale ticks and cannot advance on future-clock tolerance", () => {
+  assert.throws(() => bertoLastClosedCandleAt(snapshot(start, 5001).quote, start), BertoStaleQuoteError);
+  const now = Date.parse("2026-10-13T16:59:59.500Z");
+  assert.equal(bertoLastClosedCandleAt(snapshot(now, -900).quote, now), "2026-10-13T16:58:00.000Z");
 });
 
 test("fresh quotes require no extra reads, sleeps or changes to their recorded clock", async () => {

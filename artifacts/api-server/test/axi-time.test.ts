@@ -137,3 +137,24 @@ test("legacy M1 UTC ranges use bounded native count reads, not the broken Window
   await assert.rejects(adapter.getNativeCandles({ accountId: "test-account", symbol: "US500",
     timeframe: "M1", from: "2025-01-01T10:00:00.000Z", to: "2025-01-01T10:02:00.000Z" }), /bounded/);
 });
+
+test("verified Axi range reader supports the first single closed opening candle", async () => {
+  const { adapter } = terminal(new Date("2026-10-06T10:04:37.645Z"));
+  const candles = await adapter.getNativeCandles({ accountId: "test-account", symbol: "US500",
+    timeframe: "M1", from: "2026-10-06T10:03:00.000Z", to: "2026-10-06T10:03:00.000Z" });
+  assert.equal(candles.length, 1);
+  assert.equal(candles[0]?.timestamp, "2026-10-06T10:03:00.000Z");
+  const canonical = terminal(new Date("2026-10-06T10:04:37.645Z"), true, false, "1.1.0", "UTC");
+  await assert.rejects(canonical.adapter.getNativeCandles({ accountId: "test-account", symbol: "US500",
+    timeframe: "M1", from: "2026-10-06T10:03:00.000Z", to: "2026-10-06T10:03:00.000Z" }),
+    /from must be earlier/);
+});
+
+test("a missing final native candle remains a blocking coverage error", async () => {
+  // At this minute rollover the terminal's last closed candle is 10:02;
+  // requesting 10:03 must never return partial history as complete.
+  const { adapter } = terminal(new Date("2026-10-06T10:04:01.382Z"));
+  await assert.rejects(adapter.getNativeCandles({ accountId: "test-account", symbol: "US500",
+    timeframe: "M1", from: "2026-10-06T10:00:00.000Z", to: "2026-10-06T10:03:00.000Z" }),
+    /does not prove both UTC range boundaries/);
+});

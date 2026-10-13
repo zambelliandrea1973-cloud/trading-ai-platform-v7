@@ -34,6 +34,15 @@ export function bertoQuoteAgeMs(quote: NativeExecutableQuote, nowMs: number): nu
   return age;
 }
 
+/** MT5 closes bar zero only when a tick opens the next minute. */
+export function bertoLastClosedCandleAt(quote: NativeExecutableQuote, nowMs: number): string {
+  const age = bertoQuoteAgeMs(quote, nowMs);
+  if (age > BERTO_MAX_QUOTE_AGE_MS) throw new BertoStaleQuoteError(age, 0);
+  // Even the tolerated future-clock skew cannot close a candle early.
+  const verifiedClock = Math.min(nowMs, nowMs - age);
+  return new Date(Math.floor(verifiedClock / 60_000) * 60_000 - 60_000).toISOString();
+}
+
 /**
  * One shared budget per cycle, including the final pre-entry check.
  * Only read operations are retried; execution commands must never be retried here.
