@@ -23,6 +23,7 @@ import type {
   AccountSnapshot,
   AssetAnalysis,
   BertoDemoControlInput,
+  BertoDemoReview,
   BertoDemoStatus,
   BertoSettingsInput,
   BridgeProtocolFailureResponse,
@@ -1994,6 +1995,77 @@ export const useControlBertoDemoExecution = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getControlBertoDemoExecutionMutationOptions(options));
+    }
+
+export const getReviewBertoDemoSessionUrl = () => {
+
+
+
+
+  return `/api/strategy-demo/berto-execution/review`
+}
+
+/**
+ * @summary Compare the saved BERTO plan with native MT5 M1 history without placing orders
+ */
+export const reviewBertoDemoSession = async ( options?: Parameters<typeof customFetch>[1]): Promise<BertoDemoReview> => {
+
+  return customFetch<BertoDemoReview>(getReviewBertoDemoSessionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReviewBertoDemoSessionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewBertoDemoSession>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewBertoDemoSession>>, TError,void, TContext> => {
+
+const mutationKey = ['reviewBertoDemoSession'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewBertoDemoSession>>, void> = () => {
+
+
+          return  reviewBertoDemoSession(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviewBertoDemoSessionMutationResult = NonNullable<Awaited<ReturnType<typeof reviewBertoDemoSession>>>
+
+    export type ReviewBertoDemoSessionMutationError = ErrorType<void>
+
+    /**
+ * @summary Compare the saved BERTO plan with native MT5 M1 history without placing orders
+ */
+export const useReviewBertoDemoSession = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewBertoDemoSession>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reviewBertoDemoSession>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getReviewBertoDemoSessionMutationOptions(options));
     }
 
 export const getSaveBertoSettingsUrl = () => {

@@ -1,6 +1,6 @@
 import { and, eq, desc } from "drizzle-orm";
 import { db, bertoDemoRunsTable, bertoDemoOrdersTable } from "@workspace/db";
-import type { BertoDemoStatus, BertoDemoFill } from "@workspace/api-zod";
+import { ReviewBertoDemoSessionResponse, type BertoDemoStatus, type BertoDemoFill } from "@workspace/api-zod";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
 
 export function projectNativeFill(value: Record<string, unknown>): BertoDemoFill {
@@ -37,7 +37,8 @@ export async function getBertoDemoReport(userId: string): Promise<BertoDemoStatu
   const rows = await db.select().from(bertoDemoOrdersTable).where(and(eq(bertoDemoOrdersTable.userId, userId),
     run ? eq(bertoDemoOrdersTable.accountId, run.accountId) : undefined))
     .orderBy(desc(bertoDemoOrdersTable.createdAt));
-  const book = (run?.state ?? {}) as { phase?: string; message?: string; currency?: string };
+  const book = (run?.state ?? {}) as { phase?: string; message?: string; currency?: string; sessionReview?: unknown };
+  const review = ReviewBertoDemoSessionResponse.safeParse(book.sessionReview);
   const orders = rows.map(row => {
     const fills = (row.fills as Record<string, unknown>[]).map(projectNativeFill);
     return {
@@ -54,6 +55,6 @@ export async function getBertoDemoReport(userId: string): Promise<BertoDemoStatu
     activatedAt: run?.activatedAt.toISOString() ?? null, lastCycleAt: run?.lastCycleAt?.toISOString() ?? null,
     currency: book.currency ?? null, closedTrades: closed.length,
     netProfit: closed.length ? Number(closed.reduce((sum, order) => sum + order.netProfit!, 0).toFixed(8)) : null,
-    orders,
+    orders, ...(review.success ? { sessionReview: review.data } : {}),
   };
 }

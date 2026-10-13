@@ -28,6 +28,17 @@ the two strategies using recorded performance rather than guide claims.
 
 ## Diagnostic DEMO tests
 
+La compatibilità dei parametri con le direttive deve portare a ordini DEMO quando
+si verificano le condizioni, così da verificare se la logica è vincente o no.
+L'utente considera il programma inutile finché questa verifica non è possibile.
+
+**Why:** L'utente ha ribadito che collegamento e abilitazione, senza la prova
+operativa della logica, non soddisfano l'obiettivo.
+
+**How to apply:** Verificare il percorso completo direttive → dati nativi →
+segnale → ordine → esito. Una rilettura dello storico serve a diagnosticare i
+segnali, non sostituisce ordini ed esiti confermati da Axi DEMO.
+
 Forced DEMO operations used to test broker communication must not accumulate
 experience or contribute to BERTO's learning.
 

@@ -752,7 +752,29 @@ export const GetBertoDemoExecutionResponse = zod.object({
   "fee": zod.number(),
   "at": zod.string()
 }))
+})),
+  "sessionReview": zod.object({
+  "sessionDate": zod.string(),
+  "reviewedAt": zod.string(),
+  "source": zod.enum(['NATIVE_MT5']),
+  "parameterCompatible": zod.boolean(),
+  "parameterErrors": zod.array(zod.string()),
+  "complete": zod.boolean(),
+  "expectedCandles": zod.number(),
+  "receivedCandles": zod.number(),
+  "nativeLow": zod.number().nullable(),
+  "nativeHigh": zod.number().nullable(),
+  "lastNativeCandle": zod.string().nullable(),
+  "direction": zod.string(),
+  "levels": zod.array(zod.object({
+  "price": zod.number(),
+  "runtimeState": zod.string(),
+  "replayState": zod.string(),
+  "firstTouchAt": zod.string().nullable(),
+  "detectedSignal": zod.boolean().nullable(),
+  "discrepancy": zod.boolean().nullable()
 }))
+}).optional()
 })
 
 
@@ -797,6 +819,55 @@ export const ControlBertoDemoExecutionResponse = zod.object({
   "fee": zod.number(),
   "at": zod.string()
 }))
+})),
+  "sessionReview": zod.object({
+  "sessionDate": zod.string(),
+  "reviewedAt": zod.string(),
+  "source": zod.enum(['NATIVE_MT5']),
+  "parameterCompatible": zod.boolean(),
+  "parameterErrors": zod.array(zod.string()),
+  "complete": zod.boolean(),
+  "expectedCandles": zod.number(),
+  "receivedCandles": zod.number(),
+  "nativeLow": zod.number().nullable(),
+  "nativeHigh": zod.number().nullable(),
+  "lastNativeCandle": zod.string().nullable(),
+  "direction": zod.string(),
+  "levels": zod.array(zod.object({
+  "price": zod.number(),
+  "runtimeState": zod.string(),
+  "replayState": zod.string(),
+  "firstTouchAt": zod.string().nullable(),
+  "detectedSignal": zod.boolean().nullable(),
+  "discrepancy": zod.boolean().nullable()
+}))
+}).optional()
+})
+
+
+/**
+ * @summary Compare the saved BERTO plan with native MT5 M1 history without placing orders
+ */
+export const ReviewBertoDemoSessionResponse = zod.object({
+  "sessionDate": zod.string(),
+  "reviewedAt": zod.string(),
+  "source": zod.enum(['NATIVE_MT5']),
+  "parameterCompatible": zod.boolean(),
+  "parameterErrors": zod.array(zod.string()),
+  "complete": zod.boolean(),
+  "expectedCandles": zod.number(),
+  "receivedCandles": zod.number(),
+  "nativeLow": zod.number().nullable(),
+  "nativeHigh": zod.number().nullable(),
+  "lastNativeCandle": zod.string().nullable(),
+  "direction": zod.string(),
+  "levels": zod.array(zod.object({
+  "price": zod.number(),
+  "runtimeState": zod.string(),
+  "replayState": zod.string(),
+  "firstTouchAt": zod.string().nullable(),
+  "detectedSignal": zod.boolean().nullable(),
+  "discrepancy": zod.boolean().nullable()
 }))
 })
 

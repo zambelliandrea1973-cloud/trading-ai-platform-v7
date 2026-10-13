@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { BertoDemoOrder } from './bertoDemoOrder';
+import type { BertoDemoReview } from './bertoDemoReview';
 
 export interface BertoDemoStatus {
   enabled: boolean;
@@ -24,4 +25,5 @@ export interface BertoDemoStatus {
   /** @nullable */
   netProfit: number | null;
   orders: BertoDemoOrder[];
+  sessionReview?: BertoDemoReview;
 }

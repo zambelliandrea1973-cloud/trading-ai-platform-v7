@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import express from "express";
 import test from "node:test";
-import { GetBertoDemoExecutionResponse } from "@workspace/api-zod";
+import { GetBertoDemoExecutionResponse, ReviewBertoDemoSessionResponse } from "@workspace/api-zod";
 import { createBertoDemoRouter } from "../src/routes/berto-demo";
 
 type Dependencies = Parameters<typeof createBertoDemoRouter>[0];
@@ -39,6 +39,32 @@ test("native control denies anonymous and unentitled requests before reads or br
     assert.equal((await fetch(url, post({ action: "start" }))).status, 403);
   });
   assert.equal(touched, 0);
+});
+
+test("native history review is owner-scoped and cannot start or stop execution", async () => {
+  let effects = 0, reads = 0;
+  const review = async (owner: string) => {
+    reads++;
+    assert.equal(owner, "owner");
+    return {
+      sessionDate: "2026-10-12", reviewedAt: "2026-10-13T05:00:00Z", source: "NATIVE_MT5" as const,
+      parameterCompatible: true, parameterErrors: [], complete: false, expectedCandles: 385,
+      receivedCandles: 0, nativeLow: null, nativeHigh: null, lastNativeCandle: null, direction: "SHORT", levels: [],
+    };
+  };
+  for (const authorized of [false, true]) {
+    await withApi({ resolveUser: () => "owner", entitled: async () => authorized,
+      review, start: async () => { effects++; }, stop: async () => { effects++; } }, async url => {
+      const response = await fetch(`${url}/review`, post({ userId: "another", action: "start" }));
+      assert.equal(response.status, authorized ? 200 : 403);
+      if (authorized) assert.equal(ReviewBertoDemoSessionResponse.parse(await response.json()).source, "NATIVE_MT5");
+    });
+  }
+  await withApi({ resolveUser: () => undefined, review }, async url => {
+    assert.equal((await fetch(`${url}/review`, post({}))).status, 401);
+  });
+  assert.equal(reads, 1);
+  assert.equal(effects, 0);
 });
 
 test("owner identity is server-derived and unknown actions cannot enable execution", async () => {

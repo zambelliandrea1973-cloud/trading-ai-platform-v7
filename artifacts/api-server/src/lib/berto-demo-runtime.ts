@@ -9,6 +9,7 @@ import { encodeBertoCommand, type BertoCommand } from "./broker/berto-command";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
+import { BertoExpectedWait, cycleStatePatch } from "./berto-demo-review";
 import { getBertoSettings } from "./bertoSettingsStore";
 import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
 import { resolveNyseSessions } from "./nyseCalendar";
@@ -196,13 +197,17 @@ export async function runBertoCycle(run: Run, lease: string) {
       message: "Nessuna nuova entrata; gli esiti vengono riconciliati con il broker." };
   } else {
     if (calendar.state !== "READY") throw new Error(calendar.reason);
+    const current = calendar.current, previous = calendar.previous;
+    if (now.getTime() < Date.parse(current.openAt!)) {
+      throw new BertoExpectedWait("WAIT_SESSION", "In attesa dell'apertura NYSE.");
+    }
+    const lastClosed = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000).toISOString();
+    if (lastClosed < current.openAt!) {
+      throw new BertoExpectedWait("WAIT_FIRST_CANDLE", "In attesa della prima candela M1 chiusa.");
+    }
     const quoteTime = Date.parse(axiServerTimestampToUtc(new Date(native.quote.time * 1000).toISOString()));
     if (quoteTime > Date.now() + 1000 || Date.now() - quoteTime > 5000) throw new Error("Quotazione eseguibile nativa non recente.");
     const broker = adapter(run.deviceId);
-    const current = calendar.current, previous = calendar.previous;
-    if (now.getTime() < Date.parse(current.openAt!)) throw new Error("In attesa dell'apertura NYSE.");
-    const lastClosed = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000).toISOString();
-    if (lastClosed < current.openAt!) throw new Error("In attesa della prima candela M1 chiusa.");
     const bars = await broker.getNativeCandles({ accountId: run.accountId, symbol: "US500", timeframe: "M1",
       from: current.openAt!, to: lastClosed });
     if (!bars.length || bars[0]!.timestamp !== current.openAt || bars[bars.length - 1]!.timestamp !== lastClosed ||
@@ -305,7 +310,8 @@ export async function runBertoCycle(run: Run, lease: string) {
       book = { ...book, phase: "MONITORING", message: "Dati verificati; monitoraggio BERTO DEMO. Gli ordini sono riportati solo con evidenza broker." };
     }
   }
-  await db.update(runs).set({ state: book, error: null, lastCycleAt: new Date(), leaseUntil: null, leaseOwner: null })
+  await db.update(runs).set({ state: sql`${runs.state} || ${JSON.stringify(cycleStatePatch(book))}::jsonb`,
+    error: null, lastCycleAt: new Date(), leaseUntil: null, leaseOwner: null })
     .where(and(eq(runs.userId, run.userId), eq(runs.leaseOwner, lease)));
 }
 
@@ -324,9 +330,14 @@ export function startBertoDemoScheduler() {
         if (!run) continue;
         try { await runBertoCycle(run, lease); }
         catch (error) {
-          await db.update(runs).set({ error: error instanceof Error ? error.message : "Verifica broker non riuscita.",
-            state: { ...(run.state as Book), phase: "WAIT_DATA" }, lastCycleAt: new Date(),
-            leaseUntil: new Date(Date.now() + BERTO_RULES.reconnectDelaySeconds * 1000), leaseOwner: null })
+          const waiting = error instanceof BertoExpectedWait;
+          const patch = cycleStatePatch({ ...(run.state as Book),
+            phase: waiting ? error.phase : "WAIT_DATA",
+            ...(waiting ? { message: error.message } : {}),
+          });
+          await db.update(runs).set({ error: waiting ? null : error instanceof Error ? error.message : "Verifica broker non riuscita.",
+            state: sql`${runs.state} || ${JSON.stringify(patch)}::jsonb`, lastCycleAt: new Date(),
+            leaseUntil: new Date(Date.now() + (waiting ? 60 : BERTO_RULES.reconnectDelaySeconds) * 1000), leaseOwner: null })
             .where(and(eq(runs.userId, run.userId), eq(runs.leaseOwner, lease)));
         }
       }

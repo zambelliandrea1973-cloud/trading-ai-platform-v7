@@ -129,6 +129,44 @@ export interface BertoDemoOrder {
   fills: BertoDemoFill[];
 }
 
+export type BertoDemoReviewSource = typeof BertoDemoReviewSource[keyof typeof BertoDemoReviewSource];
+
+
+export const BertoDemoReviewSource = {
+  NATIVE_MT5: 'NATIVE_MT5',
+} as const;
+
+export type BertoDemoReviewLevelsItem = {
+  price: number;
+  runtimeState: string;
+  replayState: string;
+  /** @nullable */
+  firstTouchAt: string | null;
+  /** @nullable */
+  detectedSignal: boolean | null;
+  /** @nullable */
+  discrepancy: boolean | null;
+};
+
+export interface BertoDemoReview {
+  sessionDate: string;
+  reviewedAt: string;
+  source: BertoDemoReviewSource;
+  parameterCompatible: boolean;
+  parameterErrors: string[];
+  complete: boolean;
+  expectedCandles: number;
+  receivedCandles: number;
+  /** @nullable */
+  nativeLow: number | null;
+  /** @nullable */
+  nativeHigh: number | null;
+  /** @nullable */
+  lastNativeCandle: string | null;
+  direction: string;
+  levels: BertoDemoReviewLevelsItem[];
+}
+
 export interface BertoDemoStatus {
   enabled: boolean;
   liveEnabled: false;
@@ -146,6 +184,7 @@ export interface BertoDemoStatus {
   /** @nullable */
   netProfit: number | null;
   orders: BertoDemoOrder[];
+  sessionReview?: BertoDemoReview;
 }
 
 export interface StrategyOperationalStatus {

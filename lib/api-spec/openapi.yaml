@@ -472,6 +472,20 @@ paths:
         "403": { description: BERTO entitlement required }
         "409": { description: Bridge or account not ready; no new authorization }
         "503": { description: Persistent report unavailable }
+  /strategy-demo/berto-execution/review:
+    post:
+      operationId: reviewBertoDemoSession
+      tags: [comparison]
+      summary: Compare the saved BERTO plan with native MT5 M1 history without placing orders
+      responses:
+        "200":
+          description: Native-history review, not a simulated trade or broker execution proof
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BertoDemoReview" }
+        "401": { description: Authentication required }
+        "403": { description: BERTO entitlement required }
+        "409": { description: No saved plan or native history unavailable }
   /strategy-demo/berto-settings:
     put:
       operationId: saveBertoSettings
@@ -621,6 +635,35 @@ components:
         orders:
           type: array
           items: { $ref: "#/components/schemas/BertoDemoOrder" }
+        sessionReview: { $ref: "#/components/schemas/BertoDemoReview" }
+    BertoDemoReview:
+      type: object
+      required: [sessionDate, reviewedAt, source, parameterCompatible, parameterErrors, complete, expectedCandles, receivedCandles, nativeLow, nativeHigh, lastNativeCandle, direction, levels]
+      properties:
+        sessionDate: { type: string }
+        reviewedAt: { type: string }
+        source: { type: string, enum: [NATIVE_MT5] }
+        parameterCompatible: { type: boolean }
+        parameterErrors: { type: array, items: { type: string } }
+        complete: { type: boolean }
+        expectedCandles: { type: number }
+        receivedCandles: { type: number }
+        nativeLow: { type: [number, "null"] }
+        nativeHigh: { type: [number, "null"] }
+        lastNativeCandle: { type: [string, "null"] }
+        direction: { type: string }
+        levels:
+          type: array
+          items:
+            type: object
+            required: [price, runtimeState, replayState, firstTouchAt, detectedSignal, discrepancy]
+            properties:
+              price: { type: number }
+              runtimeState: { type: string }
+              replayState: { type: string }
+              firstTouchAt: { type: [string, "null"] }
+              detectedSignal: { type: [boolean, "null"] }
+              discrepancy: { type: [boolean, "null"] }
     StrategyOperationalStatus:
       type: object
       required: [liveEnabled, brokerOrdersEnabled, internalDemoOnly, settings, settingsUpdatedAt, session, readiness, fiveBrainsReadiness, trial]

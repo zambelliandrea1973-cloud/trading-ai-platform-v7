@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import { FlaskConical, LockKeyhole, RefreshCw } from 'lucide-react';
 import { getGetBertoDemoExecutionQueryKey, useGetBertoDemoExecution, useGetMt5OutboundDeviceStatus } from '@workspace/api-client-react';
 import { BertoDemoExecutionPanel } from '@/components/berto-demo-execution-panel';
+import { BertoSessionReviewPanel } from '@/components/berto-session-review-panel';
 import { BertoOperationalPanel } from '@/components/berto-operational-panel';
 import { Badge, PageHeader, SectionLabel } from '@/components/common';
 import { InfoButton } from '@/components/info-button';
@@ -92,6 +93,7 @@ export function AxiDemoPage() {
     </section>
     <NativeStatusPanel />
     <BertoDemoExecutionPanel />
+    <BertoSessionReviewPanel />
     <BertoOperationalPanel />
   </div>;
 }
