@@ -332,3 +332,35 @@ Prohibiting republication is not a blanket prohibition on reading/inference;
 equally, free RSS is not assumed to authorize the platform's automated use.
 ANSA ingestion is not activated pending suitable authorization. A consumer
 website subscription is not assumed to grant professional API/processing rights.
+
+### Owner decision, October 14, 2026: free public sources only
+
+After reviewing ANSA professional and Reuters through LSEG Machine Readable
+News, the owner selected **“Mantieni solo le fonti gratuite”**. Professional
+ingestion remains disabled. No provider was selected, purchased, provisioned or
+activated, and no credentials were requested. The generic JSON contract above
+is a preparation seam, not a verified ANSA or LSEG native integration.
+
+Research checked the following official pages:
+
+- ANSA RSS usage conditions:
+  `https://www.ansa.it/sito/static/ansa_rss.html`. These restrict free RSS to
+  noncommercial reader use and require express authorization for other uses;
+  being free does not itself authorize automated analysis.
+- ANSA professional product directory:
+  `https://www.ansa.it/corporate/it/prodotti.html`. No professional endpoint,
+  payload format or applicable processing licence was provisioned.
+- LSEG Machine Readable News:
+  `https://www.lseg.com/en/data-analytics/financial-news-services/machine-readable-news`.
+  The product describes Reuters-powered programmatic news, financial analysis,
+  real-time delivery and JSON formats. Product descriptions do not establish
+  this application's entitlement, price, contracted coverage or runtime access.
+
+The integration catalog search returned no matching ANSA, LSEG/Reuters or
+Dow Jones Newswires integration. Research-page access was not a runtime feed
+test. No licensed publication clocks, provenance, account-symbol relevance or
+trading results were verified. A future professional integration requires a
+new owner decision and applicable usage rights before credentials or activation.
+Public-feed evidence requirements, private interpretation, WAIT on missing
+inputs and the prohibition on LIVE execution remain unchanged. This decision
+does not establish an operational Five Brains/BERTO performance comparison.

@@ -23,9 +23,9 @@ The user wants the Cinque Cervelli to work in parallel with BERTO for performanc
 
 Use public free sources now. Prepare authorized professional/paid sources as a subsequent step; do not activate subscriptions or licensed ingestion without approval and appropriate usage rights.
 
-**Why:** The user selected “Solo fonti pubbliche gratuite”, then said “i siti autorevoli a pagamento sarà lo step sucessivo da integrare che va comunque predisposto”.
+**Why:** The user selected “Solo fonti pubbliche gratuite”, then said “i siti autorevoli a pagamento sarà lo step sucessivo da integrare che va comunque predisposto”. On October 14, 2026, after reviewing ANSA professional and Reuters/LSEG options, the user selected “Mantieni solo le fonti gratuite”.
 
-**How to apply:** Keep paid adapters disabled until specifically provisioned and authorized. Report missing evidence rather than switching silently to paid data or claiming that the full comparison is running.
+**How to apply:** Keep paid adapters disabled until specifically provisioned and authorized. The professional connection is deferred by the owner's choice, not approved for implementation or activation. Report missing evidence rather than switching silently to paid data or claiming that the full comparison is running.
 
 For S&P 500 fundamentals, distinguish aggregate publisher forecasts from company statements and preserve a reported valuation ratio directly; do not manufacture company EPS from a CFD price. Weekly index reports retain their actual publication time and use their own publication-frequency freshness policy.
 
