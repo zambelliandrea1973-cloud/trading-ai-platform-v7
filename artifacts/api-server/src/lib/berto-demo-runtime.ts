@@ -172,7 +172,12 @@ export async function runBertoCycle(run: Run, lease: string) {
       await transport.request(run.deviceId, "berto/state", 10_000), run.accountId, new Date()),
   });
   await reconcile(run, native);
-  let book = (run.state ?? {}) as Book;
+  // Levels and the candle cursor are one checkpoint. Work on a detached copy:
+  // any read/protection/quote failure must leave the scheduler's error path
+  // with the last fully persisted book, not partially advanced candles.
+  // Broker effects remain in the separate order ledger and are reconciled
+  // before reconstruction; cloning must never authorize resubmission.
+  let book = structuredClone(run.state ?? {}) as Book;
   const settings = await getBertoSettings(run.userId);
   const settingsHash = digest({ rules: BERTO_RULES, settings });
   const calendar = resolveNyseSessions(nyDate(now));
