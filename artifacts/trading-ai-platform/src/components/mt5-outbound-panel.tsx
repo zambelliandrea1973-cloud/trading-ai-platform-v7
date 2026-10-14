@@ -99,6 +99,25 @@ export function Mt5OutboundPanel() {
       {status.isError && <Notice tone="negative">{t('mt5Outbound.statusError')}</Notice>}
       {status.isLoading && <p className="text-xs text-muted-foreground">{t('mt5Outbound.loading')}</p>}
       {status.data && !status.data.devices.length && <p className="text-xs text-muted-foreground">{t('mt5Outbound.noDevices')}</p>}
+      {status.data?.devices.map(device => {
+        const recent = device.status === 'paired' && !!device.lastSeenAt
+          && now - Date.parse(device.lastSeenAt) >= 0 && now - Date.parse(device.lastSeenAt) < 30_000;
+        const identified = recent && device.installation?.status !== 'UNKNOWN'
+          && !!device.installation?.checkedAt && now >= Date.parse(device.installation.checkedAt)
+          && now - Date.parse(device.installation.checkedAt) <= 90_000;
+        const proofAt = device.terminal?.checkedAt ? Date.parse(device.terminal.checkedAt) : NaN;
+        const terminal = recent && Number.isFinite(proofAt) && now >= proofAt && now - proofAt <= 90_000
+          ? device.terminal?.status ?? 'UNKNOWN' : 'UNKNOWN';
+        return <div key={device.deviceId} className="rounded-md border border-border p-3" data-testid="mt5-device-diagnostics">
+          <p className="text-xs font-semibold">{device.displayName?.trim() || t('mt5Execution.unnamed')}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Badge tone={identified ? 'positive' : 'amber'}>{t(identified ? 'mt5Bridge.identified' : 'mt5Bridge.UNKNOWN')}</Badge>
+            <Badge tone={terminal === 'READS_AVAILABLE' ? 'positive' : 'amber'}>{t(`mt5Terminal.${terminal}`)}</Badge>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">{t('mt5Bridge.identityOnly')}</p>
+          {device.terminal?.checkedAt && <p className="mt-1 text-[10px] text-muted-foreground">{t('mt5Terminal.checkedAt')}: {new Date(device.terminal.checkedAt).toLocaleString()}</p>}
+        </div>;
+      })}
     </div>
     {status.data && status.data.devices.length > 0 && <div className="mt-5 border-t border-border pt-5"><Mt5ExecutionSelector
       devices={status.data.devices} selectedDeviceId={status.data.selectedDeviceId ?? null}

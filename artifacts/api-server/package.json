@@ -12,7 +12,7 @@
     "test:bridge-release": "tsx --test test/bridge-installation.test.ts && python ../../scripts/check-mt5-bridge-release.py",
     "test:berto-native": "tsx --test test/berto-native-demo.test.ts test/berto-native-runtime.test.ts test/berto-native-routes.test.ts test/berto-native-session-review.test.ts test/berto-quote-recovery.test.ts test/axi-time.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_berto_demo.py",
     "test:macro-news": "tsx --test test/five-brains-calendar-revalidation.test.ts test/licensed-news-provider.test.ts",
-    "test:mt5-outbound": "tsx --test test/mt5-outbound.test.ts test/mt5-read-verification.test.ts",
+    "test:mt5-outbound": "tsx --test test/mt5-outbound.test.ts test/mt5-read-verification.test.ts test/outbound-diagnostics.test.ts test/bridge-installation.test.ts",
     "test:mt5-outbound-postgres": "MT5_OUTBOUND_POSTGRES_TEST=true tsx --test test/mt5-outbound-postgres.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

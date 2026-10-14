@@ -9,6 +9,7 @@ import {
   resultPayloadIsBounded,
   secretMatches,
   type OutboundCommand,
+  type OutboundClientIdentity,
   type OutboundCommandResult,
   type OutboundDeviceStatus,
 } from "./outbound-contract";
@@ -55,7 +56,7 @@ export interface Mt5OutboundStore {
     expiresAt: Date,
     now: Date,
   ): Promise<OutboundCommand>;
-  claimNext(deviceId: string, now: Date): Promise<OutboundCommand | undefined>;
+  claimNext(deviceId: string, now: Date, identity?: OutboundClientIdentity): Promise<OutboundCommand | undefined>;
   complete(
     deviceId: string,
     commandId: string,
@@ -163,8 +164,8 @@ export class Mt5OutboundService {
     return device;
   }
 
-  async poll(deviceId: string): Promise<{ commands: OutboundCommand[] }> {
-    const command = await this.store.claimNext(deviceId, this.now());
+  async poll(deviceId: string, identity?: OutboundClientIdentity): Promise<{ commands: OutboundCommand[] }> {
+    const command = await this.store.claimNext(deviceId, this.now(), identity);
     return { commands: command ? [command] : [] };
   }
 

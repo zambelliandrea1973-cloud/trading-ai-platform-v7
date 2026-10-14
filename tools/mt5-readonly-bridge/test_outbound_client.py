@@ -43,6 +43,38 @@ def valid_command(command_id, path="/api/health", expiry=None):
 
 
 class OutboundClientTests(unittest.TestCase):
+    def test_poll_identifies_process_before_mt5_initialization_failure(self):
+        for initialize in (mock.Mock(return_value=False),
+                           mock.Mock(side_effect=RuntimeError("private-terminal-secret"))):
+            mt5 = mock.Mock()
+            mt5.initialize = initialize
+            service = BridgeService({
+                "api_key": "private-config-secret", "terminal_path": r"C:\private\terminal64.exe",
+                "account_id": "private-account", "symbols": {},
+            }, mt5)
+            transport = FakeTransport([
+                (200, json.dumps({"commands": [valid_command("health", "health")]}).encode()),
+                (200, b"{}"),
+                (200, b'{"commands":[]}'),
+            ])
+            worker = self.make_client(transport, service)
+            self.assertEqual(worker.poll_once(), 1)
+            poll = transport.requests[0][2]
+            self.assertEqual(set(poll), {"deviceId", "clientIdentity"})
+            identity = poll["clientIdentity"]
+            self.assertEqual(set(identity), {
+                "bridgeRelease", "bridgeBuildId", "bridgeProtocol", "bridgeCapabilities",
+            })
+            self.assertEqual(identity["bridgeBuildId"], client.public_identity()["bridgeBuildId"])
+            result = transport.requests[1][2]
+            self.assertEqual(result["statusCode"], 503)
+            self.assertEqual(result["body"]["terminalState"], "UNREACHABLE")
+            self.assertNotIn("private-", json.dumps(poll) + json.dumps(result))
+            self.assertNotIn("secret-test-token", json.dumps(poll) + json.dumps(result))
+            self.assertEqual(worker.poll_once(), 0)
+            self.assertEqual(transport.requests[2][2]["clientIdentity"], identity)
+            mt5.account_info.assert_not_called()
+
     def make_client(self, transport, service=None):
         return client.OutboundClient(
             client.APPROVED_APP_URL, "device-test-id", "secret-test-token",
@@ -111,7 +143,9 @@ class OutboundClientTests(unittest.TestCase):
             result = instance.run()
         self.assertEqual(result, 2)
         self.assertEqual(len(transport.requests), 3)
-        self.assertTrue(all(item[2] == {"deviceId": "device-test-id"}
+        self.assertTrue(all(item[2]["deviceId"] == "device-test-id"
+                            for item in transport.requests))
+        self.assertTrue(all(set(item[2]) == {"deviceId", "clientIdentity"}
                             for item in transport.requests))
         self.assertEqual([call.args[0] for call in sleep.call_args_list], [0.75, 0.75])
 

@@ -827,6 +827,22 @@ export interface Mt5BridgeInstallation {
   missingCapabilities: string[];
 }
 
+export type Mt5OutboundTerminalStatusStatus = typeof Mt5OutboundTerminalStatusStatus[keyof typeof Mt5OutboundTerminalStatusStatus];
+
+
+export const Mt5OutboundTerminalStatusStatus = {
+  UNKNOWN: 'UNKNOWN',
+  UNREACHABLE: 'UNREACHABLE',
+  DEMO_UNVERIFIED: 'DEMO_UNVERIFIED',
+  DEMO_VERIFIED: 'DEMO_VERIFIED',
+  READS_AVAILABLE: 'READS_AVAILABLE',
+} as const;
+
+export interface Mt5OutboundTerminalStatus {
+  status: Mt5OutboundTerminalStatusStatus;
+  checkedAt?: string;
+}
+
 export interface Mt5OutboundDeviceStatus {
   deviceId: string;
   status: Mt5OutboundDeviceStatusStatus;
@@ -836,8 +852,34 @@ export interface Mt5OutboundDeviceStatus {
   /** @nullable */
   lastAccountId: string | null;
   installation?: Mt5BridgeInstallation;
+  terminal?: Mt5OutboundTerminalStatus;
   /** @nullable */
   displayName?: string | null;
+}
+
+export interface Mt5OutboundClientIdentity {
+  /**
+     * @maxLength 14
+     * @pattern ^\d{1,4}\.\d{1,4}\.\d{1,4}$
+     */
+  bridgeRelease: string;
+  /**
+     * @maxLength 71
+     * @nullable
+     * @pattern ^sha256:[a-f0-9]{64}$
+     */
+  bridgeBuildId: string | null;
+  /**
+     * @minimum 1
+     * @maximum 999
+     */
+  bridgeProtocol: number;
+  /**
+     * @maxItems 32
+     * @items.maxLength 64
+     * @items.pattern ^[a-z0-9-]{1,64}$
+     */
+  bridgeCapabilities: string[];
 }
 
 export interface Mt5OutboundDeviceStatusList {
@@ -895,6 +937,7 @@ export interface Mt5OutboundDeviceInput {
      * @maxLength 64
      */
   deviceId: string;
+  clientIdentity?: Mt5OutboundClientIdentity;
 }
 
 export interface Mt5OutboundCommand {

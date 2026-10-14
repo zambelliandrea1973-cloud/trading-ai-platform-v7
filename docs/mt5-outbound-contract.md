@@ -81,6 +81,27 @@ Header: `x-mt5-device-token: <saved token>`
 { "deviceId": "<saved device id>" }
 ```
 
+New clients may also send optional `clientIdentity`, containing only
+`bridgeRelease` (semantic version), `bridgeBuildId` (canonical `sha256:` code
+hash, or null if unavailable), `bridgeProtocol` (positive whole number), and
+`bridgeCapabilities` (bounded public capability identifiers). This identity is
+frozen at process start and sent before any MT5 call. It contains no terminal
+data, configuration, account details or credentials; authentication remains
+exclusively in the device header. The server timestamps receipt and persists
+an explicit four-field projection on that authenticated device.
+
+Legacy polls with only `deviceId` remain valid and do not renew prior identity
+evidence. Legacy successful health responses remain a fallback if no polling
+identity exists. The owner's device status projects `installation` separately
+from `terminal`: UNKNOWN, UNREACHABLE, DEMO_UNVERIFIED, DEMO_VERIFIED or
+READS_AVAILABLE. Both diagnostics expire after 90 seconds; UI contact additionally
+requires a poll within 30 seconds. Read availability requires an independent
+recent, clock-qualified native read report, not polling identity. Newer health
+failures supersede older read successes. Safe health failures can include
+`terminalState` (UNREACHABLE or DEMO_UNVERIFIED) without native exception details.
+No update, re-pairing, terminal readiness or order authorization is implied by
+missing identity or by identification alone. Updates remain manual.
+
 The response contains zero or one command:
 
 ```json

@@ -2,15 +2,144 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { eq } from "drizzle-orm";
-import { db, mt5OutboundCommandsTable, mt5OutboundDevicesTable, mt5OutboundPairingsTable } from "@workspace/db";
+import { db, mt5OutboundCommandsTable, mt5OutboundDevicesTable, mt5OutboundPairingsTable, mt5ReadVerificationsTable } from "@workspace/db";
 import { PostgresMt5OutboundStore } from "../src/lib/broker/outbound-postgres-store";
 import { Mt5OutboundService } from "../src/lib/broker/outbound-store";
 import express from "express";
 import type { AddressInfo } from "node:net";
 import { once } from "node:events";
 import expectedRelease from "../src/lib/broker/bridge-release.json";
-import { createMt5OutboundRouter } from "../src/routes/mt5-outbound";
+import { createMt5OutboundRouter, createMt5OutboundMachineRouter } from "../src/routes/mt5-outbound";
 import { GetMt5OutboundDeviceStatusResponse } from "@workspace/api-zod";
+
+test("authenticated polling identifies MT5-down clients durably, isolates two owners and preserves legacy freshness", {
+  skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
+}, async () => {
+  const store = new PostgresMt5OutboundStore();
+  let time = new Date();
+  const service = new Mt5OutboundService(store, () => time);
+  const owners = [`identity-a-${randomUUID()}`, `identity-b-${randomUUID()}`];
+  const devices: { deviceId: string; token: string }[] = [];
+  const identity = {
+    bridgeRelease: expectedRelease.release, bridgeBuildId: expectedRelease.buildId,
+    bridgeProtocol: expectedRelease.protocol, bridgeCapabilities: expectedRelease.capabilities,
+  };
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    const userId = req.header("x-test-owner") ?? null;
+    const auth = Object.assign(() => ({
+      tokenType: "session_token", userId, sessionClaims: userId ? { userId } : null,
+      isAuthenticated: !!userId,
+    }), { [Symbol.for("@clerk/express.auth")]: true });
+    Object.defineProperty(req, "auth", { value: auth });
+    next();
+  });
+  app.use("/api", createMt5OutboundMachineRouter({ service }));
+  app.use("/api", createMt5OutboundRouter({ service }));
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/broker/mt5/outbound`;
+  const poll = (deviceId: string, token: string, clientIdentity?: unknown) =>
+    fetch(`${base}/poll`, { method: "POST", headers: {
+      "content-type": "application/json", "x-mt5-device-token": token,
+    }, body: JSON.stringify({ deviceId, ...(clientIdentity ? { clientIdentity } : {}) }) });
+  const status = async (owner: string) => {
+    const response = await fetch(`${base}/device-status`, { headers: { "x-test-owner": owner } });
+    assert.equal(response.status, 200);
+    const text = await response.text();
+    for (const device of devices) assert.ok(!text.includes(device.token));
+    assert.ok(!text.includes("private-secret"));
+    assert.ok(!text.includes("tokenHash"));
+    return GetMt5OutboundDeviceStatusResponse.parse(JSON.parse(text));
+  };
+  try {
+    for (const owner of owners) {
+      const pair = await service.createPairing(owner);
+      devices.push(await service.enroll(pair.pairingCode));
+    }
+    const [a, b] = devices as [typeof devices[number], typeof devices[number]];
+    assert.equal((await poll(a.deviceId, b.token, identity)).status, 401);
+    assert.equal((await status(owners[0]!)).devices[0]?.installation?.status, "UNKNOWN");
+    for (const invalid of [
+      { ...identity, bridgeProtocol: 1.5 }, { ...identity, bridgeBuildId: "private-secret" },
+      { ...identity, bridgeCapabilities: ["bad\nprivate-secret"] },
+      { ...identity, bridgeCapabilities: Array(33).fill("readonly-v1") },
+    ]) {
+      const response = await poll(a.deviceId, a.token, invalid);
+      assert.equal(response.status, 400);
+      assert.ok(!(await response.text()).includes("private-secret"));
+    }
+    assert.equal((await poll(a.deviceId, a.token, {
+      ...identity, token: "private-secret", config: { password: "private-secret" },
+    })).status, 200);
+    const [stored] = await db.select().from(mt5OutboundDevicesTable).where(eq(mt5OutboundDevicesTable.id, a.deviceId));
+    assert.deepEqual(stored!.clientIdentity, identity);
+    const receivedAt = stored!.identityReceivedAt!.toISOString();
+    assert.equal((await poll(b.deviceId, b.token)).status, 200); // legacy
+    assert.equal((await status(owners[0]!)).devices[0]?.terminal?.status, "UNKNOWN");
+    await db.insert(mt5ReadVerificationsTable).values({
+      deviceId: a.deviceId, report: {
+        deviceId: a.deviceId, checkedAt: new Date(time.getTime() - 1_000).toISOString(),
+        reason: "verified", accountVerified: true, candlesVerified: true,
+        clockAligned: true, candleCount: 10, latestClose: 6000,
+        latestCandleAt: null, latestCandleAxiAt: null, latestCandleRomeAt: null,
+        readOnly: true, liveEnabled: false,
+      },
+    });
+    assert.equal((await status(owners[0]!)).devices[0]?.terminal?.status, "READS_AVAILABLE");
+    // A real failed health command cannot erase the independently received identity.
+    const health = await store.enqueue(a.deviceId, "health", new Date(time.getTime() + 15_000), time);
+    assert.equal((await poll(a.deviceId, a.token, identity)).status, 200);
+    const failed = await fetch(`${base}/result`, { method: "POST", headers: {
+      "content-type": "application/json", "x-mt5-device-token": a.token,
+    }, body: JSON.stringify({ deviceId: a.deviceId, commandId: health.id, statusCode: 503,
+      body: { error: "MetaTrader 5 terminal initialization failed.", terminalState: "UNREACHABLE" } }) });
+    assert.equal(failed.status, 200);
+    const ownerA = await status(owners[0]!);
+    assert.equal(ownerA.devices.length, 1);
+    assert.equal(ownerA.devices[0]?.deviceId, a.deviceId);
+    assert.equal(ownerA.devices[0]?.installation?.status, "CURRENT");
+    assert.equal(ownerA.devices[0]?.terminal?.status, "UNREACHABLE");
+    assert.ok(!JSON.stringify(ownerA).includes(a.token));
+    assert.ok(!JSON.stringify(ownerA).includes("private-secret"));
+    assert.ok(!JSON.stringify(ownerA).includes("tokenHash"));
+    const ownerB = await status(owners[1]!);
+    assert.equal(ownerB.devices.length, 1);
+    assert.equal(ownerB.devices[0]?.deviceId, b.deviceId);
+    assert.equal(ownerB.devices[0]?.installation?.status, "UNKNOWN");
+    assert.equal(ownerB.devices[0]?.terminal?.status, "UNKNOWN");
+    const restarted = new Mt5OutboundService(new PostgresMt5OutboundStore());
+    assert.equal((await restarted.listDevices(owners[0]!))[0]?.installation?.status, "CURRENT");
+    assert.equal((await fetch(`${base}/device-status`)).status, 401);
+    // Expire identity and terminal evidence, then legacy/new identity polling
+    // must not silently revive the read proof.
+    const old = new Date(Date.now() - 91_000);
+    await db.update(mt5OutboundDevicesTable).set({ identityReceivedAt: old }).where(eq(mt5OutboundDevicesTable.id, a.deviceId));
+    await db.update(mt5OutboundCommandsTable).set({ completedAt: old }).where(eq(mt5OutboundCommandsTable.id, health.id));
+    await db.update(mt5ReadVerificationsTable).set({ report: null }).where(eq(mt5ReadVerificationsTable.deviceId, a.deviceId));
+    time = new Date();
+    assert.equal((await poll(a.deviceId, a.token)).status, 200);
+    const stale = await status(owners[0]!);
+    assert.equal(stale.devices[0]?.installation?.status, "UNKNOWN");
+    assert.equal(stale.devices[0]?.installation?.checkedAt?.toISOString(), old.toISOString());
+    assert.equal(stale.devices[0]?.terminal?.status, "UNKNOWN");
+    assert.notEqual(receivedAt, old.toISOString());
+    assert.equal((await poll(a.deviceId, a.token, identity)).status, 200);
+    const refreshed = await status(owners[0]!);
+    assert.equal(refreshed.devices[0]?.installation?.status, "CURRENT");
+    assert.equal(refreshed.devices[0]?.terminal?.status, "UNKNOWN");
+    assert.equal((await store.getDevice(a.deviceId))?.tokenHash, stored!.tokenHash);
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    for (const device of devices) {
+      await db.delete(mt5ReadVerificationsTable).where(eq(mt5ReadVerificationsTable.deviceId, device.deviceId));
+      await db.delete(mt5OutboundCommandsTable).where(eq(mt5OutboundCommandsTable.deviceId, device.deviceId));
+      await db.delete(mt5OutboundDevicesTable).where(eq(mt5OutboundDevicesTable.id, device.deviceId));
+    }
+    for (const owner of owners) await db.delete(mt5OutboundPairingsTable).where(eq(mt5OutboundPairingsTable.clerkUserId, owner));
+  }
+});
 
 test("PostgreSQL enrollment and queue persist across independent service instances", {
   skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",

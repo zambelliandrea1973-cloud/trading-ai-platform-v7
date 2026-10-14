@@ -392,9 +392,16 @@ class OutboundClient:
             print("Result delivery failed; it will not be blindly retried.", flush=True)
 
     def poll_once(self) -> int:
+        # Process identity is independent of MT5 availability. Only these public
+        # code fields travel here; no terminal data, config, or credentials.
+        identity = public_identity()
         status, body = self.transport.request(
             "POST", self.app_url + "/api/broker/mt5/outbound/poll",
-            {"deviceId": self.device_id},
+            {"deviceId": self.device_id, "clientIdentity": {
+                key: identity[key] for key in (
+                    "bridgeRelease", "bridgeBuildId", "bridgeProtocol", "bridgeCapabilities"
+                )
+            }},
             {"x-mt5-device-token": self.device_token},
         )
         if status == 401:
@@ -422,6 +429,8 @@ class OutboundClient:
                     result_status, result_body = 200, native
                 except BridgeError as error:
                     result_status, result_body = error.status, {"error": str(error)}
+                    if endpoint == "health" and error.terminal_state in ("UNREACHABLE", "DEMO_UNVERIFIED"):
+                        result_body["terminalState"] = error.terminal_state
                 except Exception:
                     # Never expose terminal exceptions or their contents.
                     result_status, result_body = 503, {"error": "MT5 read failed safely."}

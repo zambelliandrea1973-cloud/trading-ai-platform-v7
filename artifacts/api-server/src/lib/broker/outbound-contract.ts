@@ -1,5 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Mt5OutboundCommandStatus as GeneratedOutboundCommandStatus } from "@workspace/api-zod";
+import type { Mt5OutboundClientIdentity, Mt5OutboundTerminalStatus } from "@workspace/api-zod";
+
+export type OutboundClientIdentity = Mt5OutboundClientIdentity;
 
 export const MAX_OUTBOUND_PATH_LENGTH = 1_536;
 export const MAX_OUTBOUND_QUERY_LENGTH = 1_024;
@@ -23,6 +26,7 @@ export interface OutboundCommandResult {
 }
 
 export interface OutboundDeviceStatus {
+  terminal?: Mt5OutboundTerminalStatus;
   installation?: import("./bridge-installation").BridgeInstallation;
   deviceId: string;
   status: string;

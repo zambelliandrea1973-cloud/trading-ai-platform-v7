@@ -28,3 +28,14 @@ still containing server-wall epochs.
 **How to apply:** Exercise both count and UTC-bounded range reads against new
 release metadata before distributing a bridge. Changes to metadata, code
 identity or version labels alone must not alter native market instants.
+
+Keep process identity freshness separate from terminal/read qualification.
+Polling can renew identification but cannot renew an old DEMO or candle proof.
+
+**Why:** MT5 can fail before returning health metadata even while the Windows
+client is connected. Treating either signal as the other misstates readiness.
+
+**How to apply:** Identify the running code independently of terminal calls,
+use server receipt time for polling identity, preserve legacy health fallback,
+and expire terminal evidence on its own clock. A newer terminal failure must
+supersede older successful read evidence; neither signal authorizes orders.

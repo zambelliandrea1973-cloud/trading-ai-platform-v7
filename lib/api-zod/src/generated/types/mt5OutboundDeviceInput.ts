@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { Mt5OutboundClientIdentity } from './mt5OutboundClientIdentity';
 
 export interface Mt5OutboundDeviceInput {
   /**
@@ -12,4 +13,5 @@ export interface Mt5OutboundDeviceInput {
      * @maxLength 64
      */
   deviceId: string;
+  clientIdentity?: Mt5OutboundClientIdentity;
 }

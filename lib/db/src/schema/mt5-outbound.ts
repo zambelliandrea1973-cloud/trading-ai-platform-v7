@@ -25,6 +25,8 @@ export const mt5OutboundDevicesTable = pgTable("mt5_outbound_devices", {
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   lastAccountId: text("last_account_id"),
   displayName: text("display_name"),
+  clientIdentity: jsonb("client_identity"),
+  identityReceivedAt: timestamp("identity_received_at", { withTimezone: true }),
 });
 
 export const mt5ExecutionSelectionsTable = pgTable("mt5_execution_selections", {

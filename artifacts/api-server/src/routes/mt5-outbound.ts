@@ -141,7 +141,7 @@ export function createMt5OutboundMachineRouter(
   });
 
   router.post("/broker/mt5/outbound/poll", async (req, res): Promise<void> => {
-    const parsed = PollMt5OutboundCommandsBody.safeParse(req.body);
+    const parsed = PollMt5OutboundCommandsBody.strict().safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Poll request is invalid." });
       return;
@@ -151,7 +151,12 @@ export function createMt5OutboundMachineRouter(
         parsed.data.deviceId,
         req.header("x-mt5-device-token"),
       );
-      const result = await service.poll(parsed.data.deviceId);
+      const identity = parsed.data.clientIdentity;
+      if (identity && !Number.isSafeInteger(identity.bridgeProtocol)) {
+        res.status(400).json({ error: "Poll request is invalid." });
+        return;
+      }
+      const result = await service.poll(parsed.data.deviceId, identity);
       res.json(PollMt5OutboundCommandsResponse.parse({
         commands: result.commands.map((command) => ({
           ...command,

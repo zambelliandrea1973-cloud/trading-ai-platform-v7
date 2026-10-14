@@ -1195,7 +1195,27 @@ components:
         lastSeenAt: { type: [string, "null"], format: date-time }
         lastAccountId: { type: [string, "null"] }
         installation: { $ref: "#/components/schemas/Mt5BridgeInstallation" }
+        terminal: { $ref: "#/components/schemas/Mt5OutboundTerminalStatus" }
         displayName: { type: [string, "null"] }
+    Mt5OutboundTerminalStatus:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [UNKNOWN, UNREACHABLE, DEMO_UNVERIFIED, DEMO_VERIFIED, READS_AVAILABLE] }
+        checkedAt: { type: string, format: date-time }
+    Mt5OutboundClientIdentity:
+      type: object
+      additionalProperties: false
+      required: [bridgeRelease, bridgeBuildId, bridgeProtocol, bridgeCapabilities]
+      properties:
+        bridgeRelease: { type: string, pattern: '^\d{1,4}\.\d{1,4}\.\d{1,4}$', maxLength: 14 }
+        bridgeBuildId: { type: [string, "null"], pattern: '^sha256:[a-f0-9]{64}$', maxLength: 71 }
+        bridgeProtocol: { type: number, minimum: 1, maximum: 999 }
+        bridgeCapabilities:
+          type: array
+          maxItems: 32
+          items: { type: string, pattern: '^[a-z0-9-]{1,64}$', maxLength: 64 }
     Mt5BridgeInstallation:
       type: object
       additionalProperties: false
@@ -1264,6 +1284,7 @@ components:
       required: [deviceId]
       properties:
         deviceId: { type: string, minLength: 1, maxLength: 64 }
+        clientIdentity: { $ref: "#/components/schemas/Mt5OutboundClientIdentity" }
     Mt5OutboundCommand:
       type: object
       additionalProperties: false

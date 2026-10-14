@@ -489,6 +489,10 @@ export const GetMt5OutboundDeviceStatusResponse = zod.object({
   "capabilities": zod.array(zod.string()),
   "missingCapabilities": zod.array(zod.string())
 }).optional(),
+  "terminal": zod.object({
+  "status": zod.enum(['UNKNOWN', 'UNREACHABLE', 'DEMO_UNVERIFIED', 'DEMO_VERIFIED', 'READS_AVAILABLE']),
+  "checkedAt": zod.coerce.date().optional()
+}).optional(),
   "displayName": zod.string().nullish()
 }))
 })
@@ -553,10 +557,32 @@ export const EnrollMt5OutboundDeviceResponse = zod.object({
  */
 export const pollMt5OutboundCommandsBodyDeviceIdMax = 64;
 
+export const pollMt5OutboundCommandsBodyClientIdentityBridgeReleaseMax = 14;
+
+
+export const pollMt5OutboundCommandsBodyClientIdentityBridgeReleaseRegExp = new RegExp('^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$');
+export const pollMt5OutboundCommandsBodyClientIdentityBridgeBuildIdMax = 71;
+
+
+export const pollMt5OutboundCommandsBodyClientIdentityBridgeBuildIdRegExp = new RegExp('^sha256:[a-f0-9]{64}$');
+export const pollMt5OutboundCommandsBodyClientIdentityBridgeProtocolMax = 999;
+
+export const pollMt5OutboundCommandsBodyClientIdentityBridgeCapabilitiesItemMax = 64;
+
+
+export const pollMt5OutboundCommandsBodyClientIdentityBridgeCapabilitiesItemRegExp = new RegExp('^[a-z0-9-]{1,64}$');
+export const pollMt5OutboundCommandsBodyClientIdentityBridgeCapabilitiesMax = 32;
+
 
 
 export const PollMt5OutboundCommandsBody = zod.object({
-  "deviceId": zod.string().min(1).max(pollMt5OutboundCommandsBodyDeviceIdMax)
+  "deviceId": zod.string().min(1).max(pollMt5OutboundCommandsBodyDeviceIdMax),
+  "clientIdentity": zod.object({
+  "bridgeRelease": zod.string().max(pollMt5OutboundCommandsBodyClientIdentityBridgeReleaseMax).regex(pollMt5OutboundCommandsBodyClientIdentityBridgeReleaseRegExp),
+  "bridgeBuildId": zod.string().max(pollMt5OutboundCommandsBodyClientIdentityBridgeBuildIdMax).regex(pollMt5OutboundCommandsBodyClientIdentityBridgeBuildIdRegExp).nullable(),
+  "bridgeProtocol": zod.number().min(1).max(pollMt5OutboundCommandsBodyClientIdentityBridgeProtocolMax),
+  "bridgeCapabilities": zod.array(zod.string().max(pollMt5OutboundCommandsBodyClientIdentityBridgeCapabilitiesItemMax).regex(pollMt5OutboundCommandsBodyClientIdentityBridgeCapabilitiesItemRegExp)).max(pollMt5OutboundCommandsBodyClientIdentityBridgeCapabilitiesMax)
+}).optional()
 })
 
 export const pollMt5OutboundCommandsResponseCommandsItemPathMax = 1536;

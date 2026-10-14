@@ -41,9 +41,10 @@ TIMEFRAME_SECONDS = {
 class BridgeError(Exception):
     """A safe, client-visible request or terminal failure."""
 
-    def __init__(self, message: str, status: int = 400):
+    def __init__(self, message: str, status: int = 400, terminal_state: str | None = None):
         super().__init__(message)
         self.status = status
+        self.terminal_state = terminal_state
 
 
 def utc_now() -> dt.datetime:
@@ -176,26 +177,26 @@ class BridgeService:
         try:
             initialized = self.mt5.initialize(path=self.config["terminal_path"])
         except Exception:
-            raise BridgeError("MetaTrader 5 terminal initialization failed.", 503) from None
+            raise BridgeError("MetaTrader 5 terminal initialization failed.", 503, "UNREACHABLE") from None
         if not initialized:
-            raise BridgeError("MetaTrader 5 terminal initialization failed.", 503)
+            raise BridgeError("MetaTrader 5 terminal initialization failed.", 503, "UNREACHABLE")
 
     def _account(self) -> Any:
         try:
             terminal = self.mt5.terminal_info()
             account = self.mt5.account_info()
         except Exception:
-            raise BridgeError("MetaTrader 5 account status could not be read.", 503) from None
+            raise BridgeError("MetaTrader 5 account status could not be read.", 503, "DEMO_UNVERIFIED") from None
         if terminal is None or field(terminal, "connected") is not True:
-            raise BridgeError("MetaTrader 5 terminal is not connected.", 503)
+            raise BridgeError("MetaTrader 5 terminal is not connected.", 503, "UNREACHABLE")
         if account is None:
-            raise BridgeError("MetaTrader 5 account is unavailable.", 503)
+            raise BridgeError("MetaTrader 5 account is unavailable.", 503, "DEMO_UNVERIFIED")
         login = field(account, "login")
         if login is None or str(login) != self.config["account_id"]:
-            raise BridgeError("Connected MT5 account does not match the locally authorized demo account.", 403)
+            raise BridgeError("Connected MT5 account does not match the locally authorized demo account.", 403, "DEMO_UNVERIFIED")
         demo_mode = getattr(self.mt5, "ACCOUNT_TRADE_MODE_DEMO", 0)
         if field(account, "trade_mode") != demo_mode:
-            raise BridgeError("Only the explicitly configured MT5 DEMO account is permitted.", 403)
+            raise BridgeError("Only the explicitly configured MT5 DEMO account is permitted.", 403, "DEMO_UNVERIFIED")
         return account
 
     def _verified_symbol(self, normalized: str, timeframe: str | None = None) -> dict[str, Any]:

@@ -1,14 +1,17 @@
 import { and, asc, desc, eq, gt, isNotNull, isNull, lte, lt, or, sql } from "drizzle-orm";
 import { assessBridgeInstallation } from "./bridge-installation";
+import { assessOutboundTerminal } from "./outbound-diagnostics";
 import {
   db,
   mt5OutboundCommandsTable,
   mt5OutboundDevicesTable,
   mt5OutboundPairingsTable,
   mt5ExecutionSelectionsTable,
+  mt5ReadVerificationsTable,
 } from "@workspace/db";
 import type {
   OutboundCommand,
+  OutboundClientIdentity,
 } from "./outbound-contract";
 import type {
   Mt5OutboundStore,
@@ -48,20 +51,33 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         displayName: mt5OutboundDevicesTable.displayName,
         lastSeenAt: mt5OutboundDevicesTable.lastSeenAt,
         lastAccountId: mt5OutboundDevicesTable.lastAccountId,
+        clientIdentity: mt5OutboundDevicesTable.clientIdentity,
+        identityReceivedAt: mt5OutboundDevicesTable.identityReceivedAt,
       })
       .from(mt5OutboundDevicesTable)
       .where(eq(mt5OutboundDevicesTable.clerkUserId, clerkUserId))
       .orderBy(asc(mt5OutboundDevicesTable.pairedAt));
     // Scope devices to the authenticated owner BEFORE looking up health. No
     // machine token, account response or raw health body reaches the browser.
-    return Promise.all(devices.map(async device => {
-      const [health] = await db.select({ body: mt5OutboundCommandsTable.responseBody })
+    return Promise.all(devices.map(async ({ clientIdentity, identityReceivedAt, ...device }) => {
+      const [health] = await db.select({ body: mt5OutboundCommandsTable.responseBody,
+        statusCode: mt5OutboundCommandsTable.responseStatusCode,
+        completedAt: mt5OutboundCommandsTable.completedAt })
         .from(mt5OutboundCommandsTable)
         .where(and(eq(mt5OutboundCommandsTable.deviceId, device.deviceId),
           eq(mt5OutboundCommandsTable.path, "health"),
           eq(mt5OutboundCommandsTable.status, "completed")))
-        .orderBy(desc(mt5OutboundCommandsTable.createdAt)).limit(1);
-      return { ...device, installation: assessBridgeInstallation(health?.body) };
+        .orderBy(desc(mt5OutboundCommandsTable.completedAt)).limit(1);
+      const [verification] = await db.select({ report: mt5ReadVerificationsTable.report })
+        .from(mt5ReadVerificationsTable)
+        .where(eq(mt5ReadVerificationsTable.deviceId, device.deviceId)).limit(1);
+      // Legacy clients can still identify through health. Do not refresh that
+      // evidence when an old client polls without an identity.
+      const identity = clientIdentity && typeof clientIdentity === "object"
+        ? { ...clientIdentity, heartbeatAt: identityReceivedAt?.toISOString() }
+        : health?.statusCode === 200 ? health.body : undefined;
+      return { ...device, installation: assessBridgeInstallation(identity),
+        terminal: assessOutboundTerminal(health, verification?.report) };
     }));
   }
 
@@ -176,7 +192,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
     return { id: command.id, path: command.path, expiresAt: command.expiresAt };
   }
 
-  async claimNext(deviceId: string, now: Date): Promise<OutboundCommand | undefined> {
+  async claimNext(deviceId: string, now: Date, identity?: OutboundClientIdentity): Promise<OutboundCommand | undefined> {
     return db.transaction(async (tx) => {
       await tx
         .update(mt5OutboundCommandsTable)
@@ -203,7 +219,16 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         .for("update", { skipLocked: true });
       await tx
         .update(mt5OutboundDevicesTable)
-        .set({ lastSeenAt: now })
+        .set({ lastSeenAt: now, ...(identity ? {
+          // Explicit projection: never persist arbitrary poll fields.
+          clientIdentity: {
+            bridgeRelease: identity.bridgeRelease,
+            bridgeBuildId: identity.bridgeBuildId,
+            bridgeProtocol: identity.bridgeProtocol,
+            bridgeCapabilities: identity.bridgeCapabilities,
+          },
+          identityReceivedAt: now,
+        } : {}) })
         .where(eq(mt5OutboundDevicesTable.id, deviceId));
       if (!command) return undefined;
       const [claimed] = await tx

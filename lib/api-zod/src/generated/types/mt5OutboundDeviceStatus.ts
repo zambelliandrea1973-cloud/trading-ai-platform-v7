@@ -7,6 +7,7 @@
  */
 import type { Mt5BridgeInstallation } from './mt5BridgeInstallation';
 import type { Mt5OutboundDeviceStatusStatus } from './mt5OutboundDeviceStatusStatus';
+import type { Mt5OutboundTerminalStatus } from './mt5OutboundTerminalStatus';
 
 export interface Mt5OutboundDeviceStatus {
   deviceId: string;
@@ -17,6 +18,7 @@ export interface Mt5OutboundDeviceStatus {
   /** @nullable */
   lastAccountId: string | null;
   installation?: Mt5BridgeInstallation;
+  terminal?: Mt5OutboundTerminalStatus;
   /** @nullable */
   displayName?: string | null;
 }
