@@ -2,9 +2,10 @@
 import hashlib
 from pathlib import Path
 
-RELEASE_VERSION = "1.3.0"
+RELEASE_VERSION = "1.4.0"
 PROTOCOL_VERSION = 1
 CAPABILITIES = (
+    "berto-variants-demo-v1",
     "readonly-v1", "outbound-pairing-v1",
     "closed-m1-window-v1", "axi-server-epoch-v1", "berto-demo-orders-v1",
 )

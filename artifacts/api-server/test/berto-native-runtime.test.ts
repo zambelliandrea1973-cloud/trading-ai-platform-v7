@@ -6,6 +6,7 @@ import type { NativeBertoState } from "../src/lib/berto-demo-runtime";
 import { BERTO_RULES, createBertoDailyPlan } from "../src/lib/bertoGoldenSetup";
 import { cycleStatePatch } from "../src/lib/berto-demo-review";
 import { BertoStaleQuoteError } from "../src/lib/berto-quote-recovery";
+import { BERTO_MAIN_ID, BERTO_VARIANT_2_ID, bertoProfileSettings, bertoStatePath, type BertoProfileId } from "../src/lib/berto-profiles";
 
 // This worker must never connect to either the project DB or a real bridge.
 process.env.DATABASE_URL = "postgres://isolated:unused@127.0.0.1:1/berto_runtime_fixture";
@@ -22,16 +23,17 @@ type Run = typeof runs.$inferSelect;
 type OrderRow = typeof orders.$inferSelect;
 type Candle = { timestamp: string; open: number; high: number; low: number; close: number };
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, strategyId: BertoProfileId = BERTO_MAIN_ID) {
   t.mock.timers.enable({ apis: ["Date"], now });
   t.mock.method(pool, "query", () => { throw new Error("Real database access forbidden in runtime fixtures."); });
   const plan = createBertoDailyPlan({ open: 102, high: 102.37, low: 101.87, close: 101.90 }, 7814, {
     previousSession: { high: 7835, low: 7800, close: 7814, complete: true },
+    ...(strategyId === BERTO_VARIANT_2_ID ? { settings: bertoProfileSettings(strategyId) } : {}),
   });
   assert.equal(plan.direction, "SHORT");
   const settings = completeBertoSettings(plan.settings);
   const run: Run = {
-    userId: "fixture-owner", deviceId: "fixture-pc", accountId: "12345", enabled: true,
+    userId: "fixture-owner", strategyId, deviceId: "fixture-pc", accountId: "12345", enabled: true,
     activatedAt: new Date("2026-10-12T13:29:00.000Z"),
     leaseOwner: "fixture-lease", leaseUntil: new Date(now + 90_000), lastCycleAt: null, error: null,
     state: { date: "2026-10-12", plan, levels: plan.levels.map(l => ({ price: l.price, state: "ARMED" })),
@@ -46,6 +48,7 @@ function fixture(t: TestContext) {
     { timestamp: "2026-10-12T13:34:00.000Z", open: 7770, high: 7785, low: 7768, close: 7780 },
   ];
   const native: NativeBertoState = {
+    ...(strategyId === BERTO_VARIANT_2_ID ? { strategyId } : {}),
     accountId: run.accountId, environment: "DEMO", executionAvailable: true,
     observedAt: new Date(now).toISOString(), brokerSymbol: "US500.cash", balance: 10000,
     freeMargin: 10000, currency: "USD",
@@ -54,20 +57,23 @@ function fixture(t: TestContext) {
     orders: [], positions: [], deals: [], historyOrders: [],
   };
   const orderRows: OrderRow[] = [];
-  const sent: { action: string; requestId: string; stopLoss?: number }[] = [];
+  const sent: { action: string; requestId: string; stopLoss?: number; strategyId?: string;
+    volume?: number; takeProfit?: number | null }[] = [];
   let storedRun = structuredClone(run);
   let failReadAt = 0, reads = 0, failProtectAt = 0, protections = 0;
   let uncertainPlace = false, loseLeaseOnHistory = false, delayHistory = false, failStateCommit = false;
   const historyReads: { from: string; to: string }[] = [];
 
   function queryRows(table: unknown, condition?: SQL) {
+    const params = condition ? dialect.sqlToQuery(condition).params : [];
+    const selectedProfile = params.find(p => p === BERTO_MAIN_ID || p === BERTO_VARIANT_2_ID);
     if (table === runs) {
-      const params = condition ? dialect.sqlToQuery(condition).params : [];
+      if (selectedProfile && storedRun.strategyId !== selectedProfile) return [];
       if (params.includes("fixture-lease") &&
         (storedRun.leaseOwner !== "fixture-lease" || !storedRun.leaseUntil || storedRun.leaseUntil <= new Date())) return [];
       return [structuredClone(storedRun)];
     }
-    if (table === orders) return structuredClone(orderRows);
+    if (table === orders) return structuredClone(orderRows.filter(row => !selectedProfile || row.strategyId === selectedProfile));
     if (table === settingsTable) return [{ settings, updatedAt: new Date(now) }];
     if (table === entitlements) return [{ enabled: true }];
     throw new Error("Unexpected fixture table.");
@@ -106,7 +112,7 @@ function fixture(t: TestContext) {
         returning: async () => {
           assert.equal(table, orders);
           if (orderRows.some(r => r.id === values.id)) return [];
-          const row = { status: "SUBMITTING", fills: [], receipt: null, brokerOrderId: null,
+          const row = { strategyId: "BERTO_GOLDEN_SETUP", status: "SUBMITTING", fills: [], receipt: null, brokerOrderId: null,
             positionId: null, error: null, createdAt: new Date(), updatedAt: new Date(), ...values } as OrderRow;
           orderRows.push(row);
           return [structuredClone(row)];
@@ -124,7 +130,7 @@ function fixture(t: TestContext) {
     return structuredClone(bars);
   });
   t.mock.method(Mt5OutboundService.prototype, "request", async (_device: string, path: string) => {
-    if (path === "berto/state") {
+    if (path === bertoStatePath(strategyId)) {
       reads++;
       if (reads === failReadAt) throw new Error("Isolated snapshot read failure.");
       return structuredClone(native);
@@ -197,7 +203,7 @@ test("interrupted protection after processed candles restores both cursor and fa
   Object.assign(f.stored(), { state: structuredClone(f.run.state) });
   f.native.positions.push({ ticket: 900, identifier: 901, comment: "BERTO_position", sl: 7792,
     time: (Date.parse(f.bars[2]!.timestamp) + 3 * 3600_000) / 1000 });
-  f.orderRows.push({ id: "position", userId: f.run.userId, deviceId: f.run.deviceId, accountId: f.run.accountId,
+  f.orderRows.push({ id: "position", userId: f.run.userId, strategyId: f.run.strategyId, deviceId: f.run.deviceId, accountId: f.run.accountId,
     level: "7787", status: "OPEN", positionId: "901", brokerOrderId: "900", fills: [], intent: {},
     receipt: null, error: null, createdAt: f.run.activatedAt, updatedAt: f.run.activatedAt });
   const initial = structuredClone(f.run.state);
@@ -225,7 +231,7 @@ test("a touch in a completed candle is not skipped when a later candle's protect
   Object.assign(f.stored(), { state: structuredClone(f.run.state) });
   f.native.positions.push({ ticket: 900, identifier: 901, comment: "BERTO_position", sl: 7842,
     time: (Date.parse(f.bars[0]!.timestamp) + 3 * 3600_000) / 1000 });
-  f.orderRows.push({ id: "position", userId: f.run.userId, deviceId: f.run.deviceId, accountId: f.run.accountId,
+  f.orderRows.push({ id: "position", userId: f.run.userId, strategyId: f.run.strategyId, deviceId: f.run.deviceId, accountId: f.run.accountId,
     level: "7837", status: "OPEN", positionId: "901", brokerOrderId: "900", fills: [], intent: {},
     receipt: null, error: null, createdAt: f.run.activatedAt, updatedAt: f.run.activatedAt });
   const initial = structuredClone(f.run.state);
@@ -256,7 +262,7 @@ test("an interrupted final state write reconstructs the strongest extreme, not j
   Object.assign(f.stored(), { state: structuredClone(f.run.state) });
   f.native.positions.push({ ticket: 900, identifier: 901, comment: "BERTO_position", sl: 7792,
     time: (Date.parse(f.bars[2]!.timestamp) + 3 * 3600_000) / 1000 });
-  f.orderRows.push({ id: "position", userId: f.run.userId, deviceId: f.run.deviceId, accountId: f.run.accountId,
+  f.orderRows.push({ id: "position", userId: f.run.userId, strategyId: f.run.strategyId, deviceId: f.run.deviceId, accountId: f.run.accountId,
     level: "7787", status: "OPEN", positionId: "901", brokerOrderId: "900", fills: [], intent: {},
     receipt: null, error: null, createdAt: f.run.activatedAt, updatedAt: f.run.activatedAt });
   const initial = structuredClone(f.run.state);
@@ -314,4 +320,38 @@ test("wrong account and LIVE native snapshots are rejected before candle process
   }
   assert.equal(f.historyReads.length, 0);
   assert.equal(f.sent.length, 0);
+});
+
+test("Variante 2 uses the guide's 2% sizing including spread, independent order identity and no fixed TP", async t => {
+  const f = fixture(t, BERTO_VARIANT_2_ID);
+  await runBertoCycle(f.run, "fixture-lease");
+  const intent = f.sent.find(s => s.action === "place")!;
+  assert.equal(intent.strategyId, BERTO_VARIANT_2_ID);
+  assert.equal(intent.volume, 1.48); // 200 / ((13 + .5) * 10), rounded down to .01.
+  assert.equal(intent.takeProfit, null);
+  assert.equal(f.orderRows[0]!.strategyId, BERTO_VARIANT_2_ID);
+  assert.equal(intent.requestId, digest([BERTO_VARIANT_2_ID, f.run.userId, f.run.activatedAt.toISOString(), "2026-10-12", 7787]));
+  assert.notEqual(intent.requestId, digest([BERTO_MAIN_ID, f.run.userId, f.run.activatedAt.toISOString(), "2026-10-12", 7787]));
+});
+
+test("Variante 2 rejects an old or main-only bridge before reading candles or submitting", async t => {
+  const f = fixture(t, BERTO_VARIANT_2_ID);
+  for (const identity of [undefined, BERTO_MAIN_ID] as const) {
+    f.native.strategyId = identity;
+    await assert.rejects(runBertoCycle(f.run, "fixture-lease"), /Bridge DEMO non pronto/);
+  }
+  assert.equal(f.historyReads.length, 0);
+  assert.equal(f.sent.length, 0);
+});
+
+test("Variante 2 neither reconciles nor overwrites the principal's order ledger", async t => {
+  const f = fixture(t, BERTO_VARIANT_2_ID);
+  f.orderRows.push({ id: "principal-order", userId: f.run.userId, strategyId: BERTO_MAIN_ID,
+    deviceId: f.run.deviceId, accountId: f.run.accountId, level: "7787", status: "UNCERTAIN",
+    brokerOrderId: null, positionId: null, receipt: null, fills: [], intent: {}, error: "Keep evidence",
+    createdAt: f.run.activatedAt, updatedAt: f.run.activatedAt });
+  const principal = structuredClone(f.orderRows[0]);
+  await runBertoCycle(f.run, "fixture-lease");
+  assert.deepEqual(f.orderRows[0], principal);
+  assert.equal(f.orderRows[1]!.strategyId, BERTO_VARIANT_2_ID);
 });

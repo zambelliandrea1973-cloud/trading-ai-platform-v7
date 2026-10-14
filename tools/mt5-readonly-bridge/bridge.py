@@ -236,9 +236,12 @@ class BridgeService:
 
     def handle(self, endpoint: str, query: dict[str, list[str]]) -> dict[str, Any]:
         if endpoint == "berto/state":
-            validate_query_keys(query, set())
+            validate_query_keys(query, {"strategyId"})
             from berto_demo import native_state
-            return native_state(self)
+            values = query.get("strategyId", ["BERTO_GOLDEN_SETUP"])
+            if len(values) != 1:
+                raise BridgeError("Invalid BERTO variant query.", 400)
+            return native_state(self, values[0])
         if endpoint == "berto/execute":
             if not getattr(self, "berto_demo_enabled", False):
                 raise BridgeError("BERTO DEMO is disabled locally.", 403)

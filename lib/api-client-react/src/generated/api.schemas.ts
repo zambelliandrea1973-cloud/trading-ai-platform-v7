@@ -86,17 +86,55 @@ export interface NyseOperationalSession {
   forcedExitAt: string | null;
 }
 
-export type BertoDemoControlInputAction = typeof BertoDemoControlInputAction[keyof typeof BertoDemoControlInputAction];
+export type BertoVariantControlInputAction = typeof BertoVariantControlInputAction[keyof typeof BertoVariantControlInputAction];
 
 
-export const BertoDemoControlInputAction = {
+export const BertoVariantControlInputAction = {
+  verify: 'verify',
   start: 'start',
   stop: 'stop',
 } as const;
 
-export interface BertoDemoControlInput {
-  action: BertoDemoControlInputAction;
+export interface BertoVariantControlInput {
+  action: BertoVariantControlInputAction;
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  deviceId?: string;
 }
+
+export interface BertoVariantMetrics {
+  closedTrades: number;
+  /** @nullable */
+  initialCapital: number | null;
+  /** @nullable */
+  finalCapital: number | null;
+  /** @nullable */
+  netProfit: number | null;
+  /** @nullable */
+  netReturnPct: number | null;
+  /** @nullable */
+  maxDrawdownPct: number | null;
+  /** @nullable */
+  maxConsecutiveLosses: number | null;
+  /** @nullable */
+  profitFactor: number | null;
+  /** @nullable */
+  totalCosts: number | null;
+  /** @nullable */
+  from: string | null;
+  /** @nullable */
+  to: string | null;
+}
+
+export type BertoVariantInfoStrategyId = typeof BertoVariantInfoStrategyId[keyof typeof BertoVariantInfoStrategyId];
+
+
+export const BertoVariantInfoStrategyId = {
+  BERTO_GOLDEN_SETUP: 'BERTO_GOLDEN_SETUP',
+  BERTO_VARIANT_2: 'BERTO_VARIANT_2',
+} as const;
 
 export interface BertoDemoFill {
   ticket: string;
@@ -185,6 +223,66 @@ export interface BertoDemoStatus {
   netProfit: number | null;
   orders: BertoDemoOrder[];
   sessionReview?: BertoDemoReview;
+}
+
+export interface BertoVariantInfo {
+  strategyId: BertoVariantInfoStrategyId;
+  label: string;
+  settings: BertoSettingsInput;
+  settingsLocked: boolean;
+  report: BertoDemoStatus;
+  metrics: BertoVariantMetrics;
+  /** @nullable */
+  deviceId: string | null;
+  /** @nullable */
+  displayName: string | null;
+  /** @nullable */
+  accountId: string | null;
+  /** @nullable */
+  connectionVerifiedAt: string | null;
+}
+
+export interface BertoVariantDevice {
+  deviceId: string;
+  displayName: string;
+  online: boolean;
+}
+
+export type BertoVariantsStatusExecutionMode = typeof BertoVariantsStatusExecutionMode[keyof typeof BertoVariantsStatusExecutionMode];
+
+
+export const BertoVariantsStatusExecutionMode = {
+  AXI_DEMO: 'AXI_DEMO',
+} as const;
+
+export type BertoVariantsStatusVerdict = typeof BertoVariantsStatusVerdict[keyof typeof BertoVariantsStatusVerdict];
+
+
+export const BertoVariantsStatusVerdict = {
+  INSUFFICIENT_DATA: 'INSUFFICIENT_DATA',
+  NO_AUTOMATIC_VERDICT: 'NO_AUTOMATIC_VERDICT',
+} as const;
+
+export interface BertoVariantsStatus {
+  liveEnabled: false;
+  executionMode: BertoVariantsStatusExecutionMode;
+  main: BertoVariantInfo;
+  variants: BertoVariantInfo[];
+  devices: BertoVariantDevice[];
+  verdict: BertoVariantsStatusVerdict;
+  minimumClosedTradesForReview: number;
+}
+
+export type BertoDemoControlInputAction = typeof BertoDemoControlInputAction[keyof typeof BertoDemoControlInputAction];
+
+
+export const BertoDemoControlInputAction = {
+  start: 'start',
+  stop: 'stop',
+} as const;
+
+export interface BertoDemoControlInput {
+  action: BertoDemoControlInputAction;
 }
 
 export interface StrategyOperationalStatus {

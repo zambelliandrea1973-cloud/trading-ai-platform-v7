@@ -26,6 +26,8 @@ import type {
   BertoDemoReview,
   BertoDemoStatus,
   BertoSettingsInput,
+  BertoVariantControlInput,
+  BertoVariantsStatus,
   BridgeProtocolFailureResponse,
   BridgeUnavailableResponse,
   BrokerReadForbiddenResponse,
@@ -1848,6 +1850,155 @@ export function useGetStrategyOperationalStatus<TData = Awaited<ReturnType<typeo
 
 
 
+
+export const getGetBertoVariantsUrl = () => {
+
+
+
+
+  return `/api/strategy-demo/berto-variants`
+}
+
+/**
+ * @summary Owner-scoped native DEMO variants, configuration and broker-confirmed results
+ */
+export const getBertoVariants = async ( options?: Parameters<typeof customFetch>[1]): Promise<BertoVariantsStatus> => {
+
+  return customFetch<BertoVariantsStatus>(getGetBertoVariantsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBertoVariantsQueryKey = () => {
+    return [
+    `/api/strategy-demo/berto-variants`
+    ] as const;
+    }
+
+
+export const getGetBertoVariantsQueryOptions = <TData = Awaited<ReturnType<typeof getBertoVariants>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBertoVariants>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBertoVariantsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBertoVariants>>> = ({ signal }) => getBertoVariants({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBertoVariants>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBertoVariantsQueryResult = NonNullable<Awaited<ReturnType<typeof getBertoVariants>>>
+export type GetBertoVariantsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Owner-scoped native DEMO variants, configuration and broker-confirmed results
+ */
+
+export function useGetBertoVariants<TData = Awaited<ReturnType<typeof getBertoVariants>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBertoVariants>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBertoVariantsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getControlBertoVariantUrl = (variantId: 'BERTO_VARIANT_2',) => {
+
+
+
+
+  return `/api/strategy-demo/berto-variants/${variantId}`
+}
+
+/**
+ * @summary Verify a variant binding or explicitly start or pause its DEMO execution
+ */
+export const controlBertoVariant = async (variantId: 'BERTO_VARIANT_2',
+    bertoVariantControlInput: BertoVariantControlInput, options?: Parameters<typeof customFetch>[1]): Promise<BertoVariantsStatus> => {
+
+  return customFetch<BertoVariantsStatus>(getControlBertoVariantUrl(variantId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(bertoVariantControlInput)
+  }
+);}
+
+
+
+
+
+export const getControlBertoVariantMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}, TContext> => {
+
+const mutationKey = ['controlBertoVariant'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof controlBertoVariant>>, {variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}> = (props) => {
+          const {variantId,data} = props ?? {};
+
+          return  controlBertoVariant(variantId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ControlBertoVariantMutationResult = NonNullable<Awaited<ReturnType<typeof controlBertoVariant>>>
+    export type ControlBertoVariantMutationBody = BodyType<BertoVariantControlInput>
+    export type ControlBertoVariantMutationError = ErrorType<void>
+
+    /**
+ * @summary Verify a variant binding or explicitly start or pause its DEMO execution
+ */
+export const useControlBertoVariant = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof controlBertoVariant>>,
+        TError,
+        {variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>},
+        TContext
+      > => {
+      return useMutation(getControlBertoVariantMutationOptions(options));
+    }
 
 export const getGetBertoDemoExecutionUrl = () => {
 

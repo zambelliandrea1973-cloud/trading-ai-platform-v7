@@ -8,9 +8,10 @@ import { Mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
 import { bertoVolume, validateNativeBertoState, sessionExitUtc } from "./berto-demo-runtime";
 import { resolveNyseSessions } from "./nyseCalendar";
 import { buildBertoSessionReview } from "./berto-demo-review";
+import { BERTO_MAIN_ID } from "./berto-profiles";
 
 export async function reviewBertoNativeSession(userId: string): Promise<BertoDemoReview> {
-  const [run] = await db.select().from(runs).where(eq(runs.userId, userId));
+  const [run] = await db.select().from(runs).where(and(eq(runs.userId, userId), eq(runs.strategyId, BERTO_MAIN_ID)));
   if (!run) throw new Error("Nessuna esecuzione DEMO registrata da verificare.");
   const book = run.state as { date?: string; plan?: BertoDailyPlan; levels?: BertoLevelState[] };
   if (!book.date || !book.plan || !Array.isArray(book.levels)) {
@@ -56,7 +57,7 @@ export async function reviewBertoNativeSession(userId: string): Promise<BertoDem
   // Endpoint-specific atomic write: never replace trading state or authorization.
   await db.update(runs).set({
     state: sql`jsonb_set(${runs.state}, '{sessionReview}', ${JSON.stringify(review)}::jsonb, true)`,
-  }).where(and(eq(runs.userId, userId), eq(runs.deviceId, run.deviceId),
+  }).where(and(eq(runs.userId, userId), eq(runs.strategyId, BERTO_MAIN_ID), eq(runs.deviceId, run.deviceId),
     eq(runs.activatedAt, run.activatedAt)));
   return review;
 }

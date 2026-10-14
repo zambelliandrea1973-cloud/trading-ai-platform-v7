@@ -2,6 +2,7 @@ import { and, eq, desc } from "drizzle-orm";
 import { db, bertoDemoRunsTable, bertoDemoOrdersTable } from "@workspace/db";
 import { ReviewBertoDemoSessionResponse, type BertoDemoStatus, type BertoDemoFill } from "@workspace/api-zod";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
+import { BERTO_MAIN_ID, type BertoProfileId } from "./berto-profiles";
 
 export function projectNativeFill(value: Record<string, unknown>): BertoDemoFill {
   const number = (key: string) => {
@@ -32,9 +33,11 @@ export function hasCompleteClosureEvidence(fills: BertoDemoFill[]): boolean {
   return entries > 0 && Math.abs(entries - exits) < 1e-8;
 }
 
-export async function getBertoDemoReport(userId: string): Promise<BertoDemoStatus> {
-  const [run] = await db.select().from(bertoDemoRunsTable).where(eq(bertoDemoRunsTable.userId, userId));
+export async function getBertoDemoReport(userId: string, strategyId: BertoProfileId = BERTO_MAIN_ID): Promise<BertoDemoStatus> {
+  const [run] = await db.select().from(bertoDemoRunsTable).where(and(eq(bertoDemoRunsTable.userId, userId),
+    eq(bertoDemoRunsTable.strategyId, strategyId)));
   const rows = await db.select().from(bertoDemoOrdersTable).where(and(eq(bertoDemoOrdersTable.userId, userId),
+    eq(bertoDemoOrdersTable.strategyId, strategyId),
     run ? eq(bertoDemoOrdersTable.accountId, run.accountId) : undefined))
     .orderBy(desc(bertoDemoOrdersTable.createdAt));
   const book = (run?.state ?? {}) as { phase?: string; message?: string; currency?: string; sessionReview?: unknown };

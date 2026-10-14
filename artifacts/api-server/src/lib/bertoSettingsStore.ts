@@ -13,6 +13,7 @@ import {
   type BertoSettings,
 } from "./bertoGoldenSetup";
 import type { BertoSettingsInput } from "@workspace/api-zod";
+import { BERTO_MAIN_ID } from "./berto-profiles";
 
 export class BertoSettingsConflict extends Error {}
 
@@ -51,9 +52,11 @@ export async function persistBertoSettings(userId: string, input: BertoSettingsI
   const settings = completeBertoSettings(parsed.settings);
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868450)`);
-    const [run] = await tx.select().from(bertoDemoRunsTable).where(eq(bertoDemoRunsTable.userId, userId));
+    const [run] = await tx.select().from(bertoDemoRunsTable).where(and(eq(bertoDemoRunsTable.userId, userId),
+      eq(bertoDemoRunsTable.strategyId, BERTO_MAIN_ID)));
     const nativeOrders = await tx.select({ id: bertoDemoOrdersTable.id }).from(bertoDemoOrdersTable)
       .where(and(eq(bertoDemoOrdersTable.userId, userId),
+        eq(bertoDemoOrdersTable.strategyId, BERTO_MAIN_ID),
         sql`${bertoDemoOrdersTable.status} NOT IN ('CLOSED','CANCELLED','EXPIRED','REJECTED')`)).limit(1);
     if (run?.enabled || (run && (run.state as { phase?: string }).phase !== "PAUSED") || nativeOrders.length) {
       throw new BertoSettingsConflict("Arrestare BERTO DEMO e attendere la riconciliazione broker prima di modificare i parametri.");

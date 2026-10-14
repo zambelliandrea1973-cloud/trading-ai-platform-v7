@@ -14,3 +14,9 @@ Do not force a broad schema push when an additive feature exposes unrelated dest
 **Why:** An additive BERTO change exposed a proposed deletion of a populated legacy column and a needless primary-key replacement. Naming the same single-column table-level key did not resolve the warning; representing it as an inline primary key did, without changing the database constraint.
 
 **How to apply:** Inspect both development and production metadata before publishing. Correct preservation-oriented ORM drift, then require a clean diff; do not use force or silently delete unrelated data.
+
+Do not assume development schema push orders a new column before a composite primary key that references it.
+
+**Why:** The installed schema-push tooling attempted a not-null/key alteration before adding the new default-filled column, failing on an otherwise additive, data-preserving change.
+
+**How to apply:** When extending a key, validate migration ordering with existing rows, not just a fresh empty schema. Safely stage additive development changes if necessary; production still uses the supported Publish schema diff, never a custom startup migration.

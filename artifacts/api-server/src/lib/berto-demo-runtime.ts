@@ -18,6 +18,7 @@ import { resolveNyseSessions } from "./nyseCalendar";
 import { derivePreviousSession } from "./strategyDemoCycle";
 import { BERTO_RULES, createBertoDailyPlan, evaluateFirstTouch, updateBertoTrailingStop,
   type BertoDailyPlan, type BertoLevelState } from "./bertoGoldenSetup";
+import { BERTO_MAIN_ID, bertoProfile, bertoProfileSettings, bertoStatePath, type BertoProfileId } from "./berto-profiles";
 
 export const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const transport = new Mt5OutboundService(mt5OutboundStore);
@@ -28,6 +29,7 @@ const qqqSource = createConfiguredGuideQqqSource(async url => {
 });
 type NativeItem = Record<string, number | string>;
 export type NativeBertoState = {
+  strategyId?: BertoProfileId;
   accountId: string; environment: string; observedAt: string; executionAvailable: boolean;
   brokerSymbol: string; balance: number; freeMargin: number; currency: string;
   quote: NativeExecutableQuote;
@@ -42,9 +44,12 @@ const nyDate = (at: Date) => new Intl.DateTimeFormat("en-CA", {
 }).format(at);
 const positive = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
 
-export function validateNativeBertoState(value: unknown, accountId: string, now: Date): NativeBertoState {
+export function validateNativeBertoState(value: unknown, accountId: string, now: Date,
+  strategyId: BertoProfileId = BERTO_MAIN_ID): NativeBertoState {
   const data = value as NativeBertoState;
   if (!data || data.accountId !== accountId || data.environment !== "DEMO" ||
+    (strategyId !== BERTO_MAIN_ID ? data.strategyId !== strategyId :
+      data.strategyId !== undefined && data.strategyId !== BERTO_MAIN_ID) ||
     !data.executionAvailable || !data.brokerSymbol || !Number.isFinite(data.balance) || data.balance < 0 ||
     !positive(data.quote?.bid) || !positive(data.quote?.ask) || data.quote.ask < data.quote.bid ||
     !Number.isFinite(Date.parse(data.observedAt)) ||
@@ -85,51 +90,85 @@ function adapter(deviceId: string) {
     outboundTransport: transport });
 }
 
-export async function startBertoDemo(userId: string) {
-  const device = await resolveOwnerExecutionDevice(userId);
+export async function startBertoDemo(userId: string, strategyId: BertoProfileId = BERTO_MAIN_ID) {
+  const profile = bertoProfile(strategyId);
+  const [binding] = profile.guideStandard ? await db.select().from(runs).where(and(eq(runs.userId, userId),
+    eq(runs.strategyId, strategyId))) : [];
+  const device = profile.guideStandard ? binding && await mt5OutboundStore.getDevice(binding.deviceId)
+    : await resolveOwnerExecutionDevice(userId);
+  const ownedDevice = device && await mt5OutboundStore.getDevice(device.deviceId);
+  if (device && (!ownedDevice || ownedDevice.clerkUserId !== userId || ownedDevice.status !== "paired")) {
+    throw new Error("Il PC associato alla variante non è più autorizzato.");
+  }
   if (!device) throw new Error("Scegli il PC operativo in Preferenze: nessun passaggio automatico tra dispositivi.");
   const account = await adapter(device.deviceId).getAccountSnapshot();
   if (account.accountEnvironment !== "DEMO" || account.accountIdentityVerified !== true ||
     account.terminalType !== "MT5" || !account.externalAccountId || !/^\d{1,20}$/.test(account.externalAccountId)) {
     throw new Error("Il conto attivo non è verificato come MT5 DEMO.");
   }
-  validateNativeBertoState(await transport.request(device.deviceId, "berto/state", 10_000), account.externalAccountId, new Date());
+  if (binding && binding.accountId !== account.externalAccountId) {
+    throw new Error("Il conto sul PC della variante è cambiato: verificare nuovamente l'associazione.");
+  }
+  validateNativeBertoState(await transport.request(device.deviceId, bertoStatePath(strategyId), 10_000),
+    account.externalAccountId, new Date(), strategyId);
   const accountId = account.externalAccountId;
   await db.transaction(async tx => {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868450)`);
     const currentDevice = await resolveOwnerExecutionDevice(userId);
-    if (currentDevice?.deviceId !== device.deviceId) {
+    if (!profile.guideStandard && currentDevice?.deviceId !== device.deviceId) {
       throw new Error("Il PC operativo è cambiato durante la verifica: riprova l'avvio DEMO.");
     }
-  const settings = await getBertoSettings(userId);
-  const [existing] = await tx.select().from(runs).where(eq(runs.userId, userId));
+  const settings = bertoProfileSettings(strategyId, profile.guideStandard
+    ? undefined : await getBertoSettings(userId));
+  const [existing] = await tx.select().from(runs).where(and(eq(runs.userId, userId), eq(runs.strategyId, strategyId)));
+  if (profile.guideStandard && (!existing || existing.deviceId !== device.deviceId || existing.accountId !== accountId)) {
+    throw new Error("Associazione della variante cambiata durante l'avvio.");
+  }
   if (existing?.enabled) return;
-  if (existing && ((existing.state as Book).phase !== "PAUSED" || (existing.leaseUntil && existing.leaseUntil > new Date()))) {
+  if (existing && (!["PAUSED", "READY_DEMO"].includes((existing.state as Book).phase ?? "") ||
+    (existing.leaseUntil && existing.leaseUntil > new Date()))) {
     throw new Error("Attendere il completamento della pausa e della riconciliazione broker.");
   }
   const active = await tx.select().from(orders).where(and(eq(orders.userId, userId),
+    eq(orders.strategyId, strategyId),
     sql`${orders.status} NOT IN ('CLOSED','REJECTED','CANCELLED','EXPIRED')`));
   if (active.length) throw new Error("Prima di riavviare occorre riconciliare o chiudere le operazioni precedenti.");
-  await tx.insert(runs).values({ userId, deviceId: device.deviceId, accountId,
+  const siblings = await tx.select().from(runs).where(and(eq(runs.userId, userId), eq(runs.accountId, accountId)));
+  if (siblings.some(r => r.strategyId !== strategyId &&
+    (r.enabled || !["PAUSED", "READY_DEMO"].includes((r.state as Book).phase ?? "")))) {
+    throw new Error("Un'altra strategia BERTO usa questo conto. Per il confronto simultaneo occorrono conti DEMO separati.");
+  }
+  const siblingOrders = await tx.select().from(orders).where(and(eq(orders.userId, userId),
+    eq(orders.accountId, accountId), sql`${orders.strategyId} <> ${strategyId}`,
+    sql`${orders.status} NOT IN ('CLOSED','REJECTED','CANCELLED','EXPIRED')`)).limit(1);
+  if (siblingOrders.length) throw new Error("Il conto contiene operazioni irrisolte di un'altra variante.");
+  const deviceRuns = await tx.select().from(runs).where(and(eq(runs.userId, userId), eq(runs.deviceId, device.deviceId)));
+  if (deviceRuns.some(r => r.strategyId !== strategyId && (r.enabled ||
+    !["PAUSED", "READY_DEMO"].includes((r.state as Book).phase ?? "")))) {
+    throw new Error("Il bridge di questo PC è già usato da un'altra strategia. Per operare insieme serve un'associazione separata.");
+  }
+  await tx.insert(runs).values({ userId, strategyId, deviceId: device.deviceId, accountId,
     enabled: true, activatedAt: new Date(), state: { phase: "WAIT_DATA", message: "DEMO autorizzato; attendo dati e setup verificati.",
       settingsHash: digest({ rules: BERTO_RULES, settings }), initialBalance: account.balance, currency: account.currency } })
-    .onConflictDoUpdate({ target: runs.userId, set: { enabled: true, deviceId: device.deviceId,
+    .onConflictDoUpdate({ target: [runs.userId, runs.strategyId], set: { enabled: true, deviceId: device.deviceId,
       accountId, activatedAt: new Date(),
       state: { phase: "WAIT_DATA", settingsHash: digest({ rules: BERTO_RULES, settings }),
          initialBalance: account.balance, currency: account.currency }, error: null } });
   });
 }
 
-export async function stopBertoDemo(userId: string) {
+export async function stopBertoDemo(userId: string, strategyId: BertoProfileId = BERTO_MAIN_ID) {
+  bertoProfile(strategyId);
   // Never clear the book/lease: the current or next fenced worker must cancel
   // pending orders and obtain actual broker closure before declaring PAUSED.
   await db.update(runs).set({ enabled: false,
     state: sql`${runs.state} || '{"phase":"PAUSING","message":"Pausa richiesta: attendo cancellazioni e chiusure confermate dal broker."}'::jsonb`,
-  }).where(eq(runs.userId, userId));
+  }).where(and(eq(runs.userId, userId), eq(runs.strategyId, strategyId)));
 }
 
 async function send(run: Run, intent: BertoCommand, lease: string) {
   const [fenced] = await db.select().from(runs).where(and(eq(runs.userId, run.userId),
+    eq(runs.strategyId, run.strategyId),
     eq(runs.leaseOwner, lease), sql`${runs.leaseUntil} > now()`));
   if (!fenced || (intent.action === "place" && !fenced.enabled)) throw new Error("Autorizzazione o esclusività del ciclo scaduta.");
   const owner = await mt5OutboundStore.getDevice(run.deviceId);
@@ -139,9 +178,10 @@ async function send(run: Run, intent: BertoCommand, lease: string) {
 }
 
 async function reconcile(run: Run, native: NativeBertoState) {
-  const rows = await db.select().from(orders).where(and(eq(orders.userId, run.userId), eq(orders.accountId, run.accountId)));
+  const rows = await db.select().from(orders).where(and(eq(orders.userId, run.userId),
+    eq(orders.strategyId, run.strategyId), eq(orders.accountId, run.accountId)));
   for (const row of rows) {
-    const comment = `BERTO_${row.id.slice(0, 24)}`;
+    const comment = `${bertoProfile(run.strategyId).commentPrefix}${row.id.slice(0, 24)}`;
     const pending = native.orders.find(o => o.comment === comment);
     const opening = native.deals.find(d => (String(d.order) === row.brokerOrderId || d.comment === comment) && Number(d.entry) === 0);
     const positionId = row.positionId ?? (opening ? String(opening.position_id) : undefined);
@@ -158,18 +198,20 @@ async function reconcile(run: Run, native: NativeBertoState) {
     await db.update(orders).set({ status, positionId: positionId ?? (position ? String(position.identifier) : null),
       ...(pending ? { brokerOrderId: String(pending.ticket) } :
         opening ? { brokerOrderId: String(opening.order) } : history ? { brokerOrderId: String(history.ticket) } : {}), fills, updatedAt: new Date() })
-      .where(and(eq(orders.id, row.id), eq(orders.userId, run.userId)));
+      .where(and(eq(orders.id, row.id), eq(orders.userId, run.userId), eq(orders.strategyId, run.strategyId)));
   }
 }
 
 export async function runBertoCycle(run: Run, lease: string) {
+  const profile = bertoProfile(run.strategyId);
   const now = new Date();
   const owner = await mt5OutboundStore.getDevice(run.deviceId);
   if (!owner || owner.clerkUserId !== run.userId || owner.status !== "paired") throw new Error("Dispositivo non più associato.");
-  let native = validateNativeBertoState(await transport.request(run.deviceId, "berto/state", 10_000), run.accountId, new Date());
+  let native = validateNativeBertoState(await transport.request(run.deviceId, bertoStatePath(profile.id), 10_000),
+    run.accountId, new Date(), profile.id);
   const requireFreshQuote = createBertoQuoteRecovery({
     read: async () => validateNativeBertoState(
-      await transport.request(run.deviceId, "berto/state", 10_000), run.accountId, new Date()),
+      await transport.request(run.deviceId, bertoStatePath(profile.id), 10_000), run.accountId, new Date(), profile.id),
   });
   await reconcile(run, native);
   // Levels and the candle cursor are one checkpoint. Work on a detached copy:
@@ -178,15 +220,19 @@ export async function runBertoCycle(run: Run, lease: string) {
   // Broker effects remain in the separate order ledger and are reconciled
   // before reconstruction; cloning must never authorize resubmission.
   let book = structuredClone(run.state ?? {}) as Book;
-  const settings = await getBertoSettings(run.userId);
+  const settings = bertoProfileSettings(profile.id, profile.guideStandard
+    ? undefined : await getBertoSettings(run.userId));
   const settingsHash = digest({ rules: BERTO_RULES, settings });
   const calendar = resolveNyseSessions(nyDate(now));
-  const exitAt = calendar.state === "READY" ? sessionExitUtc(calendar.current.forcedExitAt!, now) : now.toISOString();
-  const [fresh] = await db.select().from(runs).where(and(eq(runs.userId, run.userId), eq(runs.leaseOwner, lease)));
+  const exitAt = calendar.state === "READY" ? profile.guideStandard ? calendar.current.forcedExitAt!
+    : sessionExitUtc(calendar.current.forcedExitAt!, now) : now.toISOString();
+  const [fresh] = await db.select().from(runs).where(and(eq(runs.userId, run.userId),
+    eq(runs.strategyId, profile.id), eq(runs.leaseOwner, lease)));
   if (!fresh || !fresh.leaseUntil || fresh.leaseUntil <= new Date()) return;
   const closing = !fresh.enabled || now.getTime() >= Date.parse(exitAt) || settingsHash !== book.settingsHash ||
     !await hasStrategyEntitlement(run.userId, "BERTO_GOLDEN_SETUP");
   const makeIntent = (action: BertoCommand["action"], ticket: string, extra: Partial<BertoCommand> = {}): BertoCommand => ({
+    ...(profile.guideStandard ? { strategyId: profile.id as "BERTO_VARIANT_2" } : {}),
      action, ticket, requestId: digest([run.accountId, action, ticket, extra,
        action === "close" ? native.positions.find(p => String(p.ticket) === ticket)?.volume : null]),
     accountId: run.accountId, brokerSymbol: native.brokerSymbol, settingsHash,
@@ -202,6 +248,7 @@ export async function runBertoCycle(run: Run, lease: string) {
       if (receipt.status !== "CONFIRMED") throw new Error("Chiusura broker non confermata.");
     }
     const unresolved = await db.select().from(orders).where(and(eq(orders.userId, run.userId),
+      eq(orders.strategyId, profile.id),
       sql`${orders.status} IN ('SUBMITTING','UNCERTAIN','PENDING','OPEN')`)).limit(1);
     book = { ...book, phase: native.orders.length || native.positions.length ? "PAUSING" :
       unresolved.length ? "RECONCILING" : fresh.enabled ? "WAIT_SESSION" : "PAUSED",
@@ -252,7 +299,8 @@ export async function runBertoCycle(run: Run, lease: string) {
       book = { ...book, phase: "MONITORING", message: plan.suspensionReason ?? "Nessun setup valido." };
     } else {
       let levels = book.levels!;
-      const rows = await db.select().from(orders).where(eq(orders.userId, run.userId));
+      const rows = await db.select().from(orders).where(and(eq(orders.userId, run.userId), eq(orders.strategyId, profile.id),
+        eq(orders.accountId, run.accountId)));
       for (let i = 0; i < bars.length; i++) {
         const bar = bars[i]!;
         if (bar.timestamp < current.openAt! || (book.lastCandle && bar.timestamp <= book.lastCandle)) continue;
@@ -298,22 +346,26 @@ export async function runBertoCycle(run: Run, lease: string) {
           const freshEntry = await requireFreshQuote(native);
           if (freshEntry !== native) await reconcile(run, freshEntry);
           native = freshEntry;
-          const latestRows = await db.select().from(orders).where(eq(orders.userId, run.userId));
+          const latestRows = await db.select().from(orders).where(and(eq(orders.userId, run.userId),
+            eq(orders.strategyId, profile.id), eq(orders.accountId, run.accountId)));
           if (!hasBertoExecutionExposure(native, latestRows) && Date.now() < Date.parse(exitAt)) {
             const order = candidate.order;
-            const volume = bertoVolume(native.balance, settings.stopPoints, settings.riskPercent,
+            const sizingStop = settings.stopPoints + (profile.guideStandard ? native.quote.ask - native.quote.bid : 0);
+            const volume = bertoVolume(native.balance, sizingStop, settings.riskPercent,
               settings.fixedLots, settings.maximumLots, native.contract);
-            const id = digest(["BERTO_GOLDEN_SETUP", run.userId, run.activatedAt.toISOString(), current.date, candidate.price]);
+            const id = digest([profile.id, run.userId, run.activatedAt.toISOString(), current.date, candidate.price]);
             const intent: BertoCommand = { action: "place", requestId: id, accountId: run.accountId,
+              ...(profile.guideStandard ? { strategyId: profile.id as "BERTO_VARIANT_2" } : {}),
               brokerSymbol: native.brokerSymbol, settingsHash, side: order.direction === "LONG" ? "buy" : "sell",
               entry: order.entryStop, stopLoss: order.stopLoss, takeProfit: order.takeProfit,
               volume, riskBudget: settings.riskPercent > 0 ? native.balance * settings.riskPercent / 100 :
                 volume * settings.stopPoints * native.contract.pointValuePerLot,
               expiresAt: new Date(Math.min(Date.now() + 15_000, Date.parse(exitAt))).toISOString(), sessionExitAt: exitAt };
             const [stillEnabled] = await db.select().from(runs).where(and(eq(runs.userId, run.userId),
+              eq(runs.strategyId, profile.id),
               eq(runs.enabled, true), eq(runs.leaseOwner, lease), sql`${runs.leaseUntil} > now()`));
             if (stillEnabled) {
-              const created = await db.insert(orders).values({ id, userId: run.userId, deviceId: run.deviceId,
+              const created = await db.insert(orders).values({ id, userId: run.userId, strategyId: profile.id, deviceId: run.deviceId,
                 accountId: run.accountId, level: String(candidate.price), intent }).onConflictDoNothing().returning();
               if (created.length) {
                 try {
@@ -335,7 +387,7 @@ export async function runBertoCycle(run: Run, lease: string) {
   }
   await db.update(runs).set({ state: sql`${runs.state} || ${JSON.stringify(cycleStatePatch(book))}::jsonb`,
     error: null, lastCycleAt: new Date(), leaseUntil: null, leaseOwner: null })
-    .where(and(eq(runs.userId, run.userId), eq(runs.leaseOwner, lease)));
+    .where(and(eq(runs.userId, run.userId), eq(runs.strategyId, profile.id), eq(runs.leaseOwner, lease)));
 }
 
 export function startBertoDemoScheduler() {
@@ -345,11 +397,12 @@ export function startBertoDemoScheduler() {
     busy = true;
     try {
       const candidates = await db.select().from(runs).where(or(eq(runs.enabled, true),
-        sql`${runs.state}->>'phase' <> 'PAUSED'`)).limit(20);
+        sql`${runs.state}->>'phase' NOT IN ('PAUSED','READY_DEMO')`)).limit(20);
       for (const candidate of candidates) {
         const lease = randomUUID();
         const [run] = await db.update(runs).set({ leaseOwner: lease, leaseUntil: new Date(Date.now() + 90_000) })
-          .where(and(eq(runs.userId, candidate.userId), or(isNull(runs.leaseUntil), lt(runs.leaseUntil, new Date())))).returning();
+          .where(and(eq(runs.userId, candidate.userId), eq(runs.strategyId, candidate.strategyId),
+            or(isNull(runs.leaseUntil), lt(runs.leaseUntil, new Date())))).returning();
         if (!run) continue;
         try { await runBertoCycle(run, lease); }
         catch (error) {
@@ -365,7 +418,7 @@ export function startBertoDemoScheduler() {
             state: sql`${runs.state} || ${JSON.stringify(patch)}::jsonb`, lastCycleAt: new Date(),
             leaseUntil: new Date(Date.now() + (waiting ? 60 : staleQuote ? BERTO_QUOTE_RETRY_SECONDS :
               BERTO_RULES.reconnectDelaySeconds) * 1000), leaseOwner: null })
-            .where(and(eq(runs.userId, run.userId), eq(runs.leaseOwner, lease)));
+            .where(and(eq(runs.userId, run.userId), eq(runs.strategyId, run.strategyId), eq(runs.leaseOwner, lease)));
         }
       }
     } catch (error) { logger.error({ err: error }, "BERTO DEMO scheduler storage unavailable; no order authorized"); }

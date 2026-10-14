@@ -1,5 +1,6 @@
 /** Closed, authenticated outbound family; never a generic remote execution API. */
 export type BertoCommand = {
+  strategyId?: "BERTO_VARIANT_2";
   action: "place" | "protect" | "close" | "cancel";
   requestId: string;
   accountId: string;
@@ -26,10 +27,11 @@ export function isBertoCommandPath(path: unknown): path is string {
   if (typeof path !== "string" || !/^berto\/execute\?intent=[A-Za-z0-9_-]{1,4096}$/.test(path)) return false;
   try {
     const body = JSON.parse(Buffer.from(path.split("=")[1]!, "base64url").toString("utf8"));
-    const allowed = ["action", "requestId", "accountId", "brokerSymbol", "settingsHash", "expiresAt",
+    const allowed = ["strategyId", "action", "requestId", "accountId", "brokerSymbol", "settingsHash", "expiresAt",
       "side", "volume", "entry", "stopLoss", "takeProfit", "riskBudget", "ticket", "sessionExitAt"];
     return body && typeof body === "object" && !Array.isArray(body) &&
       Object.keys(body).every(key => allowed.includes(key)) &&
+      (body.strategyId === undefined || body.strategyId === "BERTO_VARIANT_2") &&
       ["place", "protect", "close", "cancel"].includes(body.action) &&
       /^[a-f0-9]{64}$/.test(body.requestId) && /^[a-f0-9]{64}$/.test(body.settingsHash) &&
       typeof body.accountId === "string" && /^\d{1,20}$/.test(body.accountId) &&

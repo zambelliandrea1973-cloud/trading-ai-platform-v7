@@ -7,7 +7,7 @@ abilitato BERTO DEMO sul PC e avviato dalla piattaforma. La configurazione
 locale conserva l'identità del dispositivo; il token è cifrato con DPAPI per
 lo stesso utente Windows.
 
-ORDINI BERTO DEMO (VERSIONE 1.2.0)
+ORDINI BERTO E VARIANTE 2 DEMO (VERSIONE 1.4.0)
 
 L'abbinamento esistente viene mantenuto aggiornando i soli file del pacchetto.
 Chiudi il vecchio client prima di avviare AVVIA_BERTO_DEMO.cmd nella nuova cartella.
@@ -16,6 +16,14 @@ anche gli avvii successivi rispettano quel consenso. La sola apertura del
 client non avvia la strategia: serve il comando Avvia DEMO nella piattaforma.
 Sono consentiti esclusivamente gli intenti BERTO sul conto Axi DEMO associato
 e sul simbolo US500 mappato esplicitamente. LIVE viene sempre rifiutato.
+
+La Variante 2 riutilizza il consenso locale DEMO, ma non viene avviata
+automaticamente. Nella pagina Confronto Strategie occorre prima verificare
+il PC e il conto, poi confermare esplicitamente l'avvio della variante.
+BERTO principale e Variante 2 hanno identificatori broker separati.
+Per operare contemporaneamente servono due conti DEMO e due associazioni
+bridge distinte: un bridge resta vincolato al proprio conto e terminale.
+Non cambiare il conto nel terminale di BERTO mentre è operativo.
 
 Il registro locale SQLite impedisce di reinviare un ordine dall'esito incerto.
 Gli stop protettivi sono inviati insieme all'ordine; non esiste fallback senza stop.

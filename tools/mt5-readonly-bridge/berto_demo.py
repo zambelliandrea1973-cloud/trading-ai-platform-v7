@@ -13,7 +13,9 @@ from bridge import BridgeError, field
 
 MAGIC = 868450
 PREFIX = "BERTO_"
-ALLOWED_KEYS = {"action", "requestId", "accountId", "brokerSymbol", "settingsHash",
+MAIN_ID = "BERTO_GOLDEN_SETUP"
+PROFILES = {MAIN_ID: (MAGIC, PREFIX), "BERTO_VARIANT_2": (868452, "BERTOV2_")}
+ALLOWED_KEYS = {"strategyId", "action", "requestId", "accountId", "brokerSymbol", "settingsHash",
                 "expiresAt", "side", "volume", "entry", "stopLoss", "takeProfit",
                 "riskBudget", "ticket", "sessionExitAt"}
 
@@ -53,7 +55,20 @@ def verify_quote(tick):
         raise BridgeError("Native executable quote is stale or invalid.", 409)
 
 
-def native_state(service):
+def profile_identity(strategy_id=MAIN_ID):
+    if strategy_id not in PROFILES:
+        raise BridgeError("Unsupported BERTO variant.", 400)
+    return PROFILES[strategy_id]
+
+
+def ensure_session_schema(journal):
+    journal.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, account TEXT, symbol TEXT, settings TEXT, exit_at TEXT, strategy TEXT DEFAULT 'BERTO_GOLDEN_SETUP')")
+    if "strategy" not in {row[1] for row in journal.execute("PRAGMA table_info(sessions)")}:
+        journal.execute("ALTER TABLE sessions ADD COLUMN strategy TEXT DEFAULT 'BERTO_GOLDEN_SETUP'")
+
+
+def native_state(service, strategy_id=MAIN_ID):
+    magic, prefix = profile_identity(strategy_id)
     def read(account):
         mt5 = service.mt5
         symbol = service.config["symbols"].get("US500", {}).get("broker_symbol")
@@ -71,10 +86,11 @@ def native_state(service):
             raise BridgeError("Native order/position/history reconciliation failed.", 503)
         def project(item, names):
             return {name: field(item, name) for name in names}
-        own = lambda item: (field(item, "magic") == MAGIC and field(item, "symbol") == symbol
-                            and str(field(item, "comment", "")).startswith(PREFIX))
-        owned_positions = {field(d, "position_id") for d in deals if field(d, "magic") == MAGIC}
+        own = lambda item: (field(item, "magic") == magic and field(item, "symbol") == symbol
+                            and str(field(item, "comment", "")).startswith(prefix))
+        owned_positions = {field(d, "position_id") for d in deals if field(d, "magic") == magic}
         return {
+            "strategyId": strategy_id,
             "accountId": str(field(account, "login")), "environment": "DEMO",
             "observedAt": now.isoformat(), "brokerSymbol": symbol,
             "balance": field(account, "balance"), "freeMargin": field(account, "margin_free"),
@@ -91,7 +107,7 @@ def native_state(service):
                                      "volume", "profit", "time", "comment")) for p in positions if own(p)],
             "deals": [project(d, ("ticket", "order", "position_id", "type", "entry", "price", "volume",
                                  "profit", "commission", "swap", "fee", "time", "comment", "magic"))
-                      for d in deals if field(d, "magic") == MAGIC or field(d, "position_id") in owned_positions],
+                      for d in deals if field(d, "magic") == magic or field(d, "position_id") in owned_positions],
             "historyOrders": [project(o, ("ticket", "state", "position_id", "time_done", "comment"))
                               for o in history_orders if own(o)],
             "executionAvailable": bool(getattr(service, "berto_demo_enabled", False)),
@@ -110,6 +126,8 @@ def execute(service, encoded, journal_path):
             raise ValueError()
         if body["action"] not in ("place", "protect", "close", "cancel"):
             raise ValueError()
+        if body.get("strategyId", MAIN_ID) not in PROFILES:
+            raise ValueError()
         for key in ("requestId", "settingsHash"):
             if not isinstance(body[key], str) or len(body[key]) != 64 or any(c not in "0123456789abcdef" for c in body[key]):
                 raise ValueError()
@@ -120,12 +138,14 @@ def execute(service, encoded, journal_path):
         raise BridgeError("Invalid BERTO intent.", 400) from None
     if body["accountId"] != service.config["account_id"]:
         raise BridgeError("BERTO account binding mismatch.", 409)
+    magic, prefix = profile_identity(body.get("strategyId", MAIN_ID))
     fingerprint = hashlib.sha256(json.dumps({k: v for k, v in body.items() if k != "expiresAt"},
                                            sort_keys=True).encode()).hexdigest()
     journal = sqlite3.connect(str(Path(journal_path)), timeout=10)
     try:
         journal.execute("CREATE TABLE IF NOT EXISTS intents (id TEXT PRIMARY KEY, fingerprint TEXT, result TEXT)")
-        journal.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, account TEXT, symbol TEXT, settings TEXT, exit_at TEXT)")
+        ensure_session_schema(journal)
+        journal.commit()
         journal.execute("BEGIN IMMEDIATE")
         old = journal.execute("SELECT fingerprint,result FROM intents WHERE id=?", (body["requestId"],)).fetchone()
         if old:
@@ -158,7 +178,7 @@ def execute(service, encoded, journal_path):
             info, tick = mt5.symbol_info(symbol), mt5.symbol_info_tick(symbol)
             if info is None or tick is None:
                 raise BridgeError("Native quote/contract is unavailable.", 503)
-            request = {"symbol": symbol, "magic": MAGIC, "comment": PREFIX + body["requestId"][:24]}
+            request = {"symbol": symbol, "magic": magic, "comment": prefix + body["requestId"][:24]}
             action = body["action"]
             if action == "place":
                 # One asset cannot be mixed with manual or other strategy positions.
@@ -210,17 +230,18 @@ def execute(service, encoded, journal_path):
                                type_filling=mt5.ORDER_FILLING_FOK if market else mt5.ORDER_FILLING_RETURN)
                 if not market:
                     request["expiration"] = int((session_exit + axi_offset(session_exit)).timestamp())
-                journal.execute("INSERT OR IGNORE INTO sessions VALUES (?,?,?,?,?)",
-                                (body["requestId"], body["accountId"], symbol, body["settingsHash"], session_exit.isoformat()))
+                journal.execute("INSERT OR IGNORE INTO sessions (id,account,symbol,settings,exit_at,strategy) VALUES (?,?,?,?,?,?)",
+                                (body["requestId"], body["accountId"], symbol, body["settingsHash"], session_exit.isoformat(),
+                                 body.get("strategyId", MAIN_ID)))
                 journal.commit()
             elif action == "cancel":
                 orders = mt5.orders_get(ticket=int(body["ticket"]))
-                if not orders or len(orders) != 1 or field(orders[0], "magic") != MAGIC or field(orders[0], "symbol") != symbol:
+                if not orders or len(orders) != 1 or field(orders[0], "magic") != magic or field(orders[0], "symbol") != symbol:
                     raise BridgeError("BERTO cancellation does not own this order.", 409)
                 request.update(action=mt5.TRADE_ACTION_REMOVE, order=int(body["ticket"]))
             else:
                 positions = mt5.positions_get(ticket=int(body["ticket"]))
-                if not positions or len(positions) != 1 or field(positions[0], "magic") != MAGIC or field(positions[0], "symbol") != symbol:
+                if not positions or len(positions) != 1 or field(positions[0], "magic") != magic or field(positions[0], "symbol") != symbol:
                     raise BridgeError("BERTO does not own this position.", 409)
                 position = positions[0]
                 buy = field(position, "type") == mt5.POSITION_TYPE_BUY
@@ -296,7 +317,9 @@ def enforce_session_exit(service):
         exists = journal.execute("SELECT name FROM sqlite_master WHERE name='sessions'").fetchone()
         if not exists:
             return
-        sessions = journal.execute("SELECT id,account,symbol,settings,exit_at FROM sessions").fetchall()
+        ensure_session_schema(journal)
+        journal.commit()
+        sessions = journal.execute("SELECT id,account,symbol,settings,exit_at,strategy FROM sessions").fetchall()
     due = [s for s in sessions if datetime.fromisoformat(s[4]) <= datetime.now(timezone.utc)]
     if not due:
         return
@@ -306,19 +329,23 @@ def enforce_session_exit(service):
         if pending is None or positions is None:
             raise BridgeError("Local exit occupancy unavailable.", 503)
         def own(item):
-            return field(item, "magic") == MAGIC and field(item, "symbol") == symbol and str(field(item, "comment", "")).startswith(PREFIX)
+            return any(field(item, "magic") == magic and field(item, "symbol") == symbol and
+                       str(field(item, "comment", "")).startswith(prefix) for magic, prefix in PROFILES.values())
         def project(item):
             return {key: field(item, key, 0) for key in ("ticket", "comment", "volume")}
         return {"orders": [project(o) for o in pending if own(o)],
                 "positions": [project(p) for p in positions if own(p)]}
     state = service._with_terminal(active)
     for item, action in [(o, "cancel") for o in state["orders"]] + [(p, "close") for p in state["positions"]]:
-        session = next((s for s in due if item["comment"] == PREFIX + s[0][:24]), None)
+        session = next((s for s in due if s[5] in PROFILES and
+                        item["comment"] == PROFILES[s[5]][1] + s[0][:24]), None)
         if session is None:
             continue
         identity = hashlib.sha256(f"local-exit:{action}:{item['ticket']}:{item.get('volume', 0)}".encode()).hexdigest()
         intent = {"action": action, "requestId": identity, "accountId": session[1],
                   "brokerSymbol": session[2], "settingsHash": session[3], "ticket": str(item["ticket"]),
                   "expiresAt": (datetime.now(timezone.utc) + timedelta(seconds=15)).isoformat()}
+        if session[5] != MAIN_ID:
+            intent["strategyId"] = session[5]
         encoded = base64.urlsafe_b64encode(json.dumps(intent).encode()).decode().rstrip("=")
         execute(service, encoded, path)

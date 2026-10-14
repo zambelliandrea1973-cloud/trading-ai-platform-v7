@@ -742,6 +742,483 @@ export const GetStrategyOperationalStatusResponse = zod.object({
 
 
 /**
+ * @summary Owner-scoped native DEMO variants, configuration and broker-confirmed results
+ */
+export const getBertoVariantsResponseMainSettingsRiskPercentMin = 0;
+export const getBertoVariantsResponseMainSettingsRiskPercentMax = 2;
+
+export const getBertoVariantsResponseMainSettingsFixedLotsExclusiveMin = 0;
+export const getBertoVariantsResponseMainSettingsFixedLotsMax = 50;
+
+export const getBertoVariantsResponseMainSettingsMaximumLotsExclusiveMin = 0;
+export const getBertoVariantsResponseMainSettingsMaximumLotsMax = 50;
+
+export const getBertoVariantsResponseMainSettingsStopPointsExclusiveMin = 0;
+
+export const getBertoVariantsResponseMainSettingsTrailingDistancePointsMin = 0;
+
+export const getBertoVariantsResponseMainSettingsMaximumPreviousRangePctMin = 0;
+
+export const getBertoVariantsResponseMainSettingsMaximumDistanceFromOpenPointsMin = 0;
+
+export const getBertoVariantsResponseVariantsItemSettingsRiskPercentMin = 0;
+export const getBertoVariantsResponseVariantsItemSettingsRiskPercentMax = 2;
+
+export const getBertoVariantsResponseVariantsItemSettingsFixedLotsExclusiveMin = 0;
+export const getBertoVariantsResponseVariantsItemSettingsFixedLotsMax = 50;
+
+export const getBertoVariantsResponseVariantsItemSettingsMaximumLotsExclusiveMin = 0;
+export const getBertoVariantsResponseVariantsItemSettingsMaximumLotsMax = 50;
+
+export const getBertoVariantsResponseVariantsItemSettingsStopPointsExclusiveMin = 0;
+
+export const getBertoVariantsResponseVariantsItemSettingsTrailingDistancePointsMin = 0;
+
+export const getBertoVariantsResponseVariantsItemSettingsMaximumPreviousRangePctMin = 0;
+
+export const getBertoVariantsResponseVariantsItemSettingsMaximumDistanceFromOpenPointsMin = 0;
+
+
+
+export const GetBertoVariantsResponse = zod.object({
+  "liveEnabled": zod.literal(false),
+  "executionMode": zod.enum(['AXI_DEMO']),
+  "main": zod.object({
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
+  "label": zod.string(),
+  "settings": zod.object({
+  "riskPercent": zod.number().min(getBertoVariantsResponseMainSettingsRiskPercentMin).max(getBertoVariantsResponseMainSettingsRiskPercentMax),
+  "fixedLots": zod.number().gt(getBertoVariantsResponseMainSettingsFixedLotsExclusiveMin).max(getBertoVariantsResponseMainSettingsFixedLotsMax),
+  "maximumLots": zod.number().gt(getBertoVariantsResponseMainSettingsMaximumLotsExclusiveMin).max(getBertoVariantsResponseMainSettingsMaximumLotsMax),
+  "stopPoints": zod.number().gt(getBertoVariantsResponseMainSettingsStopPointsExclusiveMin),
+  "trailingDistancePoints": zod.number().min(getBertoVariantsResponseMainSettingsTrailingDistancePointsMin),
+  "maximumPreviousRangePct": zod.number().min(getBertoVariantsResponseMainSettingsMaximumPreviousRangePctMin),
+  "maximumDistanceFromOpenPoints": zod.number().min(getBertoVariantsResponseMainSettingsMaximumDistanceFromOpenPointsMin),
+  "dataSource": zod.enum(['YAHOO', 'STOOQ', 'ALPHA_VANTAGE'])
+}),
+  "settingsLocked": zod.boolean(),
+  "report": zod.object({
+  "enabled": zod.boolean(),
+  "liveEnabled": zod.literal(false),
+  "phase": zod.string(),
+  "message": zod.string(),
+  "error": zod.string().nullable(),
+  "activatedAt": zod.string().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "closedTrades": zod.number(),
+  "netProfit": zod.number().nullable(),
+  "orders": zod.array(zod.object({
+  "id": zod.string(),
+  "status": zod.string(),
+  "level": zod.string(),
+  "brokerOrderId": zod.string().nullable(),
+  "positionId": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "error": zod.string().nullable(),
+  "netProfit": zod.number().nullable(),
+  "fills": zod.array(zod.object({
+  "ticket": zod.string(),
+  "orderId": zod.string(),
+  "positionId": zod.string(),
+  "entry": zod.number(),
+  "price": zod.number(),
+  "volume": zod.number(),
+  "profit": zod.number(),
+  "commission": zod.number(),
+  "swap": zod.number(),
+  "fee": zod.number(),
+  "at": zod.string()
+}))
+})),
+  "sessionReview": zod.object({
+  "sessionDate": zod.string(),
+  "reviewedAt": zod.string(),
+  "source": zod.enum(['NATIVE_MT5']),
+  "parameterCompatible": zod.boolean(),
+  "parameterErrors": zod.array(zod.string()),
+  "complete": zod.boolean(),
+  "expectedCandles": zod.number(),
+  "receivedCandles": zod.number(),
+  "nativeLow": zod.number().nullable(),
+  "nativeHigh": zod.number().nullable(),
+  "lastNativeCandle": zod.string().nullable(),
+  "direction": zod.string(),
+  "levels": zod.array(zod.object({
+  "price": zod.number(),
+  "runtimeState": zod.string(),
+  "replayState": zod.string(),
+  "firstTouchAt": zod.string().nullable(),
+  "detectedSignal": zod.boolean().nullable(),
+  "discrepancy": zod.boolean().nullable()
+}))
+}).optional()
+}),
+  "metrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+}),
+  "deviceId": zod.string().nullable(),
+  "displayName": zod.string().nullable(),
+  "accountId": zod.string().nullable(),
+  "connectionVerifiedAt": zod.string().nullable()
+}),
+  "variants": zod.array(zod.object({
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
+  "label": zod.string(),
+  "settings": zod.object({
+  "riskPercent": zod.number().min(getBertoVariantsResponseVariantsItemSettingsRiskPercentMin).max(getBertoVariantsResponseVariantsItemSettingsRiskPercentMax),
+  "fixedLots": zod.number().gt(getBertoVariantsResponseVariantsItemSettingsFixedLotsExclusiveMin).max(getBertoVariantsResponseVariantsItemSettingsFixedLotsMax),
+  "maximumLots": zod.number().gt(getBertoVariantsResponseVariantsItemSettingsMaximumLotsExclusiveMin).max(getBertoVariantsResponseVariantsItemSettingsMaximumLotsMax),
+  "stopPoints": zod.number().gt(getBertoVariantsResponseVariantsItemSettingsStopPointsExclusiveMin),
+  "trailingDistancePoints": zod.number().min(getBertoVariantsResponseVariantsItemSettingsTrailingDistancePointsMin),
+  "maximumPreviousRangePct": zod.number().min(getBertoVariantsResponseVariantsItemSettingsMaximumPreviousRangePctMin),
+  "maximumDistanceFromOpenPoints": zod.number().min(getBertoVariantsResponseVariantsItemSettingsMaximumDistanceFromOpenPointsMin),
+  "dataSource": zod.enum(['YAHOO', 'STOOQ', 'ALPHA_VANTAGE'])
+}),
+  "settingsLocked": zod.boolean(),
+  "report": zod.object({
+  "enabled": zod.boolean(),
+  "liveEnabled": zod.literal(false),
+  "phase": zod.string(),
+  "message": zod.string(),
+  "error": zod.string().nullable(),
+  "activatedAt": zod.string().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "closedTrades": zod.number(),
+  "netProfit": zod.number().nullable(),
+  "orders": zod.array(zod.object({
+  "id": zod.string(),
+  "status": zod.string(),
+  "level": zod.string(),
+  "brokerOrderId": zod.string().nullable(),
+  "positionId": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "error": zod.string().nullable(),
+  "netProfit": zod.number().nullable(),
+  "fills": zod.array(zod.object({
+  "ticket": zod.string(),
+  "orderId": zod.string(),
+  "positionId": zod.string(),
+  "entry": zod.number(),
+  "price": zod.number(),
+  "volume": zod.number(),
+  "profit": zod.number(),
+  "commission": zod.number(),
+  "swap": zod.number(),
+  "fee": zod.number(),
+  "at": zod.string()
+}))
+})),
+  "sessionReview": zod.object({
+  "sessionDate": zod.string(),
+  "reviewedAt": zod.string(),
+  "source": zod.enum(['NATIVE_MT5']),
+  "parameterCompatible": zod.boolean(),
+  "parameterErrors": zod.array(zod.string()),
+  "complete": zod.boolean(),
+  "expectedCandles": zod.number(),
+  "receivedCandles": zod.number(),
+  "nativeLow": zod.number().nullable(),
+  "nativeHigh": zod.number().nullable(),
+  "lastNativeCandle": zod.string().nullable(),
+  "direction": zod.string(),
+  "levels": zod.array(zod.object({
+  "price": zod.number(),
+  "runtimeState": zod.string(),
+  "replayState": zod.string(),
+  "firstTouchAt": zod.string().nullable(),
+  "detectedSignal": zod.boolean().nullable(),
+  "discrepancy": zod.boolean().nullable()
+}))
+}).optional()
+}),
+  "metrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+}),
+  "deviceId": zod.string().nullable(),
+  "displayName": zod.string().nullable(),
+  "accountId": zod.string().nullable(),
+  "connectionVerifiedAt": zod.string().nullable()
+})),
+  "devices": zod.array(zod.object({
+  "deviceId": zod.string(),
+  "displayName": zod.string(),
+  "online": zod.boolean()
+})),
+  "verdict": zod.enum(['INSUFFICIENT_DATA', 'NO_AUTOMATIC_VERDICT']),
+  "minimumClosedTradesForReview": zod.number()
+})
+
+
+/**
+ * @summary Verify a variant binding or explicitly start or pause its DEMO execution
+ */
+export const ControlBertoVariantParams = zod.object({
+  "variantId": zod.enum(['BERTO_VARIANT_2'])
+})
+
+export const controlBertoVariantBodyDeviceIdMax = 128;
+
+
+
+export const ControlBertoVariantBody = zod.object({
+  "action": zod.enum(['verify', 'start', 'stop']),
+  "deviceId": zod.string().min(1).max(controlBertoVariantBodyDeviceIdMax).optional()
+})
+
+export const controlBertoVariantResponseMainSettingsRiskPercentMin = 0;
+export const controlBertoVariantResponseMainSettingsRiskPercentMax = 2;
+
+export const controlBertoVariantResponseMainSettingsFixedLotsExclusiveMin = 0;
+export const controlBertoVariantResponseMainSettingsFixedLotsMax = 50;
+
+export const controlBertoVariantResponseMainSettingsMaximumLotsExclusiveMin = 0;
+export const controlBertoVariantResponseMainSettingsMaximumLotsMax = 50;
+
+export const controlBertoVariantResponseMainSettingsStopPointsExclusiveMin = 0;
+
+export const controlBertoVariantResponseMainSettingsTrailingDistancePointsMin = 0;
+
+export const controlBertoVariantResponseMainSettingsMaximumPreviousRangePctMin = 0;
+
+export const controlBertoVariantResponseMainSettingsMaximumDistanceFromOpenPointsMin = 0;
+
+export const controlBertoVariantResponseVariantsItemSettingsRiskPercentMin = 0;
+export const controlBertoVariantResponseVariantsItemSettingsRiskPercentMax = 2;
+
+export const controlBertoVariantResponseVariantsItemSettingsFixedLotsExclusiveMin = 0;
+export const controlBertoVariantResponseVariantsItemSettingsFixedLotsMax = 50;
+
+export const controlBertoVariantResponseVariantsItemSettingsMaximumLotsExclusiveMin = 0;
+export const controlBertoVariantResponseVariantsItemSettingsMaximumLotsMax = 50;
+
+export const controlBertoVariantResponseVariantsItemSettingsStopPointsExclusiveMin = 0;
+
+export const controlBertoVariantResponseVariantsItemSettingsTrailingDistancePointsMin = 0;
+
+export const controlBertoVariantResponseVariantsItemSettingsMaximumPreviousRangePctMin = 0;
+
+export const controlBertoVariantResponseVariantsItemSettingsMaximumDistanceFromOpenPointsMin = 0;
+
+
+
+export const ControlBertoVariantResponse = zod.object({
+  "liveEnabled": zod.literal(false),
+  "executionMode": zod.enum(['AXI_DEMO']),
+  "main": zod.object({
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
+  "label": zod.string(),
+  "settings": zod.object({
+  "riskPercent": zod.number().min(controlBertoVariantResponseMainSettingsRiskPercentMin).max(controlBertoVariantResponseMainSettingsRiskPercentMax),
+  "fixedLots": zod.number().gt(controlBertoVariantResponseMainSettingsFixedLotsExclusiveMin).max(controlBertoVariantResponseMainSettingsFixedLotsMax),
+  "maximumLots": zod.number().gt(controlBertoVariantResponseMainSettingsMaximumLotsExclusiveMin).max(controlBertoVariantResponseMainSettingsMaximumLotsMax),
+  "stopPoints": zod.number().gt(controlBertoVariantResponseMainSettingsStopPointsExclusiveMin),
+  "trailingDistancePoints": zod.number().min(controlBertoVariantResponseMainSettingsTrailingDistancePointsMin),
+  "maximumPreviousRangePct": zod.number().min(controlBertoVariantResponseMainSettingsMaximumPreviousRangePctMin),
+  "maximumDistanceFromOpenPoints": zod.number().min(controlBertoVariantResponseMainSettingsMaximumDistanceFromOpenPointsMin),
+  "dataSource": zod.enum(['YAHOO', 'STOOQ', 'ALPHA_VANTAGE'])
+}),
+  "settingsLocked": zod.boolean(),
+  "report": zod.object({
+  "enabled": zod.boolean(),
+  "liveEnabled": zod.literal(false),
+  "phase": zod.string(),
+  "message": zod.string(),
+  "error": zod.string().nullable(),
+  "activatedAt": zod.string().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "closedTrades": zod.number(),
+  "netProfit": zod.number().nullable(),
+  "orders": zod.array(zod.object({
+  "id": zod.string(),
+  "status": zod.string(),
+  "level": zod.string(),
+  "brokerOrderId": zod.string().nullable(),
+  "positionId": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "error": zod.string().nullable(),
+  "netProfit": zod.number().nullable(),
+  "fills": zod.array(zod.object({
+  "ticket": zod.string(),
+  "orderId": zod.string(),
+  "positionId": zod.string(),
+  "entry": zod.number(),
+  "price": zod.number(),
+  "volume": zod.number(),
+  "profit": zod.number(),
+  "commission": zod.number(),
+  "swap": zod.number(),
+  "fee": zod.number(),
+  "at": zod.string()
+}))
+})),
+  "sessionReview": zod.object({
+  "sessionDate": zod.string(),
+  "reviewedAt": zod.string(),
+  "source": zod.enum(['NATIVE_MT5']),
+  "parameterCompatible": zod.boolean(),
+  "parameterErrors": zod.array(zod.string()),
+  "complete": zod.boolean(),
+  "expectedCandles": zod.number(),
+  "receivedCandles": zod.number(),
+  "nativeLow": zod.number().nullable(),
+  "nativeHigh": zod.number().nullable(),
+  "lastNativeCandle": zod.string().nullable(),
+  "direction": zod.string(),
+  "levels": zod.array(zod.object({
+  "price": zod.number(),
+  "runtimeState": zod.string(),
+  "replayState": zod.string(),
+  "firstTouchAt": zod.string().nullable(),
+  "detectedSignal": zod.boolean().nullable(),
+  "discrepancy": zod.boolean().nullable()
+}))
+}).optional()
+}),
+  "metrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+}),
+  "deviceId": zod.string().nullable(),
+  "displayName": zod.string().nullable(),
+  "accountId": zod.string().nullable(),
+  "connectionVerifiedAt": zod.string().nullable()
+}),
+  "variants": zod.array(zod.object({
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
+  "label": zod.string(),
+  "settings": zod.object({
+  "riskPercent": zod.number().min(controlBertoVariantResponseVariantsItemSettingsRiskPercentMin).max(controlBertoVariantResponseVariantsItemSettingsRiskPercentMax),
+  "fixedLots": zod.number().gt(controlBertoVariantResponseVariantsItemSettingsFixedLotsExclusiveMin).max(controlBertoVariantResponseVariantsItemSettingsFixedLotsMax),
+  "maximumLots": zod.number().gt(controlBertoVariantResponseVariantsItemSettingsMaximumLotsExclusiveMin).max(controlBertoVariantResponseVariantsItemSettingsMaximumLotsMax),
+  "stopPoints": zod.number().gt(controlBertoVariantResponseVariantsItemSettingsStopPointsExclusiveMin),
+  "trailingDistancePoints": zod.number().min(controlBertoVariantResponseVariantsItemSettingsTrailingDistancePointsMin),
+  "maximumPreviousRangePct": zod.number().min(controlBertoVariantResponseVariantsItemSettingsMaximumPreviousRangePctMin),
+  "maximumDistanceFromOpenPoints": zod.number().min(controlBertoVariantResponseVariantsItemSettingsMaximumDistanceFromOpenPointsMin),
+  "dataSource": zod.enum(['YAHOO', 'STOOQ', 'ALPHA_VANTAGE'])
+}),
+  "settingsLocked": zod.boolean(),
+  "report": zod.object({
+  "enabled": zod.boolean(),
+  "liveEnabled": zod.literal(false),
+  "phase": zod.string(),
+  "message": zod.string(),
+  "error": zod.string().nullable(),
+  "activatedAt": zod.string().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "closedTrades": zod.number(),
+  "netProfit": zod.number().nullable(),
+  "orders": zod.array(zod.object({
+  "id": zod.string(),
+  "status": zod.string(),
+  "level": zod.string(),
+  "brokerOrderId": zod.string().nullable(),
+  "positionId": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "error": zod.string().nullable(),
+  "netProfit": zod.number().nullable(),
+  "fills": zod.array(zod.object({
+  "ticket": zod.string(),
+  "orderId": zod.string(),
+  "positionId": zod.string(),
+  "entry": zod.number(),
+  "price": zod.number(),
+  "volume": zod.number(),
+  "profit": zod.number(),
+  "commission": zod.number(),
+  "swap": zod.number(),
+  "fee": zod.number(),
+  "at": zod.string()
+}))
+})),
+  "sessionReview": zod.object({
+  "sessionDate": zod.string(),
+  "reviewedAt": zod.string(),
+  "source": zod.enum(['NATIVE_MT5']),
+  "parameterCompatible": zod.boolean(),
+  "parameterErrors": zod.array(zod.string()),
+  "complete": zod.boolean(),
+  "expectedCandles": zod.number(),
+  "receivedCandles": zod.number(),
+  "nativeLow": zod.number().nullable(),
+  "nativeHigh": zod.number().nullable(),
+  "lastNativeCandle": zod.string().nullable(),
+  "direction": zod.string(),
+  "levels": zod.array(zod.object({
+  "price": zod.number(),
+  "runtimeState": zod.string(),
+  "replayState": zod.string(),
+  "firstTouchAt": zod.string().nullable(),
+  "detectedSignal": zod.boolean().nullable(),
+  "discrepancy": zod.boolean().nullable()
+}))
+}).optional()
+}),
+  "metrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+}),
+  "deviceId": zod.string().nullable(),
+  "displayName": zod.string().nullable(),
+  "accountId": zod.string().nullable(),
+  "connectionVerifiedAt": zod.string().nullable()
+})),
+  "devices": zod.array(zod.object({
+  "deviceId": zod.string(),
+  "displayName": zod.string(),
+  "online": zod.boolean()
+})),
+  "verdict": zod.enum(['INSUFFICIENT_DATA', 'NO_AUTOMATIC_VERDICT']),
+  "minimumClosedTradesForReview": zod.number()
+})
+
+
+/**
  * @summary Owner-scoped native Axi DEMO execution and broker-confirmed report
  */
 export const GetBertoDemoExecutionResponse = zod.object({

@@ -1,8 +1,9 @@
-import { boolean, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
 export const bertoDemoRunsTable = pgTable("berto_demo_runs", {
-  userId: text("user_id").primaryKey(),
+  userId: text("user_id").notNull(),
+  strategyId: text("strategy_id").notNull().default("BERTO_GOLDEN_SETUP"),
   deviceId: text("device_id").notNull(),
   accountId: text("account_id").notNull(),
   enabled: boolean("enabled").notNull().default(false),
@@ -12,10 +13,11 @@ export const bertoDemoRunsTable = pgTable("berto_demo_runs", {
   leaseUntil: timestamp("lease_until", { withTimezone: true }),
   lastCycleAt: timestamp("last_cycle_at", { withTimezone: true }),
   error: text("error"),
-});
+}, table => [primaryKey({ columns: [table.userId, table.strategyId] })]);
 export const bertoDemoOrdersTable = pgTable("berto_demo_orders", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
+  strategyId: text("strategy_id").notNull().default("BERTO_GOLDEN_SETUP"),
   deviceId: text("device_id").notNull(),
   accountId: text("account_id").notNull(),
   level: text("level").notNull(),

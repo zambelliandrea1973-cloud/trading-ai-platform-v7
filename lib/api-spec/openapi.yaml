@@ -438,6 +438,44 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Strategy entitlement required }
         "503": { description: Persistent settings or audit storage unavailable }
+  /strategy-demo/berto-variants:
+    get:
+      operationId: getBertoVariants
+      summary: Owner-scoped native DEMO variants, configuration and broker-confirmed results
+      responses:
+        "200":
+          description: Separate BERTO portfolios and owned devices; no execution is started by this read
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BertoVariantsStatus" }
+        "401": { description: Authentication required }
+        "403": { description: BERTO DEMO entitlement required }
+        "503": { description: Evidence or storage unavailable }
+  /strategy-demo/berto-variants/{variantId}:
+    post:
+      operationId: controlBertoVariant
+      summary: Verify a variant binding or explicitly start or pause its DEMO execution
+      parameters:
+        - name: variantId
+          in: path
+          required: true
+          schema: { type: string, enum: [BERTO_VARIANT_2] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BertoVariantControlInput" }
+      responses:
+        "200":
+          description: Updated owner-scoped variant status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BertoVariantsStatus" }
+        "400": { description: Invalid action or profile }
+        "401": { description: Authentication required }
+        "403": { description: BERTO DEMO entitlement required }
+        "409": { description: "Binding, bridge or account is not safe for the requested action" }
+        "503": { description: Storage or broker unavailable }
   /strategy-demo/berto-execution:
     get:
       operationId: getBertoDemoExecution
@@ -581,6 +619,64 @@ components:
         kind: { type: string, enum: [REGULAR, HALF_DAY, CLOSED, UNKNOWN] }
         openAt: { type: [string, "null"] }
         forcedExitAt: { type: [string, "null"] }
+    BertoVariantControlInput:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: { type: string, enum: [verify, start, stop] }
+        deviceId: { type: string, minLength: 1, maxLength: 128 }
+    BertoVariantMetrics:
+      type: object
+      required: [closedTrades, initialCapital, finalCapital, netProfit, netReturnPct, maxDrawdownPct, maxConsecutiveLosses, profitFactor, totalCosts, from, to]
+      properties:
+        closedTrades: { type: number }
+        initialCapital: { type: [number, "null"] }
+        finalCapital: { type: [number, "null"] }
+        netProfit: { type: [number, "null"] }
+        netReturnPct: { type: [number, "null"] }
+        maxDrawdownPct: { type: [number, "null"] }
+        maxConsecutiveLosses: { type: [number, "null"] }
+        profitFactor: { type: [number, "null"] }
+        totalCosts: { type: [number, "null"] }
+        from: { type: [string, "null"] }
+        to: { type: [string, "null"] }
+    BertoVariantInfo:
+      type: object
+      required: [strategyId, label, settings, settingsLocked, report, metrics, deviceId, displayName, accountId, connectionVerifiedAt]
+      properties:
+        strategyId: { type: string, enum: [BERTO_GOLDEN_SETUP, BERTO_VARIANT_2] }
+        label: { type: string }
+        settings: { $ref: "#/components/schemas/BertoSettingsInput" }
+        settingsLocked: { type: boolean }
+        report: { $ref: "#/components/schemas/BertoDemoStatus" }
+        metrics: { $ref: "#/components/schemas/BertoVariantMetrics" }
+        deviceId: { type: [string, "null"] }
+        displayName: { type: [string, "null"] }
+        accountId: { type: [string, "null"] }
+        connectionVerifiedAt: { type: [string, "null"] }
+    BertoVariantDevice:
+      type: object
+      required: [deviceId, displayName, online]
+      properties:
+        deviceId: { type: string }
+        displayName: { type: string }
+        online: { type: boolean }
+    BertoVariantsStatus:
+      type: object
+      required: [liveEnabled, executionMode, main, variants, devices, verdict, minimumClosedTradesForReview]
+      properties:
+        liveEnabled: { type: boolean, enum: [false] }
+        executionMode: { type: string, enum: [AXI_DEMO] }
+        main: { $ref: "#/components/schemas/BertoVariantInfo" }
+        variants:
+          type: array
+          items: { $ref: "#/components/schemas/BertoVariantInfo" }
+        devices:
+          type: array
+          items: { $ref: "#/components/schemas/BertoVariantDevice" }
+        verdict: { type: string, enum: [INSUFFICIENT_DATA, NO_AUTOMATIC_VERDICT] }
+        minimumClosedTradesForReview: { type: number }
     BertoDemoControlInput:
       type: object
       additionalProperties: false

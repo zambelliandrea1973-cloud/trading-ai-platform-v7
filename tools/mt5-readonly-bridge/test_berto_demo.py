@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace as Obj
 
 from bridge import BridgeError
-from berto_demo import execute, native_state, axi_offset, native_utc, enforce_session_exit, MAGIC
+from berto_demo import execute, native_state, axi_offset, native_utc, enforce_session_exit, MAGIC, PROFILES, MAIN_ID
 
 
 class FakeMt5:
@@ -72,6 +72,99 @@ class SafetyTests(unittest.TestCase):
                            _with_terminal=lambda callback: callback(self.account))
 
     def tearDown(self): self.temp.cleanup()
+
+    def test_variant2_has_separate_magic_comment_and_journal_identity(self):
+        variant = self.intent(strategyId="BERTO_VARIANT_2")
+        result = self.send(variant)
+        self.assertEqual(result["status"], "CONFIRMED")
+        self.assertEqual(self.mt5.sent[0]["magic"], PROFILES["BERTO_VARIANT_2"][0])
+        self.assertTrue(self.mt5.sent[0]["comment"].startswith("BERTOV2_"))
+        self.assertEqual(self.send(variant), result)
+        self.assertEqual(len(self.mt5.sent), 1)
+        # The same request identity cannot be repurposed for another strategy.
+        with self.assertRaises(BridgeError):
+            self.send(self.intent())
+
+    def test_variant2_cannot_protect_close_or_cancel_principal_orders(self):
+        position = Obj(ticket=777, magic=MAGIC, symbol="US500.cash", type=1, sl=6020, tp=0, volume=1,
+                       comment="BERTO_" + "a" * 24)
+        self.mt5.positions = [position]
+        self.mt5.orders = [position]
+        for action in ("protect", "close", "cancel"):
+            result = self.send(self.intent(strategyId="BERTO_VARIANT_2", action=action,
+                                           ticket="777", stopLoss=6010))
+            self.assertEqual(result["status"], "REJECTED")
+        self.assertEqual(self.mt5.sent, [])
+
+    def test_profiles_reconcile_only_their_own_native_positions_orders_and_deals(self):
+        main = Obj(ticket=11, identifier=11, position_id=11, magic=MAGIC, symbol="US500.cash",
+                   comment="BERTO_" + "a" * 24)
+        variant = Obj(ticket=22, identifier=22, position_id=22, magic=PROFILES["BERTO_VARIANT_2"][0],
+                      symbol="US500.cash", comment="BERTOV2_" + "c" * 24)
+        self.mt5.positions = [main, variant]
+        self.mt5.orders = [main, variant]
+        self.mt5.deals = [main, variant]
+        self.mt5.history_orders = [main, variant]
+        for profile, ticket in ((MAIN_ID, 11), ("BERTO_VARIANT_2", 22)):
+            state = native_state(self.service, profile)
+            self.assertEqual(state["strategyId"], profile)
+            for field in ("positions", "orders", "deals", "historyOrders"):
+                self.assertEqual([row["ticket"] for row in state[field]], [ticket])
+
+    def test_variant2_keeps_live_stale_tick_occupied_symbol_and_unknown_profile_guards(self):
+        with self.assertRaises(BridgeError):
+            self.send(self.intent(strategyId="UNKNOWN"))
+        with self.assertRaises(BridgeError):
+            native_state(self.service, "UNKNOWN")
+        self.account.trade_mode = 2
+        self.assertEqual(self.send(self.intent(strategyId="BERTO_VARIANT_2"))["status"], "REJECTED")
+        self.account.trade_mode = 0
+        self.mt5.tick.time -= 60
+        self.assertEqual(self.send(self.intent(strategyId="BERTO_VARIANT_2"))["status"], "REJECTED")
+        self.mt5.tick.time += 60
+        self.mt5.positions = [Obj(ticket=9)]
+        self.assertEqual(self.send(self.intent(strategyId="BERTO_VARIANT_2"))["status"], "REJECTED")
+        self.assertEqual(self.mt5.sent, [])
+
+    def test_variant2_local_exit_guard_preserves_profile_and_legacy_session_schema(self):
+        self.send(self.intent(strategyId="BERTO_VARIANT_2"))
+        import sqlite3
+        with closing(sqlite3.connect(str(self.path))) as journal:
+            journal.execute("UPDATE sessions SET exit_at=?", ((datetime.now(timezone.utc)-timedelta(minutes=1)).isoformat(),))
+            journal.commit()
+        self.mt5.positions = [Obj(ticket=900, magic=PROFILES["BERTO_VARIANT_2"][0], symbol="US500.cash",
+                                 comment="BERTOV2_" + "a" * 24, type=1, sl=6020, tp=0, volume=1)]
+        self.mt5.resultcode = self.mt5.TRADE_RETCODE_DONE
+        enforce_session_exit(self.service)
+        self.assertEqual(len(self.mt5.sent), 2)
+        self.assertEqual(self.mt5.sent[1]["magic"], PROFILES["BERTO_VARIANT_2"][0])
+        self.assertEqual(self.mt5.sent[1]["position"], 900)
+
+    def test_legacy_session_migration_keeps_principal_identity_and_exits_both_profiles(self):
+        import sqlite3
+        past = (datetime.now(timezone.utc)-timedelta(minutes=1)).isoformat()
+        with closing(sqlite3.connect(str(self.path))) as journal:
+            journal.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, account TEXT, symbol TEXT, settings TEXT, exit_at TEXT)")
+            journal.execute("INSERT INTO sessions VALUES (?,?,?,?,?)",
+                            ("e" * 64, "12345", "US500.cash", "b" * 64, past))
+            journal.commit()
+        self.send(self.intent(strategyId="BERTO_VARIANT_2"))
+        with closing(sqlite3.connect(str(self.path))) as journal:
+            identities = dict(journal.execute("SELECT id,strategy FROM sessions"))
+            self.assertEqual(identities["e" * 64], MAIN_ID)
+            self.assertEqual(identities["a" * 64], "BERTO_VARIANT_2")
+            journal.execute("UPDATE sessions SET exit_at=?", (past,))
+            journal.commit()
+        self.mt5.positions = [
+            Obj(ticket=900, magic=MAGIC, symbol="US500.cash", comment="BERTO_" + "e" * 24,
+                type=1, sl=6020, tp=0, volume=1),
+            Obj(ticket=901, magic=PROFILES["BERTO_VARIANT_2"][0], symbol="US500.cash",
+                comment="BERTOV2_" + "a" * 24, type=1, sl=6020, tp=0, volume=1),
+        ]
+        self.mt5.resultcode = self.mt5.TRADE_RETCODE_DONE
+        enforce_session_exit(self.service)
+        self.assertEqual([r.get("position") for r in self.mt5.sent[1:]], [900, 901])
+        self.assertEqual([r["magic"] for r in self.mt5.sent[1:]], [MAGIC, PROFILES["BERTO_VARIANT_2"][0]])
 
     def intent(self, **changes):
         value = dict(action="place", requestId="a" * 64, settingsHash="b" * 64,

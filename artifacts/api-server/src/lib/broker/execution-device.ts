@@ -7,6 +7,7 @@ import { mt5OutboundStore } from "./outbound-postgres-store";
 import { Mt5BridgeAdapter } from "./mt5-bridge-adapter";
 import { Mt5OutboundService } from "./outbound-store";
 import { requireFlatNativeState, requireOnlineDemoDevice, requirePausedExecution, resolveExecutionDevice } from "./execution-device-policy";
+import { BERTO_MAIN_ID, bertoProfile, bertoStatePath } from "../berto-profiles";
 
 export function createDeviceAdapter(deviceId: string) {
   return new Mt5BridgeAdapter({
@@ -41,7 +42,8 @@ export async function selectOwnerExecutionDevice(userId: string, deviceId: strin
       eq(devices.id, deviceId), eq(devices.clerkUserId, userId), eq(devices.status, "paired"),
     ));
     if (!target) throw new Error("Dispositivo non disponibile per questo utente.");
-    const [run] = await tx.select().from(runs).where(eq(runs.userId, userId));
+    const allRuns = await tx.select().from(runs).where(eq(runs.userId, userId));
+    const run = allRuns.find(r => r.strategyId === BERTO_MAIN_ID);
     const [unresolved] = await tx.select({ id: orders.id }).from(orders).where(and(
       eq(orders.userId, userId), sql`${orders.status} NOT IN ('CLOSED','REJECTED','CANCELLED','EXPIRED')`,
     )).limit(1);
@@ -51,7 +53,11 @@ export async function selectOwnerExecutionDevice(userId: string, deviceId: strin
         sql`${commands.path} LIKE 'berto/%'`,
         inArray(commands.status, ["queued", "claimed"]),
         sql`${commands.expiresAt} > now()`)).limit(1);
-    requirePausedExecution(run, !!unresolved, !!inFlight);
+    for (const candidate of allRuns) {
+      requirePausedExecution((candidate.state as { phase?: string }).phase === "READY_DEMO"
+        ? { ...candidate, state: { phase: "PAUSED" } } : candidate, !!unresolved, !!inFlight);
+    }
+    requirePausedExecution(undefined, !!unresolved, !!inFlight);
     const adapter = createDeviceAdapter(deviceId);
     const account = reads.account ? await reads.account(deviceId) : await adapter.getAccountSnapshot();
     requireOnlineDemoDevice({ deviceId, status: target.status, lastSeenAt: target.lastSeenAt }, account);
@@ -63,6 +69,12 @@ export async function selectOwnerExecutionDevice(userId: string, deviceId: strin
     if (run) {
       const native = reads.nativeState ? await reads.nativeState(deviceId)
         : await new Mt5OutboundService(mt5OutboundStore).request(deviceId, "berto/state", 10_000);
+      requireFlatNativeState(native, account.externalAccountId!);
+    }
+    for (const candidate of allRuns.filter(r => r.strategyId !== BERTO_MAIN_ID &&
+      r.accountId === account.externalAccountId)) {
+      const native = await new Mt5OutboundService(mt5OutboundStore).request(deviceId,
+        bertoStatePath(bertoProfile(candidate.strategyId).id), 10_000);
       requireFlatNativeState(native, account.externalAccountId!);
     }
     await tx.insert(selections).values({ userId, deviceId, selectedAt: new Date() })
