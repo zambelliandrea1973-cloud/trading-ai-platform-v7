@@ -51,7 +51,7 @@ The user wants the bridge to open automatically when opening VECTOR / AI, not wh
 
 **How to apply:** Provide a per-PC Windows app launcher, distinct from the optional Windows-logon startup. Preserve existing local pairing and manual PC selection. Connection startup must not create new DEMO/LIVE trading authorization or kill a bridge handling already-authorized operations.
 
-Le nuove strategie basate sulle guide BERTO devono essere varianti di BERTO, con regole d'ingaggio leggermente diverse per verificarne la bontà rispetto a BERTO principale. L'utente ha chiesto di chiamare la prima nuova variante “Variante 2”, per poterne aggiungere altre da mettere a confronto anche in futuro.
+Le nuove strategie basate sulle guide BERTO devono essere varianti di BERTO, con regole d'ingaggio leggermente diverse per verificarne la bontà rispetto a BERTO principale. L'utente ha chiesto di chiamare la prima nuova variante “Variante 2”, per poterne aggiungere altre da mettere a confronto anche in futuro. Ha chiarito: “deve essere diverso da quello attualmente usato da Berto per avere un confronto di risultati tra le strategie”.
 
 **Why:** L'utente vuole confrontare varianti della stessa strategia, non presentarle come cervelli indipendenti.
 
