@@ -20,3 +20,9 @@ Do not assume development schema push orders a new column before a composite pri
 **Why:** The installed schema-push tooling attempted a not-null/key alteration before adding the new default-filled column, failing on an otherwise additive, data-preserving change.
 
 **How to apply:** When extending a key, validate migration ordering with existing rows, not just a fresh empty schema. Safely stage additive development changes if necessary; production still uses the supported Publish schema diff, never a custom startup migration.
+
+For BERTO profile separation, enforce the non-null user/profile pair with a unique index rather than a replacement composite primary key.
+
+**Why:** Publish also orders replacement primary keys before new columns; staging development alone does not fix production ordering. Unique indexes are created after columns and support the same conflict targets. The tooling still flags removal of the old primary key as potential data loss, even when its SQL contains no truncation.
+
+**How to apply:** Inspect the actual Publish statements, test upgrades with populated legacy tables in an isolated database, and explicitly verify preservation. Never accept data overwrite or truncation to dismiss the warning.

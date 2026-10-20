@@ -1,4 +1,4 @@
-import { boolean, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, jsonb, pgTable, uniqueIndex, text, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
 export const bertoDemoRunsTable = pgTable("berto_demo_runs", {
@@ -13,7 +13,9 @@ export const bertoDemoRunsTable = pgTable("berto_demo_runs", {
   leaseUntil: timestamp("lease_until", { withTimezone: true }),
   lastCycleAt: timestamp("last_cycle_at", { withTimezone: true }),
   error: text("error"),
-}, table => [primaryKey({ columns: [table.userId, table.strategyId] })]);
+// Keep profile uniqueness without a primary-key replacement: Publish adds
+// columns before indexes, but can create replacement primary keys too early.
+}, table => [uniqueIndex("berto_demo_runs_user_strategy_unique").on(table.userId, table.strategyId)]);
 export const bertoDemoOrdersTable = pgTable("berto_demo_orders", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),

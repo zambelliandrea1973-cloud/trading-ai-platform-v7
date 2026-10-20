@@ -30,7 +30,28 @@ test("isolated PostgreSQL preserves main BERTO while verifying, starting and pau
     started = true;
     await exec("createdb", ["-h", "127.0.0.1", "-p", String(port), "-U", role, database]);
     const env = { ...process.env, DATABASE_URL: `postgresql://${role}@127.0.0.1:${port}/${database}` };
-    await exec("pnpm", ["--filter", "@workspace/db", "run", "push"], { cwd: root, env, timeout: 60000 });
+    // Upgrade a populated pre-variant schema, not only an empty database.
+    const psql = ["-h", "127.0.0.1", "-p", String(port), "-U", role, "-d", database, "-v", "ON_ERROR_STOP=1"];
+    await exec("psql", [...psql, "-c", `
+      CREATE TABLE berto_demo_runs (
+        user_id text PRIMARY KEY, device_id text NOT NULL, account_id text NOT NULL,
+        enabled boolean NOT NULL DEFAULT false, activated_at timestamptz NOT NULL,
+        state jsonb NOT NULL DEFAULT '{}', lease_owner text, lease_until timestamptz,
+        last_cycle_at timestamptz, error text
+      );
+      INSERT INTO berto_demo_runs(user_id, device_id, account_id, enabled, activated_at, state)
+        VALUES ('legacy-owner', 'legacy-pc', '100', true, '2026-10-09T19:30:00Z',
+          '{"phase":"MONITORING","initialBalance":5000}');
+    `]);
+    // Only this disposable database accepts the key-change warning unattended.
+    // The preservation assertion below must fail if the tooling truncates it.
+    const pushed = await exec("pnpm", ["--filter", "@workspace/db", "run", "push-force"], { cwd: root, env, timeout: 60000 });
+    assert.match(pushed.stdout, /Changes applied/, pushed.stdout);
+    const preserved = await exec("psql", [...psql, "-At", "-c", `
+      SELECT strategy_id || '|' || enabled::text || '|' || (state->>'phase')
+      FROM berto_demo_runs WHERE user_id = 'legacy-owner';
+    `]);
+    assert.equal(preserved.stdout.trim(), "BERTO_GOLDEN_SETUP|true|MONITORING");
     const result = await exec("pnpm", ["--filter", "@workspace/api-server", "exec", "tsx",
       "test/fixtures/berto-variants-postgres-worker.ts"], { cwd: root, env, timeout: 60000 });
     assert.match(result.stdout, /BERTO variant PostgreSQL checks passed/);
