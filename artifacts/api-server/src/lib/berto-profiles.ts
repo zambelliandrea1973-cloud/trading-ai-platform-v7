@@ -8,12 +8,6 @@ export type BertoProfileId = keyof typeof BERTO_PROFILES;
 export const BERTO_PROFILES = {
   [BERTO_MAIN_ID]: { label: "BERTO principale", commentPrefix: "BERTO_", guideStandard: false },
   [BERTO_VARIANT_2_ID]: { label: "Variante 2", commentPrefix: "BERTOV2_", guideStandard: true },
-  BERTO_DAX_0910: { label: "3 · DAX Range 09–10", commentPrefix: "BZ3_", guideStandard: true },
-  BERTO_FADE_QQQ: { label: "4 · Fade QQQ / S&P 500", commentPrefix: "BZ4_", guideStandard: true },
-  BERTO_GBPUSD_ASIA: { label: "5 · GBPUSD Range Asiatico", commentPrefix: "BZ5_", guideStandard: true },
-  BERTO_NASDAQ_ASIA: { label: "6 · NASDAQ Range Asiatico", commentPrefix: "BZ6_", guideStandard: true },
-  BERTO_STRADDLE_QQQ: { label: "7 · Straddle QQQ / S&P 500", commentPrefix: "BZ7_", guideStandard: true },
-  BERTO_USDJPY_ASIA: { label: "8 · USDJPY Range Asiatico", commentPrefix: "BZ8_", guideStandard: true },
 } as const;
 
 export const GUIDE_METHODS = {
@@ -25,9 +19,6 @@ export const GUIDE_METHODS = {
   BERTO_USDJPY_ASIA: { number: 8, symbol: "USDJPY", risk: 0.15, version: "1.20", stop: "Metà range, minimo 2.4 pip", trailing: "3R, passo minimo 0.5 pip", exit: "21:55 del secondo giorno lavorativo successivo", rules: ["Range 00:00–08:59 con almeno 324 M1; apertura 09:00 interna.", "Prima rottura 09:00–21:00, senza buffer e senza filtro trend; un ingresso al giorno.", "Una sola posizione alla volta; nessun TP; overnight e weekend consentiti.", "Spread massimo 2 pip; inseguimento massimo 0.5R."] },
 } as const;
 export type GuideMethodId = keyof typeof GUIDE_METHODS;
-// Native execution is not released while the owner evaluates internal
-// simulation. Existing BERTO and Variante 2 authorization is unaffected.
-export const GUIDE_NATIVE_EXECUTION_RELEASED = false;
 export const isGuideMethod = (id: string): id is GuideMethodId => Object.hasOwn(GUIDE_METHODS, id);
 export const allVariantIds = Object.keys(BERTO_PROFILES).filter(id => id !== BERTO_MAIN_ID) as BertoProfileId[];
 
@@ -43,7 +34,6 @@ export const BERTO_VARIANT_2_SETTINGS: Readonly<BertoSettings> = Object.freeze({
 });
 
 export function bertoProfileSettings(id: BertoProfileId, mainSettings?: Partial<BertoSettings>): BertoSettings {
-  if (isGuideMethod(id)) return { ...DEFAULT_BERTO_SETTINGS, riskPercent: GUIDE_METHODS[id].risk };
   return resolveBertoSettings(id === BERTO_MAIN_ID ? mainSettings : BERTO_VARIANT_2_SETTINGS);
 }
 

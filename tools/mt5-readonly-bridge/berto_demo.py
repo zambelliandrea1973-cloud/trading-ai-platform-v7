@@ -15,14 +15,9 @@ MAGIC = 868450
 PREFIX = "BERTO_"
 MAIN_ID = "BERTO_GOLDEN_SETUP"
 PROFILES = {MAIN_ID: (MAGIC, PREFIX), "BERTO_VARIANT_2": (868452, "BERTOV2_")}
-PROFILES.update({
-    "BERTO_DAX_0910": (868453, "BZ3_"), "BERTO_FADE_QQQ": (868454, "BZ4_"),
-    "BERTO_GBPUSD_ASIA": (868455, "BZ5_"), "BERTO_NASDAQ_ASIA": (868456, "BZ6_"),
-    "BERTO_STRADDLE_QQQ": (868457, "BZ7_"), "BERTO_USDJPY_ASIA": (868458, "BZ8_"),
-})
 ALLOWED_KEYS = {"strategyId", "action", "requestId", "accountId", "brokerSymbol", "settingsHash",
                 "expiresAt", "side", "volume", "entry", "stopLoss", "takeProfit",
-                 "riskBudget", "ticket", "sessionExitAt", "orderKind", "entryGroup"}
+                 "riskBudget", "ticket", "sessionExitAt"}
 
 
 def positive(value):
@@ -70,16 +65,13 @@ def ensure_session_schema(journal):
     journal.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, account TEXT, symbol TEXT, settings TEXT, exit_at TEXT, strategy TEXT DEFAULT 'BERTO_GOLDEN_SETUP')")
     if "strategy" not in {row[1] for row in journal.execute("PRAGMA table_info(sessions)")}:
         journal.execute("ALTER TABLE sessions ADD COLUMN strategy TEXT DEFAULT 'BERTO_GOLDEN_SETUP'")
-    if "group_id" not in {row[1] for row in journal.execute("PRAGMA table_info(sessions)")}:
-        journal.execute("ALTER TABLE sessions ADD COLUMN group_id TEXT")
 
 
 def native_state(service, strategy_id=MAIN_ID):
     magic, prefix = profile_identity(strategy_id)
     def read(account):
         mt5 = service.mt5
-        from guide_native import mapping, evidence
-        symbol = mapping(service, strategy_id)
+        symbol = service.config["symbols"].get("US500", {}).get("broker_symbol")
         if not symbol:
             raise BridgeError("US500 must have an explicit account symbol mapping.", 409)
         info, tick = mt5.symbol_info(symbol), mt5.symbol_info_tick(symbol)
@@ -98,7 +90,6 @@ def native_state(service, strategy_id=MAIN_ID):
                             and str(field(item, "comment", "")).startswith(prefix))
         owned_positions = {field(d, "position_id") for d in deals if field(d, "magic") == magic}
         return {
-            **evidence(service, symbol, strategy_id, info, account),
             "strategyId": strategy_id,
             "accountId": str(field(account, "login")), "environment": "DEMO",
             "observedAt": now.isoformat(), "brokerSymbol": symbol,
@@ -136,15 +127,6 @@ def execute(service, encoded, journal_path):
         if body["action"] not in ("place", "protect", "close", "cancel"):
             raise ValueError()
         if body.get("strategyId", MAIN_ID) not in PROFILES:
-            raise ValueError()
-        from guide_native import METHODS
-        if body.get("strategyId") not in METHODS and ("orderKind" in body or "entryGroup" in body):
-            raise ValueError()
-        if "entryGroup" in body and (not isinstance(body["entryGroup"], str) or
-                                     len(body["entryGroup"]) != 64 or
-                                     any(c not in "0123456789abcdef" for c in body["entryGroup"])):
-            raise ValueError()
-        if "orderKind" in body and body["orderKind"] not in ("market", "stop", "limit"):
             raise ValueError()
         for key in ("requestId", "settingsHash"):
             if not isinstance(body[key], str) or len(body[key]) != 64 or any(c not in "0123456789abcdef" for c in body[key]):
@@ -190,10 +172,7 @@ def execute(service, encoded, journal_path):
                 raise BridgeError("The active terminal is not verified as Axi.", 403)
             if field(account, "trade_allowed") is not True or field(mt5.terminal_info(), "trade_allowed") is not True:
                 raise BridgeError("Terminal/account automated trading permission is disabled.", 403)
-            from guide_native import mapping, METHODS
-            strategy = body.get("strategyId", MAIN_ID)
-            guide = METHODS.get(strategy)
-            symbol = mapping(service, strategy)
+            symbol = service.config["symbols"].get("US500", {}).get("broker_symbol")
             if body["brokerSymbol"] != symbol:
                 raise BridgeError("BERTO execution symbol differs from the explicit US500 mapping.", 409)
             info, tick = mt5.symbol_info(symbol), mt5.symbol_info_tick(symbol)
@@ -206,19 +185,7 @@ def execute(service, encoded, journal_path):
                 positions, pending = mt5.positions_get(symbol=symbol), mt5.orders_get(symbol=symbol)
                 if positions is None or pending is None:
                     raise BridgeError("US500 occupancy could not be verified.", 503)
-                same_group = False
-                if strategy == "BERTO_FADE_QQQ" and body.get("entryGroup"):
-                    # Multi-leg trades require native hedging: netting would mix
-                    # leg ownership and invalidate the guide's group exits.
-                    if field(account, "margin_mode") != getattr(mt5, "ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", 2):
-                        raise BridgeError("Fade requires a verified native hedging DEMO account.", 409)
-                    group_ids = [r[0] for r in journal.execute(
-                        "SELECT id FROM sessions WHERE account=? AND strategy=? AND group_id=?",
-                        (body["accountId"], strategy, body["entryGroup"]))]
-                    same_group = bool(group_ids) and len(positions) + len(pending) < 3 and all(
-                        field(p, "magic") == magic and field(p, "comment") in
-                        {prefix + rid[:24] for rid in group_ids} for p in [*positions, *pending])
-                if (positions or pending) and not same_group:
+                if positions or pending:
                     raise BridgeError("US500 is already occupied by an order or position.", 409)
                 volume, entry, sl = body.get("volume"), body.get("entry"), body.get("stopLoss")
                 tp, budget = body.get("takeProfit"), body.get("riskBudget")
@@ -235,19 +202,9 @@ def execute(service, encoded, journal_path):
                 quote = field(tick, "ask" if buy else "bid")
                 spread = field(tick, "ask") - field(tick, "bid")
                 chase = (quote - entry) * (1 if buy else -1)
-                pip = field(info, "point", 0) * (10 if field(info, "digits") in (3, 5) else 1) if guide and guide[0] in ("GBPUSD", "USDJPY") else 1
-                max_spread = guide[1] * pip if guide else 2
-                max_chase = 2 if not guide or strategy in ("BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ") else abs(entry - sl) * 0.5
-                if spread < 0 or spread > max_spread or (body.get("orderKind") != "limit" and chase > max_chase):
+                if spread < 0 or spread > 2 or chase > 2:
                     raise BridgeError("BERTO native spread/chase limit exceeded.", 409)
-                market = body.get("orderKind") == "market" if guide else chase >= 0
-                if guide and body.get("orderKind") == "stop":
-                    market = chase >= 0
-                limit = guide and body.get("orderKind") == "limit"
-                if limit and chase <= 0:
-                    raise BridgeError("Limit level already crossed; no historical fill is permitted.", 409)
-                if guide and budget > field(account, "balance") * guide[2] / 100 + 0.01:
-                    raise BridgeError("Guide risk cap exceeded.", 409)
+                market = chase >= 0
                 price = quote if market else entry
                 side = mt5.ORDER_TYPE_BUY if buy else mt5.ORDER_TYPE_SELL
                 loss = mt5.order_calc_profit(side, symbol, volume, price, sl)
@@ -260,16 +217,14 @@ def execute(service, encoded, journal_path):
                         raise ValueError()
                 except (KeyError, ValueError, TypeError):
                     raise BridgeError("BERTO session is closed or unresolved.", 409) from None
-                max_hours = 144 if strategy == "BERTO_USDJPY_ASIA" else 24 if guide else 8
-                if session_exit > datetime.now(timezone.utc) + timedelta(hours=max_hours):
+                if session_exit > datetime.now(timezone.utc) + timedelta(hours=8):
                     raise BridgeError("BERTO session expiry is outside today's session.", 409)
                 if market and not (field(info, "filling_mode", 0) & 1):
                     raise BridgeError("Axi contract does not support all-or-nothing market fills.", 409)
                 if not market and not (field(info, "expiration_mode", 0) & 4):
                     raise BridgeError("Axi contract cannot expire this pending order at session close.", 409)
                 request.update(action=mt5.TRADE_ACTION_DEAL if market else mt5.TRADE_ACTION_PENDING,
-                               type=side if market else ((mt5.ORDER_TYPE_BUY_LIMIT if buy else mt5.ORDER_TYPE_SELL_LIMIT)
-                                                         if limit else (mt5.ORDER_TYPE_BUY_STOP if buy else mt5.ORDER_TYPE_SELL_STOP)),
+                               type=side if market else (mt5.ORDER_TYPE_BUY_STOP if buy else mt5.ORDER_TYPE_SELL_STOP),
                                volume=volume, price=price, sl=sl, tp=tp or 0.0, deviation=0,
                                type_time=mt5.ORDER_TIME_GTC if market else mt5.ORDER_TIME_SPECIFIED,
                                type_filling=mt5.ORDER_FILLING_FOK if market else mt5.ORDER_FILLING_RETURN)
@@ -279,9 +234,6 @@ def execute(service, encoded, journal_path):
                                 (body["requestId"], body["accountId"], symbol, body["settingsHash"], session_exit.isoformat(),
                                  body.get("strategyId", MAIN_ID)))
                 journal.commit()
-                if body.get("entryGroup"):
-                    journal.execute("UPDATE sessions SET group_id=? WHERE id=?", (body["entryGroup"], body["requestId"]))
-                    journal.commit()
             elif action == "cancel":
                 orders = mt5.orders_get(ticket=int(body["ticket"]))
                 if not orders or len(orders) != 1 or field(orders[0], "magic") != magic or field(orders[0], "symbol") != symbol:
@@ -299,7 +251,7 @@ def execute(service, encoded, journal_path):
                     if not positive(sl) or not positive(old_sl) or (sl < old_sl if buy else sl > old_sl):
                         raise BridgeError("BERTO cannot remove or loosen server protection.", 409)
                     request.update(action=mt5.TRADE_ACTION_SLTP, position=int(body["ticket"]),
-                                   sl=sl, tp=body.get("takeProfit", field(position, "tp")) if guide else field(position, "tp"))
+                                   sl=sl, tp=field(position, "tp"))
                 else:
                     verify_quote(tick)
                     if not (field(info, "filling_mode", 0) & 1):
@@ -372,14 +324,13 @@ def enforce_session_exit(service):
     if not due:
         return
     def active(account):
-        from guide_native import mapping
+        symbol = service.config["symbols"].get("US500", {}).get("broker_symbol")
         pending, positions = service.mt5.orders_get(), service.mt5.positions_get()
         if pending is None or positions is None:
             raise BridgeError("Local exit occupancy unavailable.", 503)
         def own(item):
-            return any(field(item, "magic") == magic and field(item, "symbol") == mapping(service, strategy) and
-                       str(field(item, "comment", "")).startswith(prefix) for strategy, (magic, prefix) in PROFILES.items()
-                       if strategy in {s[5] for s in due})
+            return any(field(item, "magic") == magic and field(item, "symbol") == symbol and
+                       str(field(item, "comment", "")).startswith(prefix) for magic, prefix in PROFILES.values())
         def project(item):
             return {key: field(item, key, 0) for key in ("ticket", "comment", "volume")}
         return {"orders": [project(o) for o in pending if own(o)],

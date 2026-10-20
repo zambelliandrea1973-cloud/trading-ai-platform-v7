@@ -134,12 +134,6 @@ export type BertoVariantInfoStrategyId = typeof BertoVariantInfoStrategyId[keyof
 export const BertoVariantInfoStrategyId = {
   BERTO_GOLDEN_SETUP: 'BERTO_GOLDEN_SETUP',
   BERTO_VARIANT_2: 'BERTO_VARIANT_2',
-  BERTO_DAX_0910: 'BERTO_DAX_0910',
-  BERTO_FADE_QQQ: 'BERTO_FADE_QQQ',
-  BERTO_GBPUSD_ASIA: 'BERTO_GBPUSD_ASIA',
-  BERTO_NASDAQ_ASIA: 'BERTO_NASDAQ_ASIA',
-  BERTO_STRADDLE_QQQ: 'BERTO_STRADDLE_QQQ',
-  BERTO_USDJPY_ASIA: 'BERTO_USDJPY_ASIA',
 } as const;
 
 export type BertoVariantInfoRiskBasis = typeof BertoVariantInfoRiskBasis[keyof typeof BertoVariantInfoRiskBasis];
@@ -262,6 +256,152 @@ export interface BertoVariantInfo {
   accountId: string | null;
   /** @nullable */
   connectionVerifiedAt: string | null;
+}
+
+export type BertoSimulationControlInputAction = typeof BertoSimulationControlInputAction[keyof typeof BertoSimulationControlInputAction];
+
+
+export const BertoSimulationControlInputAction = {
+  start: 'start',
+  pause: 'pause',
+  configure: 'configure',
+} as const;
+
+export interface BertoSimulationControlInput {
+  action: BertoSimulationControlInputAction;
+  /**
+     * @minimum 1
+     * @maximum 10000000
+     */
+  initialCapital?: number;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  brokerSymbol?: string;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  commissionPerLot?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  slippagePoints?: number;
+}
+
+export type BertoSimulationTradeSide = typeof BertoSimulationTradeSide[keyof typeof BertoSimulationTradeSide];
+
+
+export const BertoSimulationTradeSide = {
+  buy: 'buy',
+  sell: 'sell',
+} as const;
+
+export interface BertoSimulationTrade {
+  id: string;
+  group: string;
+  side: BertoSimulationTradeSide;
+  entry: number;
+  exit: number;
+  volume: number;
+  netProfit: number;
+  costs: number;
+  riskAmount: number;
+  openedAt: string;
+  closedAt: string;
+  reason: string;
+}
+
+export type BertoSimulationPositionStatus = typeof BertoSimulationPositionStatus[keyof typeof BertoSimulationPositionStatus];
+
+
+export const BertoSimulationPositionStatus = {
+  PENDING: 'PENDING',
+  OPEN: 'OPEN',
+} as const;
+
+export interface BertoSimulationPosition {
+  id: string;
+  side: string;
+  entry: number;
+  stop: number;
+  /** @nullable */
+  takeProfit: number | null;
+  volume: number;
+  status: BertoSimulationPositionStatus;
+  /** @nullable */
+  openedAt: string | null;
+  exitAt: string;
+}
+
+export interface BertoSimulationPortfolio {
+  strategyId: string;
+  number: number;
+  label: string;
+  symbol: string;
+  riskPercent: number;
+  riskBasis: string;
+  rules: string[];
+  enabled: boolean;
+  phase: string;
+  /** @nullable */
+  reason: string | null;
+  /** @nullable */
+  brokerSymbol: string | null;
+  /** @nullable */
+  initialCapital: number | null;
+  /** @nullable */
+  currency: string | null;
+  /** @nullable */
+  balance: number | null;
+  /** @nullable */
+  equity: number | null;
+  /** @nullable */
+  netProfit: number | null;
+  /** @nullable */
+  netReturnPct: number | null;
+  /** @nullable */
+  maxDrawdownPct: number | null;
+  closedTrades: number;
+  /** @nullable */
+  winRate: number | null;
+  /** @nullable */
+  profitFactor: number | null;
+  /** @nullable */
+  averageR: number | null;
+  totalCosts: number;
+  /** @nullable */
+  startedAt: string | null;
+  /** @nullable */
+  lastCycleAt: string | null;
+  commissionPerLot: number;
+  slippagePoints: number;
+  positions: BertoSimulationPosition[];
+  trades: BertoSimulationTrade[];
+}
+
+export type BertoSimulationComparisonExecutionMode = typeof BertoSimulationComparisonExecutionMode[keyof typeof BertoSimulationComparisonExecutionMode];
+
+
+export const BertoSimulationComparisonExecutionMode = {
+  INTERNAL_SIMULATION: 'INTERNAL_SIMULATION',
+} as const;
+
+export interface BertoSimulationComparison {
+  executionMode: BertoSimulationComparisonExecutionMode;
+  liveEnabled: false;
+  native: BertoDemoStatus;
+  nativeMetrics: BertoVariantMetrics;
+  simulations: BertoSimulationPortfolio[];
+  /** @nullable */
+  sourceDevice: string | null;
+  sourceOnline: boolean;
+  capitalDefault: number;
+  /** @nullable */
+  currency: string | null;
+  warnings: string[];
 }
 
 export interface BertoVariantDevice {
@@ -1169,5 +1309,14 @@ symbols?: string;
 export type GetBrokerHistoryParams = {
 from?: string;
 to?: string;
+};
+
+export type GetBertoSimulationSymbols200SymbolsItem = {
+  brokerSymbol: string;
+  description: string;
+};
+
+export type GetBertoSimulationSymbols200 = {
+  symbols: GetBertoSimulationSymbols200SymbolsItem[];
 };
 

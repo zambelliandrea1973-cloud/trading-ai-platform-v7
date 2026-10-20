@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Link } from "wouter";
 import { BertoOperationalPanel } from "@/components/berto-operational-panel";
-import { BertoVariantsPanel } from "@/components/berto-variants-panel";
+import { BertoSimulationsPanel } from "@/components/berto-simulations-panel";
 import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 import { Badge, Notice, PageHeader, SectionLabel } from "@/components/common";
@@ -750,7 +750,7 @@ export function StrategyComparisonPage() {
         <Link href="/strategy-control" className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground no-underline hover:text-foreground" data-testid="link-lab-control">{t("lab.toolControl")}</Link>
       </div>
       <BertoOperationalPanel mode="laboratory" />
-      <BertoVariantsPanel />
+      <BertoSimulationsPanel />
       <DemoCyclePanel status={demoStatus} loading={demoStatusLoading} />
       {snapshot && access && (!access.FIVE_BRAINS_STRATEGY || !access.BERTO_GOLDEN_SETUP) && <div className="mt-3"><Notice tone="amber"><span>Permessi DEMO parziali: sono mostrate solo le strategie autorizzate. I dettagli delle altre strategie sono omessi.</span></Notice></div>}
       {snapshot?.access.BERTO_GOLDEN_SETUP && snapshot.measurementAudit && (

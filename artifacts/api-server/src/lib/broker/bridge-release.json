@@ -1,8 +1,9 @@
 {
-  "release": "1.4.0",
-  "buildId": "sha256:69b9fdad23533b72d8c516c0396db979c323d2c812a0487d1e77aae9c5a9d26b",
+  "release": "1.5.0",
+  "buildId": "sha256:3bc18f2beeadb8e8e1687c77b0352b96f351b4bba8a29d86b0201cdb123004ff",
   "protocol": 1,
   "capabilities": [
+    "numbered-strategies-readonly-v1",
     "berto-variants-demo-v1",
     "readonly-v1",
     "outbound-pairing-v1",

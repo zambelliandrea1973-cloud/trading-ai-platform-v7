@@ -15,7 +15,11 @@ optimizations or Five Brains expansion.
 The user explicitly gave the OK to execute BERTO operations on Axi in DEMO
 mode and reiterated that its engagement rules are already implemented. Do not
 ask them to reconfirm those rules or substitute internal virtual trades for the
-requested Axi DEMO execution. This does not authorize LIVE operations.
+requested Axi DEMO execution for the main BERTO. This does not authorize LIVE operations.
+For the later numbered guide-method comparison, the owner explicitly chose
+internal simulation while preserving main BERTO on Axi DEMO; see
+`berto-numbered-simulation.md`. Do not apply the main-strategy execution
+requirement to those new paper portfolios.
 
 **Why:** The user explicitly clarified the product goal and sequence after
 discovering the static MOCK portfolio and lack of running trial evidence.

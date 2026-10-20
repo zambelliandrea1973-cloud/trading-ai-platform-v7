@@ -82,6 +82,8 @@ export function isWhitelistedReadPath(path: unknown): path is string {
       "rates",
       "rates/m1",
       "berto/state",
+      "simulation/inventory",
+      "simulation/market-data",
     ]).has(pathname)
   ) {
     return false;

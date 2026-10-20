@@ -1,0 +1,256 @@
+import { createHash } from "node:crypto";
+import type { BertoSimulationTrade } from "@workspace/api-zod";
+import { evaluateGuide, clock, type GuideBook, type GuideBar, type GuideSignal, type GuideInput } from "./guide-strategies";
+import { isGuideMethod, type GuideMethodId } from "./berto-profiles";
+import { BERTO_VARIANT_2_SETTINGS } from "./berto-profiles";
+import { createBertoDailyPlan, evaluateFirstTouch, type BertoLevelState, type QqqDailyCandle } from "./bertoGoldenSetup";
+import { derivePreviousSession } from "./strategyDemoCycle";
+import { resolveNyseSessions } from "./nyseCalendar";
+
+export const PAPER_IDS = ["BERTO_VARIANT_2", "BERTO_DAX_0910", "BERTO_FADE_QQQ", "BERTO_GBPUSD_ASIA",
+  "BERTO_NASDAQ_ASIA", "BERTO_STRADDLE_QQQ", "BERTO_USDJPY_ASIA"] as const;
+export type PaperId = typeof PAPER_IDS[number];
+export const paperId = (v: string): v is PaperId => (PAPER_IDS as readonly string[]).includes(v);
+const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+const signOf = (side: "buy" | "sell") => side === "buy" ? 1 : -1;
+const rnd = (n: number) => Number(n.toFixed(8));
+export type PaperPosition = {
+  id: string; group: string; side: "buy" | "sell"; entry: number; stop: number; takeProfit: number | null;
+  volume: number; status: "PENDING" | "OPEN"; openedAt: string | null; createdAt: string; exitAt: string;
+  kind: GuideSignal["kind"]; riskAmount: number; value: number; spread: number; extreme: number;
+  initialRisk: number; groupTarget?: number; invalidateAt?: number; oco?: boolean;
+};
+export type PaperBook = GuideBook & {
+  positions: PaperPosition[]; cash: number; equity: number; peak: number; maxDrawdown: number;
+  lastBar?: string; breakout?: BertoLevelState[]; breakoutDate?: string; activeFrom?: string;
+};
+export type PaperMarket = Omit<GuideInput, "id" | "book" | "balance" | "equity" | "hasExposure"> & {
+  pointValue: number; minimumLot: number; maximumLot: number; lotStep: number;
+  qqqCandle?: QqqDailyCandle;
+};
+export function initialPaperBook(capital: number): PaperBook {
+  if (!Number.isFinite(capital) || capital <= 0) throw new Error("Capitale virtuale non valido.");
+  return { positions: [], cash: capital, equity: capital, peak: capital, maxDrawdown: 0 };
+}
+
+/** Deterministic, persisted paper ledger. It has no execution transport. */
+export function advancePaper(input: {
+  id: PaperId; owner: string; enabled: boolean; book: PaperBook; market: PaperMarket;
+  commission: number; slippage: number;
+}): { book: PaperBook; trades: BertoSimulationTrade[]; message: string; ready: boolean } {
+  const { id, market: m } = input, now = m.now.toISOString(), book = structuredClone(input.book);
+  if (![m.bid, m.ask, m.pointValue, m.minimumLot, m.maximumLot, m.lotStep].every(v => Number.isFinite(v) && v > 0) ||
+    m.ask < m.bid || ![input.commission, input.slippage].every(v => Number.isFinite(v) && v >= 0)) {
+    throw new Error("Contratto o costi della simulazione non verificati.");
+  }
+  const spread = m.ask - m.bid, trades: BertoSimulationTrade[] = [];
+  for (const p of book.positions) p.value = m.pointValue;
+  const bars = m.m1.filter(b => Date.parse(b.timestamp) + 60000 <= m.now.getTime() &&
+    (!m.closedThrough || b.timestamp <= m.closedThrough) && (!book.lastBar || b.timestamp > book.lastBar));
+  const markedEquity = () => rnd(book.cash + book.positions.filter(p => p.status === "OPEN").reduce((sum, p) => sum +
+    ((p.side === "buy" ? m.bid : m.ask) - p.entry) * signOf(p.side) * p.volume * p.value -
+    p.volume * input.commission * 2, 0));
+  const today = clock(m.now).date;
+  if (book.date !== today) {
+    book.dayEquity = markedEquity(); book.date = today; book.consumed = []; book.touched = {};
+  }
+  function trailingAt(at: string) {
+    if (id === "BERTO_DAX_0910") {
+      const ds = m.d1.filter(b => b.timestamp < at).slice(-20);
+      return ds.length === 20 ? 0.3 * ds.reduce((sum, b) => sum + b.high - b.low, 0) / 20 : null;
+    }
+    if (id === "BERTO_STRADDLE_QQQ") {
+      const bs = m.m5.filter(b => Date.parse(b.timestamp) + 300000 <= Date.parse(at)).slice(-15);
+      return bs.length === 15 ? 8 * bs.slice(1).reduce((sum, b, i) => sum +
+        Math.max(b.high - b.low, Math.abs(b.high - bs[i]!.close), Math.abs(b.low - bs[i]!.close)), 0) / 14 : null;
+    }
+    return null;
+  }
+  function close(p: PaperPosition, price: number, at: string, reason: string) {
+    const exit = rnd(price - signOf(p.side) * input.slippage);
+    const costs = rnd(p.volume * input.commission * 2);
+    const netProfit = rnd((exit - p.entry) * signOf(p.side) * p.volume * p.value - costs);
+    trades.push({ id: p.id, group: p.group, side: p.side, entry: p.entry, exit, volume: p.volume,
+      netProfit, costs, riskAmount: p.riskAmount, openedAt: p.openedAt!, closedAt: at, reason });
+    book.cash = rnd(book.cash + netProfit);
+    book.positions = book.positions.filter(x => x.id !== p.id);
+  }
+  function fill(p: PaperPosition, price: number, at: string) {
+    p.status = "OPEN"; p.entry = rnd(price + signOf(p.side) * input.slippage);
+    p.openedAt = at; p.extreme = p.entry;
+    if (p.oco) book.positions = book.positions.filter(o => o.group !== p.group || o.id === p.id);
+  }
+  function manage(lo: number, hi: number, open: number, at: string, candle: boolean) {
+    const active = [...book.positions];
+    const ambiguousGroups = new Set<string>();
+    for (const p of active.filter(p => p.status === "PENDING" && p.oco && p.createdAt <= at)) {
+      const group = active.filter(o => o.group === p.group && o.status === "PENDING");
+      if (group.length > 1 && group.every(o => o.side === "buy" ? hi >= o.entry : lo <= o.entry)) ambiguousGroups.add(p.group);
+    }
+    book.positions = book.positions.filter(p => !ambiguousGroups.has(p.group));
+    for (const p of [...book.positions]) {
+      if (!book.positions.some(o => o.id === p.id)) continue;
+      if (p.createdAt > at || (candle && p.openedAt && at <= p.openedAt)) continue;
+      const buy = p.side === "buy", s = signOf(p.side), conservativeSpread = Math.max(p.spread, spread);
+      if (p.status === "PENDING") {
+        const invalid = p.invalidateAt !== undefined && (buy ? lo <= p.invalidateAt : hi >= p.invalidateAt);
+        if (at >= p.exitAt || invalid) { book.positions = book.positions.filter(o => o.id !== p.id); continue; }
+        const crossed = p.kind === "limit" ? buy ? lo + conservativeSpread <= p.entry : hi >= p.entry :
+          buy ? hi + conservativeSpread >= p.entry : lo <= p.entry;
+        if (!crossed) continue;
+        const execution = p.kind === "limit" ? p.entry : buy ? Math.max(p.entry, open + conservativeSpread) : Math.min(p.entry, open);
+        fill(p, execution, at);
+        // No invented path in a fill candle: use the worst case if its stop is touched.
+        if (candle && (buy ? lo <= p.stop : hi + conservativeSpread >= p.stop)) {
+          close(p, buy ? Math.min(p.stop, open) : Math.max(p.stop, open + conservativeSpread), at, "AMBIGUOUS_BAR_STOP_FIRST");
+          continue;
+        }
+        if (candle) continue; // neither TP nor favorable trailing on a pre-fill extreme
+      }
+      if (!book.positions.some(o => o.id === p.id)) continue;
+      if (at >= p.exitAt) { close(p, buy ? open : open + conservativeSpread, at, "SESSION_EXIT"); continue; }
+      const stopHit = buy ? lo <= p.stop : hi + conservativeSpread >= p.stop;
+      const tpHit = p.takeProfit !== null && (buy ? hi >= p.takeProfit : lo + conservativeSpread <= p.takeProfit);
+      if (stopHit) close(p, buy ? Math.min(p.stop, open) : Math.max(p.stop, open + conservativeSpread), at,
+        tpHit ? "AMBIGUOUS_BAR_STOP_FIRST" : "STOP");
+      else if (tpHit) close(p, p.takeProfit!, at, "TAKE_PROFIT");
+      else {
+        if (candle || id === "BERTO_USDJPY_ASIA") p.extreme = buy ? Math.max(p.extreme, hi) : Math.min(p.extreme, lo + conservativeSpread);
+        const distance = id === "BERTO_VARIANT_2" ? 25 : id === "BERTO_NASDAQ_ASIA" ? 2 * p.initialRisk :
+          id === "BERTO_USDJPY_ASIA" ? 3 * p.initialRisk : trailingAt(at);
+        const activation = id === "BERTO_DAX_0910" ? 1.5 * p.initialRisk : 0;
+        if (distance && (p.extreme - p.entry) * s >= activation) {
+          const target = p.extreme - s * distance, step = id === "BERTO_USDJPY_ASIA" ? m.pip * 0.5 : 1e-8;
+          if ((target - p.stop) * s >= step) p.stop = rnd(target);
+        }
+      }
+    }
+    // Fade updates the whole group on the second actual paper fill.
+    if (id === "BERTO_FADE_QQQ") {
+      const groups = [...new Set(book.positions.map(p => p.group))];
+      for (const group of groups) {
+        const all = book.positions.filter(p => p.group === group), opened = all.filter(p => p.status === "OPEN");
+        const closed = trades.filter(t => t.group === group);
+        if (opened.length + closed.length >= 2) for (const p of all) p.takeProfit = p.groupTarget ?? p.takeProfit;
+        if (!opened.length && closed.length) book.positions = book.positions.filter(p => p.group !== group);
+      }
+    }
+  }
+  for (const bar of bars) {
+    manage(bar.low, bar.high, bar.open, bar.timestamp, true);
+    book.lastBar = bar.timestamp;
+  }
+  manage(m.bid, m.bid, m.bid, now, false);
+  book.equity = markedEquity();
+  let decision, ready = true;
+  try {
+    decision = isGuideMethod(id) ? evaluateGuide({ ...m, id, book, balance: book.cash, equity: book.equity,
+      hasExposure: book.positions.length > 0 }) : breakout(m, book);
+    if ("ready" in decision) ready = decision.ready;
+  } catch (error) {
+    ready = false;
+    decision = { book: {} as GuideBook, signals: [] as GuideSignal[],
+      message: error instanceof Error ? error.message : "Regole in attesa di dati verificati." };
+  }
+  // Only strategy-owned fields may merge back. evaluateGuide clones its input;
+  // merging that entire object would resurrect positions closed above.
+  for (const key of ["date", "consumed", "touched", "dayEquity", "highWater", "previousBid", "previousQuoteAt"] as const) {
+    if (decision.book[key] !== undefined) Object.assign(book, { [key]: decision.book[key] });
+  }
+  if (input.enabled && book.cash > 0) {
+    for (const signal of decision.signals) {
+      if (signal.oco && book.positions.some(p => p.status === "OPEN")) break;
+      if (id !== "BERTO_FADE_QQQ" && book.positions.length && !signal.oco) break;
+      const group = hash([input.owner, id, signal.group]);
+      const maxSpread = id === "BERTO_GBPUSD_ASIA" ? 3 * m.pip : id === "BERTO_USDJPY_ASIA" ? 2 * m.pip :
+        id === "BERTO_DAX_0910" ? 4 : id === "BERTO_NASDAQ_ASIA" ? 5 : 2;
+      if (spread > maxSpread) continue;
+      const s = signOf(signal.side), quote = signal.side === "buy" ? m.ask : m.bid;
+      const chase = (quote - signal.entry) * s;
+      const chaseMax = ["BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ"].includes(id) ? 2 :
+        Math.abs(signal.entry - signal.stop) / 2;
+      if (signal.kind !== "limit" && chase > chaseMax + 1e-8) continue;
+      const legs = signal.groupLegs ?? 1, risk = book.cash * signal.riskPercent / 100;
+      const distances = signal.groupDistances?.reduce((a, b) => a + b, 0) ?? Math.abs(signal.entry - signal.stop);
+      const lots = Math.floor(Math.min(risk / ((distances + legs * (spread + input.slippage) + 2 * legs * input.commission / m.pointValue) * m.pointValue),
+        m.maximumLot, 50) / m.lotStep + 1e-8) * m.lotStep;
+      if (lots < m.minimumLot || !Number.isFinite(lots)) continue;
+      for (let leg = 0; leg < legs; leg++) {
+        const key = hash([input.owner, id, signal.key, leg]);
+        if (book.positions.some(p => p.id === key)) continue;
+        const entry = signal.entry - s * leg * 5;
+        const kind = leg ? "limit" : signal.kind;
+        const p: PaperPosition = { id: key, group, side: signal.side, entry, stop: signal.stop,
+          takeProfit: leg ? signal.groupTarget! : signal.tp, volume: rnd(lots), kind,
+          status: "PENDING", openedAt: null, createdAt: now, exitAt: signal.exitAt, value: m.pointValue,
+          riskAmount: lots * (distances + legs * spread) * m.pointValue,
+          spread, extreme: entry, initialRisk: Math.abs(entry - signal.stop), groupTarget: signal.groupTarget,
+          invalidateAt: signal.invalidateAt, oco: signal.oco };
+        book.positions.push(p);
+        if (kind === "market" || (kind === "stop" && chase >= 0)) fill(p, quote, now);
+      }
+    }
+  }
+  book.equity = markedEquity();
+  book.peak = Math.max(book.peak, book.equity);
+  book.maxDrawdown = Math.max(book.maxDrawdown, book.peak > 0 ? (book.peak - book.equity) / book.peak * 100 : 0);
+  return { book, trades, message: decision.message, ready };
+}
+
+function breakout(m: PaperMarket, book: PaperBook) {
+  const cal = resolveNyseSessions(clock(m.now, "America/New_York").date);
+  const empty = { book: {} as GuideBook, signals: [] as GuideSignal[], message: "Attendo sessione USA e dati QQQ.",
+    trailingDistance: 25, trailingActivation: 0, ready: false };
+  if (cal.state !== "READY" || !m.qqqCandle) return empty;
+  const current = cal.current, previous = cal.previous;
+  if (!current.openAt || !current.forcedExitAt || m.now.getTime() < Date.parse(current.openAt) ||
+    m.now.getTime() >= Date.parse(current.forcedExitAt)) return empty;
+  const opening = m.m1.find(b => b.timestamp === current.openAt);
+  if (!opening) return empty;
+  const prior = derivePreviousSession(m.m1.filter(b => b.timestamp >= previous.openAt! &&
+    b.timestamp < previous.closeAt!), previous.openAt!, new Date(Date.parse(previous.closeAt!) - 60000).toISOString(),
+  previous.date, previous.kind as "REGULAR" | "HALF_DAY");
+  if (!prior.value) throw new Error("Seduta precedente incompleta per Breakout QQQ simulato.");
+  const plan = createBertoDailyPlan(m.qqqCandle, opening.open, { previousSession: prior.value,
+    sessionKind: current.kind, settings: BERTO_VARIANT_2_SETTINGS });
+  if (!plan.active || plan.direction === "NONE") return { ...empty, ready: true, message: plan.suspensionReason ?? empty.message };
+  let levels = book.breakoutDate === current.date && book.breakout ? structuredClone(book.breakout) :
+    plan.levels.map(l => ({ price: l.price, state: "ARMED" as const }));
+  const session = m.m1.filter(b => b.timestamp >= current.openAt! && Date.parse(b.timestamp) + 60000 <= m.now.getTime() &&
+    (!m.closedThrough || b.timestamp <= m.closedThrough));
+  const signals: GuideSignal[] = [];
+  for (let i = 0; i < session.length; i++) {
+    const b = session[i]!;
+    levels = levels.map(level => {
+      if (level.state !== "ARMED") return level;
+      const next = evaluateFirstTouch(level, { low: b.low, high: b.high, previousClose: session[i - 1]?.close ?? b.open,
+        at: b.timestamp }, plan.direction as "LONG" | "SHORT", current.kind as "REGULAR" | "HALF_DAY", BERTO_VARIANT_2_SETTINGS);
+      if (next.state === "PENDING_BREAKOUT" && (Date.parse(b.timestamp) < m.activatedAt.getTime() ||
+        m.now.getTime() - Date.parse(b.timestamp) >= 120000)) return { ...next, state: "EXPIRED" };
+      if (next.state === "PENDING_BREAKOUT" && next.order && !book.positions.length) {
+        const o = next.order, key = `${current.date}:${level.price}`;
+        signals.push({ key, group: key, side: o.direction === "LONG" ? "buy" : "sell", kind: "stop",
+          entry: o.entryStop, stop: o.stopLoss, tp: null, riskPercent: 2, exitAt: current.forcedExitAt! });
+      }
+      return next;
+    });
+  }
+  book.breakout = levels; book.breakoutDate = current.date;
+  return { ...empty, ready: true, signals, message: "Breakout QQQ: condizioni valutate con dati Axi, esecuzioni solo simulate." };
+}
+
+export function paperStatistics(trades: BertoSimulationTrade[]) {
+  const groups = new Map<string, { net: number; risk: number }>();
+  let gains = 0, losses = 0, costs = 0;
+  for (const t of trades) {
+    const g = groups.get(t.group) ?? { net: 0, risk: 0 };
+    g.net += t.netProfit; g.risk = Math.max(g.risk, t.riskAmount); groups.set(t.group, g);
+    costs += t.costs;
+  }
+  const gs = [...groups.values()];
+  for (const g of gs) { if (g.net > 0) gains += g.net; else losses -= g.net; }
+  return { closedTrades: groups.size, winRate: gs.length ? gs.filter(g => g.net > 0).length / gs.length * 100 : null,
+    profitFactor: losses > 0 ? gains / losses : null,
+    averageR: gs.length ? gs.reduce((sum, g) => sum + (g.risk > 0 ? g.net / g.risk : 0), 0) / gs.length : null,
+    totalCosts: costs };
+}

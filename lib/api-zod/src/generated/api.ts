@@ -784,7 +784,7 @@ export const GetBertoVariantsResponse = zod.object({
   "liveEnabled": zod.literal(false),
   "executionMode": zod.enum(['AXI_DEMO']),
   "main": zod.object({
-  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2', 'BERTO_DAX_0910', 'BERTO_FADE_QQQ', 'BERTO_GBPUSD_ASIA', 'BERTO_NASDAQ_ASIA', 'BERTO_STRADDLE_QQQ', 'BERTO_USDJPY_ASIA']),
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
   "methodNumber": zod.number().optional(),
   "symbol": zod.string().optional(),
   "guideVersion": zod.string().optional(),
@@ -882,7 +882,7 @@ export const GetBertoVariantsResponse = zod.object({
   "connectionVerifiedAt": zod.string().nullable()
 }),
   "variants": zod.array(zod.object({
-  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2', 'BERTO_DAX_0910', 'BERTO_FADE_QQQ', 'BERTO_GBPUSD_ASIA', 'BERTO_NASDAQ_ASIA', 'BERTO_STRADDLE_QQQ', 'BERTO_USDJPY_ASIA']),
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
   "methodNumber": zod.number().optional(),
   "symbol": zod.string().optional(),
   "guideVersion": zod.string().optional(),
@@ -990,10 +990,323 @@ export const GetBertoVariantsResponse = zod.object({
 
 
 /**
+ * @summary Numbered internal paper portfolios alongside actual BERTO DEMO results
+ */
+export const GetBertoSimulationsResponse = zod.object({
+  "executionMode": zod.enum(['INTERNAL_SIMULATION']),
+  "liveEnabled": zod.literal(false),
+  "native": zod.object({
+  "enabled": zod.boolean(),
+  "liveEnabled": zod.literal(false),
+  "phase": zod.string(),
+  "message": zod.string(),
+  "error": zod.string().nullable(),
+  "activatedAt": zod.string().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "closedTrades": zod.number(),
+  "netProfit": zod.number().nullable(),
+  "orders": zod.array(zod.object({
+  "id": zod.string(),
+  "status": zod.string(),
+  "level": zod.string(),
+  "brokerOrderId": zod.string().nullable(),
+  "positionId": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "error": zod.string().nullable(),
+  "netProfit": zod.number().nullable(),
+  "fills": zod.array(zod.object({
+  "ticket": zod.string(),
+  "orderId": zod.string(),
+  "positionId": zod.string(),
+  "entry": zod.number(),
+  "price": zod.number(),
+  "volume": zod.number(),
+  "profit": zod.number(),
+  "commission": zod.number(),
+  "swap": zod.number(),
+  "fee": zod.number(),
+  "at": zod.string()
+}))
+})),
+  "sessionReview": zod.object({
+  "sessionDate": zod.string(),
+  "reviewedAt": zod.string(),
+  "source": zod.enum(['NATIVE_MT5']),
+  "parameterCompatible": zod.boolean(),
+  "parameterErrors": zod.array(zod.string()),
+  "complete": zod.boolean(),
+  "expectedCandles": zod.number(),
+  "receivedCandles": zod.number(),
+  "nativeLow": zod.number().nullable(),
+  "nativeHigh": zod.number().nullable(),
+  "lastNativeCandle": zod.string().nullable(),
+  "direction": zod.string(),
+  "levels": zod.array(zod.object({
+  "price": zod.number(),
+  "runtimeState": zod.string(),
+  "replayState": zod.string(),
+  "firstTouchAt": zod.string().nullable(),
+  "detectedSignal": zod.boolean().nullable(),
+  "discrepancy": zod.boolean().nullable()
+}))
+}).optional()
+}),
+  "nativeMetrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+}),
+  "simulations": zod.array(zod.object({
+  "strategyId": zod.string(),
+  "number": zod.number(),
+  "label": zod.string(),
+  "symbol": zod.string(),
+  "riskPercent": zod.number(),
+  "riskBasis": zod.string(),
+  "rules": zod.array(zod.string()),
+  "enabled": zod.boolean(),
+  "phase": zod.string(),
+  "reason": zod.string().nullable(),
+  "brokerSymbol": zod.string().nullable(),
+  "initialCapital": zod.number().nullable(),
+  "currency": zod.string().nullable(),
+  "balance": zod.number().nullable(),
+  "equity": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "closedTrades": zod.number(),
+  "winRate": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "averageR": zod.number().nullable(),
+  "totalCosts": zod.number(),
+  "startedAt": zod.string().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "commissionPerLot": zod.number(),
+  "slippagePoints": zod.number(),
+  "positions": zod.array(zod.object({
+  "id": zod.string(),
+  "side": zod.string(),
+  "entry": zod.number(),
+  "stop": zod.number(),
+  "takeProfit": zod.number().nullable(),
+  "volume": zod.number(),
+  "status": zod.enum(['PENDING', 'OPEN']),
+  "openedAt": zod.string().nullable(),
+  "exitAt": zod.string()
+})),
+  "trades": zod.array(zod.object({
+  "id": zod.string(),
+  "group": zod.string(),
+  "side": zod.enum(['buy', 'sell']),
+  "entry": zod.number(),
+  "exit": zod.number(),
+  "volume": zod.number(),
+  "netProfit": zod.number(),
+  "costs": zod.number(),
+  "riskAmount": zod.number(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string(),
+  "reason": zod.string()
+}))
+})),
+  "sourceDevice": zod.string().nullable(),
+  "sourceOnline": zod.boolean(),
+  "capitalDefault": zod.number(),
+  "currency": zod.string().nullable(),
+  "warnings": zod.array(zod.string())
+})
+
+
+/**
+ * @summary Read exact native symbols from the existing paired DEMO bridge
+ */
+export const GetBertoSimulationSymbolsResponse = zod.object({
+  "symbols": zod.array(zod.object({
+  "brokerSymbol": zod.string(),
+  "description": zod.string()
+}))
+})
+
+
+/**
+ * @summary Start, pause or bind a paper portfolio without creating Axi orders
+ */
+export const ControlBertoSimulationParams = zod.object({
+  "strategyId": zod.coerce.string()
+})
+
+export const controlBertoSimulationBodyInitialCapitalMax = 10000000;
+
+export const controlBertoSimulationBodyBrokerSymbolMax = 64;
+
+export const controlBertoSimulationBodyCommissionPerLotMin = 0;
+export const controlBertoSimulationBodyCommissionPerLotMax = 10000;
+
+export const controlBertoSimulationBodySlippagePointsMin = 0;
+export const controlBertoSimulationBodySlippagePointsMax = 100;
+
+
+
+export const ControlBertoSimulationBody = zod.object({
+  "action": zod.enum(['start', 'pause', 'configure']),
+  "initialCapital": zod.number().min(1).max(controlBertoSimulationBodyInitialCapitalMax).optional(),
+  "brokerSymbol": zod.string().min(1).max(controlBertoSimulationBodyBrokerSymbolMax).optional(),
+  "commissionPerLot": zod.number().min(controlBertoSimulationBodyCommissionPerLotMin).max(controlBertoSimulationBodyCommissionPerLotMax).optional(),
+  "slippagePoints": zod.number().min(controlBertoSimulationBodySlippagePointsMin).max(controlBertoSimulationBodySlippagePointsMax).optional()
+})
+
+export const ControlBertoSimulationResponse = zod.object({
+  "executionMode": zod.enum(['INTERNAL_SIMULATION']),
+  "liveEnabled": zod.literal(false),
+  "native": zod.object({
+  "enabled": zod.boolean(),
+  "liveEnabled": zod.literal(false),
+  "phase": zod.string(),
+  "message": zod.string(),
+  "error": zod.string().nullable(),
+  "activatedAt": zod.string().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "closedTrades": zod.number(),
+  "netProfit": zod.number().nullable(),
+  "orders": zod.array(zod.object({
+  "id": zod.string(),
+  "status": zod.string(),
+  "level": zod.string(),
+  "brokerOrderId": zod.string().nullable(),
+  "positionId": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string(),
+  "error": zod.string().nullable(),
+  "netProfit": zod.number().nullable(),
+  "fills": zod.array(zod.object({
+  "ticket": zod.string(),
+  "orderId": zod.string(),
+  "positionId": zod.string(),
+  "entry": zod.number(),
+  "price": zod.number(),
+  "volume": zod.number(),
+  "profit": zod.number(),
+  "commission": zod.number(),
+  "swap": zod.number(),
+  "fee": zod.number(),
+  "at": zod.string()
+}))
+})),
+  "sessionReview": zod.object({
+  "sessionDate": zod.string(),
+  "reviewedAt": zod.string(),
+  "source": zod.enum(['NATIVE_MT5']),
+  "parameterCompatible": zod.boolean(),
+  "parameterErrors": zod.array(zod.string()),
+  "complete": zod.boolean(),
+  "expectedCandles": zod.number(),
+  "receivedCandles": zod.number(),
+  "nativeLow": zod.number().nullable(),
+  "nativeHigh": zod.number().nullable(),
+  "lastNativeCandle": zod.string().nullable(),
+  "direction": zod.string(),
+  "levels": zod.array(zod.object({
+  "price": zod.number(),
+  "runtimeState": zod.string(),
+  "replayState": zod.string(),
+  "firstTouchAt": zod.string().nullable(),
+  "detectedSignal": zod.boolean().nullable(),
+  "discrepancy": zod.boolean().nullable()
+}))
+}).optional()
+}),
+  "nativeMetrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+}),
+  "simulations": zod.array(zod.object({
+  "strategyId": zod.string(),
+  "number": zod.number(),
+  "label": zod.string(),
+  "symbol": zod.string(),
+  "riskPercent": zod.number(),
+  "riskBasis": zod.string(),
+  "rules": zod.array(zod.string()),
+  "enabled": zod.boolean(),
+  "phase": zod.string(),
+  "reason": zod.string().nullable(),
+  "brokerSymbol": zod.string().nullable(),
+  "initialCapital": zod.number().nullable(),
+  "currency": zod.string().nullable(),
+  "balance": zod.number().nullable(),
+  "equity": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "closedTrades": zod.number(),
+  "winRate": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "averageR": zod.number().nullable(),
+  "totalCosts": zod.number(),
+  "startedAt": zod.string().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "commissionPerLot": zod.number(),
+  "slippagePoints": zod.number(),
+  "positions": zod.array(zod.object({
+  "id": zod.string(),
+  "side": zod.string(),
+  "entry": zod.number(),
+  "stop": zod.number(),
+  "takeProfit": zod.number().nullable(),
+  "volume": zod.number(),
+  "status": zod.enum(['PENDING', 'OPEN']),
+  "openedAt": zod.string().nullable(),
+  "exitAt": zod.string()
+})),
+  "trades": zod.array(zod.object({
+  "id": zod.string(),
+  "group": zod.string(),
+  "side": zod.enum(['buy', 'sell']),
+  "entry": zod.number(),
+  "exit": zod.number(),
+  "volume": zod.number(),
+  "netProfit": zod.number(),
+  "costs": zod.number(),
+  "riskAmount": zod.number(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string(),
+  "reason": zod.string()
+}))
+})),
+  "sourceDevice": zod.string().nullable(),
+  "sourceOnline": zod.boolean(),
+  "capitalDefault": zod.number(),
+  "currency": zod.string().nullable(),
+  "warnings": zod.array(zod.string())
+})
+
+
+/**
  * @summary Verify a variant binding or explicitly start or pause its DEMO execution
  */
 export const ControlBertoVariantParams = zod.object({
-  "variantId": zod.enum(['BERTO_VARIANT_2', 'BERTO_DAX_0910', 'BERTO_FADE_QQQ', 'BERTO_GBPUSD_ASIA', 'BERTO_NASDAQ_ASIA', 'BERTO_STRADDLE_QQQ', 'BERTO_USDJPY_ASIA'])
+  "variantId": zod.enum(['BERTO_VARIANT_2'])
 })
 
 export const controlBertoVariantBodyDeviceIdMax = 128;
@@ -1045,7 +1358,7 @@ export const ControlBertoVariantResponse = zod.object({
   "liveEnabled": zod.literal(false),
   "executionMode": zod.enum(['AXI_DEMO']),
   "main": zod.object({
-  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2', 'BERTO_DAX_0910', 'BERTO_FADE_QQQ', 'BERTO_GBPUSD_ASIA', 'BERTO_NASDAQ_ASIA', 'BERTO_STRADDLE_QQQ', 'BERTO_USDJPY_ASIA']),
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
   "methodNumber": zod.number().optional(),
   "symbol": zod.string().optional(),
   "guideVersion": zod.string().optional(),
@@ -1143,7 +1456,7 @@ export const ControlBertoVariantResponse = zod.object({
   "connectionVerifiedAt": zod.string().nullable()
 }),
   "variants": zod.array(zod.object({
-  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2', 'BERTO_DAX_0910', 'BERTO_FADE_QQQ', 'BERTO_GBPUSD_ASIA', 'BERTO_NASDAQ_ASIA', 'BERTO_STRADDLE_QQQ', 'BERTO_USDJPY_ASIA']),
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
   "methodNumber": zod.number().optional(),
   "symbol": zod.string().optional(),
   "guideVersion": zod.string().optional(),

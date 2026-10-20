@@ -1425,7 +1425,7 @@ function qualityInputForCandles(
 }
 
 export function derivePreviousSession(
-  candles: NormalizedNativeCandle[] | undefined,
+  candles: Pick<NormalizedNativeCandle, "timestamp" | "open" | "high" | "low" | "close">[] | undefined,
   from: string,
   to: string,
   sessionDate: string,

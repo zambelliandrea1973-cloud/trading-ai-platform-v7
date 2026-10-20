@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db, bertoDemoRunsTable as runs, bertoDemoOrdersTable as orders, mt5OutboundCommandsTable as commands } from "@workspace/db";
 import type { BertoVariantInfo, BertoVariantsStatus } from "@workspace/api-zod";
 import { BERTO_RULES } from "./bertoGoldenSetup";
-import { BERTO_MAIN_ID, allVariantIds, GUIDE_METHODS, isGuideMethod, bertoProfile, bertoProfileSettings, bertoStatePath,
+import { BERTO_MAIN_ID, allVariantIds, bertoProfile, bertoProfileSettings, bertoStatePath,
   type BertoProfileId } from "./berto-profiles";
 import { getBertoSettings } from "./bertoSettingsStore";
 import { getBertoDemoReport } from "./berto-demo-report";
@@ -24,14 +24,7 @@ export async function getBertoVariants(userId: string): Promise<BertoVariantsSta
     const state = run?.state as { initialBalance?: number; connectionVerifiedAt?: string } | undefined;
     return {
       strategyId, label: profile.label, settings: bertoProfileSettings(strategyId, mainSettings),
-      methodNumber: strategyId === BERTO_MAIN_ID ? 1 : strategyId === "BERTO_VARIANT_2" ? 2 : GUIDE_METHODS[strategyId].number,
-      symbol: isGuideMethod(strategyId) ? GUIDE_METHODS[strategyId].symbol : "US500",
-      guideVersion: isGuideMethod(strategyId) ? GUIDE_METHODS[strategyId].version : "4.50",
-      stopRule: isGuideMethod(strategyId) ? GUIDE_METHODS[strategyId].stop : "13 punti",
-      trailingRule: isGuideMethod(strategyId) ? GUIDE_METHODS[strategyId].trailing : `${bertoProfileSettings(strategyId, mainSettings).trailingDistancePoints} punti`,
-      exitRule: isGuideMethod(strategyId) ? GUIDE_METHODS[strategyId].exit : strategyId === BERTO_MAIN_ID ? "21:55 Europe/Rome" : "15:55 America/New_York",
-      riskBasis: strategyId === "BERTO_FADE_QQQ" ? "LEVEL_GROUP" : "TRADE",
-      guideRules: isGuideMethod(strategyId) ? [...GUIDE_METHODS[strategyId].rules] : ["Breakout sui livelli QQQ; un trade per livello; dati nativi e rischio verificati."],
+      methodNumber: strategyId === BERTO_MAIN_ID ? 1 : 2, symbol: "US500", guideVersion: "4.50",
       settingsLocked: profile.guideStandard, report, metrics: bertoVariantMetrics(report, state?.initialBalance),
       deviceId: run?.deviceId ?? null,
       displayName: devices.find(d => d.deviceId === run?.deviceId)?.displayName ?? null,

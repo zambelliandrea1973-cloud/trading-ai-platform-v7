@@ -26,6 +26,8 @@ import type {
   BertoDemoReview,
   BertoDemoStatus,
   BertoSettingsInput,
+  BertoSimulationComparison,
+  BertoSimulationControlInput,
   BertoVariantControlInput,
   BertoVariantsStatus,
   BridgeProtocolFailureResponse,
@@ -36,6 +38,7 @@ import type {
   Dashboard,
   Error,
   GetAssetAnalysisParams,
+  GetBertoSimulationSymbols200,
   GetBrokerHistoryParams,
   GetBrokerQuotesParams,
   GetNewsParams,
@@ -1928,7 +1931,233 @@ export function useGetBertoVariants<TData = Awaited<ReturnType<typeof getBertoVa
 
 
 
-export const getControlBertoVariantUrl = (variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA',) => {
+export const getGetBertoSimulationsUrl = () => {
+
+
+
+
+  return `/api/strategy-demo/berto-simulations`
+}
+
+/**
+ * @summary Numbered internal paper portfolios alongside actual BERTO DEMO results
+ */
+export const getBertoSimulations = async ( options?: Parameters<typeof customFetch>[1]): Promise<BertoSimulationComparison> => {
+
+  return customFetch<BertoSimulationComparison>(getGetBertoSimulationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBertoSimulationsQueryKey = () => {
+    return [
+    `/api/strategy-demo/berto-simulations`
+    ] as const;
+    }
+
+
+export const getGetBertoSimulationsQueryOptions = <TData = Awaited<ReturnType<typeof getBertoSimulations>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBertoSimulations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBertoSimulationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBertoSimulations>>> = ({ signal }) => getBertoSimulations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBertoSimulations>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBertoSimulationsQueryResult = NonNullable<Awaited<ReturnType<typeof getBertoSimulations>>>
+export type GetBertoSimulationsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Numbered internal paper portfolios alongside actual BERTO DEMO results
+ */
+
+export function useGetBertoSimulations<TData = Awaited<ReturnType<typeof getBertoSimulations>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBertoSimulations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBertoSimulationsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetBertoSimulationSymbolsUrl = () => {
+
+
+
+
+  return `/api/strategy-demo/berto-simulations/symbols`
+}
+
+/**
+ * @summary Read exact native symbols from the existing paired DEMO bridge
+ */
+export const getBertoSimulationSymbols = async ( options?: Parameters<typeof customFetch>[1]): Promise<GetBertoSimulationSymbols200> => {
+
+  return customFetch<GetBertoSimulationSymbols200>(getGetBertoSimulationSymbolsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBertoSimulationSymbolsQueryKey = () => {
+    return [
+    `/api/strategy-demo/berto-simulations/symbols`
+    ] as const;
+    }
+
+
+export const getGetBertoSimulationSymbolsQueryOptions = <TData = Awaited<ReturnType<typeof getBertoSimulationSymbols>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBertoSimulationSymbols>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBertoSimulationSymbolsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBertoSimulationSymbols>>> = ({ signal }) => getBertoSimulationSymbols({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBertoSimulationSymbols>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBertoSimulationSymbolsQueryResult = NonNullable<Awaited<ReturnType<typeof getBertoSimulationSymbols>>>
+export type GetBertoSimulationSymbolsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read exact native symbols from the existing paired DEMO bridge
+ */
+
+export function useGetBertoSimulationSymbols<TData = Awaited<ReturnType<typeof getBertoSimulationSymbols>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBertoSimulationSymbols>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBertoSimulationSymbolsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getControlBertoSimulationUrl = (strategyId: string,) => {
+
+
+
+
+  return `/api/strategy-demo/berto-simulations/${strategyId}`
+}
+
+/**
+ * @summary Start, pause or bind a paper portfolio without creating Axi orders
+ */
+export const controlBertoSimulation = async (strategyId: string,
+    bertoSimulationControlInput: BertoSimulationControlInput, options?: Parameters<typeof customFetch>[1]): Promise<BertoSimulationComparison> => {
+
+  return customFetch<BertoSimulationComparison>(getControlBertoSimulationUrl(strategyId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(bertoSimulationControlInput)
+  }
+);}
+
+
+
+
+
+export const getControlBertoSimulationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoSimulation>>, TError,{strategyId: string;data: BodyType<BertoSimulationControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof controlBertoSimulation>>, TError,{strategyId: string;data: BodyType<BertoSimulationControlInput>}, TContext> => {
+
+const mutationKey = ['controlBertoSimulation'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof controlBertoSimulation>>, {strategyId: string;data: BodyType<BertoSimulationControlInput>}> = (props) => {
+          const {strategyId,data} = props ?? {};
+
+          return  controlBertoSimulation(strategyId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ControlBertoSimulationMutationResult = NonNullable<Awaited<ReturnType<typeof controlBertoSimulation>>>
+    export type ControlBertoSimulationMutationBody = BodyType<BertoSimulationControlInput>
+    export type ControlBertoSimulationMutationError = ErrorType<void>
+
+    /**
+ * @summary Start, pause or bind a paper portfolio without creating Axi orders
+ */
+export const useControlBertoSimulation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoSimulation>>, TError,{strategyId: string;data: BodyType<BertoSimulationControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof controlBertoSimulation>>,
+        TError,
+        {strategyId: string;data: BodyType<BertoSimulationControlInput>},
+        TContext
+      > => {
+      return useMutation(getControlBertoSimulationMutationOptions(options));
+    }
+
+export const getControlBertoVariantUrl = (variantId: 'BERTO_VARIANT_2',) => {
 
 
 
@@ -1939,7 +2168,7 @@ export const getControlBertoVariantUrl = (variantId: 'BERTO_VARIANT_2' | 'BERTO_
 /**
  * @summary Verify a variant binding or explicitly start or pause its DEMO execution
  */
-export const controlBertoVariant = async (variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA',
+export const controlBertoVariant = async (variantId: 'BERTO_VARIANT_2',
     bertoVariantControlInput: BertoVariantControlInput, options?: Parameters<typeof customFetch>[1]): Promise<BertoVariantsStatus> => {
 
   return customFetch<BertoVariantsStatus>(getControlBertoVariantUrl(variantId),
@@ -1956,8 +2185,8 @@ export const controlBertoVariant = async (variantId: 'BERTO_VARIANT_2' | 'BERTO_
 
 
 export const getControlBertoVariantMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA';data: BodyType<BertoVariantControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA';data: BodyType<BertoVariantControlInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}, TContext> => {
 
 const mutationKey = ['controlBertoVariant'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -1969,7 +2198,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof controlBertoVariant>>, {variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA';data: BodyType<BertoVariantControlInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof controlBertoVariant>>, {variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}> = (props) => {
           const {variantId,data} = props ?? {};
 
           return  controlBertoVariant(variantId,data,requestOptions)
@@ -1990,11 +2219,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * @summary Verify a variant binding or explicitly start or pause its DEMO execution
  */
 export const useControlBertoVariant = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA';data: BodyType<BertoVariantControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof controlBertoVariant>>,
         TError,
-        {variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA';data: BodyType<BertoVariantControlInput>},
+        {variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>},
         TContext
       > => {
       return useMutation(getControlBertoVariantMutationOptions(options));

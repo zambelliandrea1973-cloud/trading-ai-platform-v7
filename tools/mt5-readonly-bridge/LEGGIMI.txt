@@ -7,7 +7,19 @@ abilitato BERTO DEMO sul PC e avviato dalla piattaforma. La configurazione
 locale conserva l'identità del dispositivo; il token è cifrato con DPAPI per
 lo stesso utente Windows.
 
-ORDINI BERTO E VARIANTE 2 DEMO (VERSIONE 1.4.0)
+SIMULAZIONI INTERNE NUMERATE (VERSIONE 1.5.0)
+
+I nuovi metodi BERTO 2–8 sono portafogli virtuali nella piattaforma.
+Il bridge fornisce solo prezzi, storico e inventario simboli MT5. Queste
+letture non inviano ordini Axi e non richiedono altri conti DEMO.
+Per DAX, NASDAQ, GBPUSD e USDJPY scegli il nome esatto dall'inventario
+nella pagina di confronto: nessun suffisso viene indovinato.
+Mantieni aperti PC, MT5 e bridge. Senza dati verificati le simulazioni
+attendono. I risultati sono ipotetici, non eseguiti o confermati dal broker.
+L'abbinamento esistente e il comportamento di BERTO principale restano invariati.
+Nessuna strategia viene promossa automaticamente a LIVE.
+
+ORDINI BERTO E VARIANTE 2 DEMO PREESISTENTI
 
 L'abbinamento esistente viene mantenuto aggiornando i soli file del pacchetto.
 Chiudi il vecchio client prima di avviare AVVIA_BERTO_DEMO.cmd nella nuova cartella.

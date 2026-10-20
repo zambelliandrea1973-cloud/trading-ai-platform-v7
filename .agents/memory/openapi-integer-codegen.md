@@ -14,3 +14,9 @@ When endpoint query parameters are added, regenerate the clients through the pac
 **Why:** The generator can emit same-named Zod parameter schemas and TypeScript model types, causing a barrel-export collision.
 
 **How to apply:** Use the repository’s codegen command, which normalizes those generated schema names before the library typecheck.
+
+Give mutation request bodies a named component schema rather than an inline object.
+
+**Why:** Inline bodies can generate both a Zod value and a TypeScript type with the same operation-derived `*Body` name. The workspace's barrel re-exports then fail, even through the normal codegen command.
+
+**How to apply:** Reference a distinct named `*Input` component for new mutation payloads and verify the generated library typecheck. Do not patch generated output by hand.

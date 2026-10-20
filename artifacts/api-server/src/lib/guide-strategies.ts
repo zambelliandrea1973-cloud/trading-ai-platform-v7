@@ -6,11 +6,13 @@ export type GuideBar = { timestamp: string; open: number; high: number; low: num
 export type GuideBook = {
   date?: string; consumed?: string[]; touched?: Record<string, string>;
   initialBalance?: number; currency?: string; dayEquity?: number; highWater?: number;
+  previousBid?: number; previousQuoteAt?: string;
 };
 export type GuideSignal = {
   key: string; group: string; side: "buy" | "sell"; entry: number; stop: number; tp: number | null;
   kind: "market" | "stop" | "limit"; riskPercent: number; exitAt: string; groupLegs?: number;
   groupDistances?: number[]; groupTarget?: number;
+  invalidateAt?: number; oco?: boolean;
 };
 export type GuideInput = {
   id: GuideMethodId; now: Date; activatedAt: Date; bid: number; ask: number; pip: number;
@@ -18,6 +20,7 @@ export type GuideInput = {
   book: GuideBook; qqq?: { high: number; low: number };
   usa?: { openAt: string; exitAt: string; halfDay: boolean };
   hasExposure: boolean;
+  closedThrough?: string;
 };
 export type GuideDecision = {
   book: GuideBook; signals: GuideSignal[]; message: string; exitAt: string;
@@ -72,7 +75,8 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
     consumed: x.book.date === date ? [...(x.book.consumed ?? [])] : [],
     touched: x.book.date === date ? { ...x.book.touched } : {},
     dayEquity: x.book.date === date ? x.book.dayEquity ?? x.equity : x.equity,
-    highWater: Math.max(x.book.highWater ?? x.balance, x.balance) };
+    highWater: Math.max(x.book.highWater ?? x.balance, x.balance),
+    previousBid: x.bid, previousQuoteAt: now.toISOString() };
   const earlyFx = date.endsWith("-12-24") || date.endsWith("-12-31");
   let exitAt = localUtc(date, earlyFx && ["BERTO_GBPUSD_ASIA", "BERTO_USDJPY_ASIA"].includes(id) ? "17:55" :
     id === "BERTO_NASDAQ_ASIA" && x.usa?.halfDay ? "18:45" : "21:55");
@@ -80,7 +84,8 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
   if (id === "BERTO_STRADDLE_QQQ") exitAt = x.usa?.exitAt ?? now.toISOString();
   const result: GuideDecision = { book, signals: [], exitAt, message: "In attesa delle condizioni della guida.",
     trailingDistance: null, trailingActivation: 0, tickTrailing: id === "BERTO_USDJPY_ASIA" };
-  const closed = x.m1.filter(b => Date.parse(b.timestamp) + 60000 <= now.getTime());
+  const closed = x.m1.filter(b => Date.parse(b.timestamp) + 60000 <= now.getTime() &&
+    (!x.closedThrough || b.timestamp <= x.closedThrough));
   const today = x.m1.filter(b => clock(b.timestamp).date === date);
   const done = (key: string) => book.consumed!.includes(key);
   const consume = (key: string) => { if (!done(key)) book.consumed!.push(key); };
@@ -203,9 +208,15 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
   for (const level of levels) {
     const key = `${date}:${euro ? "EU" : "US"}:${level}`;
     if (done(key)) continue;
-    if ((euro && inside(level, low(night), high(night))) || (!euro && Math.abs(level - opening.open) <= 10)) { consume(key); continue; }
+    if ((euro && inside(level, low(night), high(night))) || (fade && !euro && Math.abs(level - opening.open) <= 10)) { consume(key); continue; }
     const touchIndex = session.findIndex(b => b.low <= level && b.high >= level);
-    const touch = touchIndex >= 0 ? session[touchIndex] : undefined;
+    const tickCross = x.book.previousBid !== undefined && x.book.previousQuoteAt !== undefined &&
+      now.getTime() - Date.parse(x.book.previousQuoteAt) <= 15000 &&
+      Math.min(x.bid, x.book.previousBid) <= level && Math.max(x.bid, x.book.previousBid) >= level;
+    const touch = touchIndex >= 0 ? session[touchIndex] : tickCross ? {
+      timestamp: new Date(Math.floor(now.getTime() / 60000) * 60000).toISOString(),
+      open: x.bid, high: x.bid, low: x.bid, close: x.bid,
+    } : undefined;
     if (!touch) continue;
     if (touch.timestamp === start || !recent(touch.timestamp)) { consume(key); continue; }
     book.touched![key] ??= touch.timestamp;
@@ -221,7 +232,6 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
       if (delta < 10 || delta / startPrice * 100 < 0.35 || retrace > delta / 2) { consume(key); continue; }
       const neighbor = levels.find(l => l !== level && Math.abs(l - level) <= 10);
       if (neighbor !== undefined && ((side === "buy" && level > neighbor) || (side === "sell" && level < neighbor))) { consume(key); continue; }
-      if (x.hasExposure) continue;
       const sign = side === "buy" ? 1 : -1, euLong = euro && side === "buy";
       const entry = level - (euLong ? 10 : 0);
       result.signals.push({ key, group: key, side, entry, stop: level - sign * (euLong ? 27.5 : 17.5),
@@ -239,11 +249,12 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
       });
       if (invalid) { consume(key); continue; }
       if (x.hasExposure) continue;
-      // More than one eligible side is ambiguous without native OCO; do not fake OCO.
-      if (allowed.size !== 1) { result.message = "Due lati consentiti: attendo qualificazione OCO nativa; nessun ordine."; continue; }
-      const side = [...allowed][0]!, sign = side === "buy" ? 1 : -1;
-      result.signals.push({ key, group: key, side, entry: level + sign * 4, stop: level - sign * 4,
-        tp: null, kind: "stop", riskPercent: method.risk, exitAt: end });
+      for (const side of allowed) {
+        const sign = side === "buy" ? 1 : -1;
+        result.signals.push({ key: `${key}:${side}`, group: key, side, entry: level + sign * 4, stop: level - sign * 4,
+          tp: null, kind: "stop", riskPercent: method.risk, exitAt: end, oco: allowed.size === 2,
+          ...(allowed.size === 1 ? { invalidateAt: level - sign * 4 } : {}) });
+      }
       consume(key); break;
     }
   }

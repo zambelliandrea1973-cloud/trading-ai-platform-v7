@@ -451,6 +451,63 @@ paths:
         "401": { description: Authentication required }
         "403": { description: BERTO DEMO entitlement required }
         "503": { description: Evidence or storage unavailable }
+  /strategy-demo/berto-simulations:
+    get:
+      operationId: getBertoSimulations
+      summary: Numbered internal paper portfolios alongside actual BERTO DEMO results
+      responses:
+        "200":
+          description: Owner-scoped comparison, never broker execution
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BertoSimulationComparison" }
+        "401": { description: Sign in required }
+        "403": { description: BERTO permission required }
+  /strategy-demo/berto-simulations/symbols:
+    get:
+      operationId: getBertoSimulationSymbols
+      summary: Read exact native symbols from the existing paired DEMO bridge
+      responses:
+        "200":
+          description: Native inventory
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [symbols]
+                properties:
+                  symbols:
+                    type: array
+                    items:
+                      type: object
+                      required: [brokerSymbol, description]
+                      properties:
+                        brokerSymbol: { type: string }
+                        description: { type: string }
+        "503": { description: Update or connect the Windows bridge }
+  /strategy-demo/berto-simulations/{strategyId}:
+    post:
+      operationId: controlBertoSimulation
+      summary: Start, pause or bind a paper portfolio without creating Axi orders
+      parameters:
+        - name: strategyId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BertoSimulationControlInput" }
+      responses:
+        "200":
+          description: Updated paper comparison
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BertoSimulationComparison" }
+        "400": { description: Invalid action }
+        "409": { description: Mapping or active portfolio conflict }
+        "503": { description: Data source unavailable }
   /strategy-demo/berto-variants/{variantId}:
     post:
       operationId: controlBertoVariant
@@ -459,7 +516,7 @@ paths:
         - name: variantId
           in: path
           required: true
-          schema: { type: string, enum: [BERTO_VARIANT_2, BERTO_DAX_0910, BERTO_FADE_QQQ, BERTO_GBPUSD_ASIA, BERTO_NASDAQ_ASIA, BERTO_STRADDLE_QQQ, BERTO_USDJPY_ASIA] }
+          schema: { type: string, enum: [BERTO_VARIANT_2] }
       requestBody:
         required: true
         content:
@@ -645,7 +702,7 @@ components:
       type: object
       required: [strategyId, label, settings, settingsLocked, report, metrics, deviceId, displayName, accountId, connectionVerifiedAt]
       properties:
-        strategyId: { type: string, enum: [BERTO_GOLDEN_SETUP, BERTO_VARIANT_2, BERTO_DAX_0910, BERTO_FADE_QQQ, BERTO_GBPUSD_ASIA, BERTO_NASDAQ_ASIA, BERTO_STRADDLE_QQQ, BERTO_USDJPY_ASIA] }
+        strategyId: { type: string, enum: [BERTO_GOLDEN_SETUP, BERTO_VARIANT_2] }
         methodNumber: { type: number }
         symbol: { type: string }
         guideVersion: { type: string }
@@ -665,6 +722,102 @@ components:
         displayName: { type: [string, "null"] }
         accountId: { type: [string, "null"] }
         connectionVerifiedAt: { type: [string, "null"] }
+    BertoSimulationControlInput:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: { type: string, enum: [start, pause, configure] }
+        initialCapital: { type: number, minimum: 1, maximum: 10000000 }
+        brokerSymbol: { type: string, minLength: 1, maxLength: 64 }
+        commissionPerLot: { type: number, minimum: 0, maximum: 10000 }
+        slippagePoints: { type: number, minimum: 0, maximum: 100 }
+    BertoSimulationTrade:
+      type: object
+      required: [id, group, side, entry, exit, volume, netProfit, costs, riskAmount, openedAt, closedAt, reason]
+      properties:
+        id: { type: string }
+        group: { type: string }
+        side: { type: string, enum: [buy, sell] }
+        entry: { type: number }
+        exit: { type: number }
+        volume: { type: number }
+        netProfit: { type: number }
+        costs: { type: number }
+        riskAmount: { type: number }
+        openedAt: { type: string }
+        closedAt: { type: string }
+        reason: { type: string }
+    BertoSimulationPosition:
+      type: object
+      required: [id, side, entry, stop, takeProfit, volume, status, openedAt, exitAt]
+      properties:
+        id: { type: string }
+        side: { type: string }
+        entry: { type: number }
+        stop: { type: number }
+        takeProfit: { type: [number, "null"] }
+        volume: { type: number }
+        status: { type: string, enum: [PENDING, OPEN] }
+        openedAt: { type: [string, "null"] }
+        exitAt: { type: string }
+    BertoSimulationPortfolio:
+      type: object
+      required: [strategyId, number, label, symbol, riskPercent, riskBasis, rules, enabled, phase, reason, brokerSymbol, initialCapital, currency, balance, equity, netProfit, netReturnPct, maxDrawdownPct, closedTrades, winRate, profitFactor, averageR, totalCosts, startedAt, lastCycleAt, commissionPerLot, slippagePoints, positions, trades]
+      properties:
+        strategyId: { type: string }
+        number: { type: number }
+        label: { type: string }
+        symbol: { type: string }
+        riskPercent: { type: number }
+        riskBasis: { type: string }
+        rules:
+          type: array
+          items: { type: string }
+        enabled: { type: boolean }
+        phase: { type: string }
+        reason: { type: [string, "null"] }
+        brokerSymbol: { type: [string, "null"] }
+        initialCapital: { type: [number, "null"] }
+        currency: { type: [string, "null"] }
+        balance: { type: [number, "null"] }
+        equity: { type: [number, "null"] }
+        netProfit: { type: [number, "null"] }
+        netReturnPct: { type: [number, "null"] }
+        maxDrawdownPct: { type: [number, "null"] }
+        closedTrades: { type: number }
+        winRate: { type: [number, "null"] }
+        profitFactor: { type: [number, "null"] }
+        averageR: { type: [number, "null"] }
+        totalCosts: { type: number }
+        startedAt: { type: [string, "null"] }
+        lastCycleAt: { type: [string, "null"] }
+        commissionPerLot: { type: number }
+        slippagePoints: { type: number }
+        positions:
+          type: array
+          items: { $ref: "#/components/schemas/BertoSimulationPosition" }
+        trades:
+          type: array
+          items: { $ref: "#/components/schemas/BertoSimulationTrade" }
+    BertoSimulationComparison:
+      type: object
+      required: [executionMode, liveEnabled, native, nativeMetrics, simulations, sourceDevice, sourceOnline, capitalDefault, currency, warnings]
+      properties:
+        executionMode: { type: string, enum: [INTERNAL_SIMULATION] }
+        liveEnabled: { type: boolean, enum: [false] }
+        native: { $ref: "#/components/schemas/BertoDemoStatus" }
+        nativeMetrics: { $ref: "#/components/schemas/BertoVariantMetrics" }
+        simulations:
+          type: array
+          items: { $ref: "#/components/schemas/BertoSimulationPortfolio" }
+        sourceDevice: { type: [string, "null"] }
+        sourceOnline: { type: boolean }
+        capitalDefault: { type: number }
+        currency: { type: [string, "null"] }
+        warnings:
+          type: array
+          items: { type: string }
     BertoVariantDevice:
       type: object
       required: [deviceId, displayName, online]

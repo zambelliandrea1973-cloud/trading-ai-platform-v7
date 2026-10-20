@@ -1,0 +1,181 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { advancePaper, initialPaperBook, paperStatistics, PAPER_IDS, type PaperMarket, type PaperPosition } from "../src/lib/berto-paper-engine";
+import { evaluateGuide, localUtc, businessExit, type GuideInput } from "../src/lib/guide-strategies";
+import { GUIDE_METHODS } from "../src/lib/berto-profiles";
+const now = new Date("2026-10-20T10:01:03Z");
+function market(extra: Partial<PaperMarket> = {}): PaperMarket {
+  return { now, activatedAt: new Date("2026-10-20T06:00:00Z"), bid: 100, ask: 101, pip: .0001,
+    m1: [], m5: [], m15: [], d1: [], pointValue: 1, minimumLot: .01, maximumLot: 50, lotStep: .01, ...extra };
+}
+function position(extra: Partial<PaperPosition> = {}): PaperPosition {
+  return { id: "paper", group: "g", side: "buy", entry: 100, stop: 95, takeProfit: 105, volume: 1,
+    status: "OPEN", openedAt: "2026-10-20T09:00:00Z", createdAt: "2026-10-20T09:00:00Z", exitAt: "2026-10-20T19:55:00Z",
+    kind: "market", riskAmount: 5, value: 1, spread: 1, extreme: 100, initialRisk: 5, ...extra };
+}
+function advance(m: Partial<PaperMarket>, ps: PaperPosition[], enabled = false) {
+  const book = initialPaperBook(10000); book.positions = ps; book.lastBar = "2026-10-20T09:59:00Z";
+  return advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled, book, market: market(m), commission: 0, slippage: 0 });
+}
+test("numbered methods retain distinct guide risks and stop rules", () => {
+  assert.equal(PAPER_IDS.length, 7);
+  assert.deepEqual(Object.values(GUIDE_METHODS).map(m => m.risk), [.5, 3, .5, .04, .21, .15]);
+  assert.equal(GUIDE_METHODS.BERTO_USDJPY_ASIA.number, 8);
+});
+test("stop-first ambiguity cannot create a winning candle or resurrect its position", () => {
+  const result = advance({ m1: [{ timestamp: "2026-10-20T10:00:00Z", open: 100, high: 110, low: 90, close: 100 }] }, [position()]);
+  assert.equal(result.book.positions.length, 0); assert.equal(result.trades.length, 1);
+  assert.equal(result.trades[0]!.netProfit, -5); assert.equal(result.trades[0]!.reason, "AMBIGUOUS_BAR_STOP_FIRST");
+  assert.equal(result.book.cash, 9995);
+  assert.equal(result.book.maxDrawdown, .05);
+});
+test("short stops use ask, not bid, and gaps are priced adversely", () => {
+  const result = advance({ bid: 110, ask: 111, m1: [] }, [position({ side: "sell", stop: 105, takeProfit: 95 })]);
+  assert.equal(result.trades[0]!.exit, 111); assert.equal(result.book.cash, 9989);
+});
+test("pause still manages existing positions and prevents new fills from signals", () => {
+  const result = advance({ bid: 106, ask: 107 }, [position()]);
+  assert.equal(result.trades[0]!.reason, "TAKE_PROFIT"); assert.equal(result.book.positions.length, 0);
+});
+test("commission and slippage are charged explicitly in simulated results", () => {
+  const book = initialPaperBook(10000); book.positions = [position()];
+  const result = advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled: false, book,
+    market: market({ bid: 94, ask: 95 }), commission: 2, slippage: .5 });
+  assert.equal(result.trades[0]!.exit, 93.5); assert.equal(result.trades[0]!.costs, 4);
+  assert.equal(result.book.cash, 9989.5);
+});
+test("pending orders cannot fill from candles preceding their creation", () => {
+  const result = advance({ bid: 100, ask: 101, m1: [{ timestamp: "2026-10-20T10:00:00Z", open: 95, high: 110, low: 94, close: 100 }] },
+    [position({ status: "PENDING", openedAt: null, createdAt: "2026-10-20T10:00:30Z", entry: 105, stop: 90, kind: "stop" })]);
+  assert.equal(result.book.positions[0]!.status, "PENDING"); assert.equal(result.trades.length, 0);
+});
+test("simulated OCO cancels both sides if M1 ordering cannot be proved", () => {
+  const ps = [position({ id: "buy", status: "PENDING", openedAt: null, entry: 104, stop: 96, kind: "stop", oco: true }),
+    position({ id: "sell", side: "sell", status: "PENDING", openedAt: null, entry: 96, stop: 104, kind: "stop", oco: true })];
+  const result = advance({ m1: [{ timestamp: "2026-10-20T10:00:00Z", open: 100, high: 106, low: 94, close: 100 }] }, ps);
+  assert.equal(result.book.positions.length, 0); assert.equal(result.trades.length, 0);
+});
+test("simulated OCO fills one side and cannot resurrect its sibling", () => {
+  const ps = [position({ id: "buy", status: "PENDING", openedAt: null, entry: 104, stop: 96, takeProfit: null, kind: "stop", oco: true }),
+    position({ id: "sell", side: "sell", status: "PENDING", openedAt: null, entry: 96, stop: 104, kind: "stop", oco: true })];
+  const result = advance({ bid: 105, ask: 106 }, ps);
+  assert.equal(result.book.positions.length, 1); assert.equal(result.book.positions[0]!.id, "buy");
+  assert.equal(result.book.positions[0]!.entry, 106);
+});
+test("expired pending orders never fill; existing positions exit before post-session OHLC", () => {
+  const end = "2026-10-20T10:00:00Z";
+  const result = advance({ m1: [{ timestamp: end, open: 101, high: 110, low: 90, close: 100 }] },
+    [position({ exitAt: end }), position({ id: "pending", exitAt: end, status: "PENDING", openedAt: null, kind: "stop" })]);
+  assert.equal(result.trades.length, 1); assert.equal(result.trades[0]!.reason, "SESSION_EXIT");
+  assert.equal(result.trades[0]!.exit, 101); assert.equal(result.book.positions.length, 0);
+});
+test("closed ledger and candle cursor are deterministic after serialization/restart", () => {
+  const result = advance({ bid: 94, ask: 95 }, [position()]);
+  const next = advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled: false,
+    book: JSON.parse(JSON.stringify(result.book)), market: market({ bid: 94, ask: 95 }), commission: 0, slippage: 0 });
+  assert.equal(next.trades.length, 0); assert.equal(next.book.cash, 9994);
+  assert.equal(next.book.positions.length, 0);
+});
+test("Fade counts three legs as one group and R uses the full group budget", () => {
+  const base = { id: "1", group: "g", side: "buy" as const, entry: 100, exit: 106, volume: 1, netProfit: 6,
+    costs: 0, riskAmount: 37.5, openedAt: now.toISOString(), closedAt: now.toISOString(), reason: "TP" };
+  const s = paperStatistics([base, { ...base, id: "2", netProfit: 5 }, { ...base, id: "3", netProfit: 10 }]);
+  assert.equal(s.closedTrades, 1); assert.equal(s.winRate, 100); assert.equal(s.averageR, 21 / 37.5);
+});
+test("USDJPY expiry survives the weekend and Rome DST change", () => {
+  assert.equal(businessExit("2026-10-23"), "2026-10-27T20:55:00.000Z");
+  assert.equal(localUtc("2026-10-20", "09:00"), "2026-10-20T07:00:00.000Z");
+});
+test("unknown market-contract values fail instead of inventing lot size", () => {
+  assert.throws(() => advance({ pointValue: NaN }, []), /Contratto/);
+});
+test("paper engine and scheduler have no broker execution capability or shared intent ledger", () => {
+  for (const path of ["src/lib/berto-paper-engine.ts", "src/lib/berto-simulation-service.ts", "src/routes/berto-simulations.ts"]) {
+    const source = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /encodeBertoCommand|berto\/execute|bertoDemoOrdersTable|sendBertoIntent|order_send/);
+  }
+});
+
+const bar = (at: string, price: number, lo = price - 1, hi = price + 1) => ({
+  timestamp: new Date(at).toISOString(), open: price, high: hi, low: lo, close: price,
+});
+function days(price: number, green = false) {
+  return Array.from({ length: 60 }, (_, i) => ({
+    ...bar(new Date(Date.parse("2026-10-19T00:00:00Z") - (59 - i) * 86400000).toISOString(), price,
+      price - 5, price + 5), ...(green && i === 59 ? { open: price - 1, close: price + 1 } : {}),
+  }));
+}
+function asia(hi: number, lo: number) {
+  return Array.from({ length: 540 }, (_, i) => bar(new Date(Date.parse("2026-10-19T22:00:00Z") + i * 60000).toISOString(),
+    (hi + lo) / 2, lo, hi));
+}
+function guide(id: GuideInput["id"], extra: Partial<GuideInput> = {}): GuideInput {
+  return { ...market(), id, balance: 10000, equity: 10000, hasExposure: false, book: {}, ...extra };
+}
+test("GBPUSD obeys D1 colour/SMA20, 3 pip buffer, midday deadline and opposing first break cancellation", () => {
+  const m1 = asia(1.12, 1.10);
+  m1.push({ ...bar("2026-10-20T07:00:00Z", 1.11, 1.11, 1.1205), close: 1.1204 });
+  const d1 = days(1.10).map(b => ({ ...b, low: 1.09, high: 1.13 }));
+  d1[d1.length - 1] = { ...d1.at(-1)!, open: 1.11, close: 1.12 };
+  const x = guide("BERTO_GBPUSD_ASIA", { now: new Date("2026-10-20T07:01:03Z"), bid: 1.1204, ask: 1.1205, m1, d1 });
+  const r = evaluateGuide(x); assert.equal(r.signals.length, 1);
+  assert.equal(r.signals[0]!.side, "buy"); assert.equal(r.signals[0]!.entry, 1.1203);
+  assert.equal(r.signals[0]!.stop, 1.11);
+  assert.equal(evaluateGuide({ ...x, now: new Date("2026-10-20T10:01:00Z") }).signals.length, 0);
+  assert.equal(evaluateGuide({ ...x, m1: [...m1.slice(0, -1), { ...m1.at(-1)!, high: 1.111, low: 1.099, close: 1.10 }] }).signals.length, 0);
+});
+test("NASDAQ uses its own 0.04% risk, midpoint minimum and 2R trailing", () => {
+  const m1 = asia(1010, 1000);
+  m1.push({ ...bar("2026-10-20T07:00:00Z", 1005, 1005, 1011), close: 1010.1 });
+  const d1 = days(1000); d1[d1.length - 1] = bar(d1.at(-1)!.timestamp, 1011, 1010, 1012);
+  const r = evaluateGuide(guide("BERTO_NASDAQ_ASIA", { now: new Date("2026-10-20T07:01:03Z"), bid: 1010.1, ask: 1010.2, m1, d1 }));
+  assert.equal(r.signals.length, 1); assert.equal(r.signals[0]!.riskPercent, .04);
+  assert.equal(r.signals[0]!.stop, 1005); assert.equal(r.trailingDistance, 10);
+});
+test("USDJPY has no trend filter, minimum 2.4pip and separate multi-day expiry", () => {
+  const m1 = asia(146, 145.9);
+  m1.push({ ...bar("2026-10-20T07:00:00Z", 145.95, 145.95, 146.02), close: 146.01 });
+  const r = evaluateGuide(guide("BERTO_USDJPY_ASIA", { now: new Date("2026-10-20T07:01:03Z"),
+    bid: 146.01, ask: 146.02, pip: .01, m1 }));
+  assert.equal(r.signals.length, 1); assert.equal(r.signals[0]!.riskPercent, .15);
+  assert.equal(r.signals[0]!.exitAt, "2026-10-22T19:55:00.000Z");
+  assert.ok(Math.abs(r.trailingDistance! - .15) < 1e-8);
+});
+test("DAX qualifies historic 09-10 ranges and ATR-based protection without using FX rules", () => {
+  const m1 = Array.from({ length: 60 }, (_, i) => bar(new Date(Date.parse("2026-10-20T07:00:00Z") + i * 60000).toISOString(), 100, 99, 101));
+  m1.push({ ...bar("2026-10-20T08:00:00Z", 100, 100, 102), close: 101.1 });
+  const m15 = Array.from({ length: 10 }, (_, d) => Array.from({ length: 4 }, (_, i) =>
+    bar(new Date(Date.parse("2026-10-19T07:00:00Z") - (9 - d) * 86400000 + i * 900000).toISOString(), 100, 98, 102))).flat();
+  const r = evaluateGuide(guide("BERTO_DAX_0910", { now: new Date("2026-10-20T08:01:03Z"), bid: 101.1, ask: 101.2, m1, m15, d1: days(100) }));
+  assert.equal(r.signals.length, 1); assert.equal(r.signals[0]!.riskPercent, .5);
+  assert.equal(r.signals[0]!.stop, 99); assert.equal(r.trailingDistance, 3);
+  assert.equal(r.trailingActivation, 3);
+});
+function qqqSession() {
+  return [bar("2026-10-20T13:30:00Z", 6970),
+    ...Array.from({ length: 15 }, (_, i) => {
+      const p = 6990 + i * 29 / 14;
+      return bar(new Date(Date.parse("2026-10-20T13:31:00Z") + i * 60000).toISOString(), p, p - .2, p + .2);
+    }),
+    bar("2026-10-20T13:46:00Z", 7020)];
+}
+test("Fade uses one three-leg 3% group, daily equity stop and high-water risk reduction", () => {
+  const x = guide("BERTO_FADE_QQQ", { now: new Date("2026-10-20T13:47:03Z"), bid: 7020, ask: 7020.5,
+    m1: qqqSession(), qqq: { high: 520.2, low: 500.5 }, usa: {
+      openAt: "2026-10-20T13:30:00.000Z", exitAt: "2026-10-20T19:55:00.000Z", halfDay: false } });
+  const r = evaluateGuide(x); assert.equal(r.signals.length, 1);
+  assert.equal(r.signals[0]!.groupLegs, 3); assert.equal(r.signals[0]!.riskPercent, 3);
+  assert.equal(r.signals[0]!.side, "sell"); assert.equal(r.signals[0]!.stop, 7037.5);
+  const day = "2026-10-20";
+  assert.equal(evaluateGuide({ ...x, equity: 9550, book: { date: day, dayEquity: 10000 } }).signals.length, 0);
+  assert.equal(evaluateGuide({ ...x, balance: 8900, book: { date: day, highWater: 10000 } }).signals[0]!.riskPercent, 1.5);
+});
+test("Straddle emits simulated OCO with 8pt stop and ATR14 M5, not native orders", () => {
+  const r = evaluateGuide(guide("BERTO_STRADDLE_QQQ", { now: new Date("2026-10-20T13:47:03Z"),
+    bid: 7020, ask: 7020.5, m1: qqqSession(), d1: days(7000),
+    m5: Array.from({ length: 15 }, (_, i) => bar(new Date(Date.parse("2026-10-20T12:30:00Z") + i * 300000).toISOString(), 7000)),
+    qqq: { high: 520.2, low: 500.5 }, usa: { openAt: "2026-10-20T13:30:00.000Z", exitAt: "2026-10-20T19:55:00.000Z", halfDay: false } }));
+  assert.equal(r.signals.length, 2); assert.ok(r.signals.every(s => s.oco && Math.abs(s.entry - s.stop) === 8 && s.riskPercent === .21));
+  assert.equal(r.trailingDistance, 16);
+});

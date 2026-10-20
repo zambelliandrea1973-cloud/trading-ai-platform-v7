@@ -1,0 +1,79 @@
+"""Read-only native inputs for internal paper portfolios. No execution imports."""
+from datetime import datetime, timezone
+from bridge import BridgeError, field, validate_query_keys
+
+METHOD_SYMBOLS = {
+    "BERTO_VARIANT_2": "US500", "BERTO_DAX_0910": "DAX", "BERTO_FADE_QQQ": "US500",
+    "BERTO_GBPUSD_ASIA": "GBPUSD", "BERTO_NASDAQ_ASIA": "NASDAQ",
+    "BERTO_STRADDLE_QQQ": "US500", "BERTO_USDJPY_ASIA": "USDJPY",
+}
+
+
+def handle(service, endpoint, query):
+    validate_query_keys(query, {"strategyId", "brokerSymbol"} if endpoint == "simulation/market-data" else set())
+    def read(account):
+        mt5 = service.mt5
+        if field(account, "trade_mode") != getattr(mt5, "ACCOUNT_TRADE_MODE_DEMO", 0):
+            raise BridgeError("Internal simulation feed requires the paired DEMO account.", 403)
+        now = datetime.now(timezone.utc)
+        if endpoint == "simulation/inventory":
+            inventory = mt5.symbols_get()
+            if inventory is None:
+                raise BridgeError("Native symbol inventory unavailable.", 503)
+            return {"accountId": str(field(account, "login")), "environment": "DEMO",
+                    "symbols": [{"brokerSymbol": field(s, "name"),
+                                 "description": str(field(s, "description", ""))[:160]}
+                                for s in inventory[:4000]]}
+        ids = query.get("strategyId", [])
+        if len(ids) != 1 or ids[0] not in METHOD_SYMBOLS:
+            raise BridgeError("Unknown internal simulation method.", 400)
+        strategy = ids[0]
+        names = query.get("brokerSymbol", [])
+        if names and len(names) != 1:
+            raise BridgeError("One exact broker symbol is required.", 400)
+        symbol = names[0] if names else service.config["symbols"].get("US500", {}).get("broker_symbol") if METHOD_SYMBOLS[strategy] == "US500" else None
+        if not symbol or len(symbol) > 64:
+            raise BridgeError("Select an exact native broker symbol for this simulation.", 409)
+        info = mt5.symbol_info(symbol)
+        if info is None or field(info, "name") != symbol:
+            raise BridgeError("The selected broker symbol does not exist.", 409)
+        # Explicit selection is only a Market Watch subscription, never an order.
+        if not field(info, "visible", True) and not mt5.symbol_select(symbol, True):
+            raise BridgeError("Could not subscribe the selected symbol in Market Watch.", 503)
+        tick = mt5.symbol_info_tick(symbol)
+        if tick is None:
+            raise BridgeError("Native quote unavailable.", 503)
+        specs = {"m1": ("M1", 2000)}
+        if strategy != "BERTO_VARIANT_2":
+            specs["d1"] = ("D1", 70)
+        if strategy == "BERTO_DAX_0910":
+            specs["m15"] = ("M15", 2500)
+        if strategy == "BERTO_STRADDLE_QQQ":
+            specs["m5"] = ("M5", 30)
+        bars = {"m1": [], "d1": [], "m5": [], "m15": []}
+        cache = getattr(service, "_simulation_history", {})
+        for key, (frame, count) in specs.items():
+            seconds = {"M1": 60, "M5": 300, "M15": 900, "D1": 86400}[frame]
+            period = int(field(tick, "time")) // seconds
+            cache_key = (symbol, frame, period)
+            rows = cache.get(cache_key) if frame != "M1" else None
+            if rows is None:
+                rows = mt5.copy_rates_from_pos(symbol, getattr(mt5, "TIMEFRAME_" + frame), 0, count)
+            if rows is None or len(rows) == 0:
+                raise BridgeError("Native candle history unavailable: " + frame, 503)
+            if frame != "M1" and int(rows[-1]["time"]) >= period * seconds:
+                if len(cache) > 32:
+                    cache.clear()
+                cache[cache_key] = rows
+            bars[key] = [{"time": int(row["time"]), **{k: float(row[k]) for k in ("open", "high", "low", "close")}} for row in rows]
+        service._simulation_history = cache
+        digits, point = field(info, "digits"), field(info, "point")
+        pip = point * (10 if digits in (3, 5) else 1) if METHOD_SYMBOLS[strategy] in ("GBPUSD", "USDJPY") else 1.0
+        value = mt5.order_calc_profit(mt5.ORDER_TYPE_BUY, symbol, 1.0, field(tick, "ask"), field(tick, "ask") + 1.0)
+        return {"accountId": str(field(account, "login")), "environment": "DEMO", "brokerSymbol": symbol,
+                "observedAt": now.isoformat(), "currency": field(account, "currency"),
+                "bid": field(tick, "bid"), "ask": field(tick, "ask"), "quoteTime": int(field(tick, "time")),
+                "pip": pip, "pointValue": abs(value) if value is not None else None,
+                "minimumLot": field(info, "volume_min"), "maximumLot": field(info, "volume_max"),
+                "lotStep": field(info, "volume_step"), "bars": bars, "readOnly": True}
+    return service._with_terminal(read)

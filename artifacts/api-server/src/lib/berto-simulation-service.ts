@@ -1,0 +1,257 @@
+import { createHash, randomUUID } from "node:crypto";
+import { and, eq, isNull, lt, or, sql, desc } from "drizzle-orm";
+import { db, bertoSimulationsTable as portfolios, bertoSimulationTradesTable as trades,
+  bertoDemoRunsTable as nativeRuns } from "@workspace/db";
+import type { BertoSimulationComparison, BertoSimulationPortfolio, BertoSimulationTrade } from "@workspace/api-zod";
+import { GUIDE_METHODS, isGuideMethod } from "./berto-profiles";
+import { PAPER_IDS, paperId, initialPaperBook, advancePaper, paperStatistics,
+  type PaperBook, type PaperId, type PaperMarket } from "./berto-paper-engine";
+import { clock, assertGuideBars, type GuideBar } from "./guide-strategies";
+import { getBertoDemoReport } from "./berto-demo-report";
+import { bertoVariantMetrics } from "./berto-variant-metrics";
+import { resolveOwnerExecutionDevice } from "./broker/execution-device";
+import { mt5OutboundStore } from "./broker/outbound-postgres-store";
+import { Mt5OutboundService } from "./broker/outbound-store";
+import { axiServerTimestampToUtc } from "./broker/axi-time";
+import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
+import { resolveNyseSessions } from "./nyseCalendar";
+import { hasStrategyEntitlement } from "./strategyEntitlements";
+import { logger } from "./logger";
+const transport = new Mt5OutboundService(mt5OutboundStore);
+const identity = (user: string, strategy: string) => createHash("sha256").update(JSON.stringify([user, strategy])).digest("hex");
+const qqqSource = createConfiguredGuideQqqSource(async url => {
+  const r = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: "error" });
+  if (!r.ok) throw new Error("Fonte QQQ non disponibile.");
+  return r.json();
+});
+export const simulationMethod = (id: PaperId) => isGuideMethod(id) ? {
+  number: GUIDE_METHODS[id].number, label: `BERTO ${GUIDE_METHODS[id].number}`, symbol: GUIDE_METHODS[id].symbol,
+  riskPercent: GUIDE_METHODS[id].risk, riskBasis: id === "BERTO_FADE_QQQ" ? "LEVEL_GROUP" : "TRADE",
+  rules: [GUIDE_METHODS[id].stop, GUIDE_METHODS[id].trailing, GUIDE_METHODS[id].exit, ...GUIDE_METHODS[id].rules],
+} : { number: 2, label: "BERTO 2", symbol: "US500", riskPercent: 2, riskBasis: "TRADE",
+  rules: ["Breakout QQQ v4.50: stop 13 punti; trailing 25; nessun TP fisso.",
+    "Rischio 2%; range precedente <1.3%; livelli entro 50 punti dall’apertura.",
+    "Ingresso livello ±8; spread massimo 2; inseguimento massimo 2 punti; un trade per livello."] };
+type Portfolio = typeof portfolios.$inferSelect;
+
+async function source(userId: string) {
+  const [main] = await db.select().from(nativeRuns).where(and(eq(nativeRuns.userId, userId),
+    eq(nativeRuns.strategyId, "BERTO_GOLDEN_SETUP")));
+  const binding = main ?? await resolveOwnerExecutionDevice(userId);
+  const device = binding ? await mt5OutboundStore.getDevice(binding.deviceId) : null;
+  if (!device || device.clerkUserId !== userId || device.status !== "paired") {
+    throw new Error("Nessun bridge DEMO di proprietà disponibile. Configura prima il collegamento di BERTO.");
+  }
+  return { main, device };
+}
+export async function getSimulationSymbols(userId: string) {
+  const { device, main } = await source(userId);
+  const data = await transport.request(device.deviceId, "simulation/inventory", 10000) as {
+    accountId?: string; environment?: string; symbols?: { brokerSymbol: string; description: string }[];
+  };
+  if (data.environment !== "DEMO" || (main && data.accountId !== main.accountId) || !Array.isArray(data.symbols)) {
+    throw new Error("Inventario Axi DEMO non verificato.");
+  }
+  return { symbols: data.symbols };
+}
+
+export async function getSimulations(userId: string): Promise<BertoSimulationComparison> {
+  const [saved, ledger, mainRows, native, devices] = await Promise.all([
+    db.select().from(portfolios).where(eq(portfolios.userId, userId)),
+    db.select().from(trades).where(eq(trades.userId, userId)).orderBy(desc(trades.closedAt)),
+    db.select().from(nativeRuns).where(and(eq(nativeRuns.userId, userId), eq(nativeRuns.strategyId, "BERTO_GOLDEN_SETUP"))),
+    getBertoDemoReport(userId), mt5OutboundStore.listDevices(userId),
+  ]);
+  const main = mainRows[0], state = main?.state as { initialBalance?: number; currency?: string } | undefined;
+  const device = devices.find(d => d.deviceId === main?.deviceId);
+  const simulations: BertoSimulationPortfolio[] = PAPER_IDS.map(id => {
+    const row = saved.find(r => r.strategyId === id), method = simulationMethod(id);
+    const book = row?.state as PaperBook | undefined;
+    const ownTrades = ledger.filter(t => t.strategyId === id).map(t => t.evidence as BertoSimulationTrade);
+    const activeGroups = new Set(book?.positions.map(p => p.group) ?? []);
+    const completed = ownTrades.filter(t => !activeGroups.has(t.group));
+    const stats = paperStatistics(completed);
+    return { ...method, strategyId: id, enabled: row?.enabled ?? false, phase: row?.phase ?? "NOT_STARTED",
+      reason: row?.reason ?? null, brokerSymbol: row?.brokerSymbol ?? null,
+      initialCapital: row?.initialCapital ?? null, currency: row?.currency ?? null,
+      balance: book?.cash ?? null, equity: book?.equity ?? null,
+      netProfit: row && book ? book.cash - row.initialCapital : null,
+      netReturnPct: row && book ? (book.cash - row.initialCapital) / row.initialCapital * 100 : null,
+      maxDrawdownPct: book?.maxDrawdown ?? null, ...stats,
+      startedAt: row?.startedAt.toISOString() ?? null, lastCycleAt: row?.lastCycleAt?.toISOString() ?? null,
+      commissionPerLot: row?.commissionPerLot ?? 0, slippagePoints: row?.slippagePoints ?? 0,
+      positions: book?.positions ?? [], trades: ownTrades.slice(0, 100) };
+  });
+  return { executionMode: "INTERNAL_SIMULATION", liveEnabled: false, native,
+    nativeMetrics: bertoVariantMetrics(native, state?.initialBalance), simulations,
+    sourceDevice: device?.displayName ?? null,
+    sourceOnline: !!device?.lastSeenAt && Date.now() - device.lastSeenAt.getTime() <= 30000 &&
+      device.lastSeenAt.getTime() <= Date.now() + 5000,
+    capitalDefault: state?.initialBalance && state.initialBalance > 0 ? state.initialBalance : 10000,
+    currency: state?.currency ?? null,
+    warnings: ["PAPER_NOT_BROKER_FILLS", "STOP_FIRST_AMBIGUOUS_M1", "COSTS_CONFIGURED_NOT_BROKER_VERIFIED",
+      "SWAP_LIQUIDITY_MARGIN_NOT_MODELED", "NO_AUTOMATIC_LIVE", "NATIVE_PERIOD_DIFFERS", "PAUSE_PRESERVES_HISTORY"] };
+}
+
+export type SimulationControl = { action: "start" | "pause" | "configure"; initialCapital?: number;
+  brokerSymbol?: string; commissionPerLot?: number; slippagePoints?: number };
+export async function controlSimulation(userId: string, id: string, input: SimulationControl) {
+  if (id !== "ALL" && !paperId(id)) throw new Error("Strategia simulata sconosciuta.");
+  const ids = id === "ALL" ? [...PAPER_IDS] : [id as PaperId];
+  if (id === "ALL" && input.action === "configure") throw new Error("Configura un simbolo alla volta.");
+  if (input.action === "pause") {
+    for (const method of ids) await db.update(portfolios).set({ enabled: false,
+      phase: sql`CASE WHEN jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0 THEN 'PAUSING' ELSE 'PAUSED' END`,
+      reason: sql`CASE WHEN jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0
+        THEN 'Nessun nuovo ingresso; gestione simulata delle posizioni già aperte.'
+        ELSE 'Simulazione in pausa; storico conservato.' END`, leaseOwner: null, leaseUntil: null })
+      .where(and(eq(portfolios.userId, userId), eq(portfolios.strategyId, method)));
+    return;
+  }
+  const { device, main } = await source(userId), nativeState = main?.state as { initialBalance?: number; currency?: string } | undefined;
+  if (!main || !nativeState?.currency) throw new Error("Avvia prima la lettura DEMO di BERTO per verificare conto e valuta.");
+  const capital = input.initialCapital ?? (nativeState.initialBalance && nativeState.initialBalance > 0 ? nativeState.initialBalance : 10000);
+  let selected: string | undefined;
+  if (input.brokerSymbol) {
+    const inventory = await getSimulationSymbols(userId);
+    if (!inventory.symbols.some(s => s.brokerSymbol === input.brokerSymbol)) throw new Error("Scegli un simbolo esatto dall’inventario MT5.");
+    selected = input.brokerSymbol;
+  }
+  await db.transaction(async tx => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868499)`);
+    for (const method of ids) {
+      const [old] = await tx.select().from(portfolios).where(and(eq(portfolios.userId, userId), eq(portfolios.strategyId, method)));
+      if (input.action === "configure" && old && (old.enabled || (old.state as PaperBook).positions.length)) {
+        throw new Error("Sospendi la simulazione e attendi la chiusura delle sue posizioni prima di cambiare configurazione.");
+      }
+      if (old && (old.accountId !== main.accountId || old.deviceId !== device.deviceId)) {
+        throw new Error("La sorgente di questo confronto è cambiata: nessuna migrazione automatica tra conti o PC.");
+      }
+      if (old && ((input.initialCapital !== undefined && input.initialCapital !== old.initialCapital) ||
+        (selected && old.brokerSymbol && selected !== old.brokerSymbol))) {
+        throw new Error("Capitale e simbolo di uno storico esistente non possono essere riscritti.");
+      }
+      const brokerSymbol = selected ?? old?.brokerSymbol ?? null;
+      const mapped = simulationMethod(method).symbol === "US500" || brokerSymbol !== null;
+      const enabled = input.action === "start";
+      const values = { brokerSymbol, enabled,
+        ...(enabled && !old?.enabled ? { state: { ...(old?.state as PaperBook ?? initialPaperBook(capital)),
+          activeFrom: new Date().toISOString() } } : {}),
+        phase: enabled ? mapped ? "WAIT_DATA" : "WAIT_MAPPING" : "PAUSED",
+        reason: enabled ? mapped ? "Attendo dati Axi DEMO verificati; nessun ordine sarà inviato." : "Seleziona il simbolo esatto del broker." :
+          "Configurazione salvata; simulazione in pausa.",
+        ...(input.commissionPerLot !== undefined ? { commissionPerLot: input.commissionPerLot } : {}),
+        ...(input.slippagePoints !== undefined ? { slippagePoints: input.slippagePoints } : {}),
+        leaseOwner: null, leaseUntil: null };
+      await tx.insert(portfolios).values({ id: identity(userId, method), userId, strategyId: method,
+        deviceId: device.deviceId, accountId: main.accountId, initialCapital: capital, currency: nativeState.currency!,
+        state: initialPaperBook(capital), ...values }).onConflictDoUpdate({ target: portfolios.id, set: values });
+    }
+  });
+}
+
+type Snapshot = { accountId: string; environment: string; readOnly: boolean; observedAt: string; currency: string; brokerSymbol: string;
+  bid: number; ask: number; quoteTime: number; pointValue: number; pip: number;
+  minimumLot: number; maximumLot: number; lotStep: number;
+  bars: Record<"m1" | "m5" | "m15" | "d1", { time: number; open: number; high: number; low: number; close: number }[]> };
+export function validatePaperSnapshot(raw: unknown, accountId: string, currency: string, now: Date) {
+  const s = raw as Snapshot;
+  if (!s || s.accountId !== accountId || s.environment !== "DEMO" || s.readOnly !== true || s.currency !== currency ||
+    !Number.isFinite(Date.parse(s.observedAt)) || Math.abs(now.getTime() - Date.parse(s.observedAt)) > 15000) {
+    throw new Error("Sorgente Axi DEMO non verificata: nessun dato sintetico sostitutivo.");
+  }
+  const quote = Date.parse(axiServerTimestampToUtc(new Date(s.quoteTime * 1000).toISOString()));
+  if (now.getTime() - quote > 5000 || quote > now.getTime() + 1000) throw new Error("WAIT_QUOTE: prezzo oltre il limite di 5 secondi.");
+  const bars = {} as Record<"m1" | "m5" | "m15" | "d1", GuideBar[]>;
+  for (const frame of ["m1", "m5", "m15", "d1"] as const) {
+    if (!Array.isArray(s.bars?.[frame])) throw new Error("Storico nativo mancante.");
+    const nativeRows = frame === "m1" ? s.bars[frame] : s.bars[frame].slice(0, -1);
+    bars[frame] = nativeRows.map(({ time, ...bar }) => ({ ...bar,
+      timestamp: axiServerTimestampToUtc(new Date(time * 1000).toISOString()) }))
+      .filter(b => frame === "m1" ? true :
+        Date.parse(b.timestamp) + ({ m5: 300000, m15: 900000, d1: 86400000 }[frame] ?? 0) <= now.getTime());
+    assertGuideBars(bars[frame], now);
+  }
+  const latest = bars.m1.at(-1);
+  if (!latest || now.getTime() - Date.parse(latest.timestamp) > 120000) throw new Error("M1 corrente non disponibile.");
+  return { ...s, ...bars, closedThrough: new Date((Math.min(Math.floor(quote / 60000), Math.floor(now.getTime() / 60000)) - 1) * 60000).toISOString() };
+}
+const cache = new Map<string, { at: number; value: Promise<unknown> }>();
+async function readSnapshot(row: Portfolio) {
+  const method = simulationMethod(row.strategyId as PaperId);
+  const readMethod = method.symbol === "US500" ? "BERTO_STRADDLE_QQQ" : row.strategyId;
+  const key = JSON.stringify([row.deviceId, readMethod, row.brokerSymbol]);
+  const old = cache.get(key);
+  if (old && Date.now() - old.at < 2000) return old.value;
+  const params = new URLSearchParams({ strategyId: readMethod });
+  if (row.brokerSymbol) params.set("brokerSymbol", row.brokerSymbol);
+  const value = transport.request(row.deviceId, `simulation/market-data?${params}`, 10000);
+  if (cache.size > 100) cache.clear();
+  cache.set(key, { at: Date.now(), value });
+  return value;
+}
+export async function runSimulation(row: Portfolio, lease: string) {
+  if (!paperId(row.strategyId)) throw new Error("Metodo sconosciuto.");
+  const device = await mt5OutboundStore.getDevice(row.deviceId);
+  if (!device || device.clerkUserId !== row.userId || device.status !== "paired") throw new Error("Bridge non più associato.");
+  if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP")) throw new Error("Permesso BERTO richiesto.");
+  if (simulationMethod(row.strategyId).symbol !== "US500" && !row.brokerSymbol) {
+    throw new Error("WAIT_MAPPING: scegli il simbolo esatto del broker per questo metodo.");
+  }
+  const now = new Date(), snapshot = validatePaperSnapshot(await readSnapshot(row), row.accountId, row.currency, new Date());
+  if (row.brokerSymbol && snapshot.brokerSymbol !== row.brokerSymbol) throw new Error("Simbolo ricevuto diverso dalla mappatura scelta.");
+  const cal = resolveNyseSessions(clock(now, "America/New_York").date);
+  let qqq, usa;
+  if (cal.state === "READY") {
+    usa = { openAt: cal.current.openAt!, exitAt: cal.current.forcedExitAt!, halfDay: cal.current.kind === "HALF_DAY" };
+    if (["BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ"].includes(row.strategyId)) {
+      const answer = await qqqSource.getPreviousDaily({ sessionDate: cal.current.date, previousSessionDate: cal.previous.date,
+        sessionKind: cal.current.kind as "REGULAR" | "HALF_DAY", previousSessionKind: cal.previous.kind as "REGULAR" | "HALF_DAY",
+        dataSource: "YAHOO", now });
+      if (answer.state === "READY") qqq = answer.data.candle;
+    }
+  }
+  const market: PaperMarket = { ...snapshot, now: new Date(),
+    activatedAt: new Date((row.state as PaperBook).activeFrom ?? row.startedAt),
+    qqqCandle: qqq, qqq, usa };
+  // Recheck freshness after the potentially slow provider request.
+  validatePaperSnapshot(snapshot, row.accountId, row.currency, market.now);
+  const advanced = advancePaper({ id: row.strategyId, owner: row.userId, enabled: row.enabled,
+    book: row.state as PaperBook, market, commission: row.commissionPerLot, slippage: row.slippagePoints });
+  await db.transaction(async tx => {
+    const updated = await tx.update(portfolios).set({ state: advanced.book, lastCycleAt: new Date(),
+      phase: row.enabled ? advanced.ready ? "MONITORING" : "WAIT_DATA" : advanced.book.positions.length ? "PAUSING" : "PAUSED",
+      reason: advanced.message, leaseOwner: null, leaseUntil: null })
+      .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease), sql`${portfolios.leaseUntil} > now()`)).returning();
+    if (!updated.length) return;
+    for (const trade of advanced.trades) await tx.insert(trades).values({ id: trade.id, userId: row.userId,
+      strategyId: row.strategyId, closedAt: new Date(trade.closedAt), evidence: trade }).onConflictDoNothing();
+  });
+}
+export function startSimulationScheduler() {
+  let busy = false;
+  const tick = async () => {
+    if (busy) return; busy = true;
+    try {
+      const candidates = await db.select().from(portfolios).where(or(eq(portfolios.enabled, true),
+        sql`jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0`)).limit(100);
+      // Parallel owners, bounded batches: an offline method must not starve the others.
+      for (let offset = 0; offset < candidates.length; offset += 3) await Promise.all(candidates.slice(offset, offset + 3).map(async c => {
+        const lease = randomUUID();
+        const [row] = await db.update(portfolios).set({ leaseOwner: lease, leaseUntil: new Date(Date.now() + 60000) })
+          .where(and(eq(portfolios.id, c.id), or(isNull(portfolios.leaseUntil), lt(portfolios.leaseUntil, new Date())))).returning();
+        if (!row) return;
+        try { await runSimulation(row, lease); }
+        catch (error) {
+          const message = error instanceof Error ? error.message : "Dati non disponibili.";
+          await db.update(portfolios).set({ phase: message.startsWith("WAIT_MAPPING") ? "WAIT_MAPPING" :
+            message.startsWith("WAIT_QUOTE") ? "WAIT_QUOTE" : "WAIT_DATA",
+            reason: message, lastCycleAt: new Date(), leaseOwner: null, leaseUntil: new Date(Date.now() + 15000) })
+            .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease)));
+        }
+      }));
+    } catch (error) { logger.error({ err: error }, "Internal paper scheduler unavailable; no broker execution exists in this path"); }
+    finally { busy = false; }
+  };
+  const interval = setInterval(() => { void tick(); }, 3000); interval.unref(); void tick();
+}

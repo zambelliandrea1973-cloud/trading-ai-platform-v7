@@ -36,6 +36,8 @@ MAX_PATH_LENGTH = 1536
 MAX_QUERY_LENGTH = 1024
 MAX_RESULT_BODY_BYTES = 2 * 1024 * 1024
 READ_ENDPOINTS = {
+    "simulation/inventory": set(),
+    "simulation/market-data": {"strategyId", "brokerSymbol"},
     "berto/state": set(),
     "health": set(),
     "account": set(),
