@@ -18,11 +18,12 @@ import { resolveNyseSessions } from "./nyseCalendar";
 import { derivePreviousSession } from "./strategyDemoCycle";
 import { BERTO_RULES, createBertoDailyPlan, evaluateFirstTouch, updateBertoTrailingStop,
   type BertoDailyPlan, type BertoLevelState } from "./bertoGoldenSetup";
-import { BERTO_MAIN_ID, bertoProfile, bertoProfileSettings, bertoStatePath, type BertoProfileId } from "./berto-profiles";
+import { BERTO_MAIN_ID, GUIDE_METHODS, GUIDE_NATIVE_EXECUTION_RELEASED, isGuideMethod, bertoProfile, bertoProfileSettings, bertoStatePath, type BertoProfileId } from "./berto-profiles";
 
 export const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const transport = new Mt5OutboundService(mt5OutboundStore);
-const qqqSource = createConfiguredGuideQqqSource(async url => {
+export const bertoTransport = new Mt5OutboundService(mt5OutboundStore);
+const transport = bertoTransport;
+export const qqqSource = createConfiguredGuideQqqSource(async url => {
   const response = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: "error" });
   if (!response.ok) throw new Error("QQQ provider unavailable.");
   return response.json();
@@ -91,6 +92,9 @@ function adapter(deviceId: string) {
 }
 
 export async function startBertoDemo(userId: string, strategyId: BertoProfileId = BERTO_MAIN_ID) {
+  if (isGuideMethod(strategyId) && !GUIDE_NATIVE_EXECUTION_RELEASED) {
+    throw new Error("Ordini Axi dei nuovi metodi non abilitati: modalità di confronto in definizione. BERTO principale resta invariato.");
+  }
   const profile = bertoProfile(strategyId);
   const [binding] = profile.guideStandard ? await db.select().from(runs).where(and(eq(runs.userId, userId),
     eq(runs.strategyId, strategyId))) : [];
@@ -109,8 +113,12 @@ export async function startBertoDemo(userId: string, strategyId: BertoProfileId 
   if (binding && binding.accountId !== account.externalAccountId) {
     throw new Error("Il conto sul PC della variante è cambiato: verificare nuovamente l'associazione.");
   }
-  validateNativeBertoState(await transport.request(device.deviceId, bertoStatePath(strategyId), 10_000),
+  const qualification = validateNativeBertoState(await transport.request(device.deviceId, bertoStatePath(strategyId), 10_000),
     account.externalAccountId, new Date(), strategyId);
+  if (isGuideMethod(strategyId)) {
+    const { validateGuideNative } = await import("./guide-demo-runtime");
+    validateGuideNative(qualification);
+  }
   const accountId = account.externalAccountId;
   await db.transaction(async tx => {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868450)`);
@@ -149,10 +157,10 @@ export async function startBertoDemo(userId: string, strategyId: BertoProfileId 
   }
   await tx.insert(runs).values({ userId, strategyId, deviceId: device.deviceId, accountId,
     enabled: true, activatedAt: new Date(), state: { phase: "WAIT_DATA", message: "DEMO autorizzato; attendo dati e setup verificati.",
-      settingsHash: digest({ rules: BERTO_RULES, settings }), initialBalance: account.balance, currency: account.currency } })
+       settingsHash: digest({ rules: isGuideMethod(strategyId) ? GUIDE_METHODS[strategyId] : BERTO_RULES, settings }), initialBalance: account.balance, currency: account.currency } })
     .onConflictDoUpdate({ target: [runs.userId, runs.strategyId], set: { enabled: true, deviceId: device.deviceId,
       accountId, activatedAt: new Date(),
-      state: { phase: "WAIT_DATA", settingsHash: digest({ rules: BERTO_RULES, settings }),
+       state: { phase: "WAIT_DATA", settingsHash: digest({ rules: isGuideMethod(strategyId) ? GUIDE_METHODS[strategyId] : BERTO_RULES, settings }),
          initialBalance: account.balance, currency: account.currency }, error: null } });
   });
 }
@@ -166,7 +174,7 @@ export async function stopBertoDemo(userId: string, strategyId: BertoProfileId =
   }).where(and(eq(runs.userId, userId), eq(runs.strategyId, strategyId)));
 }
 
-async function send(run: Run, intent: BertoCommand, lease: string) {
+export async function sendBertoIntent(run: Run, intent: BertoCommand, lease: string) {
   const [fenced] = await db.select().from(runs).where(and(eq(runs.userId, run.userId),
     eq(runs.strategyId, run.strategyId),
     eq(runs.leaseOwner, lease), sql`${runs.leaseUntil} > now()`));
@@ -176,8 +184,9 @@ async function send(run: Run, intent: BertoCommand, lease: string) {
   return await transport.request(run.deviceId, encodeBertoCommand(intent), 10_000, true) as
     { status: string; requestId: string; accountId: string; orderId?: string };
 }
+const send = sendBertoIntent;
 
-async function reconcile(run: Run, native: NativeBertoState) {
+export async function reconcileBertoNative(run: Run, native: NativeBertoState) {
   const rows = await db.select().from(orders).where(and(eq(orders.userId, run.userId),
     eq(orders.strategyId, run.strategyId), eq(orders.accountId, run.accountId)));
   for (const row of rows) {
@@ -201,8 +210,13 @@ async function reconcile(run: Run, native: NativeBertoState) {
       .where(and(eq(orders.id, row.id), eq(orders.userId, run.userId), eq(orders.strategyId, run.strategyId)));
   }
 }
+const reconcile = reconcileBertoNative;
 
 export async function runBertoCycle(run: Run, lease: string) {
+  if (isGuideMethod(run.strategyId)) {
+    const { runGuideCycle } = await import("./guide-demo-runtime");
+    return runGuideCycle(run, lease);
+  }
   const profile = bertoProfile(run.strategyId);
   const now = new Date();
   const owner = await mt5OutboundStore.getDevice(run.deviceId);

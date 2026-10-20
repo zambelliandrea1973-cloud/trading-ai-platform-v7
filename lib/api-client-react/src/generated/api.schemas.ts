@@ -134,6 +134,20 @@ export type BertoVariantInfoStrategyId = typeof BertoVariantInfoStrategyId[keyof
 export const BertoVariantInfoStrategyId = {
   BERTO_GOLDEN_SETUP: 'BERTO_GOLDEN_SETUP',
   BERTO_VARIANT_2: 'BERTO_VARIANT_2',
+  BERTO_DAX_0910: 'BERTO_DAX_0910',
+  BERTO_FADE_QQQ: 'BERTO_FADE_QQQ',
+  BERTO_GBPUSD_ASIA: 'BERTO_GBPUSD_ASIA',
+  BERTO_NASDAQ_ASIA: 'BERTO_NASDAQ_ASIA',
+  BERTO_STRADDLE_QQQ: 'BERTO_STRADDLE_QQQ',
+  BERTO_USDJPY_ASIA: 'BERTO_USDJPY_ASIA',
+} as const;
+
+export type BertoVariantInfoRiskBasis = typeof BertoVariantInfoRiskBasis[keyof typeof BertoVariantInfoRiskBasis];
+
+
+export const BertoVariantInfoRiskBasis = {
+  TRADE: 'TRADE',
+  LEVEL_GROUP: 'LEVEL_GROUP',
 } as const;
 
 export interface BertoDemoFill {
@@ -227,6 +241,14 @@ export interface BertoDemoStatus {
 
 export interface BertoVariantInfo {
   strategyId: BertoVariantInfoStrategyId;
+  methodNumber?: number;
+  symbol?: string;
+  guideVersion?: string;
+  stopRule?: string;
+  trailingRule?: string;
+  exitRule?: string;
+  riskBasis?: BertoVariantInfoRiskBasis;
+  guideRules?: string[];
   label: string;
   settings: BertoSettingsInput;
   settingsLocked: boolean;

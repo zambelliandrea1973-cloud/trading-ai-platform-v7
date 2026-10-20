@@ -459,7 +459,7 @@ paths:
         - name: variantId
           in: path
           required: true
-          schema: { type: string, enum: [BERTO_VARIANT_2] }
+          schema: { type: string, enum: [BERTO_VARIANT_2, BERTO_DAX_0910, BERTO_FADE_QQQ, BERTO_GBPUSD_ASIA, BERTO_NASDAQ_ASIA, BERTO_STRADDLE_QQQ, BERTO_USDJPY_ASIA] }
       requestBody:
         required: true
         content:
@@ -645,7 +645,17 @@ components:
       type: object
       required: [strategyId, label, settings, settingsLocked, report, metrics, deviceId, displayName, accountId, connectionVerifiedAt]
       properties:
-        strategyId: { type: string, enum: [BERTO_GOLDEN_SETUP, BERTO_VARIANT_2] }
+        strategyId: { type: string, enum: [BERTO_GOLDEN_SETUP, BERTO_VARIANT_2, BERTO_DAX_0910, BERTO_FADE_QQQ, BERTO_GBPUSD_ASIA, BERTO_NASDAQ_ASIA, BERTO_STRADDLE_QQQ, BERTO_USDJPY_ASIA] }
+        methodNumber: { type: number }
+        symbol: { type: string }
+        guideVersion: { type: string }
+        stopRule: { type: string }
+        trailingRule: { type: string }
+        exitRule: { type: string }
+        riskBasis: { type: string, enum: [TRADE, LEVEL_GROUP] }
+        guideRules:
+          type: array
+          items: { type: string }
         label: { type: string }
         settings: { $ref: "#/components/schemas/BertoSettingsInput" }
         settingsLocked: { type: boolean }

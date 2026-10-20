@@ -7,11 +7,20 @@
  */
 import type { BertoDemoStatus } from './bertoDemoStatus';
 import type { BertoSettingsInput } from './bertoSettingsInput';
+import type { BertoVariantInfoRiskBasis } from './bertoVariantInfoRiskBasis';
 import type { BertoVariantInfoStrategyId } from './bertoVariantInfoStrategyId';
 import type { BertoVariantMetrics } from './bertoVariantMetrics';
 
 export interface BertoVariantInfo {
   strategyId: BertoVariantInfoStrategyId;
+  methodNumber?: number;
+  symbol?: string;
+  guideVersion?: string;
+  stopRule?: string;
+  trailingRule?: string;
+  exitRule?: string;
+  riskBasis?: BertoVariantInfoRiskBasis;
+  guideRules?: string[];
   label: string;
   settings: BertoSettingsInput;
   settingsLocked: boolean;

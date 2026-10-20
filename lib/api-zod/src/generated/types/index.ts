@@ -32,6 +32,7 @@ export * from './bertoVariantControlInput';
 export * from './bertoVariantControlInputAction';
 export * from './bertoVariantDevice';
 export * from './bertoVariantInfo';
+export * from './bertoVariantInfoRiskBasis';
 export * from './bertoVariantInfoStrategyId';
 export * from './bertoVariantMetrics';
 export * from './bertoVariantsStatus';

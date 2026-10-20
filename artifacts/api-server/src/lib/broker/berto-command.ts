@@ -1,6 +1,6 @@
 /** Closed, authenticated outbound family; never a generic remote execution API. */
 export type BertoCommand = {
-  strategyId?: "BERTO_VARIANT_2";
+  strategyId?: import("../berto-profiles").BertoProfileId;
   action: "place" | "protect" | "close" | "cancel";
   requestId: string;
   accountId: string;
@@ -15,6 +15,8 @@ export type BertoCommand = {
   riskBudget?: number;
   ticket?: string;
   sessionExitAt?: string;
+  orderKind?: "market" | "stop" | "limit";
+  entryGroup?: string;
 };
 
 export function encodeBertoCommand(command: BertoCommand): string {
@@ -28,10 +30,13 @@ export function isBertoCommandPath(path: unknown): path is string {
   try {
     const body = JSON.parse(Buffer.from(path.split("=")[1]!, "base64url").toString("utf8"));
     const allowed = ["strategyId", "action", "requestId", "accountId", "brokerSymbol", "settingsHash", "expiresAt",
-      "side", "volume", "entry", "stopLoss", "takeProfit", "riskBudget", "ticket", "sessionExitAt"];
+      "side", "volume", "entry", "stopLoss", "takeProfit", "riskBudget", "ticket", "sessionExitAt", "orderKind", "entryGroup"];
     return body && typeof body === "object" && !Array.isArray(body) &&
       Object.keys(body).every(key => allowed.includes(key)) &&
-      (body.strategyId === undefined || body.strategyId === "BERTO_VARIANT_2") &&
+      (body.strategyId === undefined || ["BERTO_GOLDEN_SETUP", "BERTO_VARIANT_2", "BERTO_DAX_0910", "BERTO_FADE_QQQ",
+        "BERTO_GBPUSD_ASIA", "BERTO_NASDAQ_ASIA", "BERTO_STRADDLE_QQQ", "BERTO_USDJPY_ASIA"].includes(body.strategyId)) &&
+      (body.orderKind === undefined || ["market", "stop", "limit"].includes(body.orderKind)) &&
+      (body.entryGroup === undefined || /^[a-f0-9]{64}$/.test(body.entryGroup)) &&
       ["place", "protect", "close", "cancel"].includes(body.action) &&
       /^[a-f0-9]{64}$/.test(body.requestId) && /^[a-f0-9]{64}$/.test(body.settingsHash) &&
       typeof body.accountId === "string" && /^\d{1,20}$/.test(body.accountId) &&

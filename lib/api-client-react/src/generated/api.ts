@@ -1928,7 +1928,7 @@ export function useGetBertoVariants<TData = Awaited<ReturnType<typeof getBertoVa
 
 
 
-export const getControlBertoVariantUrl = (variantId: 'BERTO_VARIANT_2',) => {
+export const getControlBertoVariantUrl = (variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA',) => {
 
 
 
@@ -1939,7 +1939,7 @@ export const getControlBertoVariantUrl = (variantId: 'BERTO_VARIANT_2',) => {
 /**
  * @summary Verify a variant binding or explicitly start or pause its DEMO execution
  */
-export const controlBertoVariant = async (variantId: 'BERTO_VARIANT_2',
+export const controlBertoVariant = async (variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA',
     bertoVariantControlInput: BertoVariantControlInput, options?: Parameters<typeof customFetch>[1]): Promise<BertoVariantsStatus> => {
 
   return customFetch<BertoVariantsStatus>(getControlBertoVariantUrl(variantId),
@@ -1956,8 +1956,8 @@ export const controlBertoVariant = async (variantId: 'BERTO_VARIANT_2',
 
 
 export const getControlBertoVariantMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA';data: BodyType<BertoVariantControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA';data: BodyType<BertoVariantControlInput>}, TContext> => {
 
 const mutationKey = ['controlBertoVariant'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -1969,7 +1969,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof controlBertoVariant>>, {variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof controlBertoVariant>>, {variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA';data: BodyType<BertoVariantControlInput>}> = (props) => {
           const {variantId,data} = props ?? {};
 
           return  controlBertoVariant(variantId,data,requestOptions)
@@ -1990,11 +1990,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * @summary Verify a variant binding or explicitly start or pause its DEMO execution
  */
 export const useControlBertoVariant = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoVariant>>, TError,{variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA';data: BodyType<BertoVariantControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof controlBertoVariant>>,
         TError,
-        {variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>},
+        {variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910' | 'BERTO_FADE_QQQ' | 'BERTO_GBPUSD_ASIA' | 'BERTO_NASDAQ_ASIA' | 'BERTO_STRADDLE_QQQ' | 'BERTO_USDJPY_ASIA';data: BodyType<BertoVariantControlInput>},
         TContext
       > => {
       return useMutation(getControlBertoVariantMutationOptions(options));

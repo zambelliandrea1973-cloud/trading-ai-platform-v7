@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db, bertoDemoRunsTable as runs, bertoDemoOrdersTable as orders, mt5OutboundCommandsTable as commands } from "@workspace/db";
 import type { BertoVariantInfo, BertoVariantsStatus } from "@workspace/api-zod";
 import { BERTO_RULES } from "./bertoGoldenSetup";
-import { BERTO_MAIN_ID, BERTO_VARIANT_2_ID, bertoProfile, bertoProfileSettings, bertoStatePath,
+import { BERTO_MAIN_ID, allVariantIds, GUIDE_METHODS, isGuideMethod, bertoProfile, bertoProfileSettings, bertoStatePath,
   type BertoProfileId } from "./berto-profiles";
 import { getBertoSettings } from "./bertoSettingsStore";
 import { getBertoDemoReport } from "./berto-demo-report";
@@ -24,20 +24,28 @@ export async function getBertoVariants(userId: string): Promise<BertoVariantsSta
     const state = run?.state as { initialBalance?: number; connectionVerifiedAt?: string } | undefined;
     return {
       strategyId, label: profile.label, settings: bertoProfileSettings(strategyId, mainSettings),
+      methodNumber: strategyId === BERTO_MAIN_ID ? 1 : strategyId === "BERTO_VARIANT_2" ? 2 : GUIDE_METHODS[strategyId].number,
+      symbol: isGuideMethod(strategyId) ? GUIDE_METHODS[strategyId].symbol : "US500",
+      guideVersion: isGuideMethod(strategyId) ? GUIDE_METHODS[strategyId].version : "4.50",
+      stopRule: isGuideMethod(strategyId) ? GUIDE_METHODS[strategyId].stop : "13 punti",
+      trailingRule: isGuideMethod(strategyId) ? GUIDE_METHODS[strategyId].trailing : `${bertoProfileSettings(strategyId, mainSettings).trailingDistancePoints} punti`,
+      exitRule: isGuideMethod(strategyId) ? GUIDE_METHODS[strategyId].exit : strategyId === BERTO_MAIN_ID ? "21:55 Europe/Rome" : "15:55 America/New_York",
+      riskBasis: strategyId === "BERTO_FADE_QQQ" ? "LEVEL_GROUP" : "TRADE",
+      guideRules: isGuideMethod(strategyId) ? [...GUIDE_METHODS[strategyId].rules] : ["Breakout sui livelli QQQ; un trade per livello; dati nativi e rischio verificati."],
       settingsLocked: profile.guideStandard, report, metrics: bertoVariantMetrics(report, state?.initialBalance),
       deviceId: run?.deviceId ?? null,
       displayName: devices.find(d => d.deviceId === run?.deviceId)?.displayName ?? null,
       accountId: run?.accountId ?? null, connectionVerifiedAt: state?.connectionVerifiedAt ?? null,
     };
   };
-  const [main, variant] = await Promise.all([info(BERTO_MAIN_ID), info(BERTO_VARIANT_2_ID)]);
-  return { liveEnabled: false, executionMode: "AXI_DEMO", main, variants: [variant],
+  const [main, ...variants] = await Promise.all([info(BERTO_MAIN_ID), ...allVariantIds.map(info)]);
+  return { liveEnabled: false, executionMode: "AXI_DEMO", main: main!, variants,
     devices: devices.filter(d => d.status === "paired").map(d => ({
       deviceId: d.deviceId, displayName: d.displayName || "PC senza nome",
       online: !!d.lastSeenAt && Date.now() - d.lastSeenAt.getTime() <= 30_000 &&
         d.lastSeenAt.getTime() <= Date.now() + 5000,
     })),
-    verdict: Math.min(main.metrics.closedTrades, variant.metrics.closedTrades) < 100
+    verdict: Math.min(main!.metrics.closedTrades, ...variants.map(v => v.metrics.closedTrades)) < 100
       ? "INSUFFICIENT_DATA" : "NO_AUTOMATIC_VERDICT",
     minimumClosedTradesForReview: 100 };
 }
@@ -84,7 +92,7 @@ export async function verifyBertoVariant(userId: string, strategyId: BertoProfil
     const settings = bertoProfileSettings(strategyId);
     const previousState = existing?.state as { initialBalance?: number } | undefined;
     const state = { ...(existing?.state as object ?? {}), phase: "READY_DEMO",
-      message: "Conto DEMO e supporto Variante 2 verificati. Nessun ordine autorizzato: avvio manuale richiesto.",
+      message: "Conto DEMO e supporto della strategia verificati. Nessun ordine autorizzato: avvio manuale richiesto.",
       settingsHash: digest({ rules: BERTO_RULES, settings }), initialBalance: previousState?.initialBalance ?? native.balance,
       currency: native.currency, connectionVerifiedAt: new Date().toISOString() };
     await tx.insert(runs).values({ userId, strategyId, deviceId, accountId: account.externalAccountId!,

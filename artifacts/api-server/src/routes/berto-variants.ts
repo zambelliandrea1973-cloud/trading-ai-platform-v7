@@ -1,7 +1,7 @@
 import { getAuth } from "@clerk/express";
 import { Router, type Request } from "express";
 import { ControlBertoVariantBody, GetBertoVariantsResponse } from "@workspace/api-zod";
-import { BERTO_MAIN_ID, BERTO_VARIANT_2_ID } from "../lib/berto-profiles";
+import { BERTO_MAIN_ID, allVariantIds, type BertoProfileId } from "../lib/berto-profiles";
 import { hasStrategyEntitlement } from "../lib/strategyEntitlements";
 import { startBertoDemo, stopBertoDemo } from "../lib/berto-demo-runtime";
 import { getBertoVariants, verifyBertoVariant } from "../lib/berto-variants";
@@ -35,7 +35,7 @@ export function createBertoVariantsRouter(deps: {
     const owner = identity(req);
     if (!owner) { res.status(401).json({ error: "Accesso richiesto." }); return; }
     const input = ControlBertoVariantBody.strict().safeParse(req.body);
-    if (req.params.variantId !== BERTO_VARIANT_2_ID || !input.success ||
+    if (!allVariantIds.includes(req.params.variantId as BertoProfileId) || !input.success ||
       (input.data.action === "verify" && !input.data.deviceId) ||
       (input.data.action !== "verify" && input.data.deviceId !== undefined)) {
       res.status(400).json({ error: "Variante o azione non valida." }); return;
@@ -45,9 +45,10 @@ export function createBertoVariantsRouter(deps: {
       if (input.data.action !== "stop" && !await entitled(owner, BERTO_MAIN_ID)) {
         res.status(403).json({ error: "Permesso BERTO DEMO richiesto." }); return;
       }
-      if (input.data.action === "verify") await verify(owner, BERTO_VARIANT_2_ID, input.data.deviceId!);
-      else if (input.data.action === "start") await start(owner, BERTO_VARIANT_2_ID);
-      else await stop(owner, BERTO_VARIANT_2_ID);
+      const id = req.params.variantId as BertoProfileId;
+      if (input.data.action === "verify") await verify(owner, id, input.data.deviceId!);
+      else if (input.data.action === "start") await start(owner, id);
+      else await stop(owner, id);
       res.json(GetBertoVariantsResponse.parse(await status(owner)));
     } catch (error) {
       res.status(409).json({ error: error instanceof Error ? error.message : "Verifica DEMO non riuscita." });

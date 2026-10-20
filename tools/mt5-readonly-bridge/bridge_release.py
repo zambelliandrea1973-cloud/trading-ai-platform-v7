@@ -2,9 +2,10 @@
 import hashlib
 from pathlib import Path
 
-RELEASE_VERSION = "1.4.0"
+RELEASE_VERSION = "1.5.0"
 PROTOCOL_VERSION = 1
 CAPABILITIES = (
+    "numbered-guide-methods-demo-v1",
     "berto-variants-demo-v1",
     "readonly-v1", "outbound-pairing-v1",
     "closed-m1-window-v1", "axi-server-epoch-v1", "berto-demo-orders-v1",
@@ -12,7 +13,7 @@ CAPABILITIES = (
 CODE_FILES = (
     "bridge.py", "outbound_client.py", "bridge_release.py",
     "AVVIA_BRIDGE.cmd", "INSTALLA_AVVIO_AUTOMATICO.cmd",
-    "berto_demo.py", "AVVIA_BERTO_DEMO.cmd",
+    "berto_demo.py", "guide_native.py", "AVVIA_BERTO_DEMO.cmd",
     "ATTIVA_APERTURA_VECTOR_AI.cmd", "Install-VectorAI.ps1", "Launch-VectorAI.ps1",
 )
 

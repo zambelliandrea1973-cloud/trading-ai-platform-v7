@@ -784,7 +784,15 @@ export const GetBertoVariantsResponse = zod.object({
   "liveEnabled": zod.literal(false),
   "executionMode": zod.enum(['AXI_DEMO']),
   "main": zod.object({
-  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2', 'BERTO_DAX_0910', 'BERTO_FADE_QQQ', 'BERTO_GBPUSD_ASIA', 'BERTO_NASDAQ_ASIA', 'BERTO_STRADDLE_QQQ', 'BERTO_USDJPY_ASIA']),
+  "methodNumber": zod.number().optional(),
+  "symbol": zod.string().optional(),
+  "guideVersion": zod.string().optional(),
+  "stopRule": zod.string().optional(),
+  "trailingRule": zod.string().optional(),
+  "exitRule": zod.string().optional(),
+  "riskBasis": zod.enum(['TRADE', 'LEVEL_GROUP']).optional(),
+  "guideRules": zod.array(zod.string()).optional(),
   "label": zod.string(),
   "settings": zod.object({
   "riskPercent": zod.number().min(getBertoVariantsResponseMainSettingsRiskPercentMin).max(getBertoVariantsResponseMainSettingsRiskPercentMax),
@@ -874,7 +882,15 @@ export const GetBertoVariantsResponse = zod.object({
   "connectionVerifiedAt": zod.string().nullable()
 }),
   "variants": zod.array(zod.object({
-  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2', 'BERTO_DAX_0910', 'BERTO_FADE_QQQ', 'BERTO_GBPUSD_ASIA', 'BERTO_NASDAQ_ASIA', 'BERTO_STRADDLE_QQQ', 'BERTO_USDJPY_ASIA']),
+  "methodNumber": zod.number().optional(),
+  "symbol": zod.string().optional(),
+  "guideVersion": zod.string().optional(),
+  "stopRule": zod.string().optional(),
+  "trailingRule": zod.string().optional(),
+  "exitRule": zod.string().optional(),
+  "riskBasis": zod.enum(['TRADE', 'LEVEL_GROUP']).optional(),
+  "guideRules": zod.array(zod.string()).optional(),
   "label": zod.string(),
   "settings": zod.object({
   "riskPercent": zod.number().min(getBertoVariantsResponseVariantsItemSettingsRiskPercentMin).max(getBertoVariantsResponseVariantsItemSettingsRiskPercentMax),
@@ -977,7 +993,7 @@ export const GetBertoVariantsResponse = zod.object({
  * @summary Verify a variant binding or explicitly start or pause its DEMO execution
  */
 export const ControlBertoVariantParams = zod.object({
-  "variantId": zod.enum(['BERTO_VARIANT_2'])
+  "variantId": zod.enum(['BERTO_VARIANT_2', 'BERTO_DAX_0910', 'BERTO_FADE_QQQ', 'BERTO_GBPUSD_ASIA', 'BERTO_NASDAQ_ASIA', 'BERTO_STRADDLE_QQQ', 'BERTO_USDJPY_ASIA'])
 })
 
 export const controlBertoVariantBodyDeviceIdMax = 128;
@@ -1029,7 +1045,15 @@ export const ControlBertoVariantResponse = zod.object({
   "liveEnabled": zod.literal(false),
   "executionMode": zod.enum(['AXI_DEMO']),
   "main": zod.object({
-  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2', 'BERTO_DAX_0910', 'BERTO_FADE_QQQ', 'BERTO_GBPUSD_ASIA', 'BERTO_NASDAQ_ASIA', 'BERTO_STRADDLE_QQQ', 'BERTO_USDJPY_ASIA']),
+  "methodNumber": zod.number().optional(),
+  "symbol": zod.string().optional(),
+  "guideVersion": zod.string().optional(),
+  "stopRule": zod.string().optional(),
+  "trailingRule": zod.string().optional(),
+  "exitRule": zod.string().optional(),
+  "riskBasis": zod.enum(['TRADE', 'LEVEL_GROUP']).optional(),
+  "guideRules": zod.array(zod.string()).optional(),
   "label": zod.string(),
   "settings": zod.object({
   "riskPercent": zod.number().min(controlBertoVariantResponseMainSettingsRiskPercentMin).max(controlBertoVariantResponseMainSettingsRiskPercentMax),
@@ -1119,7 +1143,15 @@ export const ControlBertoVariantResponse = zod.object({
   "connectionVerifiedAt": zod.string().nullable()
 }),
   "variants": zod.array(zod.object({
-  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
+  "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2', 'BERTO_DAX_0910', 'BERTO_FADE_QQQ', 'BERTO_GBPUSD_ASIA', 'BERTO_NASDAQ_ASIA', 'BERTO_STRADDLE_QQQ', 'BERTO_USDJPY_ASIA']),
+  "methodNumber": zod.number().optional(),
+  "symbol": zod.string().optional(),
+  "guideVersion": zod.string().optional(),
+  "stopRule": zod.string().optional(),
+  "trailingRule": zod.string().optional(),
+  "exitRule": zod.string().optional(),
+  "riskBasis": zod.enum(['TRADE', 'LEVEL_GROUP']).optional(),
+  "guideRules": zod.array(zod.string()).optional(),
   "label": zod.string(),
   "settings": zod.object({
   "riskPercent": zod.number().min(controlBertoVariantResponseVariantsItemSettingsRiskPercentMin).max(controlBertoVariantResponseVariantsItemSettingsRiskPercentMax),

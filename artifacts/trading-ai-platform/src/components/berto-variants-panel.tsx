@@ -5,12 +5,13 @@ import {
   useControlBertoVariant,
   useGetBertoVariants,
 } from "@workspace/api-client-react";
-import type { BertoVariantInfo, BertoVariantsStatus } from "@workspace/api-client-react";
+import type { BertoVariantInfo, BertoVariantsStatus, controlBertoVariant } from "@workspace/api-client-react";
 import { Badge, Notice, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 
-const VARIANT_ID = "BERTO_VARIANT_2" as const;
+type VariantId = Parameters<typeof controlBertoVariant>[0];
+const DEFAULT_ID: VariantId = "BERTO_VARIANT_2";
 const PHASES = ["NOT_STARTED", "READY_DEMO", "WAIT_DATA", "WAIT_QUOTE", "WAIT_SESSION",
   "WAIT_FIRST_CANDLE", "MONITORING", "PAUSING", "RECONCILING", "PAUSED"] as const;
 function isPhase(phase: string): phase is typeof PHASES[number] {
@@ -36,6 +37,7 @@ export function BertoVariantsPanel() {
   const qc = useQueryClient();
   const q = useGetBertoVariants({ query: { queryKey: getGetBertoVariantsQueryKey(), refetchInterval: 15000 } });
   const ctl = useControlBertoVariant();
+  const [selId, setSelId] = useState<VariantId>(DEFAULT_ID);
   const [deviceId, setDeviceId] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
@@ -46,8 +48,9 @@ export function BertoVariantsPanel() {
 
   const run = (action: "verify" | "start" | "stop") => {
     setMsg(undefined);
+    const target = selId;
     ctl.mutate(
-      { variantId: VARIANT_ID, data: action === "verify" ? { action, deviceId } : { action } },
+      { variantId: target, data: action === "verify" ? { action, deviceId } : { action } },
       {
         onSuccess: (s: BertoVariantsStatus) => {
           qc.setQueryData(getGetBertoVariantsQueryKey(), s);
@@ -62,9 +65,17 @@ export function BertoVariantsPanel() {
 
   const qErr = q.isError ? errText(q.error) : null;
   const s = q.data;
-  const v = s?.variants.find((x) => x.strategyId === VARIANT_ID) ?? s?.variants[0];
-  const sameAccount = !!(v?.accountId && s?.main.accountId && v.accountId === s.main.accountId && s.main.report.enabled);
-  const sameDevice = !!(v?.deviceId && s?.main.deviceId && v.deviceId === s.main.deviceId && s.main.report.enabled);
+  const all = s ? [s.main, ...s.variants] : [];
+  const numOf = (b: BertoVariantInfo) => b.methodNumber ?? (all.indexOf(b) + 1);
+  const ordered = [...all].sort((a, b) => numOf(a) - numOf(b));
+  const v = s?.variants.find((x) => x.strategyId === selId);
+  const others = all.filter((x) => x !== v && x.report.enabled);
+  const sameAccount = !!(v?.accountId && others.some((o) => o.accountId === v.accountId));
+  const sameDevice = !!(v?.deviceId && others.some((o) => o.deviceId === v.deviceId));
+  const sid = v?.strategyId ?? "";
+  const riskWarns = [sid.includes("USDJPY") && t("bvp2.warnUsdjpy"), sid.includes("FADE") && t("bvp2.warnFade"), sid.includes("STRADDLE") && t("bvp2.warnStraddle")].filter(Boolean) as string[];
+  const isGuide = !!v && v.strategyId !== "BERTO_VARIANT_2";
+  const pick = (id: string) => { setSelId(id as VariantId); setDeviceId(""); setConfirming(false); setMsg(undefined); };
   const startablePhase = v?.report.phase === "READY_DEMO" || v?.report.phase === "PAUSED";
   const canStart = !!(v && !v.report.enabled && startablePhase && v.deviceId && v.connectionVerifiedAt && !sameAccount && !sameDevice && !ctl.isPending);
 
@@ -119,10 +130,10 @@ export function BertoVariantsPanel() {
 
   return (
     <section className="my-5 panel min-w-0 max-w-full break-words p-5 md:p-6" aria-labelledby="bvp-title" data-testid="panel-berto-variants">
-      <SectionLabel aside={<span className="flex min-w-0 flex-wrap items-center justify-end gap-2"><Badge tone="amber">DEMO</Badge><Badge tone="neutral">{c.live}</Badge><InfoButton title={c.title} testId="button-info-berto-variants"><p>{c.info}</p></InfoButton></span>}>
-        <span id="bvp-title">{c.title}</span>
+      <SectionLabel aside={<span className="flex min-w-0 flex-wrap items-center justify-end gap-2"><Badge tone="amber">DEMO</Badge><Badge tone="neutral">{c.live}</Badge><InfoButton title={t("bvp2.title")} testId="button-info-berto-variants"><p>{t("bvp2.info")}</p></InfoButton></span>}>
+        <span id="bvp-title">{t("bvp2.title")}</span>
       </SectionLabel>
-      <p className="mt-2 text-xs text-muted-foreground">{c.sub}</p>
+      <p className="mt-2 text-xs text-muted-foreground">{t("bvp2.sub")}</p>
 
       {q.isLoading && <div className="mt-4 space-y-2" aria-busy="true" data-testid="status-variants-loading"><p className="text-xs text-muted-foreground">{c.loading}</p><div className="skeleton h-28" /></div>}
       {qErr && (
@@ -133,12 +144,74 @@ export function BertoVariantsPanel() {
       )}
 
       {s && (
-        <div className="mt-5 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div className="mt-5 space-y-4">
+          <div role="tablist" aria-label={t("bvp2.choose")} className="flex flex-wrap gap-2" data-testid="tabs-variant-methods">
+            {ordered.map((b) => {
+              const isMain = b === s.main;
+              const active = !isMain && b.strategyId === selId;
+              return (
+                <button key={b.strategyId} type="button" role="tab" aria-selected={active} disabled={isMain} title={isMain ? t("bvp2.mainCtl") : b.label}
+                  onClick={() => pick(b.strategyId)} data-testid={`tab-variant-${b.strategyId}`}
+                  className={`flex min-w-0 items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors ${active ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:border-primary/50"} ${isMain ? "cursor-default opacity-70" : ""}`}>
+                  <span className="mono font-bold">{numOf(b)}</span>
+                  <span className="truncate font-semibold">{b.symbol ?? b.label}</span>
+                  <span className={`h-1.5 w-1.5 rounded-full ${b.report.enabled ? "bg-positive" : b.report.error ? "bg-destructive" : "bg-muted-foreground/40"}`} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+          <div>
+            <div className="mb-2 flex items-center gap-2"><h3 className="eyebrow">{t("bvp2.compareTitle")}</h3><InfoButton title={t("bvp2.compareTitle")} testId="button-info-variant-compare"><p>{t("bvp2.compareInfo")}</p></InfoButton></div>
+            <div className="max-w-full overflow-x-auto rounded-md border border-border">
+              <table className="w-full min-w-[56rem] text-left text-[11px]" data-testid="table-variant-compare">
+                <thead className="bg-secondary/45 text-muted-foreground"><tr>
+                  {[t("bvp2.method"), t("bvp2.status"), c.risk, c.closed, c.net, c.ret, c.dd, c.pf, c.costs, c.period, c.currency].map((h) => <th key={h} className="px-2 py-2 font-semibold">{h}</th>)}
+                </tr></thead>
+                <tbody>
+                  {ordered.map((b) => {
+                    const cur = b.report.currency; const m = b.metrics;
+                    return (
+                      <tr key={b.strategyId} className={`border-t border-border ${b.strategyId === selId ? "bg-primary/5" : ""}`} data-testid={`row-variant-compare-${b.strategyId}`}>
+                        <td className="px-2 py-2"><span className="mono font-bold text-foreground">{numOf(b)}</span> <span className="text-foreground">{b.label}</span>{b.symbol && <span className="mono block text-[10px] text-muted-foreground">{b.symbol}</span>}</td>
+                        <td className="px-2 py-2"><Badge tone={b.report.enabled ? "positive" : b.report.error ? "negative" : "neutral"}>{phaseLabel(b.report.phase)}</Badge></td>
+                        <td className="mono px-2 py-2">{b.settings.riskPercent}%{b.riskBasis === "LEVEL_GROUP" && <span className="block text-[10px] text-muted-foreground">{t("bvp2.basis.LEVEL_GROUP")}</span>}</td>
+                        <td className="mono px-2 py-2">{m.closedTrades}</td>
+                        <td className="mono px-2 py-2">{money(m.netProfit, null)}</td>
+                        <td className="mono px-2 py-2">{num(m.netReturnPct, "%")}</td>
+                        <td className="mono px-2 py-2">{num(m.maxDrawdownPct, "%")}</td>
+                        <td className="mono px-2 py-2">{num(m.profitFactor)}</td>
+                        <td className="mono px-2 py-2">{money(m.totalCosts, null)}</td>
+                        <td className="mono px-2 py-2 text-[10px]">{m.from || m.to ? `${date(m.from)} → ${date(m.to)}` : c.na}</td>
+                        <td className="mono px-2 py-2">{cur ?? c.na}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground" data-testid="text-variant-period-note">{t("bvp2.periodNote")} {c.noVerdict} ({t(`bvp.verdict.${s.verdict}`)}) · {s.minimumClosedTradesForReview} {c.minTrades}.</p>
+          </div>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-4">
+            {!v && <Notice tone="amber"><span>{t("bvp2.noVariant")}</span></Notice>}
+            {v && (
+              <div className="min-w-0 rounded-md border border-border bg-background/35 p-3 text-xs" data-testid="panel-variant-guide">
+                <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="eyebrow">{t("bvp2.rules")}</h3>{v.guideVersion && <span className="mono text-[10px] text-muted-foreground">{t("bvp2.guide")} {v.guideVersion}</span>}</div>
+                <dl className="mt-2 space-y-1 text-[11px]">
+                  {([[t("bvp2.symbol"), v.symbol], [c.risk, `${v.settings.riskPercent}%${v.riskBasis ? ` · ${t(`bvp2.basis.${v.riskBasis}`)}` : ""}`], [t("bvp2.stopRule"), v.stopRule], [t("bvp2.trailRule"), v.trailingRule], [t("bvp2.exitRule"), v.exitRule]] as [string, string | undefined][]).map(([k, val]) => (
+                    <div key={k} className="flex min-w-0 justify-between gap-3"><dt className="shrink-0 text-muted-foreground">{k}</dt><dd className="min-w-0 break-words text-right text-foreground">{val ?? c.na}</dd></div>
+                  ))}
+                </dl>
+                {v.riskBasis === "LEVEL_GROUP" && <p className="mt-2 text-[11px] text-primary">{t("bvp2.groupNote")}</p>}
+                {!!v.guideRules?.length && <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-muted-foreground">{v.guideRules.map((r, i) => <li key={i} data-testid={`text-variant-rule-${i}`}>{r}</li>)}</ul>}
+              </div>
+            )}
+            {isGuide ? <p className="text-[11px] text-muted-foreground">{t("bvp2.guideOnly")}</p> : <>
+            <h3 className="eyebrow">{t("bvp2.breakoutSettings")}</h3>
             <div className="min-w-0 max-w-full rounded-md border border-border">
               <table className="w-full table-fixed break-words text-left text-xs" data-testid="table-variant-settings">
                 <thead className="bg-secondary/45 text-muted-foreground">
-                  <tr><th className="w-[40%] px-2 py-2 sm:px-3">{c.compare}</th><th className="px-2 py-2 sm:px-3">{c.main} <span className="block text-[10px]">({s.main.settingsLocked ? c.locked : c.editable})</span></th><th className="px-2 py-2 sm:px-3">{variantLabel} <span className="block text-[10px]">({v?.settingsLocked ? c.locked : c.editable})</span></th></tr>
+                  <tr><th className="w-[40%] px-2 py-2 sm:px-3">{c.compare}</th><th className="px-2 py-2 sm:px-3">{c.main} <span className="block text-[10px]">({s.main.settingsLocked ? c.locked : c.editable})</span></th><th className="px-2 py-2 sm:px-3">{v ? `${numOf(v)} · ${v.label}` : variantLabel} <span className="block text-[10px]">({v?.settingsLocked ? c.locked : c.editable})</span></th></tr>
                 </thead>
                 <tbody>
                   {settingRows(s.main, v).map(([k, a, b]) => (
@@ -152,13 +225,14 @@ export function BertoVariantsPanel() {
               <InfoButton title={c.sizingTitle} testId="button-info-variant-sizing"><p>{c.sizing}</p></InfoButton>
               <span className="min-w-0 flex-[1_1_12rem] text-muted-foreground">{c.riskWarn}</span>
             </div>
+            </>}
 
             <div>
               <div className="mb-2 flex items-center gap-2"><h3 className="eyebrow">{c.metrics}</h3><InfoButton title={c.metrics} testId="button-info-variant-metrics"><p>{c.metricsInfo}</p></InfoButton></div>
               <div className="grid gap-3 md:grid-cols-2">
                 {[s.main, ...(v ? [v] : [])].map((b, i) => (
                   <div key={b.strategyId} className="min-w-0 rounded-md border border-border bg-background/35 p-3" data-testid={`card-variant-metrics-${b.strategyId}`}>
-                    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold text-foreground">{i === 0 ? c.main : variantLabel}</span><Badge tone={b.report.enabled ? "positive" : "neutral"}>{phaseLabel(b.report.phase)}</Badge></div>
+                    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold text-foreground">{numOf(b)} · {i === 0 ? c.main : b.label}</span><Badge tone={b.report.enabled ? "positive" : "neutral"}>{phaseLabel(b.report.phase)}</Badge></div>
                     <dl className="mt-2 space-y-1 text-[11px]">
                       {metricRows(b).map(([k, val]) => <div key={k} className="flex min-w-0 justify-between gap-2"><dt className="min-w-0 text-muted-foreground">{k}</dt><dd className={`mono min-w-0 max-w-[60%] text-right ${val === c.na ? "text-muted-foreground italic" : "text-foreground"}`}>{val}</dd></div>)}
                     </dl>
@@ -166,7 +240,6 @@ export function BertoVariantsPanel() {
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-[11px] text-muted-foreground" data-testid="text-variant-verdict">{c.noVerdict} ({t(`bvp.verdict.${s.verdict}`)}) · {s.minimumClosedTradesForReview} {c.minTrades}.</p>
             </div>
           </div>
 
@@ -200,20 +273,23 @@ export function BertoVariantsPanel() {
                   <div className="flex justify-between"><span className="font-semibold text-foreground">{c.s3}</span><Badge tone={v.report.enabled ? "positive" : "neutral"}>{v.report.enabled ? c.enabled : c.disabled}</Badge></div>
                   <p className="mt-1 text-[11px] text-muted-foreground">{c.phase}: <span className="mono">{phaseLabel(v.report.phase)}</span>{v.report.activatedAt ? ` · ${c.activated} ${date(v.report.activatedAt)}` : ""}</p>
                   {v.report.message && <div className="mt-1 flex min-w-0 items-start gap-2 text-[11px] text-muted-foreground"><p className="min-w-0 flex-1">{isPhase(v.report.phase) ? t(`bvp.message.${v.report.phase}`) : v.report.message}</p><InfoButton title={t("bvp.technicalInfo")} testId="button-info-variant-native-message"><p className="break-words">{v.report.message}</p></InfoButton></div>}
-                  {v.report.error && <p className="mt-1 text-[11px] text-destructive">{v.report.error}</p>}
-                  {sameAccount && <div className="mt-2"><Notice tone="negative"><span>{c.sameAccount}</span></Notice></div>}
-                  {sameDevice && <div className="mt-2"><Notice tone="negative"><span>{c.sameDevice}</span></Notice></div>}
+                  {v.report.error && <div className="mt-1 flex items-start gap-2 text-[11px] text-destructive" data-testid="text-variant-native-error"><span className="font-semibold">{t("bvp2.failure")}:</span><span className="min-w-0 flex-1 break-words">{v.report.error}</span></div>}
+                  {sameAccount && <div className="mt-2"><Notice tone="negative"><span>{t("bvp2.conflictAccount")}: {others.filter((o) => o.accountId === v.accountId).map((o) => `${numOf(o)} ${o.label}`).join(", ")}</span></Notice></div>}
+                  {sameDevice && <div className="mt-2"><Notice tone="negative"><span>{t("bvp2.conflictDevice")}: {others.filter((o) => o.deviceId === v.deviceId).map((o) => `${numOf(o)} ${o.label}`).join(", ")}</span></Notice></div>}
                   {!v.connectionVerifiedAt && <p className="mt-2 text-[11px] text-muted-foreground">{c.startNeed}</p>}
                   <div className="mt-2 flex flex-wrap gap-2">
                     {!v.report.enabled && <button type="button" disabled={!canStart} onClick={() => setConfirming(true)} data-testid="button-variant-start" className="rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-40">{c.start}</button>}
-                    {v.deviceId && <button type="button" disabled={ctl.isPending} onClick={() => run("stop")} data-testid="button-variant-pause" className="rounded-md border border-destructive/50 px-3 py-1.5 text-xs font-semibold text-destructive disabled:opacity-40">{ctl.isPending ? c.working : c.pause}</button>}
+                    {(v.deviceId || v.report.enabled) && <button type="button" disabled={ctl.isPending} onClick={() => run("stop")} data-testid="button-variant-pause" className="rounded-md border border-destructive/50 px-3 py-1.5 text-xs font-semibold text-destructive disabled:opacity-40">{ctl.isPending ? c.working : t("bvp2.stop")}</button>}
                   </div>
                 </li>
               </ol>
               {confirming && (
                 <div role="alertdialog" aria-labelledby="bvp-confirm" className="rounded-md border border-primary/50 bg-background p-3" data-testid="dialog-variant-start">
                   <p id="bvp-confirm" className="text-xs font-bold text-foreground">{c.confirmTitle}</p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">{c.confirmBody}</p>
+                  <p className="mt-1 text-[11px] text-foreground"><span className="mono font-bold">{numOf(v)}</span> {v.label}{v.symbol ? ` · ${v.symbol}` : ""} · {c.risk} {v.settings.riskPercent}%{v.riskBasis ? ` ${t(`bvp2.basis.${v.riskBasis}`)}` : ""}</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">{t("bvp2.confirmBody")}</p>
+                  {riskWarns.map((w) => <p key={w} className="mt-1 text-[11px] text-destructive">{w}</p>)}
+                  <p className="mt-1 text-[11px] text-muted-foreground">{t("bvp2.stopAvail")}</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button type="button" disabled={!canStart || ctl.isPending} onClick={() => run("start")} data-testid="button-variant-start-confirm" className="rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-40">{ctl.isPending ? c.working : c.confirm}</button>
                     <button type="button" onClick={() => setConfirming(false)} data-testid="button-variant-start-cancel" className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-foreground">{c.cancel}</button>
@@ -223,6 +299,7 @@ export function BertoVariantsPanel() {
             </>}
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-variant-message">{msg.text}</p>}
           </div>
+        </div>
         </div>
       )}
     </section>
