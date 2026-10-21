@@ -33,9 +33,14 @@ La Variante 2 riutilizza il consenso locale DEMO, ma non viene avviata
 automaticamente. Nella pagina Confronto Strategie occorre prima verificare
 il PC e il conto, poi confermare esplicitamente l'avvio della variante.
 BERTO principale e Variante 2 hanno identificatori broker separati.
-Per operare contemporaneamente servono due conti DEMO e due associazioni
-bridge distinte: un bridge resta vincolato al proprio conto e terminale.
-Non cambiare il conto nel terminale di BERTO mentre è operativo.
+Le simulazioni interne BERTO 2–8 del Laboratorio riutilizzano invece lo stesso
+conto Axi DEMO e lo stesso collegamento di BERTO 1: nessun altro bridge o conto.
+Non copiano gli ordini del principale e non inviano operazioni a MT5.
+Il client aggiornato legge gli strumenti esatti dall'inventario del terminale,
+le candele native richieste e il valore monetario del rispettivo contratto.
+L'aggiornamento dei soli file del programma conserva abbinamento, consenso,
+conto, configurazione e registri locali. Non cambiare il conto nel terminale
+di BERTO mentre è operativo.
 
 Il registro locale SQLite impedisce di reinviare un ordine dall'esito incerto.
 Gli stop protettivi sono inviati insieme all'ordine; non esiste fallback senza stop.

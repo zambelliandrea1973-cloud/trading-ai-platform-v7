@@ -109,6 +109,13 @@ try {
   assert.equal(saved!.phase, "PAUSED");
   assert.equal((saved!.state as PaperBook).cash, 9995, "Legacy shared reads never reset prior simulated losses.");
   assert.equal(saved!.brokerSymbol, "US500", "Persist only the exact verified native mapping.");
+  const closed = snapshot();
+  const verifiedClosed = validatePaperSnapshot({ ...closed, closedBars: true, bars: { ...closed.bars,
+    d1: [{ time: closed.quoteTime - 2 * 86400, open: 94, high: 95, low: 93, close: 94 }],
+    m5: [{ time: closed.quoteTime - 2 * 300, open: 94, high: 95, low: 93, close: 94 }] } },
+    account, "EUR", new Date());
+  assert.equal(verifiedClosed.d1.length, 1, "Do not discard the last native closed daily bar.");
+  assert.equal(verifiedClosed.m5.length, 1, "Do not discard the last native closed ATR bar.");
   const nativeBefore = JSON.stringify(mainBefore);
   assert.equal(JSON.stringify((await db.select().from(mainRuns).where(eq(mainRuns.userId, user)))[0]), nativeBefore);
   environment = "LIVE";

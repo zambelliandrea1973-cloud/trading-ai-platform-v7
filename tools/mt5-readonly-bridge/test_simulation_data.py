@@ -14,6 +14,7 @@ class Native:
     def __init__(self):
         self.calls = []
         self.symbols = ("US500.exact", "GBPUSD.exact")
+        self.server_time = int(datetime.now(timezone.utc).timestamp())
 
     def symbols_get(self):
         return [SimpleNamespace(name=s, description="Native " + s) for s in self.symbols]
@@ -23,12 +24,14 @@ class Native:
                                volume_min=.01, volume_max=50, volume_step=.01) if name in self.symbols else None
 
     def symbol_info_tick(self, name):
-        return SimpleNamespace(bid=100, ask=100.5, time=int(datetime.now(timezone.utc).timestamp()))
+        return SimpleNamespace(bid=100, ask=100.5, time=self.server_time)
 
     def copy_rates_from_pos(self, symbol, frame, start, count):
         self.calls.append((symbol, frame, start, count))
-        minute = int(datetime.now(timezone.utc).timestamp()) // 60 * 60
-        return [dict(time=minute - n * 60, open=100, high=101, low=99, close=100) for n in (2, 1, 0)]
+        seconds = {1: 60, 5: 300, 15: 900, 1440: 86400}[frame]
+        period = self.server_time // seconds * seconds
+        return [dict(time=period - n * seconds, open=100, high=101, low=99, close=100)
+                for n in (3, 2, 1)]
 
     def order_calc_profit(self, *_):
         return 10
@@ -55,7 +58,58 @@ class FeedTests(unittest.TestCase):
         self.assertTrue(r["readOnly"])
         self.assertEqual(r["environment"], "DEMO")
         self.assertEqual(len(r["bars"]["m1"]), 3)
-        self.assertIn(("US500.exact", 1, 0, 2000), self.mt5.calls)
+        self.assertIn(("US500.exact", 1, 1, 2000), self.mt5.calls)
+        self.assertTrue(r["closedBars"])
+        self.assertEqual(r["bars"]["m1"][-1]["time"], self.mt5.server_time // 60 * 60 - 60)
+
+    def test_unused_daily_history_cannot_block_breakout_fade_or_usdjpy(self):
+        self.mt5.symbols += ("USDJPY",)
+        for strategy, symbol in (("BERTO_VARIANT_2", "US500.exact"), ("BERTO_FADE_QQQ", "US500.exact"),
+                                 ("BERTO_USDJPY_ASIA", "USDJPY")):
+            with self.subTest(strategy=strategy):
+                self.mt5.calls.clear()
+                r = handle(self.service, "simulation/market-data",
+                           {"strategyId": [strategy], "brokerSymbol": [symbol]})
+                self.assertEqual(r["bars"]["d1"], [])
+                self.assertTrue(all(frame == 1 for _, frame, _, _ in self.mt5.calls))
+
+    def test_native_closed_history_is_shared_until_the_next_native_minute(self):
+        handle(self.service, "simulation/market-data", {"strategyId": ["BERTO_VARIANT_2"]})
+        handle(self.service, "simulation/market-data", {"strategyId": ["BERTO_FADE_QQQ"]})
+        self.assertEqual(len(self.mt5.calls), 1)
+        self.mt5.server_time += 60
+        r = handle(self.service, "simulation/market-data", {"strategyId": ["BERTO_FADE_QQQ"]})
+        self.assertEqual(len(self.mt5.calls), 2)
+        self.assertEqual(r["bars"]["m1"][-1]["time"], self.mt5.server_time // 60 * 60 - 60)
+
+    def test_price_is_read_again_after_potentially_slow_history(self):
+        ticks = iter([SimpleNamespace(bid=90, ask=90.5, time=self.mt5.server_time - 8),
+                      SimpleNamespace(bid=100, ask=100.5, time=self.mt5.server_time)])
+        self.mt5.symbol_info_tick = lambda _: next(ticks)
+        r = handle(self.service, "simulation/market-data", {"strategyId": ["BERTO_VARIANT_2"]})
+        self.assertEqual(r["bid"], 100)
+        self.assertEqual(r["quoteTime"], self.mt5.server_time)
+
+    def test_failed_new_tick_cannot_fall_back_to_the_old_quote(self):
+        ticks = iter([SimpleNamespace(bid=90, ask=90.5, time=self.mt5.server_time - 8), None])
+        self.mt5.symbol_info_tick = lambda _: next(ticks)
+        with self.assertRaises(BridgeError):
+            handle(self.service, "simulation/market-data", {"strategyId": ["BERTO_VARIANT_2"]})
+
+    def test_methods_keep_native_daily_and_atr_frames_when_the_rules_need_them(self):
+        self.mt5.symbols += ("DAX", "NASDAQ", "USDJPY")
+        for strategy, symbol, frames in (
+                ("BERTO_DAX_0910", "DAX", {1, 15, 1440}),
+                ("BERTO_GBPUSD_ASIA", "GBPUSD.exact", {1, 1440}),
+                ("BERTO_NASDAQ_ASIA", "NASDAQ", {1, 1440}),
+                ("BERTO_STRADDLE_QQQ", "US500.exact", {1, 5, 1440})):
+            with self.subTest(strategy=strategy):
+                self.mt5.calls.clear()
+                self.service._simulation_history = {}
+                handle(self.service, "simulation/market-data",
+                       {"strategyId": [strategy], "brokerSymbol": [symbol]})
+                self.assertEqual({frame for _, frame, _, _ in self.mt5.calls}, frames)
+                self.assertTrue(all(start == 1 for _, _, start, _ in self.mt5.calls))
 
     def test_non_us500_requires_exact_explicit_symbol_and_never_guesses_suffix(self):
         with self.assertRaises(BridgeError):

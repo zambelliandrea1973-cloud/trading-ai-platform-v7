@@ -22,7 +22,7 @@ export function resolveSharedSymbol(rows: SymbolRow[], symbol: string, selected?
   return matches[0]!;
 }
 function requiredFrames(id: string) {
-  return id === "BERTO_VARIANT_2" || id === "BERTO_FADE_QQQ" ? { M1: 2000 } :
+  return ["BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_USDJPY_ASIA"].includes(id) ? { M1: 2000 } :
     id === "BERTO_DAX_0910" ? { M1: 2000, M15: 2500, D1: 70 } :
     id === "BERTO_STRADDLE_QQQ" ? { M1: 2000, M5: 30, D1: 70 } : { M1: 2000, D1: 70 };
 }

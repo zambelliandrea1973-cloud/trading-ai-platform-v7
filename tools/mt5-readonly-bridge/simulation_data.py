@@ -15,7 +15,6 @@ def handle(service, endpoint, query):
         mt5 = service.mt5
         if field(account, "trade_mode") != getattr(mt5, "ACCOUNT_TRADE_MODE_DEMO", 0):
             raise BridgeError("Internal simulation feed requires the paired DEMO account.", 403)
-        now = datetime.now(timezone.utc)
         if endpoint == "simulation/inventory":
             inventory = mt5.symbols_get()
             if inventory is None:
@@ -44,7 +43,7 @@ def handle(service, endpoint, query):
         if tick is None:
             raise BridgeError("Native quote unavailable.", 503)
         specs = {"m1": ("M1", 2000)}
-        if strategy != "BERTO_VARIANT_2":
+        if strategy not in ("BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_USDJPY_ASIA"):
             specs["d1"] = ("D1", 70)
         if strategy == "BERTO_DAX_0910":
             specs["m15"] = ("M15", 2500)
@@ -56,24 +55,30 @@ def handle(service, endpoint, query):
             seconds = {"M1": 60, "M5": 300, "M15": 900, "D1": 86400}[frame]
             period = int(field(tick, "time")) // seconds
             cache_key = (symbol, frame, period)
-            rows = cache.get(cache_key) if frame != "M1" else None
+            rows = cache.get(cache_key)
             if rows is None:
-                rows = mt5.copy_rates_from_pos(symbol, getattr(mt5, "TIMEFRAME_" + frame), 0, count)
+                # MT5 shift=1 is the native closed bar, not a candle reconstructed
+                # by the platform. Closed histories can be shared by strategies.
+                rows = mt5.copy_rates_from_pos(symbol, getattr(mt5, "TIMEFRAME_" + frame), 1, count)
             if rows is None or len(rows) == 0:
                 raise BridgeError("Native candle history unavailable: " + frame, 503)
-            if frame != "M1" and int(rows[-1]["time"]) >= period * seconds:
-                if len(cache) > 32:
-                    cache.clear()
-                cache[cache_key] = rows
+            if len(cache) > 32:
+                cache.clear()
+            cache[cache_key] = rows
             bars[key] = [{"time": int(row["time"]), **{k: float(row[k]) for k in ("open", "high", "low", "close")}} for row in rows]
         service._simulation_history = cache
+        # History can take seconds to load. Never reuse the tick obtained before
+        # it; neither refresh its timestamp nor loosen the server freshness limit.
+        tick = mt5.symbol_info_tick(symbol)
+        if tick is None:
+            raise BridgeError("Native quote unavailable after history loading.", 503)
         digits, point = field(info, "digits"), field(info, "point")
         pip = point * (10 if digits in (3, 5) else 1) if METHOD_SYMBOLS[strategy] in ("GBPUSD", "USDJPY") else 1.0
         value = mt5.order_calc_profit(mt5.ORDER_TYPE_BUY, symbol, 1.0, field(tick, "ask"), field(tick, "ask") + 1.0)
         return {"accountId": str(field(account, "login")), "environment": "DEMO", "brokerSymbol": symbol,
-                "observedAt": now.isoformat(), "currency": field(account, "currency"),
+                "observedAt": datetime.now(timezone.utc).isoformat(), "currency": field(account, "currency"),
                 "bid": field(tick, "bid"), "ask": field(tick, "ask"), "quoteTime": int(field(tick, "time")),
                 "pip": pip, "pointValue": abs(value) if value is not None else None,
                 "minimumLot": field(info, "volume_min"), "maximumLot": field(info, "volume_max"),
-                "lotStep": field(info, "volume_step"), "bars": bars, "readOnly": True}
+                "lotStep": field(info, "volume_step"), "bars": bars, "closedBars": True, "readOnly": True}
     return service._with_terminal(read)
