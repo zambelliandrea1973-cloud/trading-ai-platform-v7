@@ -235,6 +235,10 @@ class BridgeService:
                     pass
 
     def handle(self, endpoint: str, query: dict[str, list[str]]) -> dict[str, Any]:
+        if endpoint == "berto/account-history":
+            validate_query_keys(query, set())
+            from berto_demo import native_account_history
+            return native_account_history(self)
         if endpoint in ("simulation/inventory", "simulation/market-data"):
             from simulation_data import handle
             return handle(self, endpoint, query)

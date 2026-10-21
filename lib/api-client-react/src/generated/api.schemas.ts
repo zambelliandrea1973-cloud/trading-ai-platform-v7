@@ -233,7 +233,84 @@ export interface BertoDemoStatus {
   sessionReview?: BertoDemoReview;
 }
 
+export type BertoAccountCashFlowsSource = typeof BertoAccountCashFlowsSource[keyof typeof BertoAccountCashFlowsSource];
+
+
+export const BertoAccountCashFlowsSource = {
+  MT5_NATIVE_ACCOUNT_DEALS: 'MT5_NATIVE_ACCOUNT_DEALS',
+} as const;
+
+export type BertoAccountCashFlowsClock = typeof BertoAccountCashFlowsClock[keyof typeof BertoAccountCashFlowsClock];
+
+
+export const BertoAccountCashFlowsClock = {
+  AXI_SERVER_WALL_TO_UTC: 'AXI_SERVER_WALL_TO_UTC',
+} as const;
+
+export interface BertoCashFlowWindow {
+  from: string;
+  through: string;
+  observedAt: string;
+  complete: boolean;
+  reason: string;
+  /** @nullable */
+  returnedCount: number | null;
+  /** @nullable */
+  totalCount: number | null;
+}
+
+export type BertoAccountMovementKind = typeof BertoAccountMovementKind[keyof typeof BertoAccountMovementKind];
+
+
+export const BertoAccountMovementKind = {
+  DEPOSIT: 'DEPOSIT',
+  WITHDRAWAL: 'WITHDRAWAL',
+  CREDIT: 'CREDIT',
+  COST: 'COST',
+  ADJUSTMENT: 'ADJUSTMENT',
+} as const;
+
+export interface BertoAccountMovement {
+  ticket: string;
+  nativeType: number;
+  kind: BertoAccountMovementKind;
+  at: string;
+  nativeTimeMsc: number;
+  currency: string;
+  profit: number;
+  commission: number;
+  swap: number;
+  fee: number;
+  amount: number;
+  balanceEffect: number;
+}
+
+export interface BertoAccountCashFlows {
+  source: BertoAccountCashFlowsSource;
+  readOnly: boolean;
+  accountId: string;
+  currency: string;
+  clock: BertoAccountCashFlowsClock;
+  windows: BertoCashFlowWindow[];
+  movements: BertoAccountMovement[];
+  excludedTradeTickets: string[];
+  exclusions: string[];
+}
+
+export interface BertoPeriodCashFlows {
+  verified: boolean;
+  evidence?: BertoAccountCashFlows;
+  deposits: number;
+  withdrawals: number;
+  credits: number;
+  otherBalanceEffects: number;
+  netBalanceEffects: number;
+  /** @nullable */
+  unexplainedBalanceChange: number | null;
+}
+
 export interface BertoComparisonPeriod {
+  cashFlows?: BertoPeriodCashFlows;
   id: string;
   accountId: string;
   startedAt: string;

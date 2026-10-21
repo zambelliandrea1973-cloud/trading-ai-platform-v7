@@ -83,6 +83,6 @@ export function buildBertoSessionReview(input: SessionReviewInput): BertoDemoRev
 
 /** The cycle owns its state, but must not overwrite an independently refreshed review. */
 export function cycleStatePatch(state: Record<string, unknown>) {
-  const { sessionReview: _review, ...patch } = state;
+  const { sessionReview: _review, accountCashFlows: _cashFlows, ...patch } = state;
   return patch;
 }

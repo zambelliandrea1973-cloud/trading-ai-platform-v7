@@ -3,6 +3,7 @@ import test from "node:test";
 import type { BertoDemoStatus } from "@workspace/api-zod";
 import { archiveComparisonPeriods, buildComparisonHistory, commonComparison, completeNativeOrder,
   type ComparisonPeriod } from "../src/lib/berto-comparison-history";
+import type { AccountCashFlows } from "../src/lib/berto-account-cash-flows";
 
 const report: BertoDemoStatus = { enabled: false, liveEnabled: false, phase: "PAUSED", message: "", error: null,
   activatedAt: "2026-10-01T00:00:00Z", lastCycleAt: null, currency: "USD", closedTrades: 0, netProfit: null, orders: [] };
@@ -20,6 +21,13 @@ const period = (accountId: string, override: Partial<ComparisonPeriod> = {}): Co
   id: "2026-10-01T00:00:00Z", accountId, startedAt: "2026-10-01T00:00:00Z",
   endedAt: "2026-10-03T00:00:00Z", currency: "USD", initialCapital: 10000, riskPercent: 2,
   settingsHash: "known-settings", coverageVerified: true, finalBalance: 10000, ...override,
+});
+const noFlows = (accountId: string, currency = "USD"): AccountCashFlows => ({
+  accountId, currency, source: "MT5_NATIVE_ACCOUNT_DEALS", readOnly: true, clock: "AXI_SERVER_WALL_TO_UTC",
+  movements: [], exclusions: [], excludedTradeTickets: [],
+  windows: [{ from: "2026-09-01T00:00:00Z", through: "2026-10-03T00:00:00Z",
+    observedAt: "2026-10-03T00:00:00Z", complete: true, reason: "NATIVE_COUNT_VERIFIED_BOUNDED_WINDOW",
+    returnedCount: 0, totalCount: 0 }],
 });
 test("only complete, unique, native net fills qualify", () => {
   const native = order("1", "a", 10);
@@ -81,8 +89,8 @@ test("currencies and legacy capital remain separate, balance increases never bec
 });
 test("common whole UTC days use each profile's own fills, never scaled BERTO trades", () => {
   const aOrders = [order("a", "a", 100)], bOrders = [order("b", "b", -200)];
-  const a = buildComparisonHistory(report, [period("a", { finalBalance: 10100, riskPercent: .5 })], aOrders);
-  const b = buildComparisonHistory(report, [period("b", { finalBalance: 9800 })], bOrders);
+  const a = buildComparisonHistory(report, [period("a", { finalBalance: 10100, riskPercent: .5, accountCashFlows: noFlows("a") })], aOrders);
+  const b = buildComparisonHistory(report, [period("b", { finalBalance: 9800, accountCashFlows: noFlows("b") })], bOrders);
   const compared = commonComparison("variant", a, b, report, report, aOrders, bOrders);
   assert.equal(compared.state, "COMMON_DAYS_WITH_LIMITS");
   assert.equal(compared.days.length, 2);
@@ -92,7 +100,7 @@ test("common whole UTC days use each profile's own fills, never scaled BERTO tra
   assert.equal(compared.days[1]!.main.closedTrades, 0);
   assert.equal(compared.days[1]!.main.initialCapital, 10100);
   assert.equal(commonComparison("v", a, a, report, report, aOrders, aOrders).state, "SAME_ACCOUNT");
-  const euro = buildComparisonHistory(report, [period("b", { currency: "EUR", finalBalance: 9800 })], bOrders);
+  const euro = buildComparisonHistory(report, [period("b", { currency: "EUR", finalBalance: 9800, accountCashFlows: noFlows("b", "EUR") })], bOrders);
   assert.equal(commonComparison("v", a, euro, report, report, aOrders, bOrders).state, "CURRENCY_MISMATCH");
 });
 test("incomplete, duplicated, overnight and cash-adjusted evidence cannot produce common returns", () => {

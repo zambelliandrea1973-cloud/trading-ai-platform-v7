@@ -878,6 +878,47 @@ export const GetBertoVariantsResponse = zod.object({
 }),
   "history": zod.object({
   "periods": zod.array(zod.object({
+  "cashFlows": zod.object({
+  "verified": zod.boolean(),
+  "evidence": zod.object({
+  "source": zod.enum(['MT5_NATIVE_ACCOUNT_DEALS']),
+  "readOnly": zod.boolean(),
+  "accountId": zod.string(),
+  "currency": zod.string(),
+  "clock": zod.enum(['AXI_SERVER_WALL_TO_UTC']),
+  "windows": zod.array(zod.object({
+  "from": zod.string(),
+  "through": zod.string(),
+  "observedAt": zod.string(),
+  "complete": zod.boolean(),
+  "reason": zod.string(),
+  "returnedCount": zod.number().nullable(),
+  "totalCount": zod.number().nullable()
+})),
+  "movements": zod.array(zod.object({
+  "ticket": zod.string(),
+  "nativeType": zod.number(),
+  "kind": zod.enum(['DEPOSIT', 'WITHDRAWAL', 'CREDIT', 'COST', 'ADJUSTMENT']),
+  "at": zod.string(),
+  "nativeTimeMsc": zod.number(),
+  "currency": zod.string(),
+  "profit": zod.number(),
+  "commission": zod.number(),
+  "swap": zod.number(),
+  "fee": zod.number(),
+  "amount": zod.number(),
+  "balanceEffect": zod.number()
+})),
+  "excludedTradeTickets": zod.array(zod.string()),
+  "exclusions": zod.array(zod.string())
+}).optional(),
+  "deposits": zod.number(),
+  "withdrawals": zod.number(),
+  "credits": zod.number(),
+  "otherBalanceEffects": zod.number(),
+  "netBalanceEffects": zod.number(),
+  "unexplainedBalanceChange": zod.number().nullable()
+}).optional(),
   "id": zod.string(),
   "accountId": zod.string(),
   "startedAt": zod.string(),
@@ -1060,6 +1101,47 @@ export const GetBertoVariantsResponse = zod.object({
 }),
   "history": zod.object({
   "periods": zod.array(zod.object({
+  "cashFlows": zod.object({
+  "verified": zod.boolean(),
+  "evidence": zod.object({
+  "source": zod.enum(['MT5_NATIVE_ACCOUNT_DEALS']),
+  "readOnly": zod.boolean(),
+  "accountId": zod.string(),
+  "currency": zod.string(),
+  "clock": zod.enum(['AXI_SERVER_WALL_TO_UTC']),
+  "windows": zod.array(zod.object({
+  "from": zod.string(),
+  "through": zod.string(),
+  "observedAt": zod.string(),
+  "complete": zod.boolean(),
+  "reason": zod.string(),
+  "returnedCount": zod.number().nullable(),
+  "totalCount": zod.number().nullable()
+})),
+  "movements": zod.array(zod.object({
+  "ticket": zod.string(),
+  "nativeType": zod.number(),
+  "kind": zod.enum(['DEPOSIT', 'WITHDRAWAL', 'CREDIT', 'COST', 'ADJUSTMENT']),
+  "at": zod.string(),
+  "nativeTimeMsc": zod.number(),
+  "currency": zod.string(),
+  "profit": zod.number(),
+  "commission": zod.number(),
+  "swap": zod.number(),
+  "fee": zod.number(),
+  "amount": zod.number(),
+  "balanceEffect": zod.number()
+})),
+  "excludedTradeTickets": zod.array(zod.string()),
+  "exclusions": zod.array(zod.string())
+}).optional(),
+  "deposits": zod.number(),
+  "withdrawals": zod.number(),
+  "credits": zod.number(),
+  "otherBalanceEffects": zod.number(),
+  "netBalanceEffects": zod.number(),
+  "unexplainedBalanceChange": zod.number().nullable()
+}).optional(),
   "id": zod.string(),
   "accountId": zod.string(),
   "startedAt": zod.string(),
@@ -1603,6 +1685,47 @@ export const ControlBertoVariantResponse = zod.object({
 }),
   "history": zod.object({
   "periods": zod.array(zod.object({
+  "cashFlows": zod.object({
+  "verified": zod.boolean(),
+  "evidence": zod.object({
+  "source": zod.enum(['MT5_NATIVE_ACCOUNT_DEALS']),
+  "readOnly": zod.boolean(),
+  "accountId": zod.string(),
+  "currency": zod.string(),
+  "clock": zod.enum(['AXI_SERVER_WALL_TO_UTC']),
+  "windows": zod.array(zod.object({
+  "from": zod.string(),
+  "through": zod.string(),
+  "observedAt": zod.string(),
+  "complete": zod.boolean(),
+  "reason": zod.string(),
+  "returnedCount": zod.number().nullable(),
+  "totalCount": zod.number().nullable()
+})),
+  "movements": zod.array(zod.object({
+  "ticket": zod.string(),
+  "nativeType": zod.number(),
+  "kind": zod.enum(['DEPOSIT', 'WITHDRAWAL', 'CREDIT', 'COST', 'ADJUSTMENT']),
+  "at": zod.string(),
+  "nativeTimeMsc": zod.number(),
+  "currency": zod.string(),
+  "profit": zod.number(),
+  "commission": zod.number(),
+  "swap": zod.number(),
+  "fee": zod.number(),
+  "amount": zod.number(),
+  "balanceEffect": zod.number()
+})),
+  "excludedTradeTickets": zod.array(zod.string()),
+  "exclusions": zod.array(zod.string())
+}).optional(),
+  "deposits": zod.number(),
+  "withdrawals": zod.number(),
+  "credits": zod.number(),
+  "otherBalanceEffects": zod.number(),
+  "netBalanceEffects": zod.number(),
+  "unexplainedBalanceChange": zod.number().nullable()
+}).optional(),
   "id": zod.string(),
   "accountId": zod.string(),
   "startedAt": zod.string(),
@@ -1785,6 +1908,47 @@ export const ControlBertoVariantResponse = zod.object({
 }),
   "history": zod.object({
   "periods": zod.array(zod.object({
+  "cashFlows": zod.object({
+  "verified": zod.boolean(),
+  "evidence": zod.object({
+  "source": zod.enum(['MT5_NATIVE_ACCOUNT_DEALS']),
+  "readOnly": zod.boolean(),
+  "accountId": zod.string(),
+  "currency": zod.string(),
+  "clock": zod.enum(['AXI_SERVER_WALL_TO_UTC']),
+  "windows": zod.array(zod.object({
+  "from": zod.string(),
+  "through": zod.string(),
+  "observedAt": zod.string(),
+  "complete": zod.boolean(),
+  "reason": zod.string(),
+  "returnedCount": zod.number().nullable(),
+  "totalCount": zod.number().nullable()
+})),
+  "movements": zod.array(zod.object({
+  "ticket": zod.string(),
+  "nativeType": zod.number(),
+  "kind": zod.enum(['DEPOSIT', 'WITHDRAWAL', 'CREDIT', 'COST', 'ADJUSTMENT']),
+  "at": zod.string(),
+  "nativeTimeMsc": zod.number(),
+  "currency": zod.string(),
+  "profit": zod.number(),
+  "commission": zod.number(),
+  "swap": zod.number(),
+  "fee": zod.number(),
+  "amount": zod.number(),
+  "balanceEffect": zod.number()
+})),
+  "excludedTradeTickets": zod.array(zod.string()),
+  "exclusions": zod.array(zod.string())
+}).optional(),
+  "deposits": zod.number(),
+  "withdrawals": zod.number(),
+  "credits": zod.number(),
+  "otherBalanceEffects": zod.number(),
+  "netBalanceEffects": zod.number(),
+  "unexplainedBalanceChange": zod.number().nullable()
+}).optional(),
   "id": zod.string(),
   "accountId": zod.string(),
   "startedAt": zod.string(),

@@ -182,6 +182,26 @@ test("final quote read failure rolls back candle progress and preserves the firs
   assert.deepEqual((f.stored().state as Record<string, unknown>).sessionReview, { independentlySaved: true });
 });
 
+test("native account proof is durable even when a later quote read fails, without sending an order", async t => {
+  const f = fixture(t);
+  const evidence = {
+    source: "MT5_NATIVE_ACCOUNT_DEALS", accountId: f.run.accountId, currency: "USD",
+    readOnly: true, clock: "AXI_SERVER_WALL_TO_UTC", movements: [],
+    excludedTradeTickets: [], exclusions: [],
+    windows: [{ from: "2026-09-01T00:00:00.000Z", through: f.native.observedAt,
+      observedAt: f.native.observedAt, complete: true, reason: "NATIVE_COUNT_VERIFIED_BOUNDED_WINDOW",
+      returnedCount: 0, totalCount: 0 }],
+  };
+  f.native.accountCashFlows = evidence;
+  f.delayHistory();
+  f.failRead(2);
+  await assert.rejects(runBertoCycle(f.run, "fixture-lease"), /snapshot read failure/);
+  assert.deepEqual((f.stored().state as Record<string, unknown>).accountCashFlows, evidence);
+  assert.equal(f.sent.length, 0);
+  assert.deepEqual(cycleStatePatch(f.stored().state as Record<string, unknown>),
+    cycleStatePatch(f.run.state as Record<string, unknown>));
+});
+
 test("exhausted five-second quote gate never commits partial levels or advances the candle cursor", async t => {
   const f = fixture(t);
   const initial = structuredClone(f.run.state);

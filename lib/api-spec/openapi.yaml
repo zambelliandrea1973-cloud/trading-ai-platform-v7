@@ -838,10 +838,63 @@ components:
         deviceId: { type: string }
         displayName: { type: string }
         online: { type: boolean }
+    BertoAccountMovement:
+      type: object
+      required: [ticket, nativeType, kind, at, nativeTimeMsc, currency, profit, commission, swap, fee, amount, balanceEffect]
+      properties:
+        ticket: { type: string }
+        nativeType: { type: number }
+        kind: { type: string, enum: [DEPOSIT, WITHDRAWAL, CREDIT, COST, ADJUSTMENT] }
+        at: { type: string }
+        nativeTimeMsc: { type: number }
+        currency: { type: string }
+        profit: { type: number }
+        commission: { type: number }
+        swap: { type: number }
+        fee: { type: number }
+        amount: { type: number }
+        balanceEffect: { type: number }
+    BertoCashFlowWindow:
+      type: object
+      required: [from, through, observedAt, complete, reason, returnedCount, totalCount]
+      properties:
+        from: { type: string }
+        through: { type: string }
+        observedAt: { type: string }
+        complete: { type: boolean }
+        reason: { type: string }
+        returnedCount: { type: [number, "null"] }
+        totalCount: { type: [number, "null"] }
+    BertoAccountCashFlows:
+      type: object
+      required: [source, readOnly, accountId, currency, clock, windows, movements, excludedTradeTickets, exclusions]
+      properties:
+        source: { type: string, enum: [MT5_NATIVE_ACCOUNT_DEALS] }
+        readOnly: { type: boolean }
+        accountId: { type: string }
+        currency: { type: string }
+        clock: { type: string, enum: [AXI_SERVER_WALL_TO_UTC] }
+        windows: { type: array, items: { $ref: "#/components/schemas/BertoCashFlowWindow" } }
+        movements: { type: array, items: { $ref: "#/components/schemas/BertoAccountMovement" } }
+        excludedTradeTickets: { type: array, items: { type: string } }
+        exclusions: { type: array, items: { type: string } }
+    BertoPeriodCashFlows:
+      type: object
+      required: [verified, deposits, withdrawals, credits, otherBalanceEffects, netBalanceEffects, unexplainedBalanceChange]
+      properties:
+        verified: { type: boolean }
+        evidence: { $ref: "#/components/schemas/BertoAccountCashFlows" }
+        deposits: { type: number }
+        withdrawals: { type: number }
+        credits: { type: number }
+        otherBalanceEffects: { type: number }
+        netBalanceEffects: { type: number }
+        unexplainedBalanceChange: { type: [number, "null"] }
     BertoComparisonPeriod:
       type: object
       required: [id, accountId, startedAt, endedAt, currency, initialCapital, riskPercent, settingsHash, coverageVerified, balanceAdjustment, capitalChange, issues, metrics]
       properties:
+        cashFlows: { $ref: "#/components/schemas/BertoPeriodCashFlows" }
         id: { type: string }
         accountId: { type: string }
         startedAt: { type: string }

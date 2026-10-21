@@ -10,6 +10,7 @@ from contextlib import closing
 from pathlib import Path
 
 from bridge import BridgeError, field
+from account_cash_flows import read_account_cash_flows
 
 MAGIC = 868450
 PREFIX = "BERTO_"
@@ -67,6 +68,12 @@ def ensure_session_schema(journal):
         journal.execute("ALTER TABLE sessions ADD COLUMN strategy TEXT DEFAULT 'BERTO_GOLDEN_SETUP'")
 
 
+def native_account_history(service):
+    """Independent account-wide read: no executable quote or DEMO trading switch required."""
+    return service._with_terminal(lambda account: read_account_cash_flows(
+        service.mt5, account, datetime.now(timezone.utc), native_utc, axi_offset))
+
+
 def native_state(service, strategy_id=MAIN_ID):
     magic, prefix = profile_identity(strategy_id)
     def read(account):
@@ -95,6 +102,7 @@ def native_state(service, strategy_id=MAIN_ID):
             "observedAt": now.isoformat(), "brokerSymbol": symbol,
             "balance": field(account, "balance"), "freeMargin": field(account, "margin_free"),
             "currency": field(account, "currency"),
+            "accountCashFlows": read_account_cash_flows(mt5, account, now, native_utc, axi_offset),
             "quote": {"bid": field(tick, "bid"), "ask": field(tick, "ask"),
                       "time": field(tick, "time"), "time_msc": field(tick, "time_msc")},
             "contract": {"minimumLot": field(info, "volume_min"), "lotStep": field(info, "volume_step"),

@@ -5,9 +5,11 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BertoPeriodCashFlows } from './bertoPeriodCashFlows';
 import type { BertoVariantMetrics } from './bertoVariantMetrics';
 
 export interface BertoComparisonPeriod {
+  cashFlows?: BertoPeriodCashFlows;
   id: string;
   accountId: string;
   startedAt: string;

@@ -1,16 +1,19 @@
 import type { BertoDemoStatus, BertoVariantHistory, BertoCommonComparison, BertoComparisonPeriod } from "@workspace/api-zod";
 import { bertoVariantMetrics } from "./berto-variant-metrics";
+import { periodCashFlows, type AccountCashFlows } from "./berto-account-cash-flows";
 
 type Order = BertoDemoStatus["orders"][number];
 export type ComparisonPeriod = {
   id: string; accountId: string; startedAt: string; endedAt: string | null;
   currency: string | null; initialCapital: number | null; riskPercent: number | null;
   settingsHash: string | null; coverageVerified: boolean; finalBalance: number | null;
+  accountCashFlows?: AccountCashFlows;
 };
 export type ComparisonBook = {
   comparisonPeriods?: ComparisonPeriod[]; initialBalance?: number; currency?: string;
   riskPercent?: number; settingsHash?: string; periodStartedVerified?: boolean;
   periodEndedAt?: string; comparisonBalance?: number; comparisonObservedAt?: string;
+  accountCashFlows?: AccountCashFlows;
 };
 const numeric = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const validTime = (v: unknown): v is string => typeof v === "string" && Number.isFinite(Date.parse(v));
@@ -34,7 +37,8 @@ export function currentComparisonPeriod(run: {
     riskPercent: numeric(b.riskPercent) ? b.riskPercent : null, settingsHash: b.settingsHash ?? null,
     coverageVerified: b.periodStartedVerified === true && validTime(b.comparisonObservedAt) &&
       (run.enabled || validTime(b.periodEndedAt)),
-    finalBalance: numeric(b.comparisonBalance) ? b.comparisonBalance : null };
+    finalBalance: numeric(b.comparisonBalance) ? b.comparisonBalance : null,
+    ...(b.accountCashFlows ? { accountCashFlows: b.accountCashFlows } : {}) };
 }
 /** Called inside the start transaction, before replacing the current book. Never archives a mere READY_DEMO binding. */
 export function archiveComparisonPeriods(run: Parameters<typeof currentComparisonPeriod>[0] | undefined) {
@@ -75,20 +79,23 @@ export function buildComparisonHistory(report: BertoDemoStatus, periods: Compari
       (!completeNativeOrder(o) || !p.endedAt || exit(o) > Date.parse(p.endedAt)));
     const adjustment = p.initialCapital !== null && p.finalBalance !== null && !incomplete
       ? Number((p.finalBalance - p.initialCapital - (m.netProfit ?? 0)).toFixed(8)) : null;
-    const issues = ["CASH_FLOWS_UNVERIFIED"];
+    const cashFlows = periodCashFlows(p.accountCashFlows, p.accountId, p.currency, p.startedAt, p.endedAt, adjustment);
+    const issues = cashFlows.verified ? [] : ["CASH_FLOWS_UNVERIFIED"];
     if (!p.coverageVerified || !p.endedAt) issues.push("COVERAGE_UNKNOWN");
     if (p.initialCapital === null) issues.push("CAPITAL_UNKNOWN");
     if (!p.currency) issues.push("CURRENCY_UNKNOWN");
     if (incomplete) issues.push("INCOMPLETE_FILLS");
     if (selected.some(o => duplicated.has(o.id))) issues.push("DUPLICATE_FILLS");
-    if (adjustment !== null && Math.abs(adjustment) > .01) issues.push("BALANCE_ADJUSTMENT");
+    if (Math.abs(cashFlows.unexplainedBalanceChange ?? adjustment ?? 0) > .01) issues.push("BALANCE_ADJUSTMENT");
+    if (cashFlows.evidence?.movements.some(m => Date.parse(m.at) > Date.parse(p.startedAt) &&
+      (!p.endedAt || Date.parse(m.at) <= Date.parse(p.endedAt)))) issues.push("ACCOUNT_MOVEMENTS_PRESENT");
     const previous = ordered[index - 1];
     const capitalChange = previous?.coverageVerified && previous.endedAt &&
       previous.accountId === p.accountId && previous.currency === p.currency &&
       previous.finalBalance !== null && p.initialCapital !== null
       ? Number((p.initialCapital - previous.finalBalance).toFixed(8)) : null;
     if (capitalChange !== null && Math.abs(capitalChange) > .01) issues.push("CAPITAL_CHANGE");
-    return { ...p, balanceAdjustment: adjustment, capitalChange, issues, metrics: m,
+    return { ...p, cashFlows, balanceAdjustment: adjustment, capitalChange, issues, metrics: m,
       nativeOrderIds: selected.map(o => o.id),
       nativeDealTickets: [...new Set(selected.flatMap(o => o.fills.map(f => f.ticket)))] };
   });
@@ -132,7 +139,8 @@ export function commonComparison(strategyId: string, a: BertoVariantHistory, b: 
   reportA: BertoDemoStatus, reportB: BertoDemoStatus,
   ordersA: (Order & { accountId: string })[], ordersB: (Order & { accountId: string })[]): BertoCommonComparison {
   const eligible = (p: BertoComparisonPeriod) => p.coverageVerified && p.endedAt && p.currency && p.initialCapital !== null &&
-    !p.issues.some(i => ["BALANCE_ADJUSTMENT", "INCOMPLETE_FILLS", "DUPLICATE_FILLS", "LEGACY_UNKNOWN"].includes(i));
+    !p.issues.some(i => ["BALANCE_ADJUSTMENT", "INCOMPLETE_FILLS", "DUPLICATE_FILLS", "LEGACY_UNKNOWN",
+      "CASH_FLOWS_UNVERIFIED", "ACCOUNT_MOVEMENTS_PRESENT"].includes(i));
   const days: BertoCommonComparison["days"] = [];
   let sameAccount = false, currencyMismatch = false;
   for (const pa of a.periods.filter(eligible)) for (const pb of b.periods.filter(eligible)) {

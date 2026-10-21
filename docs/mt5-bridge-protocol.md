@@ -50,6 +50,58 @@ The adapter accepts `externalId`, `ticket`, or `id` as the external identifier;
 it accepts `side` or MT5-style `type` for direction. It rejects missing,
 non-finite, or malformed values rather than silently guessing.
 
+### Native DEMO account accounting (read-only)
+
+`GET berto/account-history` reads the entire bound DEMO account without
+strategy magic/comment/symbol filtering, executable quotes or the BERTO
+execution switch. It never calls `order_check` or `order_send`. The same
+independent reader is included as `accountCashFlows` in `berto/state`, so
+the scheduler can archive proof alongside its existing reconciliation reads,
+including quote-recovery reads, without extra terminal requests.
+
+The response declares `MT5_NATIVE_ACCOUNT_DEALS`, account identity, account
+currency, `readOnly`, and `AXI_SERVER_WALL_TO_UTC`. It requests a padded native
+wall-clock range and clips qualified events to `(from, through]` UTC over
+the preceding 90 days. Every non-trade deal carries its ticket (string),
+native type, native millisecond epoch, qualified UTC time, account currency,
+profit/commission/swap/fee, net amount and separate balance effect. Currency
+is the account denomination provided by MT5, not inferred from a comment
+or converted from a symbol's quote currency.
+
+Types BUY/SELL (0/1) are excluded as trade P&L, with their tickets retained.
+BALANCE (2) is classified by the native profit sign as deposit/withdrawal;
+CREDIT (3) is kept separate from balance (its commission/swap/fee still
+affect balance). CHARGE, commission variants and TAX are external costs;
+corrections, bonuses, canceled-trade corrections, interest and dividends
+are other adjustments. Unknown types, invalid amounts, duplicate tickets,
+ambiguous Axi DST timestamps or failed native reads leave coverage unverified.
+
+A complete window requires a successful `history_deals_get` and an equal
+`history_deals_total` for exactly the same native query interval. This is
+bounded proof of the history exposed by MT5, not a claim about older history
+or records the broker itself omits. Missing count support, count disagreement
+or a truncated outbound payload is never treated as an empty verified history.
+
+The server validates monetary sums, type/sign classification, account,
+currency and UTC conversion before merging coverage and deduplicating tickets.
+Overlapping complete windows retain a minimal continuous chain of actual
+reads, preserving original clocks and counts without adding those counts;
+the latest failed window remains visible. Conflicting or disappearing movement
+tickets invalidate qualification rather than replacing prior proof. State
+patches cannot erase independently persisted accounting evidence on a later
+strategy-cycle failure. Archived periods retain evidence across pause/restart.
+
+Only complete, continuous same-account/same-currency coverage of a period
+can clear `CASH_FLOWS_UNVERIFIED`. The raw balance-minus-BERTO-P&L difference
+remains distinct from verified net flows and the unexplained residual.
+Other strategies' P&L may remain in that residual: it is not a deposit.
+Common-day returns exclude periods with movements or unverified coverage.
+No flow-adjusted account return is calculated; closed-fill estimates remain
+separate. No movement authorizes a budget top-up or changes saved capital.
+
+Regression checks: `pnpm --filter @workspace/api-server test:berto-cash-flows`.
+These use synthetic fixtures and do not start a strategy or send real orders.
+
 ### Account-verified native candles (read-only)
 
 The candle adapter requests terminal rates only; it never constructs candles

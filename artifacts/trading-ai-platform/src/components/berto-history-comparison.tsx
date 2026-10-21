@@ -1,8 +1,9 @@
 import type { BertoVariantsStatus, BertoVariantMetrics } from "@workspace/api-client-react";
 import { useI18n } from "@/lib/i18n";
 import { InfoButton } from "@/components/info-button";
+import { BertoCashFlowEvidence } from "@/components/berto-cash-flow-evidence";
 const ISSUE_CODES = ["CASH_FLOWS_UNVERIFIED", "COVERAGE_UNKNOWN", "CAPITAL_UNKNOWN", "CURRENCY_UNKNOWN",
-  "INCOMPLETE_FILLS", "DUPLICATE_FILLS", "BALANCE_ADJUSTMENT", "CAPITAL_CHANGE", "LEGACY_UNKNOWN"] as const;
+  "INCOMPLETE_FILLS", "DUPLICATE_FILLS", "BALANCE_ADJUSTMENT", "CAPITAL_CHANGE", "LEGACY_UNKNOWN", "ACCOUNT_MOVEMENTS_PRESENT"] as const;
 
 export function BertoHistoryComparison({ status }: { status: BertoVariantsStatus }) {
   const { locale, t } = useI18n();
@@ -42,6 +43,7 @@ export function BertoHistoryComparison({ status }: { status: BertoVariantsStatus
                     return <li key={issue}>{code ? t(`bvh.issue.${code}`) : t("bvh.issue.UNKNOWN")}</li>;
                   })}</ul>
                 </details>
+                <BertoCashFlowEvidence period={p} />
               </td>
               <td className="p-2 mono">{number(p.initialCapital)}</td>
               <td className="p-2 mono">{number(p.riskPercent, true)}</td>

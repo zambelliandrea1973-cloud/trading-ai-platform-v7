@@ -13,6 +13,7 @@ import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
 import { BertoExpectedWait, cycleStatePatch } from "./berto-demo-review";
 import { archiveComparisonPeriods, type ComparisonBook } from "./berto-comparison-history";
+import { qualifyAccountCashFlows, mergeAccountCashFlows } from "./berto-account-cash-flows";
 import { getBertoSettings } from "./bertoSettingsStore";
 import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
 import { resolveNyseSessions } from "./nyseCalendar";
@@ -31,6 +32,7 @@ const qqqSource = createConfiguredGuideQqqSource(async url => {
 type NativeItem = Record<string, number | string>;
 export type NativeBertoState = {
   strategyId?: BertoProfileId;
+  accountCashFlows?: unknown;
   accountId: string; environment: string; observedAt: string; executionAvailable: boolean;
   brokerSymbol: string; balance: number; freeMargin: number; currency: string;
   quote: NativeExecutableQuote;
@@ -210,12 +212,24 @@ export async function runBertoCycle(run: Run, lease: string) {
   const now = new Date();
   const owner = await mt5OutboundStore.getDevice(run.deviceId);
   if (!owner || owner.clerkUserId !== run.userId || owner.status !== "paired") throw new Error("Dispositivo non più associato.");
-  let native = validateNativeBertoState(await transport.request(run.deviceId, bertoStatePath(profile.id), 10_000),
-    run.accountId, new Date(), profile.id);
-  const requireFreshQuote = createBertoQuoteRecovery({
-    read: async () => validateNativeBertoState(
-      await transport.request(run.deviceId, bertoStatePath(profile.id), 10_000), run.accountId, new Date(), profile.id),
-  });
+  const readNative = async () => {
+    const snapshot = validateNativeBertoState(await transport.request(run.deviceId, bertoStatePath(profile.id), 10_000),
+      run.accountId, new Date(), profile.id);
+    // Financial evidence survives later quote/calendar/protection failures.
+    // Every quote recovery read also updates its matching coverage window.
+    // It is never used as permission to change strategy capital or risk.
+    const cashFlows = qualifyAccountCashFlows(snapshot.accountCashFlows, run.accountId, snapshot.currency, snapshot.observedAt);
+    if (cashFlows) {
+      const evidence = mergeAccountCashFlows((run.state as Book).accountCashFlows, cashFlows);
+      await db.update(runs).set({ state: sql`${runs.state} || ${JSON.stringify({ accountCashFlows: evidence })}::jsonb` })
+        .where(and(eq(runs.userId, run.userId), eq(runs.strategyId, profile.id),
+          eq(runs.leaseOwner, lease), sql`${runs.leaseUntil} > now()`));
+      run = { ...run, state: { ...(run.state as Book), accountCashFlows: evidence } };
+    }
+    return snapshot;
+  };
+  let native = await readNative();
+  const requireFreshQuote = createBertoQuoteRecovery({ read: readNative });
   await reconcile(run, native);
   // Levels and the candle cursor are one checkpoint. Work on a detached copy:
   // any read/protection/quote failure must leave the scheduler's error path
