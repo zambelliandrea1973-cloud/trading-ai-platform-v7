@@ -6,7 +6,7 @@ import { BERTO_MAIN_ID, allVariantIds, bertoProfile, bertoProfileSettings, berto
   type BertoProfileId } from "./berto-profiles";
 import { getBertoSettings } from "./bertoSettingsStore";
 import { getBertoDemoReport, projectNativeOrder } from "./berto-demo-report";
-import { buildComparisonHistory, commonComparison, currentComparisonPeriod, type ComparisonBook } from "./berto-comparison-history";
+import { archiveComparisonPeriods, buildComparisonHistory, commonComparison } from "./berto-comparison-history";
 import { bertoVariantMetrics } from "./berto-variant-metrics";
 import { digest, validateNativeBertoState } from "./berto-demo-runtime";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
@@ -31,23 +31,25 @@ export async function getBertoVariants(userId: string): Promise<BertoVariantsSta
       deviceId: run?.deviceId ?? null,
       displayName: devices.find(d => d.deviceId === run?.deviceId)?.displayName ?? null,
       accountId: run?.accountId ?? null, connectionVerifiedAt: state?.connectionVerifiedAt ?? null,
-      history: buildComparisonHistory(report, run ? [
-        ...((run.state as ComparisonBook).comparisonPeriods ?? []), currentComparisonPeriod(run),
-      ] : [], storedOrders.filter(o => o.strategyId === strategyId).map(projectNativeOrder)),
+      history: buildComparisonHistory(report, archiveComparisonPeriods(run),
+        storedOrders.filter(o => o.strategyId === strategyId).map(projectNativeOrder)),
     };
   };
   const [main, ...variants] = await Promise.all([info(BERTO_MAIN_ID), ...allVariantIds.map(info)]);
+  const comparisons = variants.map(v => commonComparison(v.strategyId, main!.history!, v.history!,
+    main!.report, v.report,
+    storedOrders.filter(o => o.strategyId === BERTO_MAIN_ID).map(projectNativeOrder),
+    storedOrders.filter(o => o.strategyId === v.strategyId).map(projectNativeOrder)));
   return { liveEnabled: false, executionMode: "AXI_DEMO", main: main!, variants,
-    commonComparisons: variants.map(v => commonComparison(v.strategyId, main!.history!, v.history!,
-      main!.report, v.report,
-      storedOrders.filter(o => o.strategyId === BERTO_MAIN_ID).map(projectNativeOrder),
-      storedOrders.filter(o => o.strategyId === v.strategyId).map(projectNativeOrder))),
+    commonComparisons: comparisons,
     devices: devices.filter(d => d.status === "paired").map(d => ({
       deviceId: d.deviceId, displayName: d.displayName || "PC senza nome",
       online: !!d.lastSeenAt && Date.now() - d.lastSeenAt.getTime() <= 30_000 &&
         d.lastSeenAt.getTime() <= Date.now() + 5000,
     })),
-    verdict: Math.min(main!.metrics.closedTrades, ...variants.map(v => v.metrics.closedTrades)) < 100
+    verdict: !comparisons.length || comparisons.some(c => Math.min(
+      c.days.reduce((sum, day) => sum + day.main.closedTrades, 0),
+      c.days.reduce((sum, day) => sum + day.variant.closedTrades, 0)) < 100)
       ? "INSUFFICIENT_DATA" : "NO_AUTOMATIC_VERDICT",
     minimumClosedTradesForReview: 100 };
 }

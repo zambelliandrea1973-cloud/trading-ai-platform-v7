@@ -853,14 +853,18 @@ components:
         coverageVerified: { type: boolean }
         balanceAdjustment: { type: [number, "null"] }
         capitalChange: { type: [number, "null"] }
+        nativeOrderIds: { type: array, items: { type: string } }
+        nativeDealTickets: { type: array, items: { type: string } }
         issues: { type: array, items: { type: string } }
         metrics: { $ref: "#/components/schemas/BertoVariantMetrics" }
     BertoComparisonTotal:
       type: object
-      required: [currency, periodCount, metrics, worstPeriodDrawdownPct]
+      required: [currency, periodCount, metrics, worstPeriodDrawdownPct, referenceCapital, capitalFromClosedTrades]
       properties:
         currency: { type: [string, "null"] }
         periodCount: { type: number }
+        referenceCapital: { type: [number, "null"] }
+        capitalFromClosedTrades: { type: [number, "null"] }
         metrics: { $ref: "#/components/schemas/BertoVariantMetrics" }
         worstPeriodDrawdownPct: { type: [number, "null"] }
     BertoVariantHistory:

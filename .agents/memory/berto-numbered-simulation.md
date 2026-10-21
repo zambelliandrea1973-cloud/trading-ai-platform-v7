@@ -32,3 +32,15 @@ L'utente desidera aggiornamenti ogni minuto e una curva P&L verde sopra zero e r
 **Why:** Una posizione ancora aperta ha un risultato flottante che non compare nel solo profitto delle operazioni chiuse; l'utente vuole seguire la posizione mentre il mercato si muove.
 
 **How to apply:** Campionare i prezzi verificati del bridge senza superare i limiti di freschezza, conservare la curva anche dopo la chiusura e separare il profitto flottante dal realizzato. In assenza di dati non inventare un percorso.
+
+“Una volta assegnato il budget in modo equivalente per ogni agente il budget non può essere alimentato se non su mia autorizzazione.”
+
+**Why:** L'utente ha richiesto esplicitamente l'autorizzazione personale per qualsiasi reintegro.
+
+**How to apply:** Non reintegrare automaticamente i budget virtuali in caso di perdite, pause o nuovi avvii. Non trattare depositi esterni, differenze di saldo o esempi del mockup come autorizzazioni al reintegro; mantenere distinti risultati di trading e movimenti di capitale.
+
+“Il budget iniziale aumenterà o diminuirà in base ai risultati ottenuti dai trade effettuati sia che sia in demo Axi o virtuale su dati reali Axi.”
+
+**Why:** L'utente ha chiarito che il divieto di reintegro riguarda capitale aggiunto dall'esterno, non utili e perdite dei trade.
+
+**How to apply:** Conservare il capitale di partenza come riferimento e far evolvere saldo/equity con i risultati netti. Non confondere budget senza reintegri con capitale immutabile, né ripristinare il valore iniziale dopo perdite o riavvii.

@@ -11,6 +11,10 @@ export interface BertoComparisonTotal {
   /** @nullable */
   currency: string | null;
   periodCount: number;
+  /** @nullable */
+  referenceCapital: number | null;
+  /** @nullable */
+  capitalFromClosedTrades: number | null;
   metrics: BertoVariantMetrics;
   /** @nullable */
   worstPeriodDrawdownPct: number | null;

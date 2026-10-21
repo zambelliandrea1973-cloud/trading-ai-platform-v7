@@ -9,6 +9,7 @@ import { startBertoDemo, stopBertoDemo, type NativeBertoState } from "../../src/
 import { Mt5BridgeAdapter } from "../../src/lib/broker/mt5-bridge-adapter";
 import { Mt5OutboundService } from "../../src/lib/broker/outbound-store";
 import { getBertoDemoReport } from "../../src/lib/berto-demo-report";
+import { GetBertoVariantsResponse } from "@workspace/api-zod";
 
 // This worker is launched only by the parent with an explicitly temporary DB.
 const target = new URL(process.env.DATABASE_URL!);
@@ -87,6 +88,31 @@ try {
   assert.equal(view.variants[0]!.report.orders[0]!.id, "uncertain-variant");
   assert.equal((await getBertoDemoReport(owner)).orders.length, 0);
   assert.equal((await getBertoVariants(foreign)).variants[0]!.report.orders.length, 0);
+  await db.delete(orders).where(eq(orders.id, "uncertain-variant"));
+  const firstStart = new Date("2026-10-10T00:00:00Z"), firstEnd = "2026-10-11T00:00:00Z";
+  await db.update(runs).set({ activatedAt: firstStart, state: { phase: "PAUSED", initialBalance: 10000,
+    currency: "USD", periodStartedVerified: true, riskPercent: 2, settingsHash: "historical-proof",
+    periodEndedAt: firstEnd, comparisonObservedAt: firstEnd, comparisonBalance: 10010, comparisonPeriods: [] },
+  }).where(scoped(BERTO_VARIANT_2_ID));
+  await db.insert(orders).values({ id: "variant-history-proof", userId: owner, strategyId: BERTO_VARIANT_2_ID,
+    deviceId: variantPc, accountId, level: "1", intent: {}, status: "CLOSED",
+    createdAt: new Date("2026-10-10T14:00:00Z"), updatedAt: new Date("2026-10-10T14:01:00Z"),
+    fills: [0, 1].map(entry => ({ ticket: 9001 + entry, order: 9000, position_id: 9000,
+      entry, price: 100 + entry, volume: .1, profit: entry ? 12 : 0, commission: -1, swap: 0, fee: 0,
+      time: Date.parse(`2026-10-10T17:0${entry}:00Z`) / 1000 })) });
+  await startBertoDemo(owner, BERTO_VARIANT_2_ID);
+  const restarted = GetBertoVariantsResponse.parse(await getBertoVariants(owner));
+  const historical = restarted.variants[0]!.history!;
+  assert.equal(historical.periods.length, 2, "A new activation must not erase the former activation.");
+  const firstPeriod = historical.periods.find(p => p.id === firstStart.toISOString())!;
+  assert.equal(firstPeriod.initialCapital, 10000);
+  assert.equal(firstPeriod.endedAt, firstEnd);
+  assert.equal(firstPeriod.metrics.netProfit, 10);
+  assert.equal(firstPeriod.settingsHash, "historical-proof");
+  assert.equal(historical.totals.find(t => t.currency === "USD")!.metrics.netProfit, 10);
+  assert.equal(restarted.variants[0]!.metrics.closedTrades, 0, "Current activation and lifetime history must remain distinct.");
+  assert.equal(restarted.liveEnabled, false);
+  assert.deepEqual((await db.select().from(runs).where(scoped(BERTO_MAIN_ID)))[0], mainBefore);
   console.log("BERTO variant PostgreSQL checks passed");
 } finally {
   mock.restoreAll();

@@ -7,7 +7,8 @@ export function bertoVariantMetrics(report: BertoDemoStatus, initialCapital: unk
   const activated = report.activatedAt ? Date.parse(report.activatedAt) : Infinity;
   const trades = report.orders.filter(o => o.status === "CLOSED" && o.netProfit !== null &&
     Date.parse(o.createdAt) >= activated).sort((a, b) =>
-    Date.parse(a.fills.at(-1)?.at ?? a.updatedAt) - Date.parse(b.fills.at(-1)?.at ?? b.updatedAt));
+    Math.max(...a.fills.map(f => Date.parse(f.at)), Date.parse(a.createdAt)) -
+    Math.max(...b.fills.map(f => Date.parse(f.at)), Date.parse(b.createdAt)));
   const empty: BertoVariantMetrics = { closedTrades: trades.length, initialCapital: capital,
     finalCapital: null, netProfit: null, netReturnPct: null, maxDrawdownPct: null,
     maxConsecutiveLosses: null, profitFactor: null, totalCosts: null, from: null, to: null };
@@ -29,5 +30,6 @@ export function bertoVariantMetrics(report: BertoDemoStatus, initialCapital: unk
     maxDrawdownPct: capital === null ? null : drawdown, maxConsecutiveLosses: maxLossStreak,
     profitFactor: losses > 0 ? gains / losses : null, totalCosts: costs,
     from: trades[0]!.fills.find(f => f.entry === 0)?.at ?? trades[0]!.createdAt,
-    to: trades.at(-1)!.fills.at(-1)?.at ?? trades.at(-1)!.updatedAt };
+    to: new Date(Math.max(...trades.at(-1)!.fills.map(f => Date.parse(f.at)),
+      Date.parse(trades.at(-1)!.createdAt))).toISOString() };
 }

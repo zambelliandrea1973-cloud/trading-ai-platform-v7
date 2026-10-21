@@ -889,6 +889,8 @@ export const GetBertoVariantsResponse = zod.object({
   "coverageVerified": zod.boolean(),
   "balanceAdjustment": zod.number().nullable(),
   "capitalChange": zod.number().nullable(),
+  "nativeOrderIds": zod.array(zod.string()).optional(),
+  "nativeDealTickets": zod.array(zod.string()).optional(),
   "issues": zod.array(zod.string()),
   "metrics": zod.object({
   "closedTrades": zod.number(),
@@ -907,6 +909,8 @@ export const GetBertoVariantsResponse = zod.object({
   "totals": zod.array(zod.object({
   "currency": zod.string().nullable(),
   "periodCount": zod.number(),
+  "referenceCapital": zod.number().nullable(),
+  "capitalFromClosedTrades": zod.number().nullable(),
   "metrics": zod.object({
   "closedTrades": zod.number(),
   "initialCapital": zod.number().nullable(),
@@ -1067,6 +1071,8 @@ export const GetBertoVariantsResponse = zod.object({
   "coverageVerified": zod.boolean(),
   "balanceAdjustment": zod.number().nullable(),
   "capitalChange": zod.number().nullable(),
+  "nativeOrderIds": zod.array(zod.string()).optional(),
+  "nativeDealTickets": zod.array(zod.string()).optional(),
   "issues": zod.array(zod.string()),
   "metrics": zod.object({
   "closedTrades": zod.number(),
@@ -1085,6 +1091,8 @@ export const GetBertoVariantsResponse = zod.object({
   "totals": zod.array(zod.object({
   "currency": zod.string().nullable(),
   "periodCount": zod.number(),
+  "referenceCapital": zod.number().nullable(),
+  "capitalFromClosedTrades": zod.number().nullable(),
   "metrics": zod.object({
   "closedTrades": zod.number(),
   "initialCapital": zod.number().nullable(),
@@ -1606,6 +1614,8 @@ export const ControlBertoVariantResponse = zod.object({
   "coverageVerified": zod.boolean(),
   "balanceAdjustment": zod.number().nullable(),
   "capitalChange": zod.number().nullable(),
+  "nativeOrderIds": zod.array(zod.string()).optional(),
+  "nativeDealTickets": zod.array(zod.string()).optional(),
   "issues": zod.array(zod.string()),
   "metrics": zod.object({
   "closedTrades": zod.number(),
@@ -1624,6 +1634,8 @@ export const ControlBertoVariantResponse = zod.object({
   "totals": zod.array(zod.object({
   "currency": zod.string().nullable(),
   "periodCount": zod.number(),
+  "referenceCapital": zod.number().nullable(),
+  "capitalFromClosedTrades": zod.number().nullable(),
   "metrics": zod.object({
   "closedTrades": zod.number(),
   "initialCapital": zod.number().nullable(),
@@ -1784,6 +1796,8 @@ export const ControlBertoVariantResponse = zod.object({
   "coverageVerified": zod.boolean(),
   "balanceAdjustment": zod.number().nullable(),
   "capitalChange": zod.number().nullable(),
+  "nativeOrderIds": zod.array(zod.string()).optional(),
+  "nativeDealTickets": zod.array(zod.string()).optional(),
   "issues": zod.array(zod.string()),
   "metrics": zod.object({
   "closedTrades": zod.number(),
@@ -1802,6 +1816,8 @@ export const ControlBertoVariantResponse = zod.object({
   "totals": zod.array(zod.object({
   "currency": zod.string().nullable(),
   "periodCount": zod.number(),
+  "referenceCapital": zod.number().nullable(),
+  "capitalFromClosedTrades": zod.number().nullable(),
   "metrics": zod.object({
   "closedTrades": zod.number(),
   "initialCapital": zod.number().nullable(),

@@ -252,6 +252,8 @@ export interface BertoComparisonPeriod {
   balanceAdjustment: number | null;
   /** @nullable */
   capitalChange: number | null;
+  nativeOrderIds?: string[];
+  nativeDealTickets?: string[];
   issues: string[];
   metrics: BertoVariantMetrics;
 }
@@ -260,6 +262,10 @@ export interface BertoComparisonTotal {
   /** @nullable */
   currency: string | null;
   periodCount: number;
+  /** @nullable */
+  referenceCapital: number | null;
+  /** @nullable */
+  capitalFromClosedTrades: number | null;
   metrics: BertoVariantMetrics;
   /** @nullable */
   worstPeriodDrawdownPct: number | null;

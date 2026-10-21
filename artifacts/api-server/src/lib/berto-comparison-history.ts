@@ -32,7 +32,8 @@ export function currentComparisonPeriod(run: {
     endedAt: validTime(b.periodEndedAt) ? b.periodEndedAt : validTime(b.comparisonObservedAt) ? b.comparisonObservedAt : null,
     currency: b.currency ?? null, initialCapital: numeric(b.initialBalance) && b.initialBalance > 0 ? b.initialBalance : null,
     riskPercent: numeric(b.riskPercent) ? b.riskPercent : null, settingsHash: b.settingsHash ?? null,
-    coverageVerified: b.periodStartedVerified === true && validTime(b.comparisonObservedAt),
+    coverageVerified: b.periodStartedVerified === true && validTime(b.comparisonObservedAt) &&
+      (run.enabled || validTime(b.periodEndedAt)),
     finalBalance: numeric(b.comparisonBalance) ? b.comparisonBalance : null };
 }
 /** Called inside the start transaction, before replacing the current book. Never archives a mere READY_DEMO binding. */
@@ -49,6 +50,14 @@ function metrics(report: BertoDemoStatus, orders: Order[], capital: number | nul
 }
 export function buildComparisonHistory(report: BertoDemoStatus, periods: ComparisonPeriod[],
   orders: (Order & { accountId: string })[]): BertoVariantHistory {
+  const ticketOwners = new Map<string, Set<string>>();
+  for (const o of orders) for (const fill of o.fills) {
+    const key = `${o.accountId}:${fill.ticket}`;
+    const owners = ticketOwners.get(key) ?? new Set<string>();
+    owners.add(o.id); ticketOwners.set(key, owners);
+  }
+  const duplicated = new Set([...ticketOwners.values()].filter(ids => ids.size > 1).flatMap(ids => [...ids]));
+  const qualified = orders.filter(o => !duplicated.has(o.id));
   const ordered = [...new Map(periods.map(p => [p.id, p])).values()]
     .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
   const owner = (o: typeof orders[number]) => {
@@ -61,7 +70,7 @@ export function buildComparisonHistory(report: BertoDemoStatus, periods: Compari
   const result: BertoComparisonPeriod[] = ordered.map((p, index) => {
     const selected = orders.filter(o => o.accountId === p.accountId && owner(o)?.id === p.id);
     selected.forEach(o => assigned.add(o.id));
-    const m = metrics(report, selected, p.initialCapital);
+    const m = metrics(report, selected.filter(o => !duplicated.has(o.id)), p.initialCapital);
     const incomplete = selected.some(o => !["REJECTED", "CANCELLED", "EXPIRED"].includes(o.status) &&
       (!completeNativeOrder(o) || !p.endedAt || exit(o) > Date.parse(p.endedAt)));
     const adjustment = p.initialCapital !== null && p.finalBalance !== null && !incomplete
@@ -71,13 +80,17 @@ export function buildComparisonHistory(report: BertoDemoStatus, periods: Compari
     if (p.initialCapital === null) issues.push("CAPITAL_UNKNOWN");
     if (!p.currency) issues.push("CURRENCY_UNKNOWN");
     if (incomplete) issues.push("INCOMPLETE_FILLS");
+    if (selected.some(o => duplicated.has(o.id))) issues.push("DUPLICATE_FILLS");
     if (adjustment !== null && Math.abs(adjustment) > .01) issues.push("BALANCE_ADJUSTMENT");
     const previous = ordered[index - 1];
-    const capitalChange = previous?.accountId === p.accountId && previous.currency === p.currency &&
+    const capitalChange = previous?.coverageVerified && previous.endedAt &&
+      previous.accountId === p.accountId && previous.currency === p.currency &&
       previous.finalBalance !== null && p.initialCapital !== null
       ? Number((p.initialCapital - previous.finalBalance).toFixed(8)) : null;
     if (capitalChange !== null && Math.abs(capitalChange) > .01) issues.push("CAPITAL_CHANGE");
-    return { ...p, balanceAdjustment: adjustment, capitalChange, issues, metrics: m };
+    return { ...p, balanceAdjustment: adjustment, capitalChange, issues, metrics: m,
+      nativeOrderIds: selected.map(o => o.id),
+      nativeDealTickets: [...new Set(selected.flatMap(o => o.fills.map(f => f.ticket)))] };
   });
   // Old orders remain verifiable evidence, not invented activation dates or reconstructed deposits.
   for (const accountId of new Set(orders.filter(o => !assigned.has(o.id)).map(o => o.accountId))) {
@@ -87,18 +100,27 @@ export function buildComparisonHistory(report: BertoDemoStatus, periods: Compari
     result.push({ id: `legacy:${accountId}`, accountId, startedAt: dates[0]!, endedAt: null, currency: null,
       initialCapital: null, riskPercent: null, settingsHash: null, coverageVerified: false, balanceAdjustment: null, capitalChange: null,
       issues: ["LEGACY_UNKNOWN", "CAPITAL_UNKNOWN", "CURRENCY_UNKNOWN", "COVERAGE_UNKNOWN", "CASH_FLOWS_UNVERIFIED"],
-      metrics: metrics(report, legacy, null) });
+      metrics: metrics(report, legacy.filter(o => !duplicated.has(o.id)), null),
+      nativeOrderIds: legacy.map(o => o.id), nativeDealTickets: [...new Set(legacy.flatMap(o => o.fills.map(f => f.ticket)))] });
   }
   result.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
-  const totals = [...new Set(result.map(p => p.currency))].map(currency => {
+  // Unknown denominations must never be added together as though they were one currency.
+  const totals = [...new Set(result.map(p => p.currency).filter((c): c is string => !!c))].map(currency => {
     const group = result.filter(p => p.currency === currency);
     const ids = new Set(group.map(p => p.id));
-    const native = orders.filter(o => {
+    const native = qualified.filter(o => {
       const p = owner(o)?.accountId === o.accountId ? owner(o) : undefined;
       return ids.has(p?.id ?? `legacy:${o.accountId}`);
     });
     const draws = group.map(p => p.metrics.maxDrawdownPct).filter(numeric);
-    return { currency, periodCount: group.length, metrics: metrics(report, native, null),
+    const totalMetrics = metrics(report, native, null);
+    const referenceCapital = new Set(group.map(p => p.accountId)).size === 1
+      ? group[0]?.initialCapital ?? null : null;
+    const unknownClosedResult = group.some(p => p.issues.includes("DUPLICATE_FILLS")) || orders.some(o =>
+      o.status === "CLOSED" && !completeNativeOrder(o) && group.some(p => owner(o)?.id === p.id && o.accountId === p.accountId));
+    return { currency, periodCount: group.length, metrics: totalMetrics, referenceCapital,
+      capitalFromClosedTrades: referenceCapital !== null && !unknownClosedResult
+        ? referenceCapital + (totalMetrics.netProfit ?? 0) : null,
       worstPeriodDrawdownPct: draws.length ? Math.max(...draws) : null };
   });
   return { periods: result, totals };
@@ -110,7 +132,7 @@ export function commonComparison(strategyId: string, a: BertoVariantHistory, b: 
   reportA: BertoDemoStatus, reportB: BertoDemoStatus,
   ordersA: (Order & { accountId: string })[], ordersB: (Order & { accountId: string })[]): BertoCommonComparison {
   const eligible = (p: BertoComparisonPeriod) => p.coverageVerified && p.endedAt && p.currency && p.initialCapital !== null &&
-    !p.issues.some(i => ["BALANCE_ADJUSTMENT", "INCOMPLETE_FILLS", "LEGACY_UNKNOWN"].includes(i));
+    !p.issues.some(i => ["BALANCE_ADJUSTMENT", "INCOMPLETE_FILLS", "DUPLICATE_FILLS", "LEGACY_UNKNOWN"].includes(i));
   const days: BertoCommonComparison["days"] = [];
   let sameAccount = false, currencyMismatch = false;
   for (const pa of a.periods.filter(eligible)) for (const pb of b.periods.filter(eligible)) {

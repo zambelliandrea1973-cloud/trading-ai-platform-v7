@@ -26,6 +26,8 @@ export interface BertoComparisonPeriod {
   balanceAdjustment: number | null;
   /** @nullable */
   capitalChange: number | null;
+  nativeOrderIds?: string[];
+  nativeDealTickets?: string[];
   issues: string[];
   metrics: BertoVariantMetrics;
 }

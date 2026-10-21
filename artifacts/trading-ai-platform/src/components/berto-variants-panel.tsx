@@ -9,6 +9,7 @@ import type { BertoVariantInfo, BertoVariantsStatus, controlBertoVariant } from 
 import { Badge, Notice, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
+import { BertoHistoryComparison } from "@/components/berto-history-comparison";
 
 type VariantId = Parameters<typeof controlBertoVariant>[0];
 const DEFAULT_ID: VariantId = "BERTO_VARIANT_2";
@@ -191,6 +192,7 @@ export function BertoVariantsPanel() {
             </div>
             <p className="mt-2 text-[11px] text-muted-foreground" data-testid="text-variant-period-note">{t("bvp2.periodNote")} {c.noVerdict} ({t(`bvp.verdict.${s.verdict}`)}) · {s.minimumClosedTradesForReview} {c.minTrades}.</p>
           </div>
+        <BertoHistoryComparison status={s} />
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-4">
             {!v && <Notice tone="amber"><span>{t("bvp2.noVariant")}</span></Notice>}
