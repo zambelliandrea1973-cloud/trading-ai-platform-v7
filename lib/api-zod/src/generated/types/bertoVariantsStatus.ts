@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BertoCommonComparison } from './bertoCommonComparison';
 import type { BertoVariantDevice } from './bertoVariantDevice';
 import type { BertoVariantInfo } from './bertoVariantInfo';
 import type { BertoVariantsStatusExecutionMode } from './bertoVariantsStatusExecutionMode';
@@ -14,6 +15,7 @@ export interface BertoVariantsStatus {
   liveEnabled: false;
   executionMode: BertoVariantsStatusExecutionMode;
   main: BertoVariantInfo;
+  commonComparisons?: BertoCommonComparison[];
   variants: BertoVariantInfo[];
   devices: BertoVariantDevice[];
   verdict: BertoVariantsStatusVerdict;

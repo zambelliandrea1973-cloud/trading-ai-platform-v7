@@ -12,6 +12,7 @@ import { BERTO_QUOTE_RETRY_SECONDS, BertoStaleQuoteError, createBertoQuoteRecove
 import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
 import { BertoExpectedWait, cycleStatePatch } from "./berto-demo-review";
+import { archiveComparisonPeriods, type ComparisonBook } from "./berto-comparison-history";
 import { getBertoSettings } from "./bertoSettingsStore";
 import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
 import { resolveNyseSessions } from "./nyseCalendar";
@@ -36,7 +37,7 @@ export type NativeBertoState = {
   contract: { minimumLot: number; maximumLot: number; lotStep: number; pointValuePerLot: number };
    orders: NativeItem[]; positions: NativeItem[]; deals: NativeItem[]; historyOrders: NativeItem[];
 };
-type Book = { date?: string; plan?: BertoDailyPlan; levels?: BertoLevelState[]; lastCandle?: string;
+type Book = ComparisonBook & { date?: string; plan?: BertoDailyPlan; levels?: BertoLevelState[]; lastCandle?: string;
   phase?: string; message?: string; settingsHash?: string; initialBalance?: number; currency?: string };
 type Run = typeof runs.$inferSelect;
 const nyDate = (at: Date) => new Intl.DateTimeFormat("en-CA", {
@@ -147,13 +148,15 @@ export async function startBertoDemo(userId: string, strategyId: BertoProfileId 
     !["PAUSED", "READY_DEMO"].includes((r.state as Book).phase ?? "")))) {
     throw new Error("Il bridge di questo PC è già usato da un'altra strategia. Per operare insieme serve un'associazione separata.");
   }
+  const activatedAt = new Date();
+  const nextState = { phase: "WAIT_DATA", message: "DEMO autorizzato; attendo dati e setup verificati.",
+    settingsHash: digest({ rules: BERTO_RULES, settings }), initialBalance: account.balance, currency: account.currency,
+    riskPercent: settings.riskPercent, periodStartedVerified: true,
+    comparisonPeriods: archiveComparisonPeriods(existing) };
   await tx.insert(runs).values({ userId, strategyId, deviceId: device.deviceId, accountId,
-    enabled: true, activatedAt: new Date(), state: { phase: "WAIT_DATA", message: "DEMO autorizzato; attendo dati e setup verificati.",
-       settingsHash: digest({ rules: BERTO_RULES, settings }), initialBalance: account.balance, currency: account.currency } })
+    enabled: true, activatedAt, state: nextState })
     .onConflictDoUpdate({ target: [runs.userId, runs.strategyId], set: { enabled: true, deviceId: device.deviceId,
-      accountId, activatedAt: new Date(),
-       state: { phase: "WAIT_DATA", settingsHash: digest({ rules: BERTO_RULES, settings }),
-         initialBalance: account.balance, currency: account.currency }, error: null } });
+      accountId, activatedAt, state: nextState, error: null } });
   });
 }
 
@@ -385,6 +388,8 @@ export async function runBertoCycle(run: Run, lease: string) {
       book = { ...book, phase: "MONITORING", message: "Dati verificati; monitoraggio BERTO DEMO. Gli ordini sono riportati solo con evidenza broker." };
     }
   }
+  book = { ...book, comparisonBalance: native.balance, comparisonObservedAt: native.observedAt,
+    ...(book.phase === "PAUSED" ? { periodEndedAt: native.observedAt } : {}) };
   await db.update(runs).set({ state: sql`${runs.state} || ${JSON.stringify(cycleStatePatch(book))}::jsonb`,
     error: null, lastCycleAt: new Date(), leaseUntil: null, leaseOwner: null })
     .where(and(eq(runs.userId, run.userId), eq(runs.strategyId, profile.id), eq(runs.leaseOwner, lease)));

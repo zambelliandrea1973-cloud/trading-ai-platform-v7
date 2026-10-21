@@ -718,6 +718,7 @@ components:
         settingsLocked: { type: boolean }
         report: { $ref: "#/components/schemas/BertoDemoStatus" }
         metrics: { $ref: "#/components/schemas/BertoVariantMetrics" }
+        history: { $ref: "#/components/schemas/BertoVariantHistory" }
         deviceId: { type: [string, "null"] }
         displayName: { type: [string, "null"] }
         accountId: { type: [string, "null"] }
@@ -837,6 +838,51 @@ components:
         deviceId: { type: string }
         displayName: { type: string }
         online: { type: boolean }
+    BertoComparisonPeriod:
+      type: object
+      required: [id, accountId, startedAt, endedAt, currency, initialCapital, riskPercent, settingsHash, coverageVerified, balanceAdjustment, capitalChange, issues, metrics]
+      properties:
+        id: { type: string }
+        accountId: { type: string }
+        startedAt: { type: string }
+        endedAt: { type: [string, "null"] }
+        currency: { type: [string, "null"] }
+        initialCapital: { type: [number, "null"] }
+        riskPercent: { type: [number, "null"] }
+        settingsHash: { type: [string, "null"] }
+        coverageVerified: { type: boolean }
+        balanceAdjustment: { type: [number, "null"] }
+        capitalChange: { type: [number, "null"] }
+        issues: { type: array, items: { type: string } }
+        metrics: { $ref: "#/components/schemas/BertoVariantMetrics" }
+    BertoComparisonTotal:
+      type: object
+      required: [currency, periodCount, metrics, worstPeriodDrawdownPct]
+      properties:
+        currency: { type: [string, "null"] }
+        periodCount: { type: number }
+        metrics: { $ref: "#/components/schemas/BertoVariantMetrics" }
+        worstPeriodDrawdownPct: { type: [number, "null"] }
+    BertoVariantHistory:
+      type: object
+      required: [periods, totals]
+      properties:
+        periods: { type: array, items: { $ref: "#/components/schemas/BertoComparisonPeriod" } }
+        totals: { type: array, items: { $ref: "#/components/schemas/BertoComparisonTotal" } }
+    BertoCommonDay:
+      type: object
+      required: [date, main, variant]
+      properties:
+        date: { type: string }
+        main: { $ref: "#/components/schemas/BertoVariantMetrics" }
+        variant: { $ref: "#/components/schemas/BertoVariantMetrics" }
+    BertoCommonComparison:
+      type: object
+      required: [strategyId, state, days]
+      properties:
+        strategyId: { type: string }
+        state: { type: string, enum: [COMMON_DAYS_WITH_LIMITS, NO_COMMON_DAYS, CURRENCY_MISMATCH, SAME_ACCOUNT] }
+        days: { type: array, items: { $ref: "#/components/schemas/BertoCommonDay" } }
     BertoVariantsStatus:
       type: object
       required: [liveEnabled, executionMode, main, variants, devices, verdict, minimumClosedTradesForReview]
@@ -844,6 +890,7 @@ components:
         liveEnabled: { type: boolean, enum: [false] }
         executionMode: { type: string, enum: [AXI_DEMO] }
         main: { $ref: "#/components/schemas/BertoVariantInfo" }
+        commonComparisons: { type: array, items: { $ref: "#/components/schemas/BertoCommonComparison" } }
         variants:
           type: array
           items: { $ref: "#/components/schemas/BertoVariantInfo" }

@@ -5,7 +5,8 @@ import { BERTO_RULES } from "./bertoGoldenSetup";
 import { BERTO_MAIN_ID, allVariantIds, bertoProfile, bertoProfileSettings, bertoStatePath,
   type BertoProfileId } from "./berto-profiles";
 import { getBertoSettings } from "./bertoSettingsStore";
-import { getBertoDemoReport } from "./berto-demo-report";
+import { getBertoDemoReport, projectNativeOrder } from "./berto-demo-report";
+import { buildComparisonHistory, commonComparison, currentComparisonPeriod, type ComparisonBook } from "./berto-comparison-history";
 import { bertoVariantMetrics } from "./berto-variant-metrics";
 import { digest, validateNativeBertoState } from "./berto-demo-runtime";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
@@ -14,9 +15,10 @@ import { createDeviceAdapter } from "./broker/execution-device";
 import { requireFlatNativeState, requireOnlineDemoDevice, requirePausedExecution } from "./broker/execution-device-policy";
 
 export async function getBertoVariants(userId: string): Promise<BertoVariantsStatus> {
-  const [storedRuns, devices, mainSettings] = await Promise.all([
+  const [storedRuns, devices, mainSettings, storedOrders] = await Promise.all([
     db.select().from(runs).where(eq(runs.userId, userId)),
     mt5OutboundStore.listDevices(userId), getBertoSettings(userId),
+    db.select().from(orders).where(eq(orders.userId, userId)),
   ]);
   const info = async (strategyId: BertoProfileId): Promise<BertoVariantInfo> => {
     const profile = bertoProfile(strategyId), run = storedRuns.find(r => r.strategyId === strategyId);
@@ -29,10 +31,17 @@ export async function getBertoVariants(userId: string): Promise<BertoVariantsSta
       deviceId: run?.deviceId ?? null,
       displayName: devices.find(d => d.deviceId === run?.deviceId)?.displayName ?? null,
       accountId: run?.accountId ?? null, connectionVerifiedAt: state?.connectionVerifiedAt ?? null,
+      history: buildComparisonHistory(report, run ? [
+        ...((run.state as ComparisonBook).comparisonPeriods ?? []), currentComparisonPeriod(run),
+      ] : [], storedOrders.filter(o => o.strategyId === strategyId).map(projectNativeOrder)),
     };
   };
   const [main, ...variants] = await Promise.all([info(BERTO_MAIN_ID), ...allVariantIds.map(info)]);
   return { liveEnabled: false, executionMode: "AXI_DEMO", main: main!, variants,
+    commonComparisons: variants.map(v => commonComparison(v.strategyId, main!.history!, v.history!,
+      main!.report, v.report,
+      storedOrders.filter(o => o.strategyId === BERTO_MAIN_ID).map(projectNativeOrder),
+      storedOrders.filter(o => o.strategyId === v.strategyId).map(projectNativeOrder))),
     devices: devices.filter(d => d.status === "paired").map(d => ({
       deviceId: d.deviceId, displayName: d.displayName || "PC senza nome",
       online: !!d.lastSeenAt && Date.now() - d.lastSeenAt.getTime() <= 30_000 &&

@@ -233,6 +233,43 @@ export interface BertoDemoStatus {
   sessionReview?: BertoDemoReview;
 }
 
+export interface BertoComparisonPeriod {
+  id: string;
+  accountId: string;
+  startedAt: string;
+  /** @nullable */
+  endedAt: string | null;
+  /** @nullable */
+  currency: string | null;
+  /** @nullable */
+  initialCapital: number | null;
+  /** @nullable */
+  riskPercent: number | null;
+  /** @nullable */
+  settingsHash: string | null;
+  coverageVerified: boolean;
+  /** @nullable */
+  balanceAdjustment: number | null;
+  /** @nullable */
+  capitalChange: number | null;
+  issues: string[];
+  metrics: BertoVariantMetrics;
+}
+
+export interface BertoComparisonTotal {
+  /** @nullable */
+  currency: string | null;
+  periodCount: number;
+  metrics: BertoVariantMetrics;
+  /** @nullable */
+  worstPeriodDrawdownPct: number | null;
+}
+
+export interface BertoVariantHistory {
+  periods: BertoComparisonPeriod[];
+  totals: BertoComparisonTotal[];
+}
+
 export interface BertoVariantInfo {
   strategyId: BertoVariantInfoStrategyId;
   methodNumber?: number;
@@ -248,6 +285,7 @@ export interface BertoVariantInfo {
   settingsLocked: boolean;
   report: BertoDemoStatus;
   metrics: BertoVariantMetrics;
+  history?: BertoVariantHistory;
   /** @nullable */
   deviceId: string | null;
   /** @nullable */
@@ -418,6 +456,28 @@ export interface BertoVariantDevice {
   online: boolean;
 }
 
+export interface BertoCommonDay {
+  date: string;
+  main: BertoVariantMetrics;
+  variant: BertoVariantMetrics;
+}
+
+export type BertoCommonComparisonState = typeof BertoCommonComparisonState[keyof typeof BertoCommonComparisonState];
+
+
+export const BertoCommonComparisonState = {
+  COMMON_DAYS_WITH_LIMITS: 'COMMON_DAYS_WITH_LIMITS',
+  NO_COMMON_DAYS: 'NO_COMMON_DAYS',
+  CURRENCY_MISMATCH: 'CURRENCY_MISMATCH',
+  SAME_ACCOUNT: 'SAME_ACCOUNT',
+} as const;
+
+export interface BertoCommonComparison {
+  strategyId: string;
+  state: BertoCommonComparisonState;
+  days: BertoCommonDay[];
+}
+
 export type BertoVariantsStatusExecutionMode = typeof BertoVariantsStatusExecutionMode[keyof typeof BertoVariantsStatusExecutionMode];
 
 
@@ -437,6 +497,7 @@ export interface BertoVariantsStatus {
   liveEnabled: false;
   executionMode: BertoVariantsStatusExecutionMode;
   main: BertoVariantInfo;
+  commonComparisons?: BertoCommonComparison[];
   variants: BertoVariantInfo[];
   devices: BertoVariantDevice[];
   verdict: BertoVariantsStatusVerdict;

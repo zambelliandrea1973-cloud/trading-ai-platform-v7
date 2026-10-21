@@ -876,11 +876,91 @@ export const GetBertoVariantsResponse = zod.object({
   "from": zod.string().nullable(),
   "to": zod.string().nullable()
 }),
+  "history": zod.object({
+  "periods": zod.array(zod.object({
+  "id": zod.string(),
+  "accountId": zod.string(),
+  "startedAt": zod.string(),
+  "endedAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "initialCapital": zod.number().nullable(),
+  "riskPercent": zod.number().nullable(),
+  "settingsHash": zod.string().nullable(),
+  "coverageVerified": zod.boolean(),
+  "balanceAdjustment": zod.number().nullable(),
+  "capitalChange": zod.number().nullable(),
+  "issues": zod.array(zod.string()),
+  "metrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+})
+})),
+  "totals": zod.array(zod.object({
+  "currency": zod.string().nullable(),
+  "periodCount": zod.number(),
+  "metrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+}),
+  "worstPeriodDrawdownPct": zod.number().nullable()
+}))
+}).optional(),
   "deviceId": zod.string().nullable(),
   "displayName": zod.string().nullable(),
   "accountId": zod.string().nullable(),
   "connectionVerifiedAt": zod.string().nullable()
 }),
+  "commonComparisons": zod.array(zod.object({
+  "strategyId": zod.string(),
+  "state": zod.enum(['COMMON_DAYS_WITH_LIMITS', 'NO_COMMON_DAYS', 'CURRENCY_MISMATCH', 'SAME_ACCOUNT']),
+  "days": zod.array(zod.object({
+  "date": zod.string(),
+  "main": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+}),
+  "variant": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+})
+}))
+})).optional(),
   "variants": zod.array(zod.object({
   "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
   "methodNumber": zod.number().optional(),
@@ -974,6 +1054,53 @@ export const GetBertoVariantsResponse = zod.object({
   "from": zod.string().nullable(),
   "to": zod.string().nullable()
 }),
+  "history": zod.object({
+  "periods": zod.array(zod.object({
+  "id": zod.string(),
+  "accountId": zod.string(),
+  "startedAt": zod.string(),
+  "endedAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "initialCapital": zod.number().nullable(),
+  "riskPercent": zod.number().nullable(),
+  "settingsHash": zod.string().nullable(),
+  "coverageVerified": zod.boolean(),
+  "balanceAdjustment": zod.number().nullable(),
+  "capitalChange": zod.number().nullable(),
+  "issues": zod.array(zod.string()),
+  "metrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+})
+})),
+  "totals": zod.array(zod.object({
+  "currency": zod.string().nullable(),
+  "periodCount": zod.number(),
+  "metrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+}),
+  "worstPeriodDrawdownPct": zod.number().nullable()
+}))
+}).optional(),
   "deviceId": zod.string().nullable(),
   "displayName": zod.string().nullable(),
   "accountId": zod.string().nullable(),
@@ -1466,11 +1593,91 @@ export const ControlBertoVariantResponse = zod.object({
   "from": zod.string().nullable(),
   "to": zod.string().nullable()
 }),
+  "history": zod.object({
+  "periods": zod.array(zod.object({
+  "id": zod.string(),
+  "accountId": zod.string(),
+  "startedAt": zod.string(),
+  "endedAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "initialCapital": zod.number().nullable(),
+  "riskPercent": zod.number().nullable(),
+  "settingsHash": zod.string().nullable(),
+  "coverageVerified": zod.boolean(),
+  "balanceAdjustment": zod.number().nullable(),
+  "capitalChange": zod.number().nullable(),
+  "issues": zod.array(zod.string()),
+  "metrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+})
+})),
+  "totals": zod.array(zod.object({
+  "currency": zod.string().nullable(),
+  "periodCount": zod.number(),
+  "metrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+}),
+  "worstPeriodDrawdownPct": zod.number().nullable()
+}))
+}).optional(),
   "deviceId": zod.string().nullable(),
   "displayName": zod.string().nullable(),
   "accountId": zod.string().nullable(),
   "connectionVerifiedAt": zod.string().nullable()
 }),
+  "commonComparisons": zod.array(zod.object({
+  "strategyId": zod.string(),
+  "state": zod.enum(['COMMON_DAYS_WITH_LIMITS', 'NO_COMMON_DAYS', 'CURRENCY_MISMATCH', 'SAME_ACCOUNT']),
+  "days": zod.array(zod.object({
+  "date": zod.string(),
+  "main": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+}),
+  "variant": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+})
+}))
+})).optional(),
   "variants": zod.array(zod.object({
   "strategyId": zod.enum(['BERTO_GOLDEN_SETUP', 'BERTO_VARIANT_2']),
   "methodNumber": zod.number().optional(),
@@ -1564,6 +1771,53 @@ export const ControlBertoVariantResponse = zod.object({
   "from": zod.string().nullable(),
   "to": zod.string().nullable()
 }),
+  "history": zod.object({
+  "periods": zod.array(zod.object({
+  "id": zod.string(),
+  "accountId": zod.string(),
+  "startedAt": zod.string(),
+  "endedAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "initialCapital": zod.number().nullable(),
+  "riskPercent": zod.number().nullable(),
+  "settingsHash": zod.string().nullable(),
+  "coverageVerified": zod.boolean(),
+  "balanceAdjustment": zod.number().nullable(),
+  "capitalChange": zod.number().nullable(),
+  "issues": zod.array(zod.string()),
+  "metrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+})
+})),
+  "totals": zod.array(zod.object({
+  "currency": zod.string().nullable(),
+  "periodCount": zod.number(),
+  "metrics": zod.object({
+  "closedTrades": zod.number(),
+  "initialCapital": zod.number().nullable(),
+  "finalCapital": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "netReturnPct": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "maxConsecutiveLosses": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "totalCosts": zod.number().nullable(),
+  "from": zod.string().nullable(),
+  "to": zod.string().nullable()
+}),
+  "worstPeriodDrawdownPct": zod.number().nullable()
+}))
+}).optional(),
   "deviceId": zod.string().nullable(),
   "displayName": zod.string().nullable(),
   "accountId": zod.string().nullable(),

@@ -33,6 +33,13 @@ export function hasCompleteClosureEvidence(fills: BertoDemoFill[]): boolean {
   return entries > 0 && Math.abs(entries - exits) < 1e-8;
 }
 
+export function projectNativeOrder(row: typeof bertoDemoOrdersTable.$inferSelect) {
+  const fills = (row.fills as Record<string, unknown>[]).map(projectNativeFill);
+  return { id: row.id, accountId: row.accountId, status: row.status, level: row.level, brokerOrderId: row.brokerOrderId,
+    positionId: row.positionId, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+    error: row.error, fills, netProfit: row.status === "CLOSED" && hasCompleteClosureEvidence(fills) ? nativeNetProfit(fills) : null };
+}
+
 export async function getBertoDemoReport(userId: string, strategyId: BertoProfileId = BERTO_MAIN_ID): Promise<BertoDemoStatus> {
   const [run] = await db.select().from(bertoDemoRunsTable).where(and(eq(bertoDemoRunsTable.userId, userId),
     eq(bertoDemoRunsTable.strategyId, strategyId)));
@@ -42,15 +49,7 @@ export async function getBertoDemoReport(userId: string, strategyId: BertoProfil
     .orderBy(desc(bertoDemoOrdersTable.createdAt));
   const book = (run?.state ?? {}) as { phase?: string; message?: string; currency?: string; sessionReview?: unknown };
   const review = ReviewBertoDemoSessionResponse.safeParse(book.sessionReview);
-  const orders = rows.map(row => {
-    const fills = (row.fills as Record<string, unknown>[]).map(projectNativeFill);
-    return {
-      id: row.id, status: row.status, level: row.level, brokerOrderId: row.brokerOrderId,
-      positionId: row.positionId, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
-      error: row.error, fills,
-      netProfit: row.status === "CLOSED" && hasCompleteClosureEvidence(fills) ? nativeNetProfit(fills) : null,
-    };
-  });
+  const orders = rows.map(projectNativeOrder);
   const closed = orders.filter(order => order.status === "CLOSED" && order.netProfit !== null);
   return {
     enabled: run?.enabled ?? false, liveEnabled: false, phase: book.phase ?? "NOT_STARTED",

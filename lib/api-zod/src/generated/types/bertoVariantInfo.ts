@@ -7,6 +7,7 @@
  */
 import type { BertoDemoStatus } from './bertoDemoStatus';
 import type { BertoSettingsInput } from './bertoSettingsInput';
+import type { BertoVariantHistory } from './bertoVariantHistory';
 import type { BertoVariantInfoRiskBasis } from './bertoVariantInfoRiskBasis';
 import type { BertoVariantInfoStrategyId } from './bertoVariantInfoStrategyId';
 import type { BertoVariantMetrics } from './bertoVariantMetrics';
@@ -26,6 +27,7 @@ export interface BertoVariantInfo {
   settingsLocked: boolean;
   report: BertoDemoStatus;
   metrics: BertoVariantMetrics;
+  history?: BertoVariantHistory;
   /** @nullable */
   deviceId: string | null;
   /** @nullable */
