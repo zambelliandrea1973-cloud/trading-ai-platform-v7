@@ -735,6 +735,10 @@ export function StrategyComparisonPage() {
       )}
       {demoStatusError && <div className="my-4"><Notice tone="negative"><span>{demoStatusError}</span></Notice></div>}
       {entitlementsError && <div className="my-4"><Notice tone="negative"><span>{entitlementsError}</span></Notice></div>}
+      <BertoSimulationsPanel />
+      <details className="my-5 rounded-lg border border-border bg-card/60 px-4 py-3" data-testid="disclosure-lab-explanations">
+        <summary className="cursor-pointer text-sm font-semibold text-foreground">{t("lab.more")}</summary>
+        <div className="mt-3">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3" data-testid="banner-laboratory">
         <span className="flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground"><Badge tone="amber">{t("lab.title")}</Badge>{t("lab.banner")}</span>
         <span className="flex flex-wrap items-center gap-2">
@@ -750,8 +754,9 @@ export function StrategyComparisonPage() {
         <Link href="/strategy-control" className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground no-underline hover:text-foreground" data-testid="link-lab-control">{t("lab.toolControl")}</Link>
       </div>
       <BertoOperationalPanel mode="laboratory" />
-      <BertoSimulationsPanel />
       <DemoCyclePanel status={demoStatus} loading={demoStatusLoading} />
+        </div>
+      </details>
       {snapshot && access && (!access.FIVE_BRAINS_STRATEGY || !access.BERTO_GOLDEN_SETUP) && <div className="mt-3"><Notice tone="amber"><span>Permessi DEMO parziali: sono mostrate solo le strategie autorizzate. I dettagli delle altre strategie sono omessi.</span></Notice></div>}
       {snapshot?.access.BERTO_GOLDEN_SETUP && snapshot.measurementAudit && (
         <details className="my-4 rounded-md border border-border bg-card/60 px-4 py-3" data-testid="disclosure-berto-measurement-audit">
@@ -861,8 +866,8 @@ export function StrategyComparisonPage() {
 
       {snapshot && (canShowBertoRules || canShowFiveBrainsRules) && <section
         className="mb-5 panel p-5 md:p-6"
-        aria-labelledby="rules-summary-title"
       >
+        <InfoButton label="?" title={t("bsp.rules")} testId="button-lab-strategy-rules">
         <fieldset className="mb-5">
           <legend className="eyebrow mb-3">Riepilogo delle regole</legend>
           <div
@@ -1008,6 +1013,7 @@ export function StrategyComparisonPage() {
             </>
           ) : <p className="text-xs text-muted-foreground">Regole non disponibili per le strategie autorizzate.</p>}
         </div>
+        </InfoButton>
       </section>}
 
       {isAdmin && (

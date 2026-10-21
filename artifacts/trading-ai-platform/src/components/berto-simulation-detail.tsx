@@ -40,10 +40,12 @@ export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigur
     <div className="min-w-0 space-y-4" data-testid={`panel-sim-detail-${p.strategyId}`}>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <div className="min-w-0 rounded-md border border-border bg-background/35 p-3 text-xs">
-          <div className="flex items-center justify-between gap-2"><h4 className="eyebrow">{tx("bsp.rules")}</h4><span className="mono text-[11px] text-foreground">{p.riskPercent}% {risk}</span></div>
-          {p.riskBasis === "LEVEL_GROUP" && <p className="mt-2 text-[11px] text-primary">{tx("bsp.groupNote")}</p>}
-          <div className="mt-2 flex items-start gap-2"><p className="min-w-0 flex-1 text-[11px] text-muted-foreground" data-testid={`text-sim-rule-summary-${p.number}`}>{tx(`bsp.summary.${p.number}`, p.label)}</p>
-            <InfoButton title={tx("bsp.originalRules")} testId={`button-info-sim-rules-${p.number}`}><ul className="list-disc space-y-1 pl-4">{p.rules.map((r, i) => <li key={i} className="break-words" data-testid={`text-sim-rule-${p.number}-${i}`}>{r}</li>)}</ul></InfoButton></div>
+          <InfoButton label="?" title={`BERTO ${p.number} — ${tx("bsp.originalRules")}`} testId={`button-info-sim-rules-${p.number}`}>
+            <p className="mono text-[11px] text-foreground">{p.riskPercent}% {risk}</p>
+            {p.riskBasis === "LEVEL_GROUP" && <p className="text-primary">{tx("bsp.groupNote")}</p>}
+            <p data-testid={`text-sim-rule-summary-${p.number}`}>{tx(`bsp.summary.${p.number}`, p.label)}</p>
+            <ul className="list-disc space-y-1 pl-4">{p.rules.map((r, i) => <li key={i} className="break-words" data-testid={`text-sim-rule-${p.number}-${i}`}>{r}</li>)}</ul>
+          </InfoButton>
         </div>
         <dl className="min-w-0 space-y-1 rounded-md border border-border bg-background/35 p-3 text-[11px]">
           {([[tx("bsp.symbol"), p.brokerSymbol ?? p.symbol], [tx("bsp.capital"), f.money(p.initialCapital, cur)], [tx("bsp.balance"), f.money(p.balance, cur)], [tx("bsp.equity"), f.money(p.equity, cur)], [tx("bsp.win"), f.num(p.winRate, "%")], [tx("bsp.avgR"), f.num(p.averageR, "R")], [tx("bsp.costs"), f.money(p.totalCosts, cur)], [tx("bsp.commission"), f.num(p.commissionPerLot)], [tx("bsp.slippage"), f.num(p.slippagePoints)], [tx("bsp.period"), `${f.date(p.startedAt)} · ${tx("bsp.paperPeriod")}`], [tx("bsp.lastCycle"), f.date(p.lastCycleAt)]] as [string, string][]).map(([k, v]) => (

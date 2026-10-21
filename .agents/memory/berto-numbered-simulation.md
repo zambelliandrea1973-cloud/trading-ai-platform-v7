@@ -21,6 +21,12 @@ L'utente si aspetta tutti i BERTO in un'unica griglia, con indicazione se sono i
 
 **How to apply:** Nelle anteprime e nell'eventuale implementazione distinguere mese selezionato da totale storico e risultati reali DEMO da simulazioni interne. Non presentare dati illustrativi come risultati effettivi.
 
+L'utente ha ribadito: «Io non vedo affiancati i Berto con le loro prestazioni a confronto...ho un sacco di indicazioni di come funzionano ma non ho controlli né visualizzazioni di prestazioni in tempo reale».
+
+**Why:** Le spiegazioni operative non sostituiscono il confronto visibile e i comandi richiesti.
+
+**How to apply:** Dare priorità al confronto e ai controlli del Laboratorio, anche sul telefono; tenere le spiegazioni secondarie richiudibili. Distinguere aggiornamento della pagina da freschezza dei dati di mercato e non dichiarare visibili sul pubblicato modifiche ancora solo in sviluppo.
+
 Nel confronto, «attivo significa che ha eseguito un acquisto ed è in attesa di vendere alla giusta occasione in base ai parametri assegnati ad ogni berto».
 
 **Why:** L'utente ha corretto esplicitamente l'uso di “Attivo” per una simulazione soltanto accesa.

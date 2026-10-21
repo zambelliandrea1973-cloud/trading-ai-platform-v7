@@ -1,0 +1,95 @@
+import { Link } from "wouter";
+import type { BertoSimulationComparison, BertoSimulationPortfolio } from "@workspace/api-client-react";
+import { Badge } from "@/components/common";
+import type { Fmt, Tx } from "@/components/berto-simulation-detail";
+
+const STALE_MS = 5 * 60 * 1000;
+
+type Props = {
+  s: BertoSimulationComparison;
+  sims: BertoSimulationPortfolio[];
+  tx: Tx;
+  f: Fmt;
+  selected?: string;
+  pending: boolean;
+  now: number;
+  onSelect: (id: string) => void;
+  onStart: (id: string) => void;
+  onPause: (id: string) => void;
+  startable: (x: BertoSimulationPortfolio) => boolean;
+};
+
+const tone = (v: number | null) => (v == null ? "text-muted-foreground" : v < 0 ? "text-destructive" : v > 0 ? "text-positive" : "text-foreground");
+
+function Cell({ k, v, cls = "text-foreground", testId }: { k: string; v: string; cls?: string; testId?: string }) {
+  return <div className="min-w-0"><dt className="break-words text-[9px] uppercase tracking-wider text-muted-foreground">{k}</dt><dd className={`mono break-words text-[11px] sm:text-xs ${cls}`} data-testid={testId}>{v}</dd></div>;
+}
+
+export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, onSelect, onStart, onPause, startable }: Props) {
+  const nm = s.nativeMetrics;
+  const nativeStale = s.native.lastCycleAt ? now - new Date(s.native.lastCycleAt).getTime() > STALE_MS : true;
+  const name = (n: number) => tx(`bsp.name.${n}`, "");
+  const phase = (v: string) => tx(`bvp.phase.${v}`, v);
+  const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
+
+  return (
+    <ul className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="grid-berto-compare">
+      <li className="flex min-w-0 flex-col rounded-lg border border-accent/40 bg-accent/5 p-2.5 sm:p-3" data-testid="card-compare-berto-1">
+        <div className="flex items-start justify-between gap-1">
+          <div className="min-w-0"><p className="mono text-sm font-bold text-foreground">BERTO 1</p><p className="truncate text-[10px] text-muted-foreground">{name(1)}</p></div>
+          <Badge tone="positive">{tx("cmp.native")}</Badge>
+        </div>
+        <p className="mt-1.5 truncate text-[11px] font-semibold text-foreground">{phase(s.native.phase)}</p>
+        <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
+          <Cell k={tx("cmp.realizedPnl")} v={f.money(nm.netProfit, s.native.currency)} cls={tone(nm.netProfit)} testId="text-compare-pnl-1" />
+          <Cell k={tx("cmp.realizedPct")} v={f.num(nm.netReturnPct, "%")} cls={tone(nm.netReturnPct)} />
+          <Cell k={tx("cmp.openPnl")} v={tx("cmp.unavailable")} cls="text-muted-foreground" />
+          <Cell k={tx("cmp.equity")} v={tx("cmp.unavailable")} cls="text-muted-foreground" />
+          <Cell k={tx("cmp.realizedCap")} v={f.money(nm.finalCapital, s.native.currency)} />
+          <Cell k={tx("cmp.trades")} v={String(nm.closedTrades)} />
+        </dl>
+        <p className={`mt-2 text-[10px] ${nativeStale ? "text-primary" : "text-muted-foreground"}`}>{tx("cmp.lastCycle")}: {f.date(s.native.lastCycleAt)}{s.native.lastCycleAt && nativeStale ? ` · ${tx("cmp.stale")}` : ""}</p>
+        {s.native.error && <p className="mt-1 text-[10px] text-destructive">{tx("bvp2.failure")}</p>}
+        <div className="mt-auto pt-2"><Link href="/axi-demo" className="flex min-h-8 items-center justify-center rounded-md border border-accent/40 px-2 text-[11px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link></div>
+      </li>
+      {sims.map((x) => {
+        const notStarted = !x.startedAt && x.phase === "NOT_STARTED";
+        const hasOpen = x.positions.some((p) => p.status === "OPEN");
+        const hasPending = x.positions.some((p) => p.status === "PENDING");
+        const openPnl = x.equity != null && x.balance != null ? x.equity - x.balance : null;
+        const total = x.equity != null && x.initialCapital != null ? x.equity - x.initialCapital : null;
+        const pct = total != null && x.initialCapital ? (total / x.initialCapital) * 100 : null;
+        const stale = x.enabled && (!x.lastCycleAt || now - new Date(x.lastCycleAt).getTime() > STALE_MS);
+        const state = notStarted ? tx("bsp.notStarted") : hasOpen ? tx("bsp.tradeActive") : !x.enabled ? tx("bsp.paused") : hasPending ? tx("bsp.waitExecution") : x.phase === "MONITORING" ? tx("bsp.waitSignal") : phase(x.phase);
+        const na = tx("cmp.unavailable");
+        const isSel = selected === x.strategyId;
+        return (
+          <li key={x.strategyId} className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${isSel ? "border-primary/60 bg-primary/5" : "border-border bg-secondary/20"}`} data-testid={`card-compare-berto-${x.number}`}>
+            <button type="button" onClick={() => onSelect(x.strategyId)} className="flex items-start justify-between gap-1 text-left" data-testid={`button-compare-select-${x.number}`} aria-pressed={isSel}>
+              <span className="min-w-0"><span className="mono block text-sm font-bold text-foreground">BERTO {x.number}</span><span className="block truncate text-[10px] text-muted-foreground">{name(x.number) || x.label}</span></span>
+              <Badge tone="teal">{tx("cmp.virtual")}</Badge>
+            </button>
+            <p className={`mt-1.5 flex items-center gap-1.5 truncate text-[11px] font-semibold ${hasOpen ? "text-positive" : x.enabled ? "text-primary" : "text-muted-foreground"}`}>
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${hasOpen ? "bg-accent" : x.enabled ? "bg-primary" : "bg-muted-foreground/50"}`} />{state}
+            </p>
+            <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
+              <Cell k={tx("cmp.totalPnl")} v={notStarted ? na : f.money(total, x.currency)} cls={notStarted ? "text-muted-foreground" : tone(total)} testId={`text-compare-pnl-${x.number}`} />
+              <Cell k={tx("cmp.totalPct")} v={notStarted ? na : f.num(pct, "%")} cls={notStarted ? "text-muted-foreground" : tone(pct)} />
+              <Cell k={tx("cmp.openPnl")} v={notStarted ? na : f.money(openPnl, x.currency)} cls={notStarted ? "text-muted-foreground" : tone(openPnl)} />
+              <Cell k={tx("cmp.equity")} v={notStarted ? na : f.money(x.equity, x.currency)} />
+              <Cell k={tx("cmp.capital")} v={f.money(x.initialCapital, x.currency)} />
+              <Cell k={tx("cmp.trades")} v={notStarted ? na : String(x.closedTrades)} />
+            </dl>
+            <p className={`mt-2 text-[10px] ${stale ? "text-primary" : "text-muted-foreground"}`}>{tx("cmp.lastCycle")}: {f.date(x.lastCycleAt)}{stale ? ` · ${tx("cmp.stale")}` : ""}</p>
+            <div className="mt-auto flex gap-1.5 pt-2">
+              {x.enabled
+                ? <button type="button" disabled={pending} onClick={() => onPause(x.strategyId)} className={`${btn} border border-destructive/50 text-destructive`} data-testid={`button-compare-pause-${x.number}`}>{tx("bsp.pause")}</button>
+                : <button type="button" disabled={pending || !startable(x)} onClick={() => onStart(x.strategyId)} className={`${btn} bg-primary text-primary-foreground`} data-testid={`button-compare-start-${x.number}`}>{tx("bsp.start")}</button>}
+              <button type="button" onClick={() => onSelect(x.strategyId)} className={`${btn} border border-border text-foreground`} data-testid={`button-compare-detail-${x.number}`}>{tx("cmp.detail")}</button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

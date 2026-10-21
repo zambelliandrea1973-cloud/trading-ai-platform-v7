@@ -6,6 +6,7 @@ import type { BertoSimulationComparison, BertoSimulationControlInput, BertoSimul
 import { Badge, Notice, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
+import { BertoComparisonGrid } from "@/components/berto-comparison-grid";
 import { SimulationDetail, hasHistory, needsSymbol, type ConfigInput, type Fmt, type Tx } from "@/components/berto-simulation-detail";
 
 function errText(e: unknown) {
@@ -76,6 +77,20 @@ export function BertoSimulationsPanel() {
   };
   const btn = "rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-40";
 
+  const confirmBox = s && confirm && (
+    <div role="alertdialog" aria-labelledby="bsp-confirm" className="rounded-md border border-primary/50 bg-background p-3" data-testid="dialog-sim-start">
+      <p id="bsp-confirm" className="text-xs font-bold text-foreground">{tx("bsp.confirmTitle")}</p>
+      <p className="mt-1 text-[11px] text-foreground">{confirm === "ALL" ? `${tx("bsp.confirmAll")}: ` : ""}{confirmTargets.map((x) => `BERTO ${x.number} ${name(x.number)} (${riskTxt(x)})`).join(", ")}</p>
+      {confirm === "ALL" && <p className="mono mt-1 text-[11px] text-foreground">{tx("bsp.capitalAll")}: {f.money(commonCap ?? null, s.currency)}</p>}
+      <p className="mt-1 text-[11px] text-muted-foreground">{tx("bsp.confirmBody")}</p>
+      {warns(confirmTargets).map((w) => <p key={w} className="mt-1 text-[11px] text-primary">{w}</p>)}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" disabled={ctl.isPending || confirmTargets.length === 0} onClick={() => send(confirm, confirm === "ALL" ? { action: "start", ...(commonCap != null ? { initialCapital: commonCap } : {}) } : { action: "start" })} className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-confirm">{ctl.isPending ? tx("bsp.working") : tx("bsp.confirm")}</button>
+        <button type="button" onClick={() => setConfirm(null)} className={`${btn} border border-border text-foreground`} data-testid="button-sim-start-cancel">{tx("bsp.cancel")}</button>
+      </div>
+    </div>
+  );
+
   return (
     <section className="my-5 panel min-w-0 max-w-full overflow-hidden break-words p-4 md:p-6" aria-labelledby="bsp-title" data-testid="panel-berto-simulations">
       <SectionLabel aside={<span className="flex flex-wrap items-center justify-end gap-2"><Badge tone="teal">{tx("bsp.paper")}</Badge><InfoButton title={tx("bsp.title")} testId="button-info-berto-simulations"><p>{tx("bsp.info")}</p></InfoButton></span>}>
@@ -99,13 +114,38 @@ export function BertoSimulationsPanel() {
             <Badge tone={s.sourceOnline ? "positive" : "negative"}>{s.sourceOnline ? tx("bsp.sourceOnline") : tx("bsp.sourceOffline")}</Badge>
             <span className="ml-auto flex items-center gap-1"><span className="text-muted-foreground">{tx("bsp.limits")}</span><InfoButton title={tx("bsp.limits")} testId="button-info-sim-limits"><p>{tx("bsp.limitsInfo")}</p></InfoButton></span>
           </div>
+          <div className="min-w-0 space-y-2" data-testid="section-live-compare">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="eyebrow">{tx("cmp.title")}</h3>
+              <InfoButton title={tx("cmp.title")} testId="button-info-live-compare"><p>{tx("cmp.info")}</p></InfoButton>
+              <span className="ml-auto flex flex-wrap gap-2">
+                <button type="button" disabled={ctl.isPending || capMismatch || !sims.some(x => !x.enabled)} onClick={() => setConfirm("ALL")} className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-all">{tx("bsp.startAll")}</button>
+                <button type="button" disabled={ctl.isPending || !sims.some((x) => x.enabled)} onClick={() => send("ALL", { action: "pause" })} className={`${btn} border border-border text-foreground`} data-testid="button-sim-pause-all">{tx("bsp.pauseAll")}</button>
+              </span>
+            </div>
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground" data-testid="status-compare-refresh">
+              <span>{tx("cmp.lastRefresh")}: <span className="mono text-foreground">{q.dataUpdatedAt ? new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Europe/Rome" }).format(q.dataUpdatedAt) : tx("bsp.na")}</span>{q.isFetching ? ` · ${tx("cmp.refreshing")}` : ""}</span>
+              {q.isError && <span className="text-destructive">{tx("cmp.refreshError")}</span>}
+              <span>{tx("cmp.pollNote")}</span>
+            </p>
+            {capMismatch && <Notice><span>{tx("bsp.capitalMismatch")}</span></Notice>}
+            {confirmBox}
+            {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
+            <BertoComparisonGrid s={s} sims={sims} tx={tx} f={f} selected={p?.strategyId} pending={ctl.isPending} now={Date.now()} startable={startable}
+              onSelect={(id) => { setSel(id); document.getElementById("bsp-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
+              onStart={(id) => setConfirm(id)} onPause={(id) => send(id, { action: "pause" })} />
+            <p className="text-[10px] text-muted-foreground">{tx("cmp.footnote")}</p>
+          </div>
+
+          <details className="rounded-md border border-border bg-secondary/15 px-3 py-2" data-testid="disclosure-sim-full-metrics">
+            <summary className="cursor-pointer text-xs font-semibold text-foreground">{tx("cmp.fullMetrics")}</summary>
+            <div className="mt-3 space-y-4">
           {s.warnings.length > 0 && (
             <div className="min-w-0 rounded-md border border-primary/25 bg-primary/5 p-3 text-[11px]" data-testid="list-sim-warnings">
               <div className="flex items-center gap-2"><span className="font-semibold text-primary">{tx("bsp.warnings")}</span><InfoButton title={tx("bsp.technical")} testId="button-info-sim-warning-codes"><p className="mono break-words">{s.warnings.join(", ")}</p></InfoButton></div>
               <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">{[...new Set(s.warnings.map((w) => tx(`bsp.warn.${w}`, tx("bsp.warn.unknown"))))].map((w) => <li key={w}>{w}</li>)}</ul>
             </div>
           )}
-
           <div className="min-w-0 rounded-md border border-accent/30 bg-accent/5 p-3" data-testid="card-native-berto1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-xs font-bold text-foreground"><span className="mono">BERTO 1</span><span className="font-normal text-muted-foreground">{name(1)}</span><Badge tone="positive">{tx("bsp.native")}</Badge><InfoButton title={tx("bsp.nativeTitle")} testId="button-info-native-berto1"><p>{tx("bsp.nativeInfo")}</p>{s.native.message && <p className="mono mt-2 break-words">{s.native.message}</p>}</InfoButton></span>
@@ -123,12 +163,7 @@ export function BertoSimulationsPanel() {
           <div className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <h3 className="eyebrow">{tx("bsp.compare")}</h3><InfoButton title={tx("bsp.compare")} testId="button-info-sim-compare"><p>{tx("bsp.compareInfo")}</p></InfoButton>
-              <span className="ml-auto flex flex-wrap gap-2">
-                <button type="button" disabled={ctl.isPending || capMismatch || !sims.some(x => !x.enabled)} onClick={() => setConfirm("ALL")} className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-all">{tx("bsp.startAll")}</button>
-                <button type="button" disabled={ctl.isPending || !sims.some((x) => x.enabled)} onClick={() => send("ALL", { action: "pause" })} className={`${btn} border border-border text-foreground`} data-testid="button-sim-pause-all">{tx("bsp.pauseAll")}</button>
-              </span>
             </div>
-            {capMismatch && <div className="mb-2"><Notice><span>{tx("bsp.capitalMismatch")}</span></Notice></div>}
             <div className="max-w-full overflow-x-auto rounded-md border border-border">
               <table className="w-full min-w-[52rem] text-left text-[11px]" data-testid="table-sim-compare">
                 <thead className="bg-secondary/45 text-muted-foreground"><tr>
@@ -158,23 +193,11 @@ export function BertoSimulationsPanel() {
             <p className="mt-2 text-[11px] text-muted-foreground" data-testid="text-sim-no-winner">{tx("bsp.noWinner")} {tx("bsp.paper")}: {tx("bsp.paperPeriod")} · {tx("bsp.native")}: {tx("bsp.nativePeriod")}.</p>
           </div>
 
-          {confirm && (
-            <div role="alertdialog" aria-labelledby="bsp-confirm" className="rounded-md border border-primary/50 bg-background p-3" data-testid="dialog-sim-start">
-              <p id="bsp-confirm" className="text-xs font-bold text-foreground">{tx("bsp.confirmTitle")}</p>
-              <p className="mt-1 text-[11px] text-foreground">{confirm === "ALL" ? `${tx("bsp.confirmAll")}: ` : ""}{confirmTargets.map((x) => `BERTO ${x.number} ${name(x.number)} (${riskTxt(x)})`).join(", ")}</p>
-              {confirm === "ALL" && <p className="mono mt-1 text-[11px] text-foreground">{tx("bsp.capitalAll")}: {f.money(commonCap ?? null, s.currency)}</p>}
-              <p className="mt-1 text-[11px] text-muted-foreground">{tx("bsp.confirmBody")}</p>
-              {warns(confirmTargets).map((w) => <p key={w} className="mt-1 text-[11px] text-primary">{w}</p>)}
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" disabled={ctl.isPending || confirmTargets.length === 0} onClick={() => send(confirm, confirm === "ALL" ? { action: "start", ...(commonCap != null ? { initialCapital: commonCap } : {}) } : { action: "start" })} className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-confirm">{ctl.isPending ? tx("bsp.working") : tx("bsp.confirm")}</button>
-                <button type="button" onClick={() => setConfirm(null)} className={`${btn} border border-border text-foreground`} data-testid="button-sim-start-cancel">{tx("bsp.cancel")}</button>
-              </div>
             </div>
-          )}
-          {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
+          </details>
 
           {p && (
-            <div className="min-w-0 space-y-3 border-t border-border pt-4">
+            <div id="bsp-detail" className="min-w-0 scroll-mt-4 space-y-3 border-t border-border pt-4">
               <label className="sr-only" htmlFor="bsp-method">{tx("bsp.method")}</label>
               <select id="bsp-method" value={p.strategyId} onChange={(e) => setSel(e.target.value)} className="w-full min-w-0 rounded-md border border-input bg-background px-2 py-2 text-sm font-semibold text-foreground sm:hidden" data-testid="select-sim-method">
                 {sims.map((x) => <option key={x.strategyId} value={x.strategyId}>BERTO {x.number} — {name(x.number) || x.label}</option>)}

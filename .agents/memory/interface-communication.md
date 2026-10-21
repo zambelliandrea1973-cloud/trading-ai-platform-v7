@@ -9,6 +9,12 @@ description: Richiesta dell’utente di una comunicazione coerente con spiegazio
 
 **How to apply:** Nelle revisioni dell’interfaccia distinguere lo stato operativo dalle spiegazioni; rendere queste ultime consultabili su richiesta tramite Info, senza confondere simulazione interna ed esecuzione DEMO Axi.
 
+«Le regole devono essere accessibili su richiesta clikkando su un pulsante...averle tutte a vista sono solo distrazione».
+
+**Why:** L'utente ha ribadito che le regole a vista distraggono dal confronto e dai controlli.
+
+**How to apply:** Le regole e i loro riepiloghi devono essere nascosti inizialmente, non visualizzati automaticamente nella pagina. L'utente ha proposto di raccoglierli nella posizione attuale sotto un pulsante «?» o lente; mantenere un nome accessibile che identifichi le regole.
+
 La simulazione del programma deve stare in una pagina separata e identificata, non confondibile con DEMO Axi. La pagina Axi deve mantenere DEMO e la futura scelta LIVE nello stesso posto e con lo stesso layout.
 
 **Why:** L’utente ha richiesto esplicitamente la separazione della simulazione e un passaggio rapido nello stesso posto quando sarà verificata l’efficacia della logica.
