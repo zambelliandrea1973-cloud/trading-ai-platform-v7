@@ -1,0 +1,131 @@
+.berto-monthly {
+  --bm-bg: hsl(222 29% 8%);
+  --bm-surface: hsl(222 25% 11%);
+  --bm-raised: hsl(218 23% 15%);
+  --bm-line: hsl(218 20% 21%);
+  --bm-text: hsl(215 27% 91%);
+  --bm-muted: hsl(216 13% 61%);
+  --bm-gold: hsl(38 91% 57%);
+  --bm-green: hsl(158 42% 62%);
+  --bm-red: hsl(3 73% 67%);
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: 23px 34px 18px;
+  background:
+    radial-gradient(ellipse at 82% 0%, hsl(38 42% 18% / .12), transparent 29rem),
+    var(--bm-bg);
+  color: var(--bm-text);
+  font-family: var(--app-font-sans, "Manrope"), sans-serif;
+  font-size: 12px;
+}
+
+.berto-monthly *, .berto-monthly *::before, .berto-monthly *::after { box-sizing: border-box; }
+.berto-monthly__topline { display:flex; align-items:center; justify-content:space-between; height:26px; color:var(--bm-muted); font:600 9px var(--app-font-mono, monospace); letter-spacing:.14em; }
+.berto-monthly__brand { display:flex; align-items:center; gap:10px; }
+.berto-monthly__mark { color:var(--bm-gold); font:700 17px var(--app-font-serif, sans-serif); letter-spacing:-.08em; }
+.berto-monthly__brand i { width:1px; height:15px; background:var(--bm-line); }
+.berto-monthly__workspace b { color:var(--bm-gold); padding:0 4px; }
+.berto-monthly__warning { min-height:37px; margin-top:13px; padding:8px 12px; display:flex; align-items:center; gap:9px; border:1px solid hsl(38 65% 42% / .42); border-radius:5px; background:hsl(38 65% 42% / .09); color:hsl(39 73% 74%); font-size:10px; letter-spacing:.015em; }
+.berto-monthly__warning strong { font:700 10px var(--app-font-mono, monospace); letter-spacing:.035em; }
+.berto-monthly__warning > span:last-child { margin-left:auto; color:hsl(215 17% 69%); }
+.berto-monthly__warning-dot { flex:none; width:7px; height:7px; border-radius:50%; background:var(--bm-gold); box-shadow:0 0 0 3px hsl(38 91% 57% / .12); }
+
+.berto-monthly__header { display:flex; justify-content:space-between; align-items:flex-end; gap:28px; padding:23px 1px 17px; }
+.berto-monthly__eyebrow { color:var(--bm-muted); font:600 9px var(--app-font-mono, monospace); letter-spacing:.12em; }
+.berto-monthly__eyebrow > span { margin:0 6px; color:var(--bm-gold); }
+.berto-monthly h1 { margin:7px 0 4px; color:var(--bm-text); font:500 30px/1.05 var(--app-font-serif, sans-serif); letter-spacing:-.045em; }
+.berto-monthly h1 em { color:var(--bm-gold); font-style:normal; }
+.berto-monthly__header p { margin:0; color:var(--bm-muted); font-size:11px; }
+.berto-monthly__controls { display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:7px 12px; min-width:350px; }
+.berto-monthly__controls label { color:var(--bm-muted); font:600 9px var(--app-font-mono, monospace); letter-spacing:.1em; }
+.berto-monthly__controls select { appearance:none; min-width:0; padding:8px 30px 8px 10px; color:var(--bm-text); border:1px solid var(--bm-line); border-radius:4px; outline:none; background:var(--bm-surface); font:600 11px var(--app-font-sans, sans-serif); background-image:linear-gradient(45deg,transparent 50%,var(--bm-gold) 50%),linear-gradient(135deg,var(--bm-gold) 50%,transparent 50%); background-position:calc(100% - 14px) 13px,calc(100% - 10px) 13px; background-size:4px 4px; background-repeat:no-repeat; }
+.berto-monthly__controls select:focus-visible, .berto-monthly__switch button:focus-visible, .berto-monthly__table tr:focus-visible { outline:2px solid var(--bm-gold); outline-offset:2px; }
+.berto-monthly__switch { display:flex; gap:3px; padding:3px; border:1px solid var(--bm-line); border-radius:5px; background:var(--bm-bg); }
+.berto-monthly__switch button { flex:1; border:0; border-radius:3px; padding:6px 8px; color:var(--bm-muted); background:transparent; font:600 10px var(--app-font-sans, sans-serif); cursor:pointer; transition:background-color .16s ease,color .16s ease,transform .16s ease; }
+.berto-monthly__switch button:hover { color:var(--bm-text); }
+.berto-monthly__switch button.is-active { color:var(--bm-text); background:var(--bm-raised); box-shadow:inset 0 0 0 1px hsl(218 20% 26%); }
+.berto-monthly__basis { display:flex; align-items:center; gap:12px; min-height:57px; padding:9px 13px; border:1px solid hsl(38 47% 33% / .42); border-radius:5px; background:linear-gradient(90deg,hsl(38 50% 22% / .17),hsl(222 25% 11% / .75) 47%); }
+.berto-monthly__basis-icon { display:grid; place-items:center; width:31px; height:31px; border:1px solid hsl(38 75% 55% / .42); border-radius:4px; color:var(--bm-gold); font:600 15px var(--app-font-serif, sans-serif); }
+.berto-monthly__basis > div:nth-child(2) { display:grid; gap:3px; }
+.berto-monthly__basis > div:nth-child(2) span, .berto-monthly__detail-stat span { color:var(--bm-muted); font:600 8px var(--app-font-mono, monospace); letter-spacing:.1em; }
+.berto-monthly__basis > div:nth-child(2) strong { color:var(--bm-text); font:600 13px var(--app-font-mono, monospace); }
+.berto-monthly__basis p { margin:0 0 0 18px; color:var(--bm-muted); font-size:10px; }
+.berto-monthly__basis-tag { margin-left:auto; padding:5px 7px; border:1px solid hsl(38 55% 43% / .35); border-radius:3px; color:hsl(39 70% 71%); font:600 8px var(--app-font-mono, monospace); letter-spacing:.07em; white-space:nowrap; }
+
+.berto-monthly__table-wrap { overflow:hidden; margin-top:14px; border:1px solid var(--bm-line); border-radius:6px; background:var(--bm-surface); }
+.berto-monthly__table-head { display:flex; align-items:center; justify-content:space-between; min-height:38px; padding:0 14px; border-bottom:1px solid var(--bm-line); }
+.berto-monthly__table-head > div { display:flex; align-items:center; gap:9px; }
+.berto-monthly__row-count { color:hsl(38 70% 70%); font:600 10px var(--app-font-mono, monospace); }
+.berto-monthly__scroll-hint { color:var(--bm-muted); font:500 8px var(--app-font-mono, monospace); letter-spacing:.07em; }
+.berto-monthly__scroll-hint span { color:var(--bm-gold); padding-left:5px; }
+.berto-monthly__scroll { overflow-x:auto; scrollbar-color:hsl(218 20% 31%) transparent; }
+.berto-monthly__table { width:100%; min-width:860px; border-collapse:collapse; text-align:left; }
+.berto-monthly__table th { height:33px; padding:0 12px; color:hsl(216 13% 59%); background:hsl(218 23% 14% / .75); font:600 8px var(--app-font-mono, monospace); letter-spacing:.085em; white-space:nowrap; }
+.berto-monthly__table th:first-child, .berto-monthly__table td:first-child { padding-left:14px; }
+.berto-monthly__table th.numeric, .berto-monthly__table td.numeric { text-align:right; }
+.berto-monthly__table tbody tr { height:54px; border-top:1px solid hsl(218 20% 21% / .72); cursor:pointer; transition:background-color .15s ease,box-shadow .15s ease; }
+.berto-monthly__table tbody tr:hover { background:hsl(218 23% 18% / .56); }
+.berto-monthly__table tbody tr.is-selected { background:linear-gradient(90deg,hsl(38 70% 47% / .075),hsl(38 70% 47% / .025) 50%,transparent); box-shadow:inset 2px 0 var(--bm-gold); }
+.berto-monthly__table td { padding:6px 12px; vertical-align:middle; }
+.berto-monthly__method { display:flex; align-items:center; gap:10px; min-width:205px; }
+.berto-monthly__number { color:hsl(216 13% 47%); font:500 10px var(--app-font-mono, monospace); }
+.berto-monthly__method-name { display:grid; gap:2px; min-width:118px; }
+.berto-monthly__method-name strong { color:var(--bm-text); font:700 10px var(--app-font-mono, monospace); letter-spacing:.025em; }
+.berto-monthly__method-name > span { color:var(--bm-muted); font-size:10px; }
+.berto-monthly__symbol { margin-left:auto; padding:3px 5px; border:1px solid hsl(218 20% 23%); border-radius:3px; color:hsl(216 13% 68%); font:500 8px var(--app-font-mono, monospace); letter-spacing:.025em; }
+.berto-monthly__state { display:flex; align-items:center; gap:6px; color:var(--bm-text); font-size:10px; font-weight:600; white-space:nowrap; }
+.berto-monthly__state i { width:6px; height:6px; border-radius:50%; background:var(--bm-green); }
+.berto-monthly__state.is-paused { color:var(--bm-muted); }
+.berto-monthly__state.is-paused i { background:hsl(216 13% 48%); }
+.berto-monthly__state.is-waiting { color:var(--bm-gold); }
+.berto-monthly__state.is-waiting i { background:var(--bm-gold); }
+.berto-monthly__mode { display:block; margin:4px 0 0 12px; color:hsl(216 13% 56%); font-size:8px; white-space:nowrap; }
+.berto-monthly__open-count, .berto-monthly__no-open { color:var(--bm-text); font-size:10px; font-weight:600; white-space:nowrap; }
+.berto-monthly__no-open { color:var(--bm-muted); font-weight:500; }
+.berto-monthly__open-pnl { display:block; margin-top:4px; color:var(--bm-muted); font:500 9px var(--app-font-mono, monospace); white-space:nowrap; }
+.berto-monthly__mono { color:var(--bm-text); font:500 11px var(--app-font-mono, monospace); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.berto-monthly__mono.is-positive { color:var(--bm-green); }
+.berto-monthly__mono.is-negative, .berto-monthly__open-pnl.is-negative, .berto-monthly__return.is-negative { color:var(--bm-red); }
+.berto-monthly__return { white-space:nowrap; }
+.berto-monthly__return strong { color:var(--bm-green); font:600 11px var(--app-font-mono, monospace); font-variant-numeric:tabular-nums; }
+.berto-monthly__return.is-negative strong { color:var(--bm-red); }
+.berto-monthly__return span { display:block; margin-top:3px; color:var(--bm-muted); font:500 8px var(--app-font-mono, monospace); }
+
+.berto-monthly__detail { display:flex; align-items:center; gap:11px; min-height:54px; padding:8px 14px; border-top:1px solid var(--bm-line); background:hsl(222 29% 9% / .8); }
+.berto-monthly__detail-mark { color:var(--bm-gold); font:14px var(--app-font-mono, monospace); }
+.berto-monthly__detail > div:nth-child(2) { min-width:0; }
+.berto-monthly__detail > div:nth-child(2) strong { color:var(--bm-text); font:600 9px var(--app-font-mono, monospace); }
+.berto-monthly__detail > div:nth-child(2) p { margin:3px 0 0; color:var(--bm-muted); font-size:9px; }
+.berto-monthly__detail-stat { display:grid; gap:4px; margin-left:auto; padding-left:15px; border-left:1px solid var(--bm-line); }
+.berto-monthly__detail-stat + .berto-monthly__detail-stat { margin-left:4px; }
+.berto-monthly__detail-stat strong { color:var(--bm-text); font:500 9px var(--app-font-mono, monospace); }
+.berto-monthly__footnotes { display:grid; grid-template-columns:1fr 1fr; gap:22px; padding:11px 2px 10px; }
+.berto-monthly__footnotes p { margin:0; color:var(--bm-muted); font-size:9px; line-height:1.55; }
+.berto-monthly__footnotes b, .berto-monthly__footnotes span { color:hsl(215 21% 76%); font-weight:600; }
+.berto-monthly__bottomline { display:flex; justify-content:space-between; padding-top:9px; border-top:1px solid hsl(218 20% 18%); color:hsl(216 13% 45%); font:500 8px var(--app-font-mono, monospace); letter-spacing:.09em; }
+
+@media (max-width: 760px) {
+  .berto-monthly { padding:16px 14px 14px; }
+  .berto-monthly__workspace { font-size:8px; }
+  .berto-monthly__warning { align-items:flex-start; flex-wrap:wrap; gap:7px; padding:9px; }
+  .berto-monthly__warning strong { flex:1; font-size:9px; }
+  .berto-monthly__warning > span:last-child { margin:0 0 0 16px; width:100%; }
+  .berto-monthly__header { align-items:flex-start; flex-direction:column; gap:15px; padding:20px 1px 14px; }
+  .berto-monthly h1 { font-size:27px; }
+  .berto-monthly__header p { max-width:430px; line-height:1.45; }
+  .berto-monthly__controls { width:100%; min-width:0; grid-template-columns:1fr 1.15fr; }
+  .berto-monthly__basis { flex-wrap:wrap; gap:9px; }
+  .berto-monthly__basis p { order:3; width:100%; margin:0; line-height:1.45; }
+  .berto-monthly__basis-tag { font-size:7px; }
+  .berto-monthly__table-head { padding:0 10px; }
+  .berto-monthly__scroll-hint { font-size:7px; }
+  .berto-monthly__table { min-width:860px; }
+  .berto-monthly__detail { align-items:flex-start; flex-wrap:wrap; }
+  .berto-monthly__detail > div:nth-child(2) { flex:1; }
+  .berto-monthly__detail-stat { margin:5px 0 0 25px; padding-left:0; border:0; }
+  .berto-monthly__detail-stat + .berto-monthly__detail-stat { margin-left:10px; }
+  .berto-monthly__footnotes { grid-template-columns:1fr; gap:7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .berto-monthly *, .berto-monthly *::before, .berto-monthly *::after { scroll-behavior:auto !important; transition:none !important; }
+}

@@ -14,3 +14,15 @@ L'utente ha precisato: «Quando si rivelerà il Berto più performante potremo c
 **Why:** Il confronto serve a decidere una successiva eventuale attivazione reale, non a concedere subito il consenso LIVE.
 
 **How to apply:** Nessuna promozione automatica a LIVE e nessuna conclusione che una simulazione dimostri eseguibilità o profitto futuro. Ogni successiva attivazione LIVE richiede una scelta esplicita dell'utente.
+
+L'utente si aspetta tutti i BERTO in un'unica griglia, con indicazione se sono in trading, numero di trade al mese e performance di ciascuno in denaro e percentuale.
+
+**Why:** Ha descritto esplicitamente questo come il confronto che vuole vedere; totali cumulativi e una scheda separata per BERTO 1 non soddisfano da soli questa aspettativa.
+
+**How to apply:** Nelle anteprime e nell'eventuale implementazione distinguere mese selezionato da totale storico e risultati reali DEMO da simulazioni interne. Non presentare dati illustrativi come risultati effettivi.
+
+Nel confronto, «attivo significa che ha eseguito un acquisto ed è in attesa di vendere alla giusta occasione in base ai parametri assegnati ad ogni berto».
+
+**Why:** L'utente ha corretto esplicitamente l'uso di “Attivo” per una simulazione soltanto accesa.
+
+**How to apply:** Mostrare “Attivo” quando esiste una posizione aperta, “In attesa di segnale” quando è acceso senza posizioni e “In pausa” se sospeso e senza posizioni. Una pausa non rende inattiva una posizione ancora gestita. Le simulazioni usano i dati recuperati dal bridge collegato ad Axi DEMO, mantenendo regole indipendenti.
