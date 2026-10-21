@@ -74,6 +74,8 @@ try {
   const exposed = GetBertoSimulationsResponse.parse(await getSimulations(user)).simulations.find(r => r.strategyId === id)!;
   assert.equal(exposed.netProfit, -5); assert.equal(exposed.closedTrades, 1); assert.equal(exposed.trades.length, 1);
   assert.equal(exposed.trades[0]!.reason, "STOP", "Response schema must preserve persisted proof.");
+  assert.equal(exposed.trades[0]!.pnlHistory?.at(-1)?.netProfit, -5,
+    "Minute-by-minute P&L evidence must survive JSONB persistence and the owner-facing response.");
   const oldLease = randomUUID();
   const [stale] = await db.update(runs).set({ leaseOwner: oldLease, leaseUntil: new Date(Date.now() + 60000) }).where(scope(id)).returning();
   await controlSimulation(user, id, { action: "pause" });

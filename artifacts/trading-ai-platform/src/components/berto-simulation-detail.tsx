@@ -3,6 +3,7 @@ import { getGetBertoSimulationSymbolsQueryKey, useGetBertoSimulationSymbols } fr
 import type { BertoSimulationPortfolio } from "@workspace/api-client-react";
 import { Badge, Notice } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
+import { BertoPnlTimeline } from "@/components/berto-pnl-timeline";
 
 export type Tx = (k: string, fallback?: string) => string;
 export type Fmt = { money: (v: number | null, cur?: string | null) => string; num: (v: number | null, suf?: string) => string; date: (v: string | null) => string };
@@ -80,11 +81,13 @@ export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigur
 
       <div className="min-w-0">
         <h4 className="eyebrow mb-2">{tx("bsp.positions")}</h4>
+        <p className="mb-2 text-[10px] text-muted-foreground">{tx("bsp.pnlUpdate")}</p>
         {p.positions.length === 0 ? <p className="text-[11px] text-muted-foreground">{tx("bsp.noPositions")}</p> : (
           <ul className="space-y-1.5">{p.positions.map((o) => (
             <li key={o.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md bg-secondary/30 px-3 py-2 text-[11px]" data-testid={`row-sim-position-${p.number}-${o.id}`}>
               <span className="mono text-foreground">{o.side.toUpperCase()} {f.num(o.volume)} @ {f.num(o.entry)} · SL {f.num(o.stop)}{o.takeProfit != null ? ` · TP ${f.num(o.takeProfit)}` : ""}</span>
               <span className="flex items-center gap-2"><Badge tone={o.status === "OPEN" ? "teal" : "neutral"}>{o.status === "OPEN" ? tx("bsp.open") : tx("bsp.pending")}</Badge><span className="text-muted-foreground">{f.date(o.exitAt)}</span></span>
+              {o.status === "OPEN" && <div className="basis-full"><BertoPnlTimeline history={o.pnlHistory} active f={f} tx={tx} /></div>}
             </li>))}</ul>
         )}
       </div>
@@ -101,6 +104,7 @@ export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigur
                   <td className="mono px-2 py-1.5">{f.num(tr.entry)} → {f.num(tr.exit)}</td>
                   <td className={`mono px-2 py-1.5 text-right ${tr.netProfit >= 0 ? "text-positive" : "text-destructive"}`}>{f.money(tr.netProfit, cur)}</td>
                   <td className="px-2 py-1.5 text-muted-foreground">{tr.reason}</td>
+                  {tr.pnlHistory && tr.pnlHistory.length > 0 && <td className="px-2 py-1.5"><details><summary className="cursor-pointer text-primary">{tx("bsp.pnlShow")}</summary><BertoPnlTimeline history={tr.pnlHistory} active={false} f={f} tx={tx} /></details></td>}
                 </tr>))}</tbody>
             </table>
           </div>

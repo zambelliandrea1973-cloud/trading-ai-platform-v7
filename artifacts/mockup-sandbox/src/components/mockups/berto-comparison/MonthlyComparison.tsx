@@ -29,7 +29,12 @@ const methodNames = [
   ["USDJPY Daily", "USDJPY"],
 ] as const;
 
-// Dati deliberatamente illustrativi; risultati mensili calcolati sul capitale comune di €10.000.
+// Esempio illustrativo: capitale totale distribuito equamente tra otto metodi.
+const TOTAL_VIRTUAL_CAPITAL = 10_000;
+const LOGIC_COUNT = 8;
+const CAPITAL_PER_METHOD = TOTAL_VIRTUAL_CAPITAL / LOGIC_COUNT;
+// Quota unitaria comune esemplificativa: 10% del budget di ciascuna logica.
+const INVESTMENT_PER_TRADE = CAPITAL_PER_METHOD * 0.1;
 const periods: PeriodData[] = [
   {
     month: "Aprile 2025",
@@ -132,9 +137,9 @@ export function MonthlyComparison() {
 
       <section className="berto-monthly__basis" aria-label="Base di confronto">
         <div className="berto-monthly__basis-icon">€</div>
-        <div><span>CAPITALE VIRTUALE COMUNE</span><strong>10.000,00&nbsp; EUR</strong></div>
-        <p>{scope === "month" ? "Rendimento mensile = risultato chiuso ÷ €10.000 iniziali del mese." : "Confronto illustrativo su base comune di €10.000 per metodo."}</p>
-        <span className="berto-monthly__basis-tag">BASE IDENTICA</span>
+          <div><span>CAPITALE TOTALE CONDIVISO</span><strong>{money(TOTAL_VIRTUAL_CAPITAL)}&nbsp; EUR</strong></div>
+          <p>{money(TOTAL_VIRTUAL_CAPITAL)} ÷ {LOGIC_COUNT} logiche = <strong>{money(CAPITAL_PER_METHOD)} per BERTO</strong> · Ogni operazione: <strong>{money(INVESTMENT_PER_TRADE)} uguali</strong></p>
+          <span className="berto-monthly__basis-tag">QUOTE EQUILIBRATE</span>
       </section>
 
       <section className="berto-monthly__table-wrap" aria-label="Confronto risultati BERTO">
@@ -150,6 +155,7 @@ export function MonthlyComparison() {
                 <th className="method-col">METODO</th>
                 <th>STATO TRADING</th>
                 <th>POSIZIONI APERTE</th>
+                <th className="numeric">INVESTIMENTO / TRADE</th>
                 <th className="numeric">{scope === "month" ? "TRADE NEL MESE" : "TRADE TOTALI"}</th>
                 <th className="numeric">RISULTATO CHIUSO</th>
                 <th className="numeric">RENDIMENTO¹</th>
@@ -157,7 +163,7 @@ export function MonthlyComparison() {
             </thead>
             <tbody>
               {methods.map((method) => {
-                const returnPct = method.realized / 100;
+                const returnPct = method.realized / CAPITAL_PER_METHOD * 100;
                 const isSelected = selected === method.number;
                 return (
                   <tr key={method.number} className={isSelected ? "is-selected" : ""} onClick={() => setSelected(method.number)} aria-selected={isSelected}>
@@ -176,12 +182,13 @@ export function MonthlyComparison() {
                     </td>
                     <td>
                       {method.openPositions > 0
-                        ? <><span className="berto-monthly__open-count">{method.openPositions} {method.openPositions === 1 ? "posizione" : "posizioni"}</span><span className={`berto-monthly__open-pnl ${method.openPnl < 0 ? "is-negative" : ""}`}>PnL aperto {money(method.openPnl)}</span></>
+                        ? <><span className="berto-monthly__open-count">{method.openPositions} {method.openPositions === 1 ? "posizione" : "posizioni"}</span><span className="berto-monthly__open-pnl">Impegno: {money(INVESTMENT_PER_TRADE * method.openPositions)}</span><span className={`berto-monthly__open-pnl ${method.openPnl < 0 ? "is-negative" : ""}`}>PnL aperto {money(method.openPnl)}</span></>
                         : <><span className="berto-monthly__no-open">Nessuna</span><span className="berto-monthly__open-pnl">PnL aperto {money(0)}</span></>}
                     </td>
+                    <td className="numeric berto-monthly__mono">{money(INVESTMENT_PER_TRADE)}<span className="berto-monthly__open-pnl">uguale per tutti</span></td>
                     <td className="numeric berto-monthly__mono">{method.trades}</td>
                     <td className={`numeric berto-monthly__mono ${method.realized < 0 ? "is-negative" : "is-positive"}`}>{money(method.realized)}</td>
-                    <td className={`numeric berto-monthly__return ${returnPct < 0 ? "is-negative" : ""}`}><strong>{returnPct > 0 ? "+" : ""}{returnPct.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</strong><span>su €10.000</span></td>
+                    <td className={`numeric berto-monthly__return ${returnPct < 0 ? "is-negative" : ""}`}><strong>{returnPct > 0 ? "+" : ""}{returnPct.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</strong><span>su {money(CAPITAL_PER_METHOD)}</span></td>
                   </tr>
                 );
               })}
@@ -198,7 +205,7 @@ export function MonthlyComparison() {
       </section>
 
       <footer className="berto-monthly__footnotes">
-        <p><b>¹ Rendimento illustrativo.</b> Risultato realizzato sulle sole operazioni chiuse, diviso per €10.000 di capitale virtuale {scope === "month" ? "iniziale del mese" : "iniziale dalla partenza"}. Il PnL delle posizioni ancora aperte è separato e non incluso.</p>
+        <p><b>¹ Rendimento illustrativo.</b> Risultato realizzato sulle sole operazioni chiuse, diviso per la quota virtuale di {money(CAPITAL_PER_METHOD)} assegnata a quel BERTO. Il capitale complessivo di {money(TOTAL_VIRTUAL_CAPITAL)} si divide equamente fra {LOGIC_COUNT} logiche. L'investimento mostrato per ogni singola operazione è {money(INVESTMENT_PER_TRADE)} per tutti (ipotesi esemplificativa del 10% della quota; parametro da confermare). Lo stesso importo investito non implica lo stesso rischio: ogni stop segue la guida assegnata e la perdita potenziale può variare. Il PnL aperto resta separato.</p>
         <p>BERTO 1 usa Axi DEMO; BERTO 2–8 simulano acquisti e vendite sui dati reali dei rispettivi strumenti, recuperati tramite lo stesso bridge DEMO. “Attivo” indica una posizione aperta; “In attesa di segnale” indica il metodo acceso senza posizioni. Senza prezzi verificati il metodo resta in attesa dei dati, senza inventarli. <span>Questa anteprima usa soltanto dati illustrativi, non risultati reali.</span></p>
       </footer>
       <div className="berto-monthly__bottomline"><span>B&amp;Z · CONTROLLO METODI</span><span>ANTEPRIMA STATICA · EUR</span></div>

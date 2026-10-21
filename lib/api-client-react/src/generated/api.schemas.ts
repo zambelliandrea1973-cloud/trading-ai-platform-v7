@@ -299,6 +299,12 @@ export const BertoSimulationTradeSide = {
   sell: 'sell',
 } as const;
 
+export interface BertoSimulationPnlPoint {
+  /** ISO 8601 timestamp of a verified P&L mark. */
+  at: string;
+  netProfit: number;
+}
+
 export interface BertoSimulationTrade {
   id: string;
   group: string;
@@ -312,6 +318,7 @@ export interface BertoSimulationTrade {
   openedAt: string;
   closedAt: string;
   reason: string;
+  pnlHistory?: BertoSimulationPnlPoint[];
 }
 
 export type BertoSimulationPositionStatus = typeof BertoSimulationPositionStatus[keyof typeof BertoSimulationPositionStatus];
@@ -334,6 +341,7 @@ export interface BertoSimulationPosition {
   /** @nullable */
   openedAt: string | null;
   exitAt: string;
+  pnlHistory?: BertoSimulationPnlPoint[];
 }
 
 export interface BertoSimulationPortfolio {

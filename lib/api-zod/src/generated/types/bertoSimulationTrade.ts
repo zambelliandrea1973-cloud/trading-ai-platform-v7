@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BertoSimulationPnlPoint } from './bertoSimulationPnlPoint';
 import type { BertoSimulationTradeSide } from './bertoSimulationTradeSide';
 
 export interface BertoSimulationTrade {
@@ -20,4 +21,5 @@ export interface BertoSimulationTrade {
   openedAt: string;
   closedAt: string;
   reason: string;
+  pnlHistory?: BertoSimulationPnlPoint[];
 }

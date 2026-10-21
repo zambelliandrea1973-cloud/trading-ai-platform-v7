@@ -26,3 +26,9 @@ Nel confronto, «attivo significa che ha eseguito un acquisto ed è in attesa di
 **Why:** L'utente ha corretto esplicitamente l'uso di “Attivo” per una simulazione soltanto accesa.
 
 **How to apply:** Mostrare “Attivo” quando esiste una posizione aperta, “In attesa di segnale” quando è acceso senza posizioni e “In pausa” se sospeso e senza posizioni. Una pausa non rende inattiva una posizione ancora gestita. Le simulazioni usano i dati recuperati dal bridge collegato ad Axi DEMO, mantenendo regole indipendenti.
+
+L'utente desidera aggiornamenti ogni minuto e una curva P&L verde sopra zero e rossa sotto zero dalla reale entrata della posizione alla sua chiusura.
+
+**Why:** Una posizione ancora aperta ha un risultato flottante che non compare nel solo profitto delle operazioni chiuse; l'utente vuole seguire la posizione mentre il mercato si muove.
+
+**How to apply:** Campionare i prezzi verificati del bridge senza superare i limiti di freschezza, conservare la curva anche dopo la chiusura e separare il profitto flottante dal realizzato. In assenza di dati non inventare un percorso.

@@ -14,11 +14,14 @@ export const paperId = (v: string): v is PaperId => (PAPER_IDS as readonly strin
 const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const signOf = (side: "buy" | "sell") => side === "buy" ? 1 : -1;
 const rnd = (n: number) => Number(n.toFixed(8));
+export type PaperPnlPoint = { at: string; netProfit: number };
 export type PaperPosition = {
   id: string; group: string; side: "buy" | "sell"; entry: number; stop: number; takeProfit: number | null;
   volume: number; status: "PENDING" | "OPEN"; openedAt: string | null; createdAt: string; exitAt: string;
   kind: GuideSignal["kind"]; riskAmount: number; value: number; spread: number; extreme: number;
   initialRisk: number; groupTarget?: number; invalidateAt?: number; oco?: boolean;
+  /** Trusted minute-by-minute DEMO marks, persisted with the virtual position and its closed trade. */
+  pnlHistory?: PaperPnlPoint[];
 };
 export type PaperBook = GuideBook & {
   positions: PaperPosition[]; cash: number; equity: number; peak: number; maxDrawdown: number;
@@ -50,6 +53,21 @@ export function advancePaper(input: {
   const markedEquity = () => rnd(book.cash + book.positions.filter(p => p.status === "OPEN").reduce((sum, p) => sum +
     ((p.side === "buy" ? m.bid : m.ask) - p.entry) * signOf(p.side) * p.volume * p.value -
     p.volume * input.commission * 2, 0));
+  function samplePnl(p: PaperPosition, price: number, at: string, force = false) {
+    if (p.status !== "OPEN" || !p.openedAt) return;
+    const point: PaperPnlPoint = { at, netProfit: rnd((price - p.entry) * signOf(p.side) *
+      p.volume * p.value - p.volume * input.commission * 2) };
+    if (!p.pnlHistory?.length) {
+      p.pnlHistory = [point];
+      return;
+    }
+    const last = p.pnlHistory.at(-1)!;
+    if (!force && Date.parse(at) - Date.parse(last.at) < 60000) return;
+    const lastMinute = Math.floor(Date.parse(last.at) / 60000);
+    const pointMinute = Math.floor(Date.parse(at) / 60000);
+    if (pointMinute === lastMinute && last.at !== p.openedAt) p.pnlHistory[p.pnlHistory.length - 1] = point;
+    else if (Date.parse(at) > Date.parse(last.at)) p.pnlHistory.push(point);
+  }
   const today = clock(m.now).date;
   if (book.date !== today) {
     book.dayEquity = markedEquity(); book.date = today; book.consumed = []; book.touched = {};
@@ -70,17 +88,21 @@ export function advancePaper(input: {
     const exit = rnd(price - signOf(p.side) * input.slippage);
     const costs = rnd(p.volume * input.commission * 2);
     const netProfit = rnd((exit - p.entry) * signOf(p.side) * p.volume * p.value - costs);
+    p.pnlHistory ??= [];
+    samplePnl(p, exit, at, true);
     trades.push({ id: p.id, group: p.group, side: p.side, entry: p.entry, exit, volume: p.volume,
-      netProfit, costs, riskAmount: p.riskAmount, openedAt: p.openedAt!, closedAt: at, reason });
+      netProfit, costs, riskAmount: p.riskAmount, openedAt: p.openedAt!, closedAt: at, reason,
+      pnlHistory: p.pnlHistory });
     book.cash = rnd(book.cash + netProfit);
     book.positions = book.positions.filter(x => x.id !== p.id);
   }
   function fill(p: PaperPosition, price: number, at: string) {
     p.status = "OPEN"; p.entry = rnd(price + signOf(p.side) * input.slippage);
-    p.openedAt = at; p.extreme = p.entry;
+    p.openedAt = at; p.extreme = p.entry; p.pnlHistory = [{ at, netProfit: 0 }];
     if (p.oco) book.positions = book.positions.filter(o => o.group !== p.group || o.id === p.id);
   }
   function manage(lo: number, hi: number, open: number, at: string, candle: boolean) {
+    const exitAt = candle ? new Date(Date.parse(at) + 60000).toISOString() : at;
     const active = [...book.positions];
     const ambiguousGroups = new Set<string>();
     for (const p of active.filter(p => p.status === "PENDING" && p.oco && p.createdAt <= at)) {
@@ -102,18 +124,18 @@ export function advancePaper(input: {
         fill(p, execution, at);
         // No invented path in a fill candle: use the worst case if its stop is touched.
         if (candle && (buy ? lo <= p.stop : hi + conservativeSpread >= p.stop)) {
-          close(p, buy ? Math.min(p.stop, open) : Math.max(p.stop, open + conservativeSpread), at, "AMBIGUOUS_BAR_STOP_FIRST");
+          close(p, buy ? Math.min(p.stop, open) : Math.max(p.stop, open + conservativeSpread), exitAt, "AMBIGUOUS_BAR_STOP_FIRST");
           continue;
         }
         if (candle) continue; // neither TP nor favorable trailing on a pre-fill extreme
       }
       if (!book.positions.some(o => o.id === p.id)) continue;
-      if (at >= p.exitAt) { close(p, buy ? open : open + conservativeSpread, at, "SESSION_EXIT"); continue; }
+      if (at >= p.exitAt) { close(p, buy ? open : open + conservativeSpread, exitAt, "SESSION_EXIT"); continue; }
       const stopHit = buy ? lo <= p.stop : hi + conservativeSpread >= p.stop;
       const tpHit = p.takeProfit !== null && (buy ? hi >= p.takeProfit : lo + conservativeSpread <= p.takeProfit);
-      if (stopHit) close(p, buy ? Math.min(p.stop, open) : Math.max(p.stop, open + conservativeSpread), at,
+      if (stopHit) close(p, buy ? Math.min(p.stop, open) : Math.max(p.stop, open + conservativeSpread), exitAt,
         tpHit ? "AMBIGUOUS_BAR_STOP_FIRST" : "STOP");
-      else if (tpHit) close(p, p.takeProfit!, at, "TAKE_PROFIT");
+      else if (tpHit) close(p, p.takeProfit!, exitAt, "TAKE_PROFIT");
       else {
         if (candle || id === "BERTO_USDJPY_ASIA") p.extreme = buy ? Math.max(p.extreme, hi) : Math.min(p.extreme, lo + conservativeSpread);
         const distance = id === "BERTO_VARIANT_2" ? 25 : id === "BERTO_NASDAQ_ASIA" ? 2 * p.initialRisk :
@@ -138,9 +160,13 @@ export function advancePaper(input: {
   }
   for (const bar of bars) {
     manage(bar.low, bar.high, bar.open, bar.timestamp, true);
+    const closedAt = new Date(Date.parse(bar.timestamp) + 60000).toISOString();
+    for (const position of book.positions) samplePnl(position,
+      position.side === "buy" ? bar.close : bar.close + spread, closedAt);
     book.lastBar = bar.timestamp;
   }
   manage(m.bid, m.bid, m.bid, now, false);
+  for (const position of book.positions) samplePnl(position, position.side === "buy" ? m.bid : m.ask, now);
   book.equity = markedEquity();
   let decision, ready = true;
   try {

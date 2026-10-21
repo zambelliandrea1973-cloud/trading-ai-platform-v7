@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BertoSimulationPnlPoint } from './bertoSimulationPnlPoint';
 import type { BertoSimulationPositionStatus } from './bertoSimulationPositionStatus';
 
 export interface BertoSimulationPosition {
@@ -19,4 +20,5 @@ export interface BertoSimulationPosition {
   /** @nullable */
   openedAt: string | null;
   exitAt: string;
+  pnlHistory?: BertoSimulationPnlPoint[];
 }

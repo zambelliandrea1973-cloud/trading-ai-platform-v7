@@ -59,7 +59,7 @@
 .berto-monthly__scroll-hint { color:var(--bm-muted); font:500 8px var(--app-font-mono, monospace); letter-spacing:.07em; }
 .berto-monthly__scroll-hint span { color:var(--bm-gold); padding-left:5px; }
 .berto-monthly__scroll { overflow-x:auto; scrollbar-color:hsl(218 20% 31%) transparent; }
-.berto-monthly__table { width:100%; min-width:860px; border-collapse:collapse; text-align:left; }
+.berto-monthly__table { width:100%; min-width:1060px; border-collapse:collapse; text-align:left; }
 .berto-monthly__table th { height:33px; padding:0 12px; color:hsl(216 13% 59%); background:hsl(218 23% 14% / .75); font:600 8px var(--app-font-mono, monospace); letter-spacing:.085em; white-space:nowrap; }
 .berto-monthly__table th:first-child, .berto-monthly__table td:first-child { padding-left:14px; }
 .berto-monthly__table th.numeric, .berto-monthly__table td.numeric { text-align:right; }

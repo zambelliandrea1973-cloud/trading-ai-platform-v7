@@ -45,6 +45,32 @@ test("commission and slippage are charged explicitly in simulated results", () =
   assert.equal(result.trades[0]!.exit, 93.5); assert.equal(result.trades[0]!.costs, 4);
   assert.equal(result.book.cash, 9989.5);
 });
+test("open-trade P&L starts at entry, records minute marks, and preserves the close in its history", () => {
+  const firstBook = initialPaperBook(10000);
+  firstBook.positions = [position({ pnlHistory: [{ at: "2026-10-20T09:00:00Z", netProfit: 0 }] })];
+  firstBook.lastBar = "2026-10-20T09:59:00Z";
+  const first = advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled: false, book: firstBook,
+    market: market({ m1: [{ timestamp: "2026-10-20T10:00:00Z", open: 100, high: 104, low: 99, close: 103 }] }),
+    commission: 0, slippage: 0 });
+  assert.deepEqual(first.book.positions[0]!.pnlHistory, [
+    { at: "2026-10-20T09:00:00Z", netProfit: 0 },
+    { at: "2026-10-20T10:01:00.000Z", netProfit: 3 },
+  ]);
+  const nextMinute = advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled: false, book: first.book,
+    market: market({ now: new Date("2026-10-20T10:02:03Z"),
+      m1: [{ timestamp: "2026-10-20T10:00:00Z", open: 100, high: 104, low: 99, close: 103 },
+        { timestamp: "2026-10-20T10:01:00Z", open: 103, high: 104, low: 102, close: 104 }] }),
+    commission: 0, slippage: 0 });
+  assert.deepEqual(nextMinute.book.positions[0]!.pnlHistory?.map(point => point.netProfit), [0, 3, 4],
+    "minute snapshots survive another worker cycle and advance exactly once per completed M1");
+  const closed = advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled: false, book: nextMinute.book,
+    market: market({ now: new Date("2026-10-20T10:03:03Z"),
+      m1: [{ timestamp: "2026-10-20T10:02:00Z", open: 100, high: 102, low: 90, close: 95 }] }),
+    commission: 0, slippage: 0 });
+  assert.equal(closed.trades[0]!.netProfit, -5);
+  assert.equal(closed.trades[0]!.pnlHistory?.[0]?.netProfit, 0);
+  assert.equal(closed.trades[0]!.pnlHistory?.at(-1)?.netProfit, -5);
+});
 test("pending orders cannot fill from candles preceding their creation", () => {
   const result = advance({ bid: 100, ask: 101, m1: [{ timestamp: "2026-10-20T10:00:00Z", open: 95, high: 110, low: 94, close: 100 }] },
     [position({ status: "PENDING", openedAt: null, createdAt: "2026-10-20T10:00:30Z", entry: 105, stop: 90, kind: "stop" })]);

@@ -1103,7 +1103,11 @@ export const GetBertoSimulationsResponse = zod.object({
   "volume": zod.number(),
   "status": zod.enum(['PENDING', 'OPEN']),
   "openedAt": zod.string().nullable(),
-  "exitAt": zod.string()
+  "exitAt": zod.string(),
+  "pnlHistory": zod.array(zod.object({
+  "at": zod.string().describe('ISO 8601 timestamp of a verified P&L mark.'),
+  "netProfit": zod.number()
+})).optional()
 })),
   "trades": zod.array(zod.object({
   "id": zod.string(),
@@ -1117,7 +1121,11 @@ export const GetBertoSimulationsResponse = zod.object({
   "riskAmount": zod.number(),
   "openedAt": zod.string(),
   "closedAt": zod.string(),
-  "reason": zod.string()
+  "reason": zod.string(),
+  "pnlHistory": zod.array(zod.object({
+  "at": zod.string().describe('ISO 8601 timestamp of a verified P&L mark.'),
+  "netProfit": zod.number()
+})).optional()
 }))
 })),
   "sourceDevice": zod.string().nullable(),
@@ -1277,7 +1285,11 @@ export const ControlBertoSimulationResponse = zod.object({
   "volume": zod.number(),
   "status": zod.enum(['PENDING', 'OPEN']),
   "openedAt": zod.string().nullable(),
-  "exitAt": zod.string()
+  "exitAt": zod.string(),
+  "pnlHistory": zod.array(zod.object({
+  "at": zod.string().describe('ISO 8601 timestamp of a verified P&L mark.'),
+  "netProfit": zod.number()
+})).optional()
 })),
   "trades": zod.array(zod.object({
   "id": zod.string(),
@@ -1291,7 +1303,11 @@ export const ControlBertoSimulationResponse = zod.object({
   "riskAmount": zod.number(),
   "openedAt": zod.string(),
   "closedAt": zod.string(),
-  "reason": zod.string()
+  "reason": zod.string(),
+  "pnlHistory": zod.array(zod.object({
+  "at": zod.string().describe('ISO 8601 timestamp of a verified P&L mark.'),
+  "netProfit": zod.number()
+})).optional()
 }))
 })),
   "sourceDevice": zod.string().nullable(),

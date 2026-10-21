@@ -32,6 +32,7 @@ export * from './bertoSimulationComparison';
 export * from './bertoSimulationComparisonExecutionMode';
 export * from './bertoSimulationControlInput';
 export * from './bertoSimulationControlInputAction';
+export * from './bertoSimulationPnlPoint';
 export * from './bertoSimulationPortfolio';
 export * from './bertoSimulationPosition';
 export * from './bertoSimulationPositionStatus';
