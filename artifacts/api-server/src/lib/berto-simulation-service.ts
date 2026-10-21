@@ -17,7 +17,9 @@ import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
 import { resolveNyseSessions } from "./nyseCalendar";
 import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
+import { createSharedBertoFeed } from "./berto-shared-feed";
 const transport = new Mt5OutboundService(mt5OutboundStore);
+const sharedFeed = createSharedBertoFeed((deviceId, path, timeout) => transport.request(deviceId, path, timeout));
 const identity = (user: string, strategy: string) => createHash("sha256").update(JSON.stringify([user, strategy])).digest("hex");
 const qqqSource = createConfiguredGuideQqqSource(async url => {
   const r = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: "error" });
@@ -46,13 +48,8 @@ async function source(userId: string) {
 }
 export async function getSimulationSymbols(userId: string) {
   const { device, main } = await source(userId);
-  const data = await transport.request(device.deviceId, "simulation/inventory", 10000) as {
-    accountId?: string; environment?: string; symbols?: { brokerSymbol: string; description: string }[];
-  };
-  if (data.environment !== "DEMO" || (main && data.accountId !== main.accountId) || !Array.isArray(data.symbols)) {
-    throw new Error("Inventario Axi DEMO non verificato.");
-  }
-  return { symbols: data.symbols };
+  if (!main) throw new Error("Conto BERTO 1 non verificato.");
+  return { symbols: await sharedFeed.inventory(device.deviceId, main.accountId) };
 }
 
 export async function getSimulations(userId: string): Promise<BertoSimulationComparison> {
@@ -152,12 +149,15 @@ export async function controlSimulation(userId: string, id: string, input: Simul
 
 type Snapshot = { accountId: string; environment: string; readOnly: boolean; observedAt: string; currency: string; brokerSymbol: string;
   bid: number; ask: number; quoteTime: number; pointValue: number; pip: number;
-  minimumLot: number; maximumLot: number; lotStep: number;
+  minimumLot: number; maximumLot: number; lotStep: number; closedBars?: boolean;
   bars: Record<"m1" | "m5" | "m15" | "d1", { time: number; open: number; high: number; low: number; close: number }[]> };
 export function validatePaperSnapshot(raw: unknown, accountId: string, currency: string, now: Date) {
   const s = raw as Snapshot;
   if (!s || s.accountId !== accountId || s.environment !== "DEMO" || s.readOnly !== true || s.currency !== currency ||
-    !Number.isFinite(Date.parse(s.observedAt)) || Math.abs(now.getTime() - Date.parse(s.observedAt)) > 15000) {
+    !Number.isFinite(Date.parse(s.observedAt)) || Math.abs(now.getTime() - Date.parse(s.observedAt)) > 15000 ||
+    ![s.bid, s.ask, s.quoteTime, s.pointValue, s.pip, s.minimumLot, s.maximumLot, s.lotStep]
+      .every(v => typeof v === "number" && Number.isFinite(v) && v > 0) ||
+    s.ask < s.bid || s.maximumLot < s.minimumLot || typeof s.brokerSymbol !== "string" || !s.brokerSymbol) {
     throw new Error("Sorgente Axi DEMO non verificata: nessun dato sintetico sostitutivo.");
   }
   const quote = Date.parse(axiServerTimestampToUtc(new Date(s.quoteTime * 1000).toISOString()));
@@ -165,7 +165,7 @@ export function validatePaperSnapshot(raw: unknown, accountId: string, currency:
   const bars = {} as Record<"m1" | "m5" | "m15" | "d1", GuideBar[]>;
   for (const frame of ["m1", "m5", "m15", "d1"] as const) {
     if (!Array.isArray(s.bars?.[frame])) throw new Error("Storico nativo mancante.");
-    const nativeRows = frame === "m1" ? s.bars[frame] : s.bars[frame].slice(0, -1);
+    const nativeRows = frame === "m1" || s.closedBars ? s.bars[frame] : s.bars[frame].slice(0, -1);
     bars[frame] = nativeRows.map(({ time, ...bar }) => ({ ...bar,
       timestamp: axiServerTimestampToUtc(new Date(time * 1000).toISOString()) }))
       .filter(b => frame === "m1" ? true :
@@ -176,32 +176,14 @@ export function validatePaperSnapshot(raw: unknown, accountId: string, currency:
   if (!latest || now.getTime() - Date.parse(latest.timestamp) > 120000) throw new Error("M1 corrente non disponibile.");
   return { ...s, ...bars, closedThrough: new Date((Math.min(Math.floor(quote / 60000), Math.floor(now.getTime() / 60000)) - 1) * 60000).toISOString() };
 }
-const cache = new Map<string, { at: number; value: Promise<unknown> }>();
-async function readSnapshot(row: Portfolio) {
-  const method = simulationMethod(row.strategyId as PaperId);
-  const readMethod = method.symbol === "US500" ? "BERTO_STRADDLE_QQQ" : row.strategyId;
-  const key = JSON.stringify([row.deviceId, readMethod, row.brokerSymbol]);
-  const old = cache.get(key);
-  if (old && Date.now() - old.at < 2000) return old.value;
-  const params = new URLSearchParams({ strategyId: readMethod });
-  if (row.brokerSymbol) params.set("brokerSymbol", row.brokerSymbol);
-  const value = transport.request(row.deviceId, `simulation/market-data?${params}`, 10000);
-  if (cache.size > 100) cache.clear();
-  cache.set(key, { at: Date.now(), value });
-  return value;
-}
 export async function runSimulation(row: Portfolio, lease: string) {
   if (!paperId(row.strategyId)) throw new Error("Metodo sconosciuto.");
   const device = await mt5OutboundStore.getDevice(row.deviceId);
   if (!device || device.clerkUserId !== row.userId || device.status !== "paired") throw new Error("Bridge non più associato.");
   if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP")) throw new Error("Permesso BERTO richiesto.");
-  if (simulationMethod(row.strategyId).symbol !== "US500" && !row.brokerSymbol) {
-    throw new Error("WAIT_MAPPING: scegli il simbolo esatto del broker per questo metodo.");
-  }
-  const now = new Date(), snapshot = validatePaperSnapshot(await readSnapshot(row), row.accountId, row.currency, new Date());
-  if (row.brokerSymbol && snapshot.brokerSymbol !== row.brokerSymbol) throw new Error("Simbolo ricevuto diverso dalla mappatura scelta.");
+  const now = new Date();
   const cal = resolveNyseSessions(clock(now, "America/New_York").date);
-  let qqq, usa;
+  let qqq, usa, qqqReason: string | undefined;
   if (cal.state === "READY") {
     usa = { openAt: cal.current.openAt!, exitAt: cal.current.forcedExitAt!, halfDay: cal.current.kind === "HALF_DAY" };
     if (["BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ"].includes(row.strategyId)) {
@@ -209,8 +191,13 @@ export async function runSimulation(row: Portfolio, lease: string) {
         sessionKind: cal.current.kind as "REGULAR" | "HALF_DAY", previousSessionKind: cal.previous.kind as "REGULAR" | "HALF_DAY",
         dataSource: "YAHOO", now });
       if (answer.state === "READY") qqq = answer.data.candle;
+      else qqqReason = `WAIT_DATA: dato QQQ precedente non verificato: ${answer.reason}`;
     }
   }
+  const snapshot = validatePaperSnapshot(await sharedFeed.snapshot({ deviceId: row.deviceId, accountId: row.accountId,
+    currency: row.currency, strategyId: row.strategyId, symbol: simulationMethod(row.strategyId).symbol,
+    brokerSymbol: row.brokerSymbol }), row.accountId, row.currency, new Date());
+  if (row.brokerSymbol && snapshot.brokerSymbol !== row.brokerSymbol) throw new Error("Simbolo ricevuto diverso dalla mappatura scelta.");
   const market: PaperMarket = { ...snapshot, now: new Date(),
     activatedAt: new Date((row.state as PaperBook).activeFrom ?? row.startedAt),
     qqqCandle: qqq, qqq, usa };
@@ -220,8 +207,9 @@ export async function runSimulation(row: Portfolio, lease: string) {
     book: row.state as PaperBook, market, commission: row.commissionPerLot, slippage: row.slippagePoints });
   await db.transaction(async tx => {
     const updated = await tx.update(portfolios).set({ state: advanced.book, lastCycleAt: new Date(),
+      brokerSymbol: row.brokerSymbol ?? snapshot.brokerSymbol,
       phase: row.enabled ? advanced.ready ? "MONITORING" : "WAIT_DATA" : advanced.book.positions.length ? "PAUSING" : "PAUSED",
-      reason: advanced.message, leaseOwner: null, leaseUntil: null })
+      reason: !advanced.ready && qqqReason ? qqqReason : advanced.message, leaseOwner: null, leaseUntil: null })
       .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease), sql`${portfolios.leaseUntil} > now()`)).returning();
     if (!updated.length) return;
     for (const trade of advanced.trades) await tx.insert(trades).values({ id: trade.id, userId: row.userId,

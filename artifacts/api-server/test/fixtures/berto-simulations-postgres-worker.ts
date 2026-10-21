@@ -11,7 +11,7 @@ import { initialPaperBook, PAPER_IDS, type PaperBook, type PaperPosition } from 
 const database = new URL(process.env.DATABASE_URL!);
 assert.equal(database.hostname, "127.0.0.1"); assert.equal(database.pathname, "/berto_variant_test");
 const user = `paper-fixture-${randomUUID()}`, device = randomUUID(), account = "900001";
-let remoteReads = 0, environment = "DEMO";
+let remoteReads = 0, environment = "DEMO", legacy = false;
 const scope = (method: string) => and(eq(runs.userId, user), eq(runs.strategyId, method));
 function brokerEpoch(now: Date) {
   const parts = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Helsinki", year: "numeric",
@@ -20,15 +20,33 @@ function brokerEpoch(now: Date) {
 }
 const snapshot = () => {
   const now = new Date(), stamp = brokerEpoch(now), minute = Math.floor(stamp / 60) * 60;
-  return { accountId: account, environment, readOnly: true, observedAt: now.toISOString(), currency: "EUR",
+  return { accountId: account, environment, readOnly: true, observedAt: now.toISOString(), currency: "EUR", brokerSymbol: "US500",
     bid: 94, ask: 95, quoteTime: stamp, pip: .01, pointValue: 1, minimumLot: .01, maximumLot: 50, lotStep: .01,
     bars: { m1: [{ time: minute - 60, open: 98, high: 99, low: 94, close: 94 },
       { time: minute, open: 94, high: 94, low: 94, close: 94 }], m5: [], m15: [], d1: [] } };
 };
 mock.method(Mt5OutboundService.prototype, "request", async (_pc: string, path: string) => {
-  assert.match(path, /^simulation\/(inventory|market-data)(\?|$)/, "Paper portfolios must never dispatch execution.");
+  assert.match(path, /^(simulation\/(inventory|market-data)(\?|$)|symbols\?|rates\?|berto\/state$)/,
+    "Paper portfolios must never dispatch execution.");
   remoteReads++;
-  if (path === "simulation/inventory") return { accountId: account, environment, symbols: [{ brokerSymbol: "GBPUSD.exact", description: "Exact native" }] };
+  if (legacy) {
+    if (path.startsWith("simulation/")) throw new Error("Bridge read endpoint returned HTTP 403.");
+    if (path.startsWith("symbols?")) return { accountId: account, symbols: [
+      { symbol: "US500", brokerSymbol: "US500", timeframes: ["M1"] }] };
+    const raw = snapshot();
+    if (path === "berto/state") return { accountId: account, environment, currency: "EUR", brokerSymbol: "US500",
+      observedAt: raw.observedAt, quote: { bid: raw.bid, ask: raw.ask, time: raw.quoteTime },
+      contract: { minimumLot: .01, maximumLot: 50, lotStep: .01, pointValuePerLot: 1 } };
+    const params = new URLSearchParams(path.slice(6)), count = Number(params.get("count"));
+    return { accountId: account, normalizedSymbol: "US500", brokerSymbol: "US500", timeframe: "M1",
+      provenance: { source: "mt5-terminal", dataType: "native-rates" },
+      candles: Array.from({ length: count }, (_, i) => ({
+        timestamp: new Date((Math.floor(raw.quoteTime / 60) * 60 - (count - i) * 60) * 1000).toISOString(),
+        open: 94, high: 95, low: 93, close: 94,
+      })) };
+  }
+  if (path === "simulation/inventory") return { accountId: account, environment, symbols: [
+    { brokerSymbol: "GBPUSD.exact", description: "Exact native" }, { brokerSymbol: "US500", description: "Native US500" }] };
   return snapshot();
 });
 mock.method(globalThis, "fetch", async () => { throw new Error("No external source in fixture."); });
@@ -82,6 +100,15 @@ try {
   await runSimulation(stale!, oldLease);
   [saved] = await db.select().from(runs).where(scope(id));
   assert.equal(saved!.phase, "PAUSED", "A flat paused portfolio completes its pause and fences stale workers.");
+  legacy = true;
+  const compatibilityLease = randomUUID();
+  const [compatible] = await db.update(runs).set({ leaseOwner: compatibilityLease,
+    leaseUntil: new Date(Date.now() + 60000) }).where(scope(id)).returning();
+  await runSimulation(compatible!, compatibilityLease);
+  [saved] = await db.select().from(runs).where(scope(id));
+  assert.equal(saved!.phase, "PAUSED");
+  assert.equal((saved!.state as PaperBook).cash, 9995, "Legacy shared reads never reset prior simulated losses.");
+  assert.equal(saved!.brokerSymbol, "US500", "Persist only the exact verified native mapping.");
   const nativeBefore = JSON.stringify(mainBefore);
   assert.equal(JSON.stringify((await db.select().from(mainRuns).where(eq(mainRuns.userId, user)))[0]), nativeBefore);
   environment = "LIVE";

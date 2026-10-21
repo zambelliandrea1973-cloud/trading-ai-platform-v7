@@ -24,7 +24,7 @@ export function createBertoSimulationsRouter(deps = {
     if (!user) { res.status(401).json({ error: "Accesso richiesto." }); return; }
     if (!await deps.entitled(user, "BERTO_GOLDEN_SETUP")) { res.status(403).json({ error: "Permesso BERTO richiesto." }); return; }
     try { res.json(GetBertoSimulationSymbolsResponse.parse(await deps.symbols(user))); }
-    catch { res.status(503).json({ error: "Inventario non disponibile: verifica PC/MT5 e bridge 1.5.0. Nessun simbolo viene indovinato." }); }
+    catch { res.status(503).json({ error: "Inventario non disponibile dal collegamento MT5 già associato a BERTO 1. Nessun simbolo viene indovinato." }); }
   });
   router.post("/strategy-demo/berto-simulations/:strategyId", async (req, res): Promise<void> => {
     const user = deps.owner(req);

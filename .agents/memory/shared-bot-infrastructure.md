@@ -9,6 +9,12 @@ The user stated: “l'infrastruttura per il collegamento dei bot e cinque cervel
 
 **How to apply:** Design shared connectivity and lifecycle controls for all strategies from the outset. This does not mean that unfinished strategy engines should be enabled.
 
+«Fai funzionare gli altri Berto secondo le loro regole d'ingaggio sui dati recuperati da Berto collegato già ad Aci in modalità demo...non voglio fare altri bridge». L'utente ha chiarito che si tratta dei dati Axi.
+
+**Why:** L'utente vuole riutilizzare il collegamento Axi DEMO di BERTO 1 e distribuire i dati nella piattaforma, non creare altre connessioni per le simulazioni.
+
+**How to apply:** Riutilizzare lo stesso conto, PC e bridge in sola lettura. Condividere dati di mercato, non segnali, decisioni o trade di BERTO 1. Ogni strategia mantiene le proprie regole; uno strumento o timeframe non disponibile non può essere sostituito con US500 o dati sintetici.
+
 The shared connection must support both the desktop and the laptop, rather than requiring the user to abandon one installation.
 
 **Why:** The user stated: “vorrei che il programma supportasse entrambi i pc sia per berto che 5 cervelli e i futuri bot da installare in futuro perche vorrei avere accesso sia a casa che al lavoro”.
