@@ -1,6 +1,6 @@
 {
-  "release": "1.5.0",
-  "buildId": "sha256:3bc18f2beeadb8e8e1687c77b0352b96f351b4bba8a29d86b0201cdb123004ff",
+  "release": "1.5.1",
+  "buildId": "sha256:29d410b17bf452176b5fe801b211802b437eb4186559e4273263243a09d6e13f",
   "protocol": 1,
   "capabilities": [
     "numbered-strategies-readonly-v1",

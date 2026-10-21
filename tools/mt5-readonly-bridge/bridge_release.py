@@ -2,7 +2,7 @@
 import hashlib
 from pathlib import Path
 
-RELEASE_VERSION = "1.5.0"
+RELEASE_VERSION = "1.5.1"
 PROTOCOL_VERSION = 1
 CAPABILITIES = (
     "numbered-strategies-readonly-v1",
@@ -15,6 +15,7 @@ CODE_FILES = (
     "AVVIA_BRIDGE.cmd", "INSTALLA_AVVIO_AUTOMATICO.cmd",
     "berto_demo.py", "simulation_data.py", "AVVIA_BERTO_DEMO.cmd",
     "ATTIVA_APERTURA_VECTOR_AI.cmd", "Install-VectorAI.ps1", "Launch-VectorAI.ps1",
+    "Python-Preflight.cmd",
 )
 
 

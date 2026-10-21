@@ -55,6 +55,29 @@ berto-demo.enabled dalla cartella locale sopra indicata.
 
 INSTALLAZIONE E PRIMO ABBINAMENTO
 
+CONTROLLO PYTHON PRIMA DELL'AVVIO
+
+Avvia AVVIA_BRIDGE.cmd. Prima di leggere l'associazione o avviare il client,
+il launcher cerca Python 3.12 a 64 bit con il pacchetto MetaTrader5.
+Non richiede che il comando py sia presente: controlla anche Python nel PATH,
+nel registro Windows e nelle cartelle standard. Gli alias Microsoft Store
+non vengono eseguiti e non vengono modificati.
+
+Se Python manca, il launcher propone una sola azione: aprire la pagina
+ufficiale Python 3.12. Premi A solo se vuoi aprirla; N chiude senza cambiamenti.
+Non scarica o installa programmi da solo. Nella pagina ufficiale scegli
+"Windows installer (64-bit)". Dopo l'installazione riapri AVVIA_BRIDGE.cmd:
+il launcher controlla nuovamente il PC, senza richiedere un nuovo abbinamento.
+
+Se Python e' corretto ma manca MetaTrader5, mostra invece un solo comando
+di installazione riferito all'interprete trovato. Il comando non viene eseguito
+automaticamente. Un problema di Python non identifica una copia vecchia del
+bridge e non richiede di cambiare PC o copiare credenziali.
+
+Non disattivare Smart App Control o altre protezioni Windows. Se una protezione
+blocca un file, fermati e comunica il testo dell'avviso: questa verifica non
+aggira i blocchi di sicurezza. Ogni PC conserva la propria associazione locale.
+
 APRIRE VECTOR AI E IL BRIDGE CON UN SOLO COLLEGAMENTO
 
 Su un PC gia associato, esegui ATTIVA_APERTURA_VECTOR_AI.cmd una sola volta.
@@ -84,9 +107,9 @@ INSTALLAZIONE E PRIMO ABBINAMENTO (SE IL PC NON E ANCORA ASSOCIATO)
 
 1. Usa un PC Windows con MetaTrader 5 installato, connesso e già aperto sul
    conto Axi DEMO corretto. Mantieni il PC e MT5 accesi e online durante l'uso.
-2. Avvia AVVIA_BRIDGE.cmd con doppio clic. Serve il Python 3.12 già confermato
-   per questo PC, disponibile tramite `py -3.12`, e il pacchetto MetaTrader5
-   già installato in quell'interprete. Non vengono installate dipendenze.
+2. Avvia AVVIA_BRIDGE.cmd con doppio clic. Il controllo Python descritto sopra
+   precede il client e resta visibile anche su un PC gia associato.
+   Non vengono installate dipendenze senza una tua azione esplicita.
 3. Al primo avvio conferma l'indirizzo app predefinito
    https://trading-ai-platform-v-7.replit.app e il percorso del terminale
    (predefinito: C:\Program Files\Axi MetaTrader 5 Terminal\terminal64.exe).

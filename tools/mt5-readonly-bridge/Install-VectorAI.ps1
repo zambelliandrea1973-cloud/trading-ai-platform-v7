@@ -6,14 +6,15 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $state 'config.json'))) {
         throw 'Prima associa il bridge a questo PC con AVVIA_BRIDGE.cmd.'
     }
-    $py = Get-Command 'py.exe' -ErrorAction Stop
-    & $py.Source -3.12 -c "import sys, MetaTrader5; assert sys.version_info[:2] == (3, 12)" 1>$null 2>$null
+    $preflight = Join-Path $PSScriptRoot 'Python-Preflight.cmd'
+    & $env:ComSpec /d /c ('""' + $preflight + '""')
     if ($LASTEXITCODE -ne 0) {
-        throw 'Python 3.12 o il pacchetto MetaTrader5 non sono disponibili. Il collegamento non e stato modificato.'
+        throw 'Controllo Python non completato. Il collegamento non e stato modificato.'
     }
     $program = Join-Path $state 'program'
     $files = @('bridge.py', 'outbound_client.py', 'bridge_release.py', 'berto_demo.py',
-        'AVVIA_BRIDGE.cmd', 'AVVIA_BERTO_DEMO.cmd', 'INSTALLA_AVVIO_AUTOMATICO.cmd',
+        'AVVIA_BRIDGE.cmd', 'AVVIA_BERTO_DEMO.cmd', 'INSTALLA_AVVIO_AUTOMATICO.cmd', 'Python-Preflight.cmd',
+        'simulation_data.py',
         'ATTIVA_APERTURA_VECTOR_AI.cmd', 'Install-VectorAI.ps1', 'Launch-VectorAI.ps1', 'LEGGIMI.txt')
     # Check the entire package before touching the local program.
     foreach ($name in $files) {

@@ -187,6 +187,19 @@ generate the one-time pairing code. Extract every file, then open
 `AVVIA_BRIDGE.cmd` on the Windows PC with the DEMO terminal. The code is entered
 only into that local hidden prompt, never sent in chat.
 
+The public launcher sources are in `tools/mt5-readonly-bridge`, not in the API
+server. `scripts/package-mt5-bridge.py` builds the credential-free ZIP and API
+release manifest; `scripts/check-mt5-bridge-release.py` checks their alignment.
+All Windows entry points share `Python-Preflight.cmd`: Python 3.12, Windows
+64-bit and a loadable MetaTrader5 module are checked before starting a client.
+The Python launcher is optional; PATH, PythonCore registry and standard install
+locations are also checked. Microsoft Store aliases are never executed.
+Missing Python offers an explicit A/N choice to open the official Python
+3.12 installer page, not an automatic download or installation. Missing
+MetaTrader5 gives one manual command for the selected interpreter instead.
+This check does not read/copy pairing data, change Windows protections or
+authorize trading, and is independent of installed bridge release identity.
+
 After enrollment, the owner sees the device ID in System. Select that device
 once via the server environment (`MT5_BRIDGE_TRANSPORT=outbound`,
 `MT5_OUTBOUND_DEVICE_ID=<paired ID>`), then restart/republish as appropriate.

@@ -60,7 +60,8 @@ class VectorLauncherTests(unittest.TestCase):
         self.assertNotIn("config.json',", install)  # never copy private config
         self.assertNotIn("berto-demo.enabled", launch + install)
         self.assertIn("VECTOR AI - automatico.lnk", install)
-        self.assertIn("MetaTrader5", install)
+        self.assertIn("Python-Preflight.cmd", install)
+        self.assertIn("simulation_data.py", install)
 
     def test_existing_instance_cannot_silently_grant_demo_consent(self):
         with tempfile.TemporaryDirectory() as directory:

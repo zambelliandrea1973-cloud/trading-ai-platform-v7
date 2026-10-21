@@ -39,3 +39,17 @@ client is connected. Treating either signal as the other misstates readiness.
 use server receipt time for polling identity, preserve legacy health fallback,
 and expire terminal evidence on its own clock. A newer terminal failure must
 supersede older successful read evidence; neither signal authorizes orders.
+
+Treat Windows runtime setup separately from the identity of an installed
+bridge. A missing `py` command or a Microsoft Store Python alias is not evidence
+that the bridge is stale and must not trigger re-pairing or moving credentials
+from another PC. Offer runtime remediation one action at a time, with explicit
+consent before opening an official installer page.
+
+**Why:** The desktop reported both an unrecognized `py` command and a Store
+alias; repeating bridge identification or pairing would not resolve the missing
+runtime prerequisite.
+
+**How to apply:** Diagnose the local interpreter first, preserve each PC's
+association and leave Windows protections enabled. Keep release identification
+and trading authorization as separate checks.
