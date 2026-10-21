@@ -44,3 +44,9 @@ L'utente desidera aggiornamenti ogni minuto e una curva P&L verde sopra zero e r
 **Why:** L'utente ha chiarito che il divieto di reintegro riguarda capitale aggiunto dall'esterno, non utili e perdite dei trade.
 
 **How to apply:** Conservare il capitale di partenza come riferimento e far evolvere saldo/equity con i risultati netti. Non confondere budget senza reintegri con capitale immutabile, né ripristinare il valore iniziale dopo perdite o riavvii.
+
+L'utente ha autorizzato: «È un demo iniziamo con 1000€ per ogni Berto ... e poi falli lavorare da subito con i dati raccolti da Berto Axi demo», precisando «Anche Berto Axi demo assegnargli 1000€».
+
+**Why:** L'utente ha definito esplicitamente il capitale iniziale e incluso il BERTO principale; non si tratta più degli importi illustrativi del mockup.
+
+**How to apply:** Usare €1.000 iniziali per BERTO 1 nativo e per ciascuna simulazione BERTO 2–8. L'avvio delle simulazioni su dati reali Axi è autorizzato; questo non autorizza il LIVE, versamenti/prelievi Axi o reintegri successivi. Per il nativo il budget deve limitare realmente il dimensionamento, non limitarsi a una cifra nel report né sostituire fittiziamente il saldo del broker. Non dichiarare l'avvio eseguito senza conferma del sito pubblicato.
