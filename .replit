@@ -29,3 +29,19 @@ packages = ["freetype", "lcms2", "libimagequant", "libjpeg", "libtiff", "libwebp
 MT5_BRIDGE_TRANSPORT = "outbound"
 MT5_OUTBOUND_DEVICE_ID = "1d07d7c47b5fc4375efae59062b27e77"
 ADMIN_CLERK_USER_IDS = "user_3IVccr635KEL8z1uYKyZ19j3dbS"
+
+[[ports]]
+localPort = 8080
+externalPort = 8080
+
+[[ports]]
+localPort = 8081
+externalPort = 8081
+
+[[ports]]
+localPort = 25364
+externalPort = 3000
+
+[[ports]]
+localPort = 25692
+externalPort = 80
