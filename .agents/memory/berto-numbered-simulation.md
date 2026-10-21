@@ -45,8 +45,8 @@ L'utente desidera aggiornamenti ogni minuto e una curva P&L verde sopra zero e r
 
 **How to apply:** Conservare il capitale di partenza come riferimento e far evolvere saldo/equity con i risultati netti. Non confondere budget senza reintegri con capitale immutabile, né ripristinare il valore iniziale dopo perdite o riavvii.
 
-L'utente ha autorizzato: «È un demo iniziamo con 1000€ per ogni Berto ... e poi falli lavorare da subito con i dati raccolti da Berto Axi demo». Dopo aver inizialmente incluso BERTO Axi DEMO, ha precisato: «Fa niente lascia il budget già assegnato a lui».
+L'utente ha autorizzato l'avvio delle nuove simulazioni sui dati raccolti da BERTO Axi DEMO. Per il nativo ha precisato: «Fa niente lascia il budget già assegnato a lui». Dopo aver verificato il suo capitale di riferimento di €5.000, ha sostituito la precedente scelta di €1.000 per i nuovi metodi con: «Allora adeguo tutti gli altri Berto a 5000€».
 
-**Why:** L'utente ha definito il capitale iniziale delle nuove simulazioni, ma ha poi ritirato la modifica del budget del BERTO principale.
+**Why:** L'utente vuole allineare il capitale iniziale delle nuove simulazioni a quello del BERTO principale, lasciando quest'ultimo invariato.
 
-**How to apply:** Lasciare invariato il budget del BERTO 1 nativo, senza fermarlo per questa modifica. Usare €1.000 iniziali per ciascuna simulazione BERTO 2–8. L'avvio delle simulazioni su dati reali Axi è autorizzato; questo non autorizza il LIVE, versamenti/prelievi Axi o reintegri successivi. Non dichiarare l'avvio eseguito senza conferma del sito pubblicato.
+**How to apply:** Lasciare invariato il budget del BERTO 1 nativo, senza fermarlo per questa modifica. Usare €5.000 iniziali per ciascuna simulazione BERTO 2–8, non più €1.000. L'avvio delle simulazioni su dati reali Axi è autorizzato; questo non autorizza il LIVE, versamenti/prelievi Axi o reintegri successivi. Non dichiarare configurazione o avvio eseguiti senza conferma del sito pubblicato e non riscrivere lo storico di portafogli già avviati.
