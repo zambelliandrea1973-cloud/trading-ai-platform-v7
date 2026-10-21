@@ -51,8 +51,12 @@ export function buildComparisonHistory(report: BertoDemoStatus, periods: Compari
   orders: (Order & { accountId: string })[]): BertoVariantHistory {
   const ordered = [...new Map(periods.map(p => [p.id, p])).values()]
     .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
-  const owner = (o: typeof orders[number]) => ordered.findLast(p =>
-    Date.parse(o.createdAt) >= Date.parse(p.startedAt));
+  const owner = (o: typeof orders[number]) => {
+    for (let i = ordered.length - 1; i >= 0; i--) {
+      if (Date.parse(o.createdAt) >= Date.parse(ordered[i]!.startedAt)) return ordered[i];
+    }
+    return undefined;
+  };
   const assigned = new Set<string>();
   const result: BertoComparisonPeriod[] = ordered.map((p, index) => {
     const selected = orders.filter(o => o.accountId === p.accountId && owner(o)?.id === p.id);
@@ -119,8 +123,10 @@ export function commonComparison(strategyId: string, a: BertoVariantHistory, b: 
         const periodOrders = all.filter(o => o.accountId === p.accountId && Date.parse(o.createdAt) >= Date.parse(p.startedAt) &&
           Date.parse(o.createdAt) < Date.parse(p.endedAt!));
         // A position spanning midnight is not silently allocated to just its exit day.
-        if (periodOrders.some(o => completeNativeOrder(o) && Date.parse(o.createdAt) < time + 86400000 &&
-          exit(o) >= time && (Date.parse(o.createdAt) < time || exit(o) >= time + 86400000))) return null;
+        if (periodOrders.some(o => ["PENDING", "OPEN", "SUBMITTING", "UNCERTAIN"].includes(o.status) &&
+          Date.parse(o.createdAt) < time + 86400000) ||
+          periodOrders.some(o => completeNativeOrder(o) && Date.parse(o.createdAt) < time + 86400000 &&
+            exit(o) >= time && (Date.parse(o.createdAt) < time || exit(o) >= time + 86400000))) return null;
         const prior = periodOrders.filter(o => completeNativeOrder(o) && exit(o) < time)
           .reduce((s, o) => s + o.netProfit!, 0);
         const base = p.initialCapital! + prior;
