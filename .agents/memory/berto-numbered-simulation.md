@@ -7,9 +7,11 @@ BERTO principale resta operativo su Axi DEMO. I nuovi metodi numerati BERTO 2, 3
 
 L'utente richiede dati identici «distribuiti o accessibili contemporaneamente da tutti i berto»: ogni metodo simula il proprio ingresso nella sua finestra, segue le proprie regole di uscita e confronta la performance del movimento concluso.
 
+Ha ribadito: «tutti i berto dovrebbero avere la stessa capacità e sentiero di accesso uguale ... sono solo le sue regole interne d'ingaggio che variano ma l'accesso ai dati deve essere identico per tutti». Chiede di copiare una sola volta i dati già ricevuti da BERTO DEMO e redistribuirli ai simulatori; considera accettabile un ritardo di un secondo nelle simulazioni.
+
 **Why:** L'utente ha ribadito che la condivisione riguarda i dati ricevuti, mentre ogni BERTO è indipendente nelle proprie regole e nei risultati.
 
-**How to apply:** Non confondere un feed condiviso con la copia delle operazioni di BERTO DEMO; il confronto riguarda le decisioni autonome dei metodi.
+**How to apply:** Non confondere un feed condiviso con la copia delle operazioni di BERTO DEMO; il confronto riguarda le decisioni autonome dei metodi. Il percorso di accesso non deve dipendere dalla strategia. Riutilizzare dati già acquisiti senza modificarne i timestamp; il ritardo accettato nelle simulazioni non autorizza modifiche all'esecuzione nativa.
 
 **Why:** L'utente ha scelto esplicitamente «Sì, nuove strategie in simulazione interna» dopo aver proposto di riutilizzare i dati ricevuti da BERTO principale.
 

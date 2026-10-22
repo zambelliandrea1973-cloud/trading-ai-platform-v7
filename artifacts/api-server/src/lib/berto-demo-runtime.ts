@@ -5,6 +5,7 @@ import { Mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { resolveOwnerExecutionDevice } from "./broker/execution-device";
 import { Mt5OutboundService } from "./broker/outbound-store";
+import { bertoReadRecovery } from "./berto-transport-recovery";
 import { encodeBertoCommand, type BertoCommand } from "./broker/berto-command";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { BERTO_QUOTE_RETRY_SECONDS, BertoStaleQuoteError, createBertoQuoteRecovery,
@@ -404,7 +405,7 @@ export async function runBertoCycle(run: Run, lease: string) {
   }
   book = { ...book, comparisonBalance: native.balance, comparisonObservedAt: native.observedAt,
     ...(book.phase === "PAUSED" ? { periodEndedAt: native.observedAt } : {}) };
-  await db.update(runs).set({ state: sql`${runs.state} || ${JSON.stringify(cycleStatePatch(book))}::jsonb`,
+  await db.update(runs).set({ state: sql`${runs.state} || ${JSON.stringify({ ...cycleStatePatch(book), readTimeoutRetries: 0 })}::jsonb`,
     error: null, lastCycleAt: new Date(), leaseUntil: null, leaseOwner: null })
     .where(and(eq(runs.userId, run.userId), eq(runs.strategyId, profile.id), eq(runs.leaseOwner, lease)));
 }
@@ -427,6 +428,8 @@ export function startBertoDemoScheduler() {
         catch (error) {
           const waiting = error instanceof BertoExpectedWait;
           const staleQuote = error instanceof BertoStaleQuoteError;
+          const readRecovery = bertoReadRecovery(error,
+            (run.state as Book & { readTimeoutRetries?: unknown }).readTimeoutRetries);
           const patch = cycleStatePatch({ ...(run.state as Book),
             phase: waiting ? error.phase : staleQuote ? "WAIT_QUOTE" : "WAIT_DATA",
             message: waiting ? error.message : staleQuote
@@ -434,9 +437,9 @@ export function startBertoDemoScheduler() {
               : "Nessun nuovo ordine autorizzato: la verifica dei dati o del broker non è riuscita.",
           });
           await db.update(runs).set({ error: waiting ? null : error instanceof Error ? error.message : "Verifica broker non riuscita.",
-            state: sql`${runs.state} || ${JSON.stringify(patch)}::jsonb`, lastCycleAt: new Date(),
+            state: sql`${runs.state} || ${JSON.stringify({ ...patch, readTimeoutRetries: readRecovery.attempts })}::jsonb`, lastCycleAt: new Date(),
             leaseUntil: new Date(Date.now() + (waiting ? 60 : staleQuote ? BERTO_QUOTE_RETRY_SECONDS :
-              BERTO_RULES.reconnectDelaySeconds) * 1000), leaseOwner: null })
+              readRecovery.quick ? 3 : BERTO_RULES.reconnectDelaySeconds) * 1000), leaseOwner: null })
             .where(and(eq(runs.userId, run.userId), eq(runs.strategyId, run.strategyId), eq(runs.leaseOwner, lease)));
         }
       }

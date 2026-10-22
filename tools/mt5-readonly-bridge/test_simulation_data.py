@@ -132,6 +132,51 @@ class FeedTests(unittest.TestCase):
         r = handle(self.service, "simulation/inventory", {})
         self.assertEqual(r["accountId"], "12345")
         self.assertEqual([s["brokerSymbol"] for s in r["symbols"]], list(self.mt5.symbols))
+        self.assertEqual(r["symbols"][0]["symbol"], "US500")
+
+    def test_all_assets_have_identical_strategy_free_access_to_native_frames(self):
+        self.mt5.symbols += ("DAX", "NASDAQ", "USDJPY")
+        for asset, broker in (("US500", "US500.exact"), ("DAX", "DAX"),
+                              ("NASDAQ", "NASDAQ"), ("GBPUSD", "GBPUSD.exact"),
+                              ("USDJPY", "USDJPY")):
+            with self.subTest(asset=asset):
+                self.mt5.calls.clear()
+                self.service._simulation_history = {}
+                result = handle(self.service, "simulation/market-data",
+                                {"symbol": [asset], "brokerSymbol": [broker]})
+                self.assertTrue(result["readOnly"])
+                self.assertEqual(result["brokerSymbol"], broker)
+                self.assertEqual({frame for _, frame, _, _ in self.mt5.calls}, {1, 5, 15, 1440})
+                self.assertEqual(set(result["bars"]), {"m1", "m5", "m15", "d1"})
+                self.assertIsNotNone(_safe_command_path(
+                    "simulation/market-data?symbol=" + asset + "&brokerSymbol=" + broker))
+
+    def test_missing_optional_history_is_reported_without_denying_other_native_data(self):
+        original = self.mt5.copy_rates_from_pos
+        self.mt5.copy_rates_from_pos = lambda symbol, frame, start, count: (
+            None if frame == self.mt5.TIMEFRAME_D1 else original(symbol, frame, start, count))
+        result = handle(self.service, "simulation/market-data",
+                        {"symbol": ["US500"], "brokerSymbol": ["US500.exact"]})
+        self.assertTrue(result["bars"]["m1"])
+        self.assertEqual(result["bars"]["d1"], [])
+        self.assertIn("D1", result["frameErrors"])
+
+    def test_shared_access_rejects_strategy_identity_and_unknown_assets(self):
+        for query in ({"symbol": ["US500"], "strategyId": ["BERTO_VARIANT_2"]},
+                      {"symbol": ["INVENTED"]},
+                      {"symbol": ["US500", "DAX"]}):
+            with self.subTest(query=query), self.assertRaises(BridgeError):
+                handle(self.service, "simulation/market-data", query)
+
+    def test_history_cache_is_account_scoped_even_for_identical_contract_names(self):
+        query = {"symbol": ["US500"], "brokerSymbol": ["US500.exact"]}
+        handle(self.service, "simulation/market-data", query)
+        self.assertEqual(len(self.mt5.calls), 4)
+        handle(self.service, "simulation/market-data", query)
+        self.assertEqual(len(self.mt5.calls), 4)
+        self.account.login = "other-demo"
+        handle(self.service, "simulation/market-data", query)
+        self.assertEqual(len(self.mt5.calls), 8)
 
 
 if __name__ == "__main__":

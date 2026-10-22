@@ -424,3 +424,20 @@ test("adapter uses the explicit outbound device transport and never enables LIVE
   assert.equal(status.status, "blocked");
   assert.match(status.message, /MT5_OUTBOUND_DEVICE_ID/);
 });
+
+test("outbound polling gets a ten-second default transport budget without enabling orders", async () => {
+  let timeout: number | undefined;
+  const adapter = new Mt5BridgeAdapter({
+    env: { MT5_BRIDGE_TRANSPORT: "outbound", MT5_OUTBOUND_DEVICE_ID: "fixture-pc" },
+    auditStore: new BridgeAuditStore(new MemoryAuditRepository()),
+    now: () => initialTime,
+    outboundTransport: { async request(_device, _path, budget) {
+      timeout = budget;
+      return { quotes: [{ symbol: "EUR/USD", bid: 1.08, ask: 1.0801,
+        timestamp: initialTime.toISOString() }] };
+    } },
+  });
+  await adapter.getQuotes(["EUR/USD"]);
+  assert.equal(timeout, 10000);
+  await assert.rejects(adapter.submitDemoOrder({} as never), /read-only/);
+});

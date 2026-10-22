@@ -113,6 +113,9 @@ export function BertoSimulationsPanel() {
             <span className="text-muted-foreground">{tx("bsp.source")}:</span>
             <span className="mono min-w-0 break-all text-foreground">{s.sourceDevice ?? tx("bsp.noSource")}</span>
             <Badge tone={s.sourceOnline ? "positive" : "negative"}>{s.sourceOnline ? tx("bsp.sourceOnline") : tx("bsp.sourceOffline")}</Badge>
+            <InfoButton title={tx("bsp.sharedAccess")} testId="button-info-shared-market-access">
+              <p>{tx("bsp.sharedAccessInfo")}</p>
+            </InfoButton>
             <span className="ml-auto flex items-center gap-1"><span className="text-muted-foreground">{tx("bsp.limits")}</span><InfoButton title={tx("bsp.limits")} testId="button-info-sim-limits"><p>{tx("bsp.limitsInfo")}</p></InfoButton></span>
           </div>
           <div className="min-w-0 space-y-2" data-testid="section-live-compare">

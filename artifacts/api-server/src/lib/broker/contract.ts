@@ -185,7 +185,7 @@ export interface BrokerStatus {
 
 export class BrokerUnavailableError extends Error {
   readonly code = "BRIDGE_NOT_CONFIGURED";
-  constructor(message: string) { super(message); this.name = "BrokerUnavailableError"; }
+  constructor(message: string, readonly cause?: unknown) { super(message); this.name = "BrokerUnavailableError"; }
 }
 export class BrokerProtocolError extends Error {
   readonly code = "BRIDGE_PROTOCOL_ERROR";

@@ -1,3 +1,4 @@
+import { nativeMarketCopies } from "./native-market-copies";
 import {
   COMMAND_TTL_MS,
   hashSecret,
@@ -85,6 +86,16 @@ export class OutboundRequestError extends Error {
   ) {
     super(message);
     this.name = "OutboundRequestError";
+  }
+}
+
+/** Only read failures qualify for quicker recovery; an uncertain order never does. */
+export class OutboundReadTimeoutError extends OutboundRequestError {
+  readonly endpoint: string;
+  constructor(path: string, expired = false) {
+    super(expired ? "Outbound bridge command expired." : "Outbound bridge response timed out.", 503);
+    this.name = "OutboundReadTimeoutError";
+    this.endpoint = path.split("?")[0]!;
   }
 }
 
@@ -237,14 +248,17 @@ export class Mt5OutboundService {
             503,
           );
         }
+        if (!bertoExecution && path === "berto/state") nativeMarketCopies.capture(deviceId, result.body);
         return result.body;
       }
       if (result?.status === "expired") {
+        if (!bertoExecution) throw new OutboundReadTimeoutError(path, true);
         throw new OutboundRequestError("Outbound bridge command expired.", 503);
       }
       await this.sleep(100);
     }
     await this.store.expireCommand(command.id, this.now());
+    if (!bertoExecution) throw new OutboundReadTimeoutError(path);
     throw new OutboundRequestError("Outbound bridge response timed out.", 503);
   }
 }

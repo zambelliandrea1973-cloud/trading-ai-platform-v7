@@ -38,7 +38,7 @@ MAX_RESULT_BODY_BYTES = 2 * 1024 * 1024
 READ_ENDPOINTS = {
     "berto/account-history": set(),
     "simulation/inventory": set(),
-    "simulation/market-data": {"strategyId", "brokerSymbol"},
+    "simulation/market-data": {"strategyId", "symbol", "brokerSymbol"},
     "berto/state": set(),
     "health": set(),
     "account": set(),

@@ -1,6 +1,6 @@
 {
   "release": "1.5.1",
-  "buildId": "sha256:71a8984e9c54f755ed80070cb68724a1552780723fb49f868dcb6ec90714a39e",
+  "buildId": "sha256:171c7b0061be7e730b1620dfc0418dbe92e8f39eb579fad1688b1eb13f19ac93",
   "protocol": 1,
   "capabilities": [
     "account-cash-flows-readonly-v1",

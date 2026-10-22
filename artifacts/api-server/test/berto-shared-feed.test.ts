@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSharedBertoFeed, resolveSharedSymbol } from "../src/lib/berto-shared-feed";
+import { assertSimulationFrames, createSharedBertoFeed, resolveSharedSymbol } from "../src/lib/berto-shared-feed";
+import { createNativeMarketCopies } from "../src/lib/broker/native-market-copies";
 
 const now = Date.parse("2026-10-21T13:40:03Z");
 const ctx = { deviceId: "existing-pc", accountId: "fixture-demo", currency: "EUR",
   strategyId: "BERTO_VARIANT_2", symbol: "US500", brokerSymbol: null };
 function fixture(options: { modern?: boolean; frames?: string[]; symbol?: string; account?: string;
-  failInventory?: boolean; failQuote?: boolean; error?: string } = {}) {
+  failInventory?: boolean; failQuote?: boolean; error?: string; clock?: () => number;
+  waitMarket?: () => Promise<void> } = {}) {
   const paths: string[] = [];
   const brokerSymbol = options.symbol ?? "US500.cash";
   const state = { accountId: options.account ?? ctx.accountId, environment: "DEMO", currency: "EUR",
@@ -17,6 +19,7 @@ function fixture(options: { modern?: boolean; frames?: string[]; symbol?: string
     paths.push(`${device}:${path}`);
     assert.doesNotMatch(path, /execute|place|cancel|close|protect|pair|config/i);
     if (path.startsWith("simulation/")) {
+      if (path.startsWith("simulation/market-data")) await options.waitMarket?.();
       if (options.modern) return path === "simulation/inventory"
         ? { accountId: ctx.accountId, environment: "DEMO", symbols: [{ brokerSymbol, description: "native" }] }
         : { actualModernPayload: true };
@@ -44,8 +47,8 @@ function fixture(options: { modern?: boolean; frames?: string[]; symbol?: string
     }
     throw new Error(`Unexpected request: ${path}`);
   };
-  const feed = createSharedBertoFeed(reader, () => now);
-  return { feed, paths, state };
+  const feed = createSharedBertoFeed(reader, options.clock ?? (() => now));
+  return { feed, paths, state, reader };
 }
 test("legacy client reuses native BERTO account, monetary contract and native M1 without installation or orders", async () => {
   const { feed, paths } = fixture();
@@ -66,8 +69,11 @@ test("same US500 history is shared by independent breakout and fade rules", asyn
 });
 test("missing broker D1/M5 never become synthetic candles or borrowed strategy settings", async () => {
   const { feed, paths } = fixture();
-  await assert.rejects(feed.snapshot({ ...ctx, strategyId: "BERTO_STRADDLE_QQQ" }), /native M5, D1/);
-  assert.equal(paths.filter(p => p.includes(":rates?")).length, 0);
+  const snapshot = await feed.snapshot({ ...ctx, strategyId: "BERTO_STRADDLE_QQQ" });
+  assertSimulationFrames(snapshot, "BERTO_VARIANT_2", "US500");
+  assert.throws(() => assertSimulationFrames(snapshot, "BERTO_STRADDLE_QQQ", "US500"), /nativi M5, D1/);
+  assert.equal(paths.filter(p => p.includes(":rates?")).length, 1,
+    "access to available M1 is identical, even when this method also needs missing frames");
 });
 test("configured native frames are read without dropping the latest already-closed bar", async () => {
   const { feed } = fixture({ frames: ["M1", "M5", "D1"] });
@@ -113,11 +119,62 @@ test("native contract and latest quote are retained without manufacturing missin
   state.contract.pointValuePerLot = NaN;
   await assert.rejects(feed.snapshot(ctx), /Contratto e prezzo/);
 });
-test("modern same-bridge input remains available and receives the actual strategy ID", async () => {
+test("modern same-bridge input is requested by asset, never by strategy identity", async () => {
   const { feed, paths } = fixture({ modern: true });
   assert.deepEqual(await feed.snapshot(ctx), { actualModernPayload: true });
-  assert(paths.some(p => p.includes("strategyId=BERTO_VARIANT_2")));
-  assert(!paths.some(p => p.includes("BERTO_STRADDLE_QQQ")));
+  assert(paths.some(p => p.includes("symbol=US500")));
+  assert(paths.every(p => !p.includes("strategyId=")));
+});
+test("all methods on the same asset get identical complete data with independent copies", async () => {
+  const { feed, paths } = fixture({ frames: ["M1", "M5", "M15", "D1"] });
+  const [first, second, third] = await Promise.all(
+    ["BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ"].map(strategyId =>
+      feed.snapshot({ ...ctx, strategyId }))) as any[];
+  assert.deepEqual(first, second);
+  assert.deepEqual(second, third);
+  assert.equal(paths.filter(p => p.includes(":rates?")).length, 4);
+  assert.equal(paths.filter(p => p.endsWith(":berto/state")).length, 1);
+  first.bars.m1[0].close = -100;
+  assert.equal(second.bars.m1[0].close, 7001);
+});
+test("a slow common read remains single-flight even after its normal cache TTL", async () => {
+  let clock = now, release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const { feed, paths } = fixture({ modern: true, clock: () => clock, waitMarket: () => gate });
+  const first = feed.snapshot(ctx);
+  await new Promise(resolve => setImmediate(resolve));
+  clock += 3000;
+  const second = feed.snapshot({ ...ctx, strategyId: "BERTO_STRADDLE_QQQ" });
+  await new Promise(resolve => setImmediate(resolve));
+  release();
+  assert.deepEqual(await first, await second);
+  assert.equal(paths.filter(p => p.includes(":simulation/market-data?")).length, 1);
+});
+test("paper readers copy native quotes already received, without another native request", async () => {
+  const { reader, paths, state } = fixture();
+  const copies = createNativeMarketCopies(() => now);
+  copies.capture(ctx.deviceId, { ...state, strategyId: "BERTO_GOLDEN_SETUP" });
+  const feed = createSharedBertoFeed(reader, () => now, copies.read);
+  await feed.snapshot(ctx);
+  assert.equal(paths.filter(p => p.endsWith(":berto/state")).length, 0);
+});
+test("passive native copies expire in one second and preserve account and original clocks", () => {
+  let clock = now;
+  const { state } = fixture();
+  const copies = createNativeMarketCopies(() => clock);
+  copies.capture(ctx.deviceId, { ...state, strategyId: "BERTO_GOLDEN_SETUP", positions: ["not shared"] });
+  const first = copies.read(ctx.deviceId, ctx.accountId, "EUR")!;
+  assert.equal(first.observedAt, state.observedAt);
+  assert.equal(first.positions, undefined);
+  assert.equal(copies.read(ctx.deviceId, "other-account", "EUR"), undefined);
+  assert.equal(copies.read("other-pc", ctx.accountId, "EUR"), undefined);
+  assert.equal(copies.read(ctx.deviceId, ctx.accountId, "USD"), undefined);
+  (first.quote as any).bid = -1;
+  assert.deepEqual(copies.read(ctx.deviceId, ctx.accountId, "EUR")!.quote, {
+    bid: state.quote.bid, ask: state.quote.ask, time: state.quote.time,
+  });
+  clock += 1001;
+  assert.equal(copies.read(ctx.deviceId, ctx.accountId, "EUR"), undefined);
 });
 test("automatic selection requires exactly one verified native alias", () => {
   assert.equal(resolveSharedSymbol([{ brokerSymbol: "GER40", description: "" }], "DAX").brokerSymbol, "GER40");

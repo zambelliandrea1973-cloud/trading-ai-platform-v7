@@ -17,7 +17,7 @@ import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
 import { resolveNyseSessions } from "./nyseCalendar";
 import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
-import { createSharedBertoFeed } from "./berto-shared-feed";
+import { assertSimulationFrames, createSharedBertoFeed } from "./berto-shared-feed";
 const transport = new Mt5OutboundService(mt5OutboundStore);
 const sharedFeed = createSharedBertoFeed((deviceId, path, timeout) => transport.request(deviceId, path, timeout));
 const identity = (user: string, strategy: string) => createHash("sha256").update(JSON.stringify([user, strategy])).digest("hex");
@@ -176,7 +176,7 @@ export function validatePaperSnapshot(raw: unknown, accountId: string, currency:
   if (!latest || now.getTime() - Date.parse(latest.timestamp) > 120000) throw new Error("M1 corrente non disponibile.");
   return { ...s, ...bars, closedThrough: new Date((Math.min(Math.floor(quote / 60000), Math.floor(now.getTime() / 60000)) - 1) * 60000).toISOString() };
 }
-export async function runSimulation(row: Portfolio, lease: string) {
+export async function runSimulation(row: Portfolio, lease: string, readMarket?: () => Promise<unknown>) {
   if (!paperId(row.strategyId)) throw new Error("Metodo sconosciuto.");
   const device = await mt5OutboundStore.getDevice(row.deviceId);
   if (!device || device.clerkUserId !== row.userId || device.status !== "paired") throw new Error("Bridge non più associato.");
@@ -194,9 +194,10 @@ export async function runSimulation(row: Portfolio, lease: string) {
       else qqqReason = `WAIT_DATA: dato QQQ precedente non verificato: ${answer.reason}`;
     }
   }
-  const snapshot = validatePaperSnapshot(await sharedFeed.snapshot({ deviceId: row.deviceId, accountId: row.accountId,
+  const snapshot = validatePaperSnapshot(await (readMarket ? readMarket() : sharedFeed.snapshot({ deviceId: row.deviceId, accountId: row.accountId,
     currency: row.currency, strategyId: row.strategyId, symbol: simulationMethod(row.strategyId).symbol,
-    brokerSymbol: row.brokerSymbol }), row.accountId, row.currency, new Date());
+    brokerSymbol: row.brokerSymbol })), row.accountId, row.currency, new Date());
+  assertSimulationFrames(snapshot, row.strategyId, simulationMethod(row.strategyId).symbol);
   if (row.brokerSymbol && snapshot.brokerSymbol !== row.brokerSymbol) throw new Error("Simbolo ricevuto diverso dalla mappatura scelta.");
   const market: PaperMarket = { ...snapshot, now: new Date(),
     activatedAt: new Date((row.state as PaperBook).activeFrom ?? row.startedAt),
@@ -223,13 +224,37 @@ export function startSimulationScheduler() {
     try {
       const candidates = await db.select().from(portfolios).where(or(eq(portfolios.enabled, true),
         sql`jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0`)).limit(100);
-      // Parallel owners, bounded batches: an offline method must not starve the others.
-      for (let offset = 0; offset < candidates.length; offset += 3) await Promise.all(candidates.slice(offset, offset + 3).map(async c => {
+      // One read per account/asset per cycle, not one read per strategy.
+      // Different explicitly selected contracts must never be mixed.
+      const groups = new Map<string, Portfolio[]>();
+      for (const candidate of candidates) {
+        if (!paperId(candidate.strategyId)) continue;
+        const key = JSON.stringify([candidate.userId, candidate.deviceId, candidate.accountId,
+          candidate.currency, simulationMethod(candidate.strategyId).symbol]);
+        groups.set(key, [...(groups.get(key) ?? []), candidate]);
+      }
+      const batches = [...groups.values()];
+      for (let offset = 0; offset < batches.length; offset += 3) await Promise.all(batches.slice(offset, offset + 3).map(async group => {
+        const selected = [...new Set(group.map(c => c.brokerSymbol).filter((v): v is string => !!v))];
+        const marketReads = new Map<string, Promise<unknown>>();
+        const readMarket = (c: Portfolio) => {
+          const brokerSymbol = c.brokerSymbol ?? (selected.length === 1 ? selected[0] : null);
+          const key = brokerSymbol ?? "";
+          let pending = marketReads.get(key);
+          if (!pending) {
+            pending = sharedFeed.snapshot({ deviceId: c.deviceId, accountId: c.accountId, currency: c.currency,
+              strategyId: c.strategyId, symbol: simulationMethod(c.strategyId as PaperId).symbol, brokerSymbol });
+            marketReads.set(key, pending);
+          }
+          // No strategy may mutate another strategy's market snapshot.
+          return pending.then(value => structuredClone(value));
+        };
+        await Promise.all(group.map(async c => {
         const lease = randomUUID();
         const [row] = await db.update(portfolios).set({ leaseOwner: lease, leaseUntil: new Date(Date.now() + 60000) })
           .where(and(eq(portfolios.id, c.id), or(isNull(portfolios.leaseUntil), lt(portfolios.leaseUntil, new Date())))).returning();
         if (!row) return;
-        try { await runSimulation(row, lease); }
+        try { await runSimulation(row, lease, () => readMarket(row)); }
         catch (error) {
           const message = error instanceof Error ? error.message : "Dati non disponibili.";
           await db.update(portfolios).set({ phase: message.startsWith("WAIT_MAPPING") ? "WAIT_MAPPING" :
@@ -237,6 +262,7 @@ export function startSimulationScheduler() {
             reason: message, lastCycleAt: new Date(), leaseOwner: null, leaseUntil: new Date(Date.now() + 15000) })
             .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease)));
         }
+        }));
       }));
     } catch (error) { logger.error({ err: error }, "Internal paper scheduler unavailable; no broker execution exists in this path"); }
     finally { busy = false; }

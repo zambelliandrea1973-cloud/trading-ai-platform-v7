@@ -137,7 +137,9 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
       this.outboundConfig = {
         deviceId,
         timeoutMs: Math.min(
-          parsePositiveInteger(env["MT5_BRIDGE_TIMEOUT_MS"], DEFAULT_TIMEOUT_MS),
+          // Outbound reads also wait for the PC's polling turn. This transport
+          // budget is separate from the five-second executable-quote gate.
+          parsePositiveInteger(env["MT5_BRIDGE_TIMEOUT_MS"], 10_000),
           10_000,
         ),
         heartbeatTtlMs: parsePositiveInteger(
@@ -781,6 +783,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
           error instanceof OutboundRequestError
             ? error.message
             : "Outbound MT5 bridge request failed.",
+          error,
         );
       }
     }

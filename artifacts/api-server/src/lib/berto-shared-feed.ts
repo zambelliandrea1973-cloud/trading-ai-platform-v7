@@ -1,9 +1,13 @@
 /** Read-only compatibility with the SAME paired terminal used by native BERTO.
  * No execution requests, configuration writes, remote installs or alternate feed.
  */
+import { nativeMarketCopies } from "./broker/native-market-copies";
 export type SharedRead = (deviceId: string, path: string, timeout: number) => Promise<unknown>;
 type SymbolRow = { brokerSymbol: string; description: string; symbol?: string; timeframes?: string[] };
 type Context = { deviceId: string; accountId: string; currency: string; strategyId: string; symbol: string; brokerSymbol: string | null };
+// Access is independent of strategy rules. Every reader receives the same
+// available native frames; only the engine checks which ones its rules need.
+const SHARED_FRAMES = { M1: 2000, M5: 30, M15: 2500, D1: 70 };
 type RecordValue = Record<string, unknown>;
 const record = (v: unknown): RecordValue => {
   if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("Risposta MT5 non valida.");
@@ -26,20 +30,28 @@ function requiredFrames(id: string) {
     id === "BERTO_DAX_0910" ? { M1: 2000, M15: 2500, D1: 70 } :
     id === "BERTO_STRADDLE_QQQ" ? { M1: 2000, M5: 30, D1: 70 } : { M1: 2000, D1: 70 };
 }
+export function assertSimulationFrames(raw: unknown, strategyId: string, symbol: string) {
+  const bars = record(record(raw).bars);
+  const missing = Object.keys(requiredFrames(strategyId)).filter(frame =>
+    !Array.isArray(bars[frame.toLowerCase()]) || (bars[frame.toLowerCase()] as unknown[]).length === 0);
+  if (missing.length) throw new Error(`WAIT_DATA: ${symbol}: dati nativi ${missing.join(", ")} non disponibili nel feed comune. Nessuna candela viene ricostruita.`);
+}
 
-export function createSharedBertoFeed(read: SharedRead, now = () => Date.now()) {
+export function createSharedBertoFeed(read: SharedRead, now = () => Date.now(),
+  copyNative = nativeMarketCopies.read) {
   // Capability failures are device-local and cached too: seven portfolios must
   // not repeatedly flood a legacy client with the same rejected command.
   const unsupported = new Map<string, number>();
-  const cache = new Map<string, { expires: number; value: Promise<unknown> }>();
+  const cache = new Map<string, { expires: number; pending: boolean; value: Promise<unknown> }>();
   function cached(key: string, ttl: number, load: () => Promise<unknown>) {
     const old = cache.get(key);
-    if (old && old.expires > now()) return old.value;
-    const entry = { expires: now() + ttl, value: load() };
+    if (old && (old.pending || old.expires > now())) return old.value;
+    const entry = { expires: now() + ttl, pending: true, value: Promise.resolve().then(load) };
     cache.set(key, entry);
     // Retain the rejection for a short time, never replace it with fake data.
-    void entry.value.catch(() => { entry.expires = now() + 5000; });
-    if (cache.size > 200) for (const [k, v] of cache) if (v.expires <= now()) cache.delete(k);
+    void entry.value.then(() => { entry.pending = false; entry.expires = now() + ttl; },
+      () => { entry.pending = false; entry.expires = now() + 5000; });
+    if (cache.size > 200) for (const [k, v] of cache) if (!v.pending && v.expires <= now()) cache.delete(k);
     return entry.value;
   }
   async function modern(deviceId: string, path: string) {
@@ -48,7 +60,8 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now()) 
     catch (error) {
       // Only explicit protocol rejection selects the legacy read path.
       // Timeouts and terminal/data failures must not be reinterpreted as it.
-      if (!(error instanceof Error) || !/HTTP (403|404)\b/.test(error.message)) throw error;
+      const unsupportedQuery = path.startsWith("simulation/market-data?symbol=") && error instanceof Error && /HTTP 400\b/.test(error.message);
+      if (!(error instanceof Error) || (!unsupportedQuery && !/HTTP (403|404)\b/.test(error.message))) throw error;
       unsupported.set(deviceId, now() + 300000);
       return undefined;
     }
@@ -66,6 +79,11 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now()) 
       });
     }) as SymbolRow[];
   }
+  function nativeState(ctx: Context) {
+    const copied = copyNative(ctx.deviceId, ctx.accountId, ctx.currency);
+    return copied ? Promise.resolve(copied) :
+      cached(`native:${ctx.deviceId}:${ctx.accountId}`, 1000, () => read(ctx.deviceId, "berto/state", 10000));
+  }
   async function inventory(deviceId: string, accountId: string): Promise<SymbolRow[]> {
     const result = await cached(`inventory:${deviceId}:${accountId}`, 60000, async () => {
       const upgraded = await modern(deviceId, "simulation/inventory");
@@ -79,7 +97,8 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now()) 
           if (typeof row.brokerSymbol !== "string" || !row.brokerSymbol || row.brokerSymbol.length > 64) {
             throw new Error("Simbolo nativo non verificato.");
           }
-          return { brokerSymbol: row.brokerSymbol, description: typeof row.description === "string" ? row.description : "" };
+          return { brokerSymbol: row.brokerSymbol, description: typeof row.description === "string" ? row.description : "",
+            ...(typeof row.symbol === "string" ? { symbol: row.symbol } : {}) };
         });
       }
       return legacyInventory(deviceId, accountId);
@@ -92,8 +111,7 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now()) 
     if (!selected && ctx.symbol === "US500") {
       try { selected = resolveSharedSymbol(rows, ctx.symbol).brokerSymbol; }
       catch {
-        const native = record(await cached(`native:${ctx.deviceId}:${ctx.accountId}`, 1000,
-          () => read(ctx.deviceId, "berto/state", 10000)));
+        const native = record(await nativeState(ctx));
         if (native.accountId !== ctx.accountId || native.environment !== "DEMO" ||
           native.currency !== ctx.currency || typeof native.brokerSymbol !== "string") {
           throw new Error("Sorgente BERTO 1 non verificata per il conto DEMO.");
@@ -101,8 +119,15 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now()) 
         selected = native.brokerSymbol;
       }
     }
-    let mapping = resolveSharedSymbol(rows, ctx.symbol, selected);
-    const params = new URLSearchParams({ strategyId: ctx.strategyId, brokerSymbol: mapping.brokerSymbol });
+    const mapping = resolveSharedSymbol(rows, ctx.symbol, selected);
+    // Strategy identity must not grant different data access or create a second
+    // quote for another method evaluating the same contract.
+    const key = JSON.stringify(["snapshot", ctx.deviceId, ctx.accountId, ctx.currency, ctx.symbol, mapping.brokerSymbol]);
+    return structuredClone(await cached(key, 1000, () => readSnapshot(ctx, mapping)));
+  }
+  async function readSnapshot(ctx: Context, selected: SymbolRow): Promise<unknown> {
+    let mapping = selected;
+    const params = new URLSearchParams({ symbol: ctx.symbol, brokerSymbol: mapping.brokerSymbol });
     const upgraded = await modern(ctx.deviceId, `simulation/market-data?${params}`);
     if (upgraded !== undefined) return upgraded;
     if (!mapping.timeframes) {
@@ -111,14 +136,20 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now()) 
     // Legacy metadata is available in BERTO 1's verified state ONLY for its own
     // US500 contract. Never borrow its point value for DAX/Nasdaq/FX.
     if (ctx.symbol !== "US500") throw new Error(`WAIT_DATA: ${ctx.symbol}: il bridge già collegato non espone il valore monetario del contratto per questo strumento. Nessun dato US500 viene sostituito.`);
-    const frames = requiredFrames(ctx.strategyId);
-    const missing = Object.keys(frames).filter(frame => !mapping.timeframes?.includes(frame));
-    if (missing.length) throw new Error(`WAIT_DATA: ${ctx.symbol}: il collegamento esistente non espone le candele native ${missing.join(", ")} richieste dalle regole. Nessuna candela viene ricostruita.`);
     const bars: Record<string, unknown[]> = { m1: [], m5: [], m15: [], d1: [] };
-    for (const [frame, count] of Object.entries(frames)) {
-      const data = record(await cached(`rates:${ctx.deviceId}:${ctx.accountId}:${mapping.brokerSymbol}:${frame}`, 20000, () =>
-        read(ctx.deviceId, `rates?${new URLSearchParams({ accountId: ctx.accountId,
-          normalizedSymbol: mapping.symbol!, symbol: mapping.brokerSymbol, timeframe: frame, count: String(count) })}`, 10000)));
+    const frameErrors: Record<string, string> = {};
+    for (const [frame, count] of Object.entries(SHARED_FRAMES)) {
+      if (!mapping.timeframes?.includes(frame)) continue;
+      let response: unknown;
+      try {
+        response = await cached(`rates:${ctx.deviceId}:${ctx.accountId}:${mapping.brokerSymbol}:${frame}`, 20000, () =>
+          read(ctx.deviceId, `rates?${new URLSearchParams({ accountId: ctx.accountId,
+            normalizedSymbol: mapping.symbol!, symbol: mapping.brokerSymbol, timeframe: frame, count: String(count) })}`, 10000));
+      } catch {
+        frameErrors[frame] = "Storico nativo temporaneamente non disponibile.";
+        continue;
+      }
+      const data = record(response);
       const provenance = record(data.provenance);
       if (data.accountId !== ctx.accountId || data.normalizedSymbol !== mapping.symbol ||
         data.brokerSymbol !== mapping.brokerSymbol || data.timeframe !== frame ||
@@ -134,8 +165,7 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now()) 
     }
     // Read the executable quote AFTER history, not before a potentially slow
     // candle request. Sharing never extends the five-second quote limit.
-    const state = record(await cached(`native:${ctx.deviceId}:${ctx.accountId}`, 1000,
-      () => read(ctx.deviceId, "berto/state", 10000)));
+    const state = record(await nativeState(ctx));
     const quote = record(state.quote), contract = record(state.contract);
     if (state.accountId !== ctx.accountId || state.environment !== "DEMO" || state.currency !== ctx.currency ||
       state.brokerSymbol !== mapping.brokerSymbol || (state.strategyId !== undefined && state.strategyId !== "BERTO_GOLDEN_SETUP") ||
@@ -146,7 +176,7 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now()) 
     return { accountId: ctx.accountId, environment: "DEMO", readOnly: true, observedAt: state.observedAt,
       currency: ctx.currency, brokerSymbol: mapping.brokerSymbol, bid: quote.bid, ask: quote.ask,
       quoteTime: quote.time, pointValue: contract.pointValuePerLot, minimumLot: contract.minimumLot,
-      maximumLot: contract.maximumLot, lotStep: contract.lotStep, pip: 1, bars, closedBars: true };
+      maximumLot: contract.maximumLot, lotStep: contract.lotStep, pip: 1, bars, frameErrors, closedBars: true };
   }
   return { inventory, snapshot };
 }
