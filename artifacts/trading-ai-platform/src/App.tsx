@@ -4,7 +4,7 @@ import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
-import { ErrorBoundary } from '@/components/error-boundary';
+import { ErrorBoundary, type ErrorFallbackProps } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
@@ -25,6 +25,31 @@ const clerkPubKey = publishableKeyFromHost(
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
 const dashboardUrl = `${basePath}/dashboard`;
+
+function StrategyComparisonErrorFallback({ componentStack, resetError }: ErrorFallbackProps) {
+  const { t } = useI18n();
+  return (
+    <section className="my-5 rounded-lg border border-destructive/40 bg-destructive/5 p-4" role="alert">
+      <h2 className="text-sm font-semibold text-foreground">{t("error.laboratoryTitle")}</h2>
+      <p className="mt-1 text-xs text-muted-foreground">{t("error.laboratoryDesc")}</p>
+      {componentStack && (
+        <details className="mt-3 rounded border border-border bg-background p-2">
+          <summary className="cursor-pointer text-xs font-semibold">{t("error.diagnostics")}</summary>
+          <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all text-[10px] text-muted-foreground">
+            {componentStack}
+          </pre>
+        </details>
+      )}
+      <button
+        type="button"
+        onClick={resetError}
+        className="mt-3 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground"
+      >
+        {t("error.tryAgain")}
+      </button>
+    </section>
+  );
+}
 
 function stripBase(path: string) {
   return basePath && path.startsWith(basePath)
@@ -166,7 +191,7 @@ function AppRoutes() {
     <Route path="/" component={HomeRoute} />
     <Route path="/dashboard"><ProtectedArea><Shell><DashboardV71Page /></Shell></ProtectedArea></Route>
     <Route path="/axi-demo"><ProtectedArea><Shell><AxiDemoPage /></Shell></ProtectedArea></Route>
-    <Route path="/laboratory"><ProtectedArea><Shell><StrategyComparisonPage /></Shell></ProtectedArea></Route>
+    <Route path="/laboratory"><ProtectedArea><Shell><ErrorBoundary FallbackComponent={StrategyComparisonErrorFallback}><StrategyComparisonPage /></ErrorBoundary></Shell></ProtectedArea></Route>
     <Route path="/strategies"><Redirect to="/axi-demo" /></Route>
     <Route path="/strategy-control"><ProtectedArea><Shell><StrategyControlPage /></Shell></ProtectedArea></Route>
     <Route path="/markets"><ProtectedArea><Shell><MarketsPage /></Shell></ProtectedArea></Route>

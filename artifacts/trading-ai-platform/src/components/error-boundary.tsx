@@ -8,6 +8,7 @@ import { useI18n } from '@/lib/i18n';
 
 export interface ErrorFallbackProps {
   error: Error;
+  componentStack?: string | null;
   resetError: () => void;
 }
 
@@ -20,6 +21,7 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   error: Error | null;
+  componentStack: string | null;
 }
 
 function toError(value: unknown): Error {
@@ -69,13 +71,14 @@ export class ErrorBoundary extends Component<
   ErrorBoundaryProps,
   ErrorBoundaryState
 > {
-  state: ErrorBoundaryState = { error: null };
+  state: ErrorBoundaryState = { error: null, componentStack: null };
 
   static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
-    return { error: toError(error) };
+    return { error: toError(error), componentStack: null };
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {
+    this.setState({ componentStack: info.componentStack?.slice(0, 6000) ?? null });
     console.error(
       'ErrorBoundary caught an error:',
       toError(error),
@@ -97,11 +100,11 @@ export class ErrorBoundary extends Component<
   };
 
   render(): ReactNode {
-    const { error } = this.state;
+    const { error, componentStack } = this.state;
     if (error === null) {
       return this.props.children;
     }
     const Fallback = this.props.FallbackComponent ?? DefaultFallback;
-    return <Fallback error={error} resetError={this.resetError} />;
+    return <Fallback error={error} componentStack={componentStack} resetError={this.resetError} />;
   }
 }
