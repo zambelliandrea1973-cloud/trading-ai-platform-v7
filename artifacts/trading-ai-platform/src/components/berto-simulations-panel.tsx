@@ -7,6 +7,7 @@ import { Badge, Notice, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 import { BertoComparisonGrid } from "@/components/berto-comparison-grid";
+import { SimulationRefreshStatus } from "@/components/simulation-refresh-status";
 import { SimulationDetail, hasHistory, needsSymbol, type ConfigInput, type Fmt, type Tx } from "@/components/berto-simulation-detail";
 
 function errText(e: unknown) {
@@ -123,11 +124,13 @@ export function BertoSimulationsPanel() {
                 <button type="button" disabled={ctl.isPending || !sims.some((x) => x.enabled)} onClick={() => send("ALL", { action: "pause" })} className={`${btn} border border-border text-foreground`} data-testid="button-sim-pause-all">{tx("bsp.pauseAll")}</button>
               </span>
             </div>
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground" data-testid="status-compare-refresh">
-              <span>{tx("cmp.lastRefresh")}: <span className="mono text-foreground">{q.dataUpdatedAt ? new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Europe/Rome" }).format(q.dataUpdatedAt) : tx("bsp.na")}</span>{q.isFetching ? ` · ${tx("cmp.refreshing")}` : ""}</span>
-              {q.isError && <span className="text-destructive">{tx("cmp.refreshError")}</span>}
-              <span>{tx("cmp.pollNote")}</span>
-            </p>
+            <SimulationRefreshStatus
+              label={tx("cmp.lastRefresh")}
+              updatedAt={q.dataUpdatedAt ? new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Europe/Rome" }).format(q.dataUpdatedAt) : tx("bsp.na")}
+              refreshing={q.isFetching ? tx("cmp.refreshing") : undefined}
+              error={q.isError ? tx("cmp.refreshError") : undefined}
+              note={tx("cmp.pollNote")}
+            />
             {capMismatch && <Notice><span>{tx("bsp.capitalMismatch")}</span></Notice>}
             {confirmBox}
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
