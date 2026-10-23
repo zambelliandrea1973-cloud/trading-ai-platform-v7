@@ -60,11 +60,11 @@ function Join-Path {
 }
 function Invoke-FakePython {
     param([string]$Path, [object[]]$Arguments)
-    if ($Path -like '*\Microsoft\WindowsApps\*') { throw 'Store alias was executed' }
     if ($Arguments[0] -eq '-3.12') {
         if ($fixture.launcher) { $global:LASTEXITCODE = 0; return $fixture.launcher }
         $global:LASTEXITCODE = 1; return
     }
+    if ($Path -like '*\Microsoft\WindowsApps\*') { throw 'Store alias was executed' }
     if ($Arguments[1] -eq 'import MetaTrader5') {
         if ($fixture.modules.$Path) { $global:LASTEXITCODE = 0 }
         else { $global:LASTEXITCODE = 1 }
@@ -107,6 +107,14 @@ DISCOVERY
         self.assertEqual(self.run_discovery(
             commands={"py.exe": [r"C:\Tools\py.exe"]}, launcher=path,
             files=[path], versions={path: "31264"}, modules={path: True}), "OK|" + path)
+
+    def test_python_install_manager_launcher_in_windowsapps(self):
+        launcher = r"C:\Users\Test Owner\AppData\Local\Microsoft\WindowsApps\py.exe"
+        runtime = r"C:\Users\Test Owner\AppData\Local\Python\pythoncore-3.12-64\python.exe"
+        self.assertEqual(self.run_discovery(
+            commands={"py.exe": [launcher]}, launcher=runtime,
+            files=[launcher, runtime], versions={runtime: "31264"},
+            modules={runtime: True}), "OK|" + runtime)
 
     def test_registry_fallback_despite_store_alias(self):
         path = r"C:\Custom Python\python.exe"
@@ -164,6 +172,30 @@ DISCOVERY
 
 
 class PreflightWiringTests(unittest.TestCase):
+    def test_powershell_callers_quote_preflight_paths_with_spaces(self):
+        for name in ("Install-VectorAI.ps1", "Launch-VectorAI.ps1"):
+            text = (SOURCE / name).read_text()
+            self.assertIn("""& $env:ComSpec /d /c ('call "' + $preflight + '"')""", text)
+            self.assertNotIn("""('""' + $preflight + '""')""", text)
+
+    @unittest.skipUnless(os.name == "nt", "native CMD parser requires Windows")
+    def test_powershell_preflight_invocation_in_download_path(self):
+        with tempfile.TemporaryDirectory(prefix="Bridge download (6) ") as directory:
+            preflight = Path(directory) / "Python-Preflight.cmd"
+            preflight.write_text("@echo off\necho PREFLIGHT_REACHED\nexit /b 0\n")
+            for name in ("Install-VectorAI.ps1", "Launch-VectorAI.ps1"):
+                source = (SOURCE / name).read_text()
+                invocation = next(line.strip() for line in source.splitlines()
+                                  if "& $env:ComSpec" in line)
+                script = "$preflight = '" + str(preflight).replace("'", "''") + "'; "
+                script += invocation + "; exit $LASTEXITCODE"
+                result = subprocess.run(
+                    [POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+                    capture_output=True, text=True, timeout=20,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("PREFLIGHT_REACHED", result.stdout)
+
     def test_all_entry_points_check_python_before_client(self):
         for name in ("AVVIA_BRIDGE.cmd", "AVVIA_BERTO_DEMO.cmd",
                      "INSTALLA_AVVIO_AUTOMATICO.cmd"):

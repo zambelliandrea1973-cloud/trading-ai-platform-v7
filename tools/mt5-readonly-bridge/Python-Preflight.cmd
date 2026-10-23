@@ -13,10 +13,10 @@ for /f "tokens=1,* delims=|" %%A in ('powershell.exe -NoLogo -NoProfile -NonInte
  "    $path = $command.Source;" ^
  "    if ($name -eq 'py.exe') {" ^
  "      try { $resolved = @(& $path -3.12 -c 'import sys; print(sys.executable)' 2>$null); if ($LASTEXITCODE -eq 0) { $paths += $resolved } } catch {}" ^
-  "      continue" ^
-  "    }" ^
-  "    if ($path -like '*\Microsoft\WindowsApps\*') { $store = $true; continue }" ^
-  "    $paths += $path" ^
+ "      continue" ^
+ "    }" ^
+ "    if ($path -like '*\Microsoft\WindowsApps\*') { $store = $true; continue }" ^
+ "    $paths += $path" ^
  "  }" ^
  "}" ^
  "foreach ($key in @('HKCU:\Software\Python\PythonCore\3.12\InstallPath', 'HKLM:\Software\Python\PythonCore\3.12\InstallPath')) {" ^

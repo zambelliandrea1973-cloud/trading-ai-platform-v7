@@ -7,7 +7,7 @@ try {
         throw 'Prima associa il bridge a questo PC con AVVIA_BRIDGE.cmd.'
     }
     $preflight = Join-Path $PSScriptRoot 'Python-Preflight.cmd'
-    & $env:ComSpec /d /c ('""' + $preflight + '""')
+    & $env:ComSpec /d /c ('call "' + $preflight + '"')
     if ($LASTEXITCODE -ne 0) {
         throw 'Controllo Python non completato. Il collegamento non e stato modificato.'
     }

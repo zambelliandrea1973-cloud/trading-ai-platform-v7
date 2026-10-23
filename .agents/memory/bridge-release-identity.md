@@ -53,3 +53,13 @@ runtime prerequisite.
 **How to apply:** Diagnose the local interpreter first, preserve each PC's
 association and leave Windows protections enabled. Keep release identification
 and trading authorization as separate checks.
+
+Modern Python Install Manager can expose a working `py.exe` through WindowsApps;
+that location alone does not mean it is the unusable Python Store alias.
+
+**Why:** A Windows PC successfully imported MetaTrader5 with Python 3.12 x64
+through `py`, while an overly broad WindowsApps exclusion rejected its launcher.
+
+**How to apply:** Distinguish the launcher from `python.exe` Store aliases.
+Resolve the installed runtime through the launcher, then validate that real
+interpreter's version, architecture and module rather than trusting its location.

@@ -2,7 +2,7 @@
 import hashlib
 from pathlib import Path
 
-RELEASE_VERSION = "1.5.1"
+RELEASE_VERSION = "1.5.2"
 PROTOCOL_VERSION = 1
 CAPABILITIES = (
     "account-cash-flows-readonly-v1",

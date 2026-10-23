@@ -17,7 +17,7 @@ try {
     }
     if (-not $running) {
         $preflight = Join-Path $PSScriptRoot 'Python-Preflight.cmd'
-        & $env:ComSpec /d /c ('""' + $preflight + '""')
+        & $env:ComSpec /d /c ('call "' + $preflight + '"')
         if ($LASTEXITCODE -ne 0) { throw 'Controllo Python non completato. Bridge non avviato.' }
         # Visible/minimized diagnostics, no extra click and no hidden consent flag.
         $launcher = Join-Path $PSScriptRoot 'AVVIA_BRIDGE.cmd'
