@@ -25,7 +25,11 @@ export type GuideInput = {
 export type GuideDecision = {
   book: GuideBook; signals: GuideSignal[]; message: string; exitAt: string;
   trailingDistance: number | null; trailingActivation: number; tickTrailing: boolean;
+  waitPhase?: "WAIT_SESSION" | "WAIT_FIRST_CANDLE";
 };
+export class GuideExpectedWait extends Error {
+  constructor(readonly waitPhase: "WAIT_SESSION" | "WAIT_FIRST_CANDLE", message: string) { super(message); }
+}
 const formatters = new Map<string, Intl.DateTimeFormat>();
 export function clock(at: Date | string, zone = "Europe/Rome") {
   let f = formatters.get(zone);
@@ -101,9 +105,9 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
     const atr = mean(x.d1.slice(-20).map(b => b.high - b.low));
     result.trailingDistance = 0.3 * atr; result.trailingActivation = 0.3 * atr;
   }
-  if ([0, 6].includes(weekday)) { result.message = "Weekend: nessun nuovo ingresso."; return result; }
+  if ([0, 6].includes(weekday)) { result.waitPhase = "WAIT_SESSION"; result.message = "Weekend: nessun nuovo ingresso."; return result; }
   if (id === "BERTO_DAX_0910" && ["01-01", "12-24", "12-25", "12-26", "12-31"].includes(date.slice(5))) {
-    result.message = "Giorno DAX escluso."; return result;
+    result.waitPhase = "WAIT_SESSION"; result.message = "Giorno DAX escluso."; return result;
   }
   // Good Friday and Easter Monday, Gregorian calculation.
   if (id === "BERTO_DAX_0910") {
@@ -112,14 +116,20 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
     const l = (32 + 2 * (b % 4) + 2 * Math.floor(cc / 4) - h - cc % 4) % 7;
     const m = Math.floor((a + 11 * h + 22 * l) / 451), month = Math.floor((h + l - 7 * m + 114) / 31);
     const easter = new Date(Date.UTC(y, month - 1, (h + l - 7 * m + 114) % 31 + 1, 12));
-    if ([-2, 1].some(d => new Date(easter.getTime() + d * 86400000).toISOString().slice(0, 10) === date)) return result;
+    if ([-2, 1].some(d => new Date(easter.getTime() + d * 86400000).toISOString().slice(0, 10) === date)) {
+      result.waitPhase = "WAIT_SESSION"; result.message = "Sessione DAX festiva: nessun nuovo ingresso."; return result;
+    }
   }
   if (!["BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ"].includes(id)) {
     const dax = id === "BERTO_DAX_0910";
     const range = today.filter(b => { const t = clock(b.timestamp).time; return t >= (dax ? "09:00" : "00:00") && t < (dax ? "10:00" : "09:00"); });
     const start = dax ? "10:00" : "09:00";
     const end = dax ? "15:00" : id === "BERTO_GBPUSD_ASIA" ? "12:00" : id === "BERTO_NASDAQ_ASIA" ? "15:29" : "21:00";
-    if (c.time < start) return result;
+    if (c.time < start) {
+      result.waitPhase = "WAIT_SESSION"; result.message = `In attesa della finestra operativa delle ${start} (ora italiana).`; return result;
+    }
+    // Reporting only: keep all existing range/filter checks and ledger effects.
+    if (c.time >= end) result.waitPhase = "WAIT_SESSION";
     if (range.length < (dax ? 60 : 324)) throw new Error("Range della guida incompleto: nessun ingresso.");
     const hi = high(range), lo = low(range), middle = (hi + lo) / 2;
     if (dax) {
@@ -132,7 +142,12 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
       if (hi - lo >= 1.2 * median(ranges) - 1e-8) { consume("day"); result.message = "Range DAX troppo ampio."; return result; }
     }
     const opening = today.find(b => clock(b.timestamp).time === start);
-    if (!opening) throw new Error("Candela di apertura del range non ancora disponibile.");
+    if (!opening) {
+      if (now.getTime() < Date.parse(localUtc(date, start)) + 60000) {
+        throw new GuideExpectedWait("WAIT_FIRST_CANDLE", "In attesa della prima candela M1 chiusa.");
+      }
+      throw new Error("Candela di apertura del range non ancora disponibile.");
+    }
     if (!inside(opening.open, lo, hi)) { consume("day"); result.message = "Apertura fuori dal range: giornata esclusa."; return result; }
     let allowed: "buy" | "sell" | null = null;
     if (["BERTO_GBPUSD_ASIA", "BERTO_NASDAQ_ASIA"].includes(id)) {
@@ -151,7 +166,10 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
     if (buyHit && sellHit) { consume("day"); result.message = "Prima rottura intraminuto ambigua: nessun ingresso."; return result; }
     const side = buyHit ? "buy" : "sell";
     if ((allowed && allowed !== side) || (first && !recent(first.timestamp))) consume("day");
-    if (c.time >= end || done("day") || x.hasExposure) return result;
+    if (c.time >= end) {
+      result.waitPhase = "WAIT_SESSION"; result.message = "Finestra dei nuovi ingressi terminata per oggi."; return result;
+    }
+    if (done("day") || x.hasExposure) return result;
     const entry = side === "buy" ? upper : lower, sign = side === "buy" ? 1 : -1;
     const stop = dax ? entry - sign * result.trailingActivation / 1.5 : middle;
     const risk = Math.abs(entry - stop);
@@ -172,11 +190,21 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
   result.exitAt = end;
   const lastEntry = fade ? new Date(Date.parse(end) - 3600000).toISOString() :
     new Date(Date.parse(end) - 55 * 60000).toISOString();
-  if (now.getTime() < Date.parse(start) || now.getTime() >= Date.parse(lastEntry)) return result;
+  if (now.getTime() < Date.parse(start) || now.getTime() >= Date.parse(lastEntry)) {
+    result.waitPhase = "WAIT_SESSION";
+    result.message = now.getTime() < Date.parse(start) ? "In attesa dell'apertura della sessione operativa."
+      : "Finestra dei nuovi ingressi terminata per oggi.";
+    return result;
+  }
   if (fade && x.equity <= book.dayEquity! * 0.955) { result.message = "Stop giornaliero equity −4.5%: nessun nuovo ingresso."; return result; }
   const session = closed.filter(b => b.timestamp >= start && b.timestamp < end);
   const opening = x.m1.find(b => b.timestamp === start);
-  if (!opening) throw new Error("Apertura della sessione non verificata.");
+  if (!opening) {
+    if (now.getTime() < Date.parse(start) + 60000) {
+      throw new GuideExpectedWait("WAIT_FIRST_CANDLE", "In attesa della prima candela M1 chiusa.");
+    }
+    throw new Error("Apertura della sessione non verificata.");
+  }
   const suffixes = [...new Set([centSuffix(x.qqq.high), centSuffix(x.qqq.low)])];
   const levels: number[] = [];
   const anchor = Math.floor(opening.open / 100) * 100;

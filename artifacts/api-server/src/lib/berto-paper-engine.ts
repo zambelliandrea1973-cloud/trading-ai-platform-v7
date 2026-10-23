@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import type { BertoSimulationTrade } from "@workspace/api-zod";
-import { evaluateGuide, clock, type GuideBook, type GuideBar, type GuideSignal, type GuideInput } from "./guide-strategies";
+import { evaluateGuide, clock, GuideExpectedWait, type GuideBook, type GuideBar, type GuideSignal, type GuideInput } from "./guide-strategies";
 import { isGuideMethod, type GuideMethodId } from "./berto-profiles";
 import { BERTO_VARIANT_2_SETTINGS } from "./berto-profiles";
 import { createBertoDailyPlan, evaluateFirstTouch, type BertoLevelState, type QqqDailyCandle } from "./bertoGoldenSetup";
 import { derivePreviousSession } from "./strategyDemoCycle";
-import { resolveNyseSessions } from "./nyseCalendar";
+import { getNyseSession, resolveNyseSessions } from "./nyseCalendar";
 
 export const PAPER_IDS = ["BERTO_VARIANT_2", "BERTO_DAX_0910", "BERTO_FADE_QQQ", "BERTO_GBPUSD_ASIA",
   "BERTO_NASDAQ_ASIA", "BERTO_STRADDLE_QQQ", "BERTO_USDJPY_ASIA"] as const;
@@ -40,7 +40,8 @@ export function initialPaperBook(capital: number): PaperBook {
 export function advancePaper(input: {
   id: PaperId; owner: string; enabled: boolean; book: PaperBook; market: PaperMarket;
   commission: number; slippage: number;
-}): { book: PaperBook; trades: BertoSimulationTrade[]; message: string; ready: boolean } {
+}): { book: PaperBook; trades: BertoSimulationTrade[]; message: string; ready: boolean;
+  waitPhase?: "WAIT_SESSION" | "WAIT_FIRST_CANDLE" } {
   const { id, market: m } = input, now = m.now.toISOString(), book = structuredClone(input.book);
   if (![m.bid, m.ask, m.pointValue, m.minimumLot, m.maximumLot, m.lotStep].every(v => Number.isFinite(v) && v > 0) ||
     m.ask < m.bid || ![input.commission, input.slippage].every(v => Number.isFinite(v) && v >= 0)) {
@@ -176,6 +177,7 @@ export function advancePaper(input: {
   } catch (error) {
     ready = false;
     decision = { book: {} as GuideBook, signals: [] as GuideSignal[],
+      waitPhase: error instanceof GuideExpectedWait ? error.waitPhase : undefined,
       message: error instanceof Error ? error.message : "Regole in attesa di dati verificati." };
   }
   // Only strategy-owned fields may merge back. evaluateGuide clones its input;
@@ -220,19 +222,32 @@ export function advancePaper(input: {
   book.equity = markedEquity();
   book.peak = Math.max(book.peak, book.equity);
   book.maxDrawdown = Math.max(book.maxDrawdown, book.peak > 0 ? (book.peak - book.equity) / book.peak * 100 : 0);
-  return { book, trades, message: decision.message, ready };
+  return { book, trades, message: decision.message, ready,
+    waitPhase: "waitPhase" in decision ? decision.waitPhase : undefined };
 }
 
 function breakout(m: PaperMarket, book: PaperBook) {
-  const cal = resolveNyseSessions(clock(m.now, "America/New_York").date);
-  const empty = { book: {} as GuideBook, signals: [] as GuideSignal[], message: "Attendo sessione USA e dati QQQ.",
-    trailingDistance: 25, trailingActivation: 0, ready: false };
-  if (cal.state !== "READY" || !m.qqqCandle) return empty;
+  const date = clock(m.now, "America/New_York").date;
+  const cal = resolveNyseSessions(date), calendarSession = getNyseSession(date);
+  const empty = { book: {} as GuideBook, signals: [] as GuideSignal[], message: "Dati della sessione USA non verificati.",
+    trailingDistance: 25, trailingActivation: 0, ready: false,
+    waitPhase: undefined as "WAIT_SESSION" | "WAIT_FIRST_CANDLE" | undefined };
+  if (calendarSession.state === "READY" && calendarSession.session.kind === "CLOSED") {
+    return { ...empty, waitPhase: "WAIT_SESSION" as const, message: "Sessione USA chiusa: nessun nuovo ingresso." };
+  }
+  if (cal.state !== "READY") return { ...empty, message: cal.reason };
   const current = cal.current, previous = cal.previous;
-  if (!current.openAt || !current.forcedExitAt || m.now.getTime() < Date.parse(current.openAt) ||
-    m.now.getTime() >= Date.parse(current.forcedExitAt)) return empty;
+  if (!current.openAt || !current.forcedExitAt) return empty;
+  if (m.now.getTime() < Date.parse(current.openAt) || m.now.getTime() >= Date.parse(current.forcedExitAt)) {
+    return { ...empty, waitPhase: "WAIT_SESSION" as const,
+      message: m.now.getTime() < Date.parse(current.openAt) ? "In attesa dell'apertura della sessione USA."
+        : "Finestra dei nuovi ingressi USA terminata per oggi." };
+  }
+  if (!m.qqqCandle) return { ...empty, message: "Dati QQQ della seduta precedente non verificati." };
   const opening = m.m1.find(b => b.timestamp === current.openAt);
-  if (!opening) return empty;
+  if (!opening) return m.now.getTime() < Date.parse(current.openAt) + 60000
+    ? { ...empty, waitPhase: "WAIT_FIRST_CANDLE" as const, message: "In attesa della prima candela M1 chiusa." }
+    : { ...empty, message: "Candela M1 di apertura USA mancante o non verificata." };
   const prior = derivePreviousSession(m.m1.filter(b => b.timestamp >= previous.openAt! &&
     b.timestamp < previous.closeAt!), previous.openAt!, new Date(Date.parse(previous.closeAt!) - 60000).toISOString(),
   previous.date, previous.kind as "REGULAR" | "HALF_DAY");

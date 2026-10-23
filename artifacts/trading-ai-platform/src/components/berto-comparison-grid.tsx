@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import type { BertoSimulationComparison, BertoSimulationPortfolio } from "@workspace/api-client-react";
 import { Badge } from "@/components/common";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
+import { bertoCardStatus } from "./berto-card-status";
 
 const STALE_MS = 5 * 60 * 1000;
 
@@ -28,18 +29,19 @@ function Cell({ k, v, cls = "text-foreground", testId }: { k: string; v: string;
 export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, onSelect, onStart, onPause, startable }: Props) {
   const nm = s.nativeMetrics;
   const nativeStale = s.native.lastCycleAt ? now - new Date(s.native.lastCycleAt).getTime() > STALE_MS : true;
+  const nativeStatus = bertoCardStatus(s.native.phase, s.native.enabled, nativeStale, !!s.native.error);
   const name = (n: number) => tx(`bsp.name.${n}`, "");
   const phase = (v: string) => tx(`bvp.phase.${v}`, v);
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
 
   return (
     <ul className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="grid-berto-compare">
-      <li className="flex min-w-0 flex-col rounded-lg border border-accent/40 bg-accent/5 p-2.5 sm:p-3" data-testid="card-compare-berto-1">
+      <li className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${nativeStatus.card}`} data-session-state={nativeStatus.state} data-testid="card-compare-berto-1">
         <div className="flex items-start justify-between gap-1">
           <div className="min-w-0"><p className="mono text-sm font-bold text-foreground">BERTO 1</p><p className="truncate text-[10px] text-muted-foreground">{name(1)}</p></div>
           <Badge tone="positive">{tx("cmp.native")}</Badge>
         </div>
-        <p className="mt-1.5 truncate text-[11px] font-semibold text-foreground">{phase(s.native.phase)}</p>
+        <p className={`mt-1.5 truncate text-[11px] font-semibold ${nativeStatus.text}`}><span>{phase(s.native.phase)}</span></p>
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
           <Cell k={tx("cmp.realizedPnl")} v={f.money(nm.netProfit, s.native.currency)} cls={tone(nm.netProfit)} testId="text-compare-pnl-1" />
           <Cell k={tx("cmp.realizedPct")} v={f.num(nm.netReturnPct, "%")} cls={tone(nm.netReturnPct)} />
@@ -60,17 +62,18 @@ export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, on
         const total = x.equity != null && x.initialCapital != null ? x.equity - x.initialCapital : null;
         const pct = total != null && x.initialCapital ? (total / x.initialCapital) * 100 : null;
         const stale = x.enabled && (!x.lastCycleAt || now - new Date(x.lastCycleAt).getTime() > STALE_MS);
+        const status = bertoCardStatus(x.phase, x.enabled, stale);
         const state = notStarted ? tx("bsp.notStarted") : hasOpen ? tx("bsp.tradeActive") : !x.enabled ? tx("bsp.paused") : hasPending ? tx("bsp.waitExecution") : x.phase === "MONITORING" ? tx("bsp.waitSignal") : phase(x.phase);
         const na = tx("cmp.unavailable");
         const isSel = selected === x.strategyId;
         return (
-          <li key={x.strategyId} className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${isSel ? "border-primary/60 bg-primary/5" : "border-border bg-secondary/20"}`} data-testid={`card-compare-berto-${x.number}`}>
+          <li key={x.strategyId} className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${status.card} ${isSel ? "ring-1 ring-foreground/40" : ""}`} data-session-state={status.state} data-testid={`card-compare-berto-${x.number}`}>
             <button type="button" onClick={() => onSelect(x.strategyId)} className="flex items-start justify-between gap-1 text-left" data-testid={`button-compare-select-${x.number}`} aria-pressed={isSel}>
               <span className="min-w-0"><span className="mono block text-sm font-bold text-foreground">BERTO {x.number}</span><span className="block truncate text-[10px] text-muted-foreground">{name(x.number) || x.label}</span></span>
               <Badge tone="teal">{tx("cmp.virtual")}</Badge>
             </button>
-            <p className={`mt-1.5 flex items-center gap-1.5 truncate text-[11px] font-semibold ${hasOpen ? "text-positive" : x.enabled ? "text-primary" : "text-muted-foreground"}`}>
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${hasOpen ? "bg-accent" : x.enabled ? "bg-primary" : "bg-muted-foreground/50"}`} />{state}
+            <p className={`mt-1.5 flex items-center gap-1.5 truncate text-[11px] font-semibold ${status.text}`}>
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} /><span>{state}</span>
             </p>
             <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
               <Cell k={tx("cmp.totalPnl")} v={notStarted ? na : f.money(total, x.currency)} cls={notStarted ? "text-muted-foreground" : tone(total)} testId={`text-compare-pnl-${x.number}`} />

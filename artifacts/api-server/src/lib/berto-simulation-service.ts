@@ -209,8 +209,8 @@ export async function runSimulation(row: Portfolio, lease: string, readMarket?: 
   await db.transaction(async tx => {
     const updated = await tx.update(portfolios).set({ state: advanced.book, lastCycleAt: new Date(),
       brokerSymbol: row.brokerSymbol ?? snapshot.brokerSymbol,
-      phase: row.enabled ? advanced.ready ? "MONITORING" : "WAIT_DATA" : advanced.book.positions.length ? "PAUSING" : "PAUSED",
-      reason: !advanced.ready && qqqReason ? qqqReason : advanced.message, leaseOwner: null, leaseUntil: null })
+      phase: row.enabled ? advanced.waitPhase ?? (advanced.ready ? "MONITORING" : "WAIT_DATA") : advanced.book.positions.length ? "PAUSING" : "PAUSED",
+      reason: !advanced.ready && !advanced.waitPhase && qqqReason ? qqqReason : advanced.message, leaseOwner: null, leaseUntil: null })
       .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease), sql`${portfolios.leaseUntil} > now()`)).returning();
     if (!updated.length) return;
     for (const trade of advanced.trades) await tx.insert(trades).values({ id: trade.id, userId: row.userId,

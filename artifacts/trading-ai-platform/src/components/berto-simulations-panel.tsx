@@ -73,7 +73,7 @@ export function BertoSimulationsPanel() {
     if (x.positions.some(position => position.status === "OPEN")) return tx("bsp.tradeActive");
     if (!x.enabled) return x.phase === "NOT_STARTED" ? tx("bsp.notStarted") : tx("bsp.paused");
     if (x.positions.some(position => position.status === "PENDING")) return tx("bsp.waitExecution");
-    if (x.phase === "WAIT_MAPPING" || x.phase === "WAIT_DATA" || x.phase === "WAIT_QUOTE") return phase(x.phase);
+    if (["WAIT_MAPPING", "WAIT_DATA", "WAIT_QUOTE", "WAIT_SESSION", "WAIT_FIRST_CANDLE"].includes(x.phase)) return phase(x.phase);
     return tx("bsp.waitSignal");
   };
   const btn = "rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-40";
@@ -121,7 +121,7 @@ export function BertoSimulationsPanel() {
           <div className="min-w-0 space-y-2" data-testid="section-live-compare">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="eyebrow">{tx("cmp.title")}</h3>
-              <InfoButton title={tx("cmp.title")} testId="button-info-live-compare"><p>{tx("cmp.info")}</p></InfoButton>
+              <InfoButton title={tx("cmp.title")} testId="button-info-live-compare"><p>{tx("cmp.info")}</p><p>{tx("cmp.statusColors")}</p></InfoButton>
               <span className="ml-auto flex flex-wrap gap-2">
                 <button type="button" disabled={ctl.isPending || capMismatch || !sims.some(x => !x.enabled)} onClick={() => setConfirm("ALL")} className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-all">{tx("bsp.startAll")}</button>
                 <button type="button" disabled={ctl.isPending || !sims.some((x) => x.enabled)} onClick={() => send("ALL", { action: "pause" })} className={`${btn} border border-border text-foreground`} data-testid="button-sim-pause-all">{tx("bsp.pauseAll")}</button>

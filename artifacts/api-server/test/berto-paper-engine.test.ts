@@ -5,6 +5,59 @@ import { advancePaper, initialPaperBook, paperStatistics, PAPER_IDS, type PaperM
 import { evaluateGuide, localUtc, businessExit, type GuideInput } from "../src/lib/guide-strategies";
 import { GUIDE_METHODS } from "../src/lib/berto-profiles";
 const now = new Date("2026-10-20T10:01:03Z");
+test("Breakout distinguishes US opening, first M1 and actual missing data without trades or capital changes", () => {
+  const check = (at: string, qqqCandle?: PaperMarket["qqqCandle"]) => advancePaper({
+    id: "BERTO_VARIANT_2", owner: "fixture", enabled: true, book: initialPaperBook(5000),
+    market: market({ now: new Date(at), qqqCandle }), commission: 0, slippage: 0,
+  });
+  const qqq = { open: 102, high: 102.37, low: 101.87, close: 101.9 };
+  const before = check("2026-10-23T08:20:00Z");
+  assert.equal(before.waitPhase, "WAIT_SESSION");
+  assert.match(before.message, /apertura/);
+  const firstMinute = check("2026-10-23T13:30:30Z", qqq);
+  assert.equal(firstMinute.waitPhase, "WAIT_FIRST_CANDLE");
+  const missing = check("2026-10-23T13:32:00Z", qqq);
+  assert.equal(missing.waitPhase, undefined);
+  assert.equal(missing.ready, false);
+  assert.match(missing.message, /Candela M1.*mancante/);
+  const missingQqq = check("2026-10-23T13:32:00Z");
+  assert.equal(missingQqq.waitPhase, undefined);
+  assert.match(missingQqq.message, /QQQ/);
+  const weekend = check("2026-10-24T13:32:00Z");
+  assert.equal(weekend.waitPhase, "WAIT_SESSION");
+  for (const result of [before, firstMinute, missing, missingQqq, weekend]) {
+    assert.equal(result.book.cash, 5000);
+    assert.deepEqual(result.trades, []);
+    assert.deepEqual(result.book.positions, []);
+  }
+});
+
+test("European and FX methods report their own session wait without a US-session dependency", () => {
+  for (const id of ["BERTO_GBPUSD_ASIA", "BERTO_NASDAQ_ASIA", "BERTO_USDJPY_ASIA"] as const) {
+    const result = advancePaper({ id, owner: "fixture", enabled: true, book: initialPaperBook(5000),
+      market: market({ now: new Date("2026-10-23T06:00:00Z") }), commission: 0, slippage: 0 });
+    assert.equal(result.waitPhase, "WAIT_SESSION");
+    assert.match(result.message, /09:00/);
+    assert.equal(result.book.cash, 5000);
+    assert.deepEqual(result.book.positions, []);
+  }
+});
+test("FX first-M1 wait preserves the failed-validation checkpoint; later absence is missing data", () => {
+  const m1 = Array.from({ length: 540 }, (_, i) => ({
+    timestamp: new Date(Date.parse("2026-10-19T22:00:00Z") + i * 60000).toISOString(),
+    open: 100, high: 101, low: 99, close: 100,
+  }));
+  for (const [at, expected] of [["2026-10-20T07:00:30Z", "WAIT_FIRST_CANDLE"],
+    ["2026-10-20T07:01:30Z", undefined]] as const) {
+    const result = advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled: true,
+      book: initialPaperBook(5000), market: market({ now: new Date(at), m1 }), commission: 0, slippage: 0 });
+    assert.equal(result.waitPhase, expected);
+    assert.equal(result.ready, false);
+    assert.equal(result.book.previousBid, undefined);
+    assert.equal(result.book.cash, 5000);
+    assert.deepEqual(result.book.positions, []);
+  }
+});
 function market(extra: Partial<PaperMarket> = {}): PaperMarket {
   return { now, activatedAt: new Date("2026-10-20T06:00:00Z"), bid: 100, ask: 101, pip: .0001,
     m1: [], m5: [], m15: [], d1: [], pointValue: 1, minimumLot: .01, maximumLot: 50, lotStep: .01, ...extra };

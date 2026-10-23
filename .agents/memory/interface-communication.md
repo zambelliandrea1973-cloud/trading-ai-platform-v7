@@ -15,6 +15,12 @@ Prima dell'apertura USA, descrivere esplicitamente l'attesa della sessione giorn
 
 **How to apply:** Usare un avviso di attesa per sessione non aperta e prima M1 ancora da verificare; distinguere la sessione USA dalla piattaforma MT5. Non trasformare errori reali di dati o collegamento in normali attese.
 
+Nelle schede BERTO distinguere l'attesa della sessione dai dati mancanti. L'utente richiede la card verde a mercato aperto e arancione a mercato chiuso.
+
+**Why:** L'utente ha chiesto questi segnali visivi perché le schede tutte in arancione facevano sembrare inattivi anche i BERTO in attesa di segnale.
+
+**How to apply:** Riferire il colore alla sessione operativa del singolo metodo e alla disponibilità verificata dei dati, senza confonderlo con una posizione aperta. Non mostrare verde per dati vecchi o errori; spiegare i colori nel pulsante Info.
+
 «Le regole devono essere accessibili su richiesta clikkando su un pulsante...averle tutte a vista sono solo distrazione».
 
 **Why:** L'utente ha ribadito che le regole a vista distraggono dal confronto e dai controlli.
