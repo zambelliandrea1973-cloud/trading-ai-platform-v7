@@ -7,6 +7,7 @@ import type { BertoDemoReview, BertoDemoStatus } from "@workspace/api-client-rea
 import { Badge, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
+import { BertoReviewFeedback, reviewFeedback } from "./berto-review-feedback";
 
 function errText(e: unknown, fallback: string) {
   const o = e as { data?: { error?: unknown; message?: unknown } | null; message?: string } | null;
@@ -38,9 +39,15 @@ export function BertoSessionReviewPanel() {
     ? remote : localReview;
   const fmt = (v: string | null | undefined) => !v || Number.isNaN(Date.parse(v)) ? "—" : new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeStyle: "medium" }).format(new Date(v));
   const num = (v: number | null | undefined) => v === null || v === undefined || !Number.isFinite(v) ? "—" : new Intl.NumberFormat(loc, { maximumFractionDigits: 5 }).format(v);
+  const feedback = reviewFeedback(q.data?.phase,
+    msg ?? q.data?.error ?? (q.isError ? errText(q.error, t("bsr.error")) : undefined),
+    q.isError || !!q.data?.error);
+  useEffect(() => {
+    if (feedback.waitKey && msg && !feedback.error) setMsg(undefined);
+  }, [feedback.waitKey, feedback.error, msg]);
 
   const run = () => {
-    if (m.isPending || !user?.id) return;
+    if (m.isPending || !user?.id || feedback.waitKey) return;
     const uid = user.id;
     setMsg(undefined); setSaved(false);
     m.mutate(undefined, {
@@ -66,14 +73,14 @@ export function BertoSessionReviewPanel() {
 
       {!user?.id ? <p className="mt-4 rounded-md bg-secondary/25 p-3 text-xs text-muted-foreground" data-testid="status-bsr-signin">{t("bsr.signin")}</p> : <>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={run} disabled={m.isPending} aria-busy={m.isPending} data-testid="button-bsr-run"
+          <button type="button" onClick={run} disabled={m.isPending || !!feedback.waitKey} aria-busy={m.isPending} data-testid="button-bsr-run"
             className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-40">
             <ScanSearch size={14} aria-hidden="true" />{m.isPending ? t("bsr.running") : t("bsr.run")}
           </button>
           <InfoButton title={t("bsr.whyT")} testId="button-info-bsr-why"><p>{t("bsr.why1")}</p><p>{t("bsr.why2")}</p><p>{t("bsr.why3")}</p></InfoButton>
           {saved && !msg && <span className="text-xs text-muted-foreground" aria-live="polite" data-testid="text-bsr-saved">{t("bsr.saved")}</span>}
         </div>
-        {msg && <p className="mt-3 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-foreground" role="alert" data-testid="text-bsr-error">{msg}</p>}
+        <BertoReviewFeedback waiting={feedback.waitKey ? t(feedback.waitKey) : undefined} error={feedback.error} />
         {q.isLoading && !r && <div className="skeleton mt-4 h-16" aria-busy="true" />}
 
         {!q.isLoading && !r && <p className="mt-4 rounded-md border border-dashed border-border bg-secondary/20 p-3 text-xs text-muted-foreground" data-testid="status-bsr-empty">{t("bsr.none")}</p>}

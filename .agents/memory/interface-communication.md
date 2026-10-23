@@ -9,6 +9,12 @@ description: Richiesta dell’utente di una comunicazione coerente con spiegazio
 
 **How to apply:** Nelle revisioni dell’interfaccia distinguere lo stato operativo dalle spiegazioni; rendere queste ultime consultabili su richiesta tramite Info, senza confondere simulazione interna ed esecuzione DEMO Axi.
 
+Prima dell'apertura USA, descrivere esplicitamente l'attesa della sessione giornaliera e della prima candela M1, non un generico “piano mancante” in rosso.
+
+**Why:** L'utente ha chiesto questa correzione perché il messaggio sul piano sembrava indicare una configurazione mancante.
+
+**How to apply:** Usare un avviso di attesa per sessione non aperta e prima M1 ancora da verificare; distinguere la sessione USA dalla piattaforma MT5. Non trasformare errori reali di dati o collegamento in normali attese.
+
 «Le regole devono essere accessibili su richiesta clikkando su un pulsante...averle tutte a vista sono solo distrazione».
 
 **Why:** L'utente ha ribadito che le regole a vista distraggono dal confronto e dai controlli.
