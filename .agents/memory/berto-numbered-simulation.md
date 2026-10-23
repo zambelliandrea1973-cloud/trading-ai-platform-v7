@@ -64,3 +64,9 @@ L'utente ha autorizzato l'avvio delle nuove simulazioni sui dati raccolti da BER
 **Why:** L'utente vuole allineare il capitale iniziale delle nuove simulazioni a quello del BERTO principale, lasciando quest'ultimo invariato.
 
 **How to apply:** Lasciare invariato il budget del BERTO 1 nativo, senza fermarlo per questa modifica. Usare €5.000 iniziali per ciascuna simulazione BERTO 2–8, non più €1.000. L'avvio delle simulazioni su dati reali Axi è autorizzato; questo non autorizza il LIVE, versamenti/prelievi Axi o reintegri successivi. Non dichiarare configurazione o avvio eseguiti senza conferma del sito pubblicato e non riscrivere lo storico di portafogli già avviati.
+
+Per BERTO 6 l'utente ha scelto **USTECH — Nasdaq 100 cash**, non NAS100.fs derivato dai futures.
+
+**Why:** L'utente ha selezionato esplicitamente il contratto cash dopo aver visto entrambe le alternative esposte da MT5.
+
+**How to apply:** Usare prezzi, specifiche e storico nativi di USTECH per questa simulazione. Non sostituirlo con NAS100.fs e non cambiare capitale, storico o regole per completare la mappatura.

@@ -182,3 +182,15 @@ test("automatic selection requires exactly one verified native alias", () => {
     { brokerSymbol: "DAX", description: "" }], "DAX"), /più simboli/);
   assert.throws(() => resolveSharedSymbol([{ brokerSymbol: "GBPUSD.unverified", description: "" }], "GBPUSD"), /non espone/);
 });
+
+test("owner-approved Nasdaq cash alias does not select the futures contract", () => {
+  const rows = [
+    { brokerSymbol: "USTECH", description: "US Tech 100 Index Cash CFD" },
+    { brokerSymbol: "NAS100.fs", description: "NASDAQ 100 E-mini Futures derived CFD" },
+  ];
+  assert.equal(resolveSharedSymbol(rows, "NASDAQ").brokerSymbol, "USTECH");
+  assert.throws(() => resolveSharedSymbol(rows.slice(1), "NASDAQ"), /non espone/);
+  assert.throws(() => resolveSharedSymbol([...rows,
+    { brokerSymbol: "NAS100", description: "Another native cash contract" }], "NASDAQ"), /più simboli/);
+  assert.equal(resolveSharedSymbol(rows, "NASDAQ", "NAS100.fs").brokerSymbol, "NAS100.fs");
+});

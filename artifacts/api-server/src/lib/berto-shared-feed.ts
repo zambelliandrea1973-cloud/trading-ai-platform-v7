@@ -16,7 +16,7 @@ const record = (v: unknown): RecordValue => {
 const positive = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
 const aliases: Record<string, string[]> = {
   US500: ["US500", "SPX500", "SP500"], DAX: ["DAX", "DAX40", "GER40", "DE40"],
-  NASDAQ: ["NASDAQ", "NAS100", "US100", "USTEC"], GBPUSD: ["GBPUSD"], USDJPY: ["USDJPY"],
+  NASDAQ: ["NASDAQ", "NAS100", "US100", "USTEC", "USTECH"], GBPUSD: ["GBPUSD"], USDJPY: ["USDJPY"],
 };
 export function resolveSharedSymbol(rows: SymbolRow[], symbol: string, selected?: string | null) {
   const matches = rows.filter(row => selected ? row.brokerSymbol === selected :
