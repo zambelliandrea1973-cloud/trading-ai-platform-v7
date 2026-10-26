@@ -28,6 +28,7 @@
 - [Comunicazione dell’interfaccia](interface-communication.md) — spiegazioni dietro pulsanti Info cliccabili e messaggi coerenti, distinguendo simulazione ed esecuzione DEMO Axi.
 - [BERTO quote freshness](berto-quote-freshness.md) — migliorare il recupero dei prezzi senza alzare il limite di cinque secondi né ripetere invii dall'esito incerto.
 - [MT5 minute closure](mt5-candle-closure.md) — a fresh previous-minute tick may leave the last candle forming on MT5; wall-clock closure alone is insufficient.
+- [Clock reply validation](clock-reply-validation.md) — validate heartbeats at response receipt; a slow reply must not be mistaken for a future-dated clock.
 - [BERTO cycle recovery](berto-cycle-recovery.md) — levels and candle progress form one checkpoint; broker effects survive failures and must be reconciled separately.
 - [BERTO Variante 2](berto-variant2.md) — use the guide standard with 2% risk and trailing 25; the user rejected fixed TP and wants to test whether extra risk pays.
 - [Numbered BERTO comparison](berto-numbered-simulation.md) — main BERTO stays on Axi DEMO; new guide methods run internally on real bridge data; any later LIVE choice remains manual.
