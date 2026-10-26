@@ -223,9 +223,12 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     }
 
     try {
+      const payload = await this.request<unknown>("health");
+      // The bridge generates its heartbeat while answering. Validate against
+      // receipt time, not request start: queue/network delay is not clock skew.
       const checkedAt = this.now();
       const health = normalizeBridgeHealth(
-        await this.request<unknown>("health"),
+        payload,
         checkedAt,
       );
       this.lastHealthCheckAt = checkedAt.toISOString();
