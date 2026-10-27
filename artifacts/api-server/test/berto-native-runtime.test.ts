@@ -12,7 +12,7 @@ import { BERTO_MAIN_ID, BERTO_VARIANT_2_ID, bertoProfileSettings, bertoStatePath
 process.env.DATABASE_URL = "postgres://isolated:unused@127.0.0.1:1/berto_runtime_fixture";
 const { db, pool, bertoDemoRunsTable: runs, bertoDemoOrdersTable: orders,
   bertoSettingsTable: settingsTable, strategyEntitlementsTable: entitlements } = await import("@workspace/db");
-const { runBertoCycle, digest, canManuallyResumeWaitData } = await import("../src/lib/berto-demo-runtime");
+const { runBertoCycle, digest, canManuallyRetryWaitData } = await import("../src/lib/berto-demo-runtime");
 const { Mt5OutboundService } = await import("../src/lib/broker/outbound-store");
 const { mt5OutboundStore } = await import("../src/lib/broker/outbound-postgres-store");
 const { Mt5BridgeAdapter } = await import("../src/lib/broker/mt5-bridge-adapter");
@@ -23,20 +23,20 @@ type Run = typeof runs.$inferSelect;
 type OrderRow = typeof orders.$inferSelect;
 type Candle = { timestamp: string; open: number; high: number; low: number; close: number };
 
-test("manual WAIT_DATA resume requires a stopped run, no active lease, and an empty broker", () => {
+test("manual WAIT_DATA retry requires no active lease, broker exposure, or unresolved order", () => {
   const clock = new Date(now);
   const eligible = {
-    enabled: false, phase: "WAIT_DATA", leaseOwner: null, leaseUntil: null,
-    nativeOrders: 0, nativePositions: 0, now: clock,
+    phase: "WAIT_DATA", leaseOwner: null, leaseUntil: null,
+    nativeOrders: 0, nativePositions: 0, unresolvedOrders: false, now: clock,
   };
-  assert.equal(canManuallyResumeWaitData(eligible), true);
-  assert.equal(canManuallyResumeWaitData({ ...eligible, enabled: true }), false);
-  assert.equal(canManuallyResumeWaitData({ ...eligible, phase: "WAIT_QUOTE" }), false);
-  assert.equal(canManuallyResumeWaitData({
+  assert.equal(canManuallyRetryWaitData(eligible), true);
+  assert.equal(canManuallyRetryWaitData({ ...eligible, phase: "WAIT_QUOTE" }), false);
+  assert.equal(canManuallyRetryWaitData({
     ...eligible, leaseOwner: "active-worker", leaseUntil: new Date(now + 1),
   }), false);
-  assert.equal(canManuallyResumeWaitData({ ...eligible, nativeOrders: 1 }), false);
-  assert.equal(canManuallyResumeWaitData({ ...eligible, nativePositions: 1 }), false);
+  assert.equal(canManuallyRetryWaitData({ ...eligible, nativeOrders: 1 }), false);
+  assert.equal(canManuallyRetryWaitData({ ...eligible, nativePositions: 1 }), false);
+  assert.equal(canManuallyRetryWaitData({ ...eligible, unresolvedOrders: true }), false);
 });
 
 function fixture(t: TestContext, strategyId: BertoProfileId = BERTO_MAIN_ID) {

@@ -48,17 +48,17 @@ const nyDate = (at: Date) => new Intl.DateTimeFormat("en-CA", {
 }).format(at);
 const positive = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
 
-export function canManuallyResumeWaitData(input: {
-  enabled: boolean;
+export function canManuallyRetryWaitData(input: {
   phase: string;
   leaseOwner?: string | null;
   leaseUntil?: Date | null;
   nativeOrders: number;
   nativePositions: number;
+  unresolvedOrders?: boolean;
   now: Date;
 }): boolean {
   const activeLease = !!input.leaseOwner && !!input.leaseUntil && input.leaseUntil > input.now;
-  return !input.enabled && input.phase === "WAIT_DATA" && !activeLease &&
+  return input.phase === "WAIT_DATA" && !activeLease && !input.unresolvedOrders &&
     input.nativeOrders === 0 && input.nativePositions === 0;
 }
 
@@ -144,12 +144,35 @@ export async function startBertoDemo(userId: string, strategyId: BertoProfileId 
   }
   if (existing?.enabled) return;
   const existingPhase = (existing?.state as Book | undefined)?.phase ?? "";
-  const recoveryStart = !!existing && canManuallyResumeWaitData({
-    enabled: existing.enabled, phase: existingPhase, leaseOwner: existing.leaseOwner, leaseUntil: existing.leaseUntil,
+  if (existing?.enabled) {
+    if (existingPhase !== "WAIT_DATA") return;
+    if (existing.deviceId !== device.deviceId || existing.accountId !== accountId) {
+      throw new Error("Il PC o il conto DEMO di BERTO è cambiato: verifica l'associazione prima di riprovare.");
+    }
+    const activeOrders = await tx.select().from(orders).where(and(eq(orders.userId, userId),
+      eq(orders.strategyId, strategyId),
+      sql`${orders.status} NOT IN ('CLOSED','REJECTED','CANCELLED','EXPIRED')`)).limit(1);
+    const retryable = canManuallyRetryWaitData({
+      phase: existingPhase, leaseOwner: existing.leaseOwner, leaseUntil: existing.leaseUntil,
+      nativeOrders: nativeState.orders.length, nativePositions: nativeState.positions.length,
+      unresolvedOrders: activeOrders.length > 0, now: new Date(),
+    });
+    if (!retryable) {
+      throw new Error("Riattivazione bloccata: attendere la fine del ciclo o riconciliare ordini e posizioni DEMO.");
+    }
+    const released = await tx.update(runs).set({ leaseOwner: null, leaseUntil: null })
+      .where(and(eq(runs.userId, userId), eq(runs.strategyId, strategyId), eq(runs.enabled, true),
+        sql`${runs.state}->>'phase' = 'WAIT_DATA'`,
+        or(isNull(runs.leaseOwner), lt(runs.leaseUntil, new Date())))).returning();
+    if (!released.length) throw new Error("Il controllo è partito nel frattempo. Attendi qualche secondo e aggiorna lo stato.");
+    return;
+  }
+  const recoveryStart = !!existing && canManuallyRetryWaitData({
+    phase: existingPhase, leaseOwner: existing.leaseOwner, leaseUntil: existing.leaseUntil,
     nativeOrders: nativeState.orders.length, nativePositions: nativeState.positions.length, now: new Date(),
   });
   const startablePhase = ["PAUSED", "READY_DEMO"].includes(existingPhase) || recoveryStart;
-  if (existing && !startablePhase) {
+  if (existing && (!startablePhase || existing.leaseOwner && existing.leaseUntil && existing.leaseUntil > new Date())) {
     throw new Error("Attendere il completamento della pausa e della riconciliazione broker.");
   }
   const active = await tx.select().from(orders).where(and(eq(orders.userId, userId),
