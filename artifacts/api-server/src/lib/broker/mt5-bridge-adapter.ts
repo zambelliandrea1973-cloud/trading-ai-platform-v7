@@ -206,6 +206,10 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
   }
 
   async getStatus(): Promise<BrokerStatus> {
+    return (await this.getStatusWithFailure()).status;
+  }
+
+  private async getStatusWithFailure(): Promise<{ status: BrokerStatus; failure?: unknown }> {
     const [persistedAuditTrail, persistedDataStatus] = await Promise.all([
       this.auditStore.list(),
       this.auditStore.loadDataStatus(),
@@ -213,13 +217,13 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     this.auditTrail = persistedAuditTrail;
     this.dataStatus = persistedDataStatus;
     if (this.configurationError) {
-      return this.status("blocked", this.configurationError);
+      return { status: this.status("blocked", this.configurationError) };
     }
     if (!this.config && !this.outboundConfig) {
-      return this.status(
-        "disconnected",
-        "Axi/MT5 bridge is not configured. Paper mode remains active.",
-      );
+      return { status: this.status(
+          "disconnected",
+          "Axi/MT5 bridge is not configured. Paper mode remains active.",
+        ) };
     }
 
     try {
@@ -246,27 +250,30 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
         this.health = "degraded";
         this.lastError = "Bridge heartbeat is stale.";
         await this.recordAudit("heartbeat.stale", "system", this.lastError);
-        return this.status(
-          "disconnected",
-          "Axi/MT5 bridge heartbeat is stale. Paper mode remains active.",
-        );
+        return { status: this.status(
+            "disconnected",
+            "Axi/MT5 bridge heartbeat is stale. Paper mode remains active.",
+          ) };
       }
-      return this.status(
-        "connected",
-        this.health === "degraded"
-          ? "Axi/MT5 bridge connected with degraded health. Paper mode remains active."
-          : "Axi/MT5 bridge connected. Paper mode remains active; LIVE execution is disabled.",
-      );
+      return { status: this.status(
+          "connected",
+          this.health === "degraded"
+            ? "Axi/MT5 bridge connected with degraded health. Paper mode remains active."
+            : "Axi/MT5 bridge connected. Paper mode remains active; LIVE execution is disabled.",
+        ) };
     } catch (error) {
       const message = safeErrorMessage(error);
       this.lastHealthCheckAt = this.now().toISOString();
       this.lastError = message;
       this.health = "degraded";
       await this.recordAudit("health.check_failed", "system", message);
-      return this.status(
-        error instanceof BrokerProtocolError ? "blocked" : "disconnected",
-        `Axi/MT5 bridge health check failed. Paper mode remains active. ${message}`,
-      );
+      return {
+        status: this.status(
+          error instanceof BrokerProtocolError ? "blocked" : "disconnected",
+          `Axi/MT5 bridge health check failed. Paper mode remains active. ${message}`,
+        ),
+        failure: error,
+      };
     }
   }
 
@@ -439,8 +446,13 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     // Only the known, paired Axi Windows protocol uses server-wall epochs.
     // Existing inbound bridges retain their explicit UTC contract.
     if (this.outboundConfig && !this.bridgeVersion) {
-      if (!(await this.getStatus()).connected) {
-        throw new BrokerUnavailableError("MT5 clock context cannot be verified.");
+      const health = await this.getStatusWithFailure();
+      if (!health.status.connected) {
+        const detail = health.status.lastError ?? health.status.message;
+        throw new BrokerUnavailableError(
+          `MT5 bridge health check failed; clock context is unverified. ${detail}`,
+          health.failure,
+        );
       }
     }
     // The release label is not a timestamp contract. In particular, 1.1.0

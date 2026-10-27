@@ -5,7 +5,10 @@ const NATIVE_READS = new Set(["health", "account", "symbols", "rates", "berto/st
 
 /** Two bounded quick retries of failed reads, then the normal reconnect delay. */
 export function bertoReadRecovery(error: unknown, previousAttempts: unknown) {
-  const cause = error instanceof BrokerUnavailableError ? error.cause : error;
+  let cause = error;
+  while (cause instanceof BrokerUnavailableError && cause.cause !== undefined) {
+    cause = cause.cause;
+  }
   if (!(cause instanceof OutboundReadTimeoutError) || !NATIVE_READS.has(cause.endpoint)) {
     return { attempts: 0, quick: false };
   }
