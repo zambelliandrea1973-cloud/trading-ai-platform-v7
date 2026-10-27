@@ -3,6 +3,7 @@ import { useUser } from '@clerk/react';
 import { ArrowDownRight, ArrowUpRight, Brain, CheckCircle2, CircleDot, Gauge, RefreshCw, ShieldCheck, Target, Wifi } from 'lucide-react';
 import { useGetDashboard, useGetMarkets, useGetOpportunities, useHealthCheck, type Dashboard, type Market, type Opportunity } from '@workspace/api-client-react';
 import { Badge, MarketRow, Notice, OpportunityCard, PageButton, PageHeader, SectionLabel } from '@/components/common';
+import { InfoButton } from '@/components/info-button';
 import { useI18n } from '@/lib/i18n';
 
 function useMockOr<T>(data: T | undefined, mock: T) { return data ?? mock; }
@@ -149,12 +150,20 @@ export function DashboardV71Page() {
     {!buyDecision && <div className="mb-5 rounded-lg border border-border bg-card/40 px-4 py-3 text-xs text-muted-foreground"><span className="font-semibold text-foreground">Attività AI:</span> nessuna decisione di acquisto attiva. Le decisioni WAIT/NO TRADE restano nelle pagine di dettaglio.</div>}
 
     <section className="mb-5 panel p-5 md:p-6">
-      <SectionLabel aside={isPerformanceMock ? <Badge tone="amber">LAYOUT MOCK · collegare posizioni reali</Badge> : <Badge tone="positive">DATI POSIZIONI</Badge>}>Performance posizioni in trade</SectionLabel>
+      <SectionLabel aside={<span className="flex items-center gap-2">
+        <Badge tone={isPerformanceMock ? 'amber' : 'positive'}>{t(isPerformanceMock ? 'dashboard.performanceMockBadge' : 'dashboard.performanceDataBadge')}</Badge>
+        <InfoButton title={t('dashboard.performanceInfoTitle')} testId="button-info-dashboard-performance">
+          <p>{t(isPerformanceMock ? 'dashboard.performanceInfoMock' : 'dashboard.performanceInfoData')}</p>
+        </InfoButton>
+      </span>}>Performance posizioni in trade</SectionLabel>
+      {isPerformanceMock && <div className="mb-4 rounded-md border border-primary/25 bg-primary/5 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground" data-testid="notice-dashboard-performance-mock">
+        <strong className="text-primary">{t('dashboard.performanceMockNoticeTitle')}</strong>{' '}{t('dashboard.performanceMockNotice')}
+      </div>}
       <div className="mb-5 grid gap-3 md:grid-cols-4">
-        <div className="rounded-md border border-border bg-background/45 p-4"><p className="eyebrow">Totale acquistato</p><p className="mono mt-2 text-xl text-foreground">{money(invested)}</p></div>
-        <div className="rounded-md border border-border bg-background/45 p-4"><p className="eyebrow">Valore attuale</p><p className="mono mt-2 text-xl text-foreground">{money(currentValue)}</p></div>
-        <div className="rounded-md border border-border bg-background/45 p-4"><p className="eyebrow">P&L non realizzato</p><p className={`mono mt-2 text-xl ${unrealized >= 0 ? 'text-accent' : 'text-destructive'}`}>{signedMoney(unrealized)} · {signedPct(unrealizedPct)}</p></div>
-        <div className="rounded-md border border-border bg-background/45 p-4"><p className="eyebrow">P&L realizzato</p><p className={`mono mt-2 text-xl ${realized >= 0 ? 'text-accent' : 'text-destructive'}`}>{signedMoney(realized)}</p></div>
+        <div className="rounded-md border border-border bg-background/45 p-4"><p className="eyebrow">{t(isPerformanceMock ? 'dashboard.performanceMockInvested' : 'dashboard.performanceInvested')}</p><p className="mono mt-2 text-xl text-foreground">{money(invested)}</p></div>
+        <div className="rounded-md border border-border bg-background/45 p-4"><p className="eyebrow">{t(isPerformanceMock ? 'dashboard.performanceMockValue' : 'dashboard.performanceValue')}</p><p className="mono mt-2 text-xl text-foreground">{money(currentValue)}</p></div>
+        <div className="rounded-md border border-border bg-background/45 p-4"><p className="eyebrow">{t(isPerformanceMock ? 'dashboard.performanceMockUnrealized' : 'dashboard.performanceUnrealized')}</p><p className={`mono mt-2 text-xl ${unrealized >= 0 ? 'text-accent' : 'text-destructive'}`}>{signedMoney(unrealized)} · {signedPct(unrealizedPct)}</p></div>
+        <div className="rounded-md border border-border bg-background/45 p-4"><p className="eyebrow">{t(isPerformanceMock ? 'dashboard.performanceMockRealized' : 'dashboard.performanceRealized')}</p><p className={`mono mt-2 text-xl ${realized >= 0 ? 'text-accent' : 'text-destructive'}`}>{signedMoney(realized)}</p></div>
       </div>
       <div className="overflow-x-auto rounded-md border border-border">
         <table className="w-full min-w-[760px] text-left text-xs">
