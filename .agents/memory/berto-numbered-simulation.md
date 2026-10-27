@@ -7,6 +7,12 @@ BERTO principale resta operativo su Axi DEMO. I nuovi metodi numerati BERTO 2, 3
 
 L'utente ha chiarito che BERTO 1 è il riferimento collegato ad Axi DEMO: fornisce la sorgente dati condivisa e mantiene anche la possibilità di eseguire ordini DEMO. BERTO 2–8 usano gli stessi dati ma creano posizioni solo nel ledger simulato interno.
 
+Solo BERTO 1 DEMO Axi deve sincronizzarsi con il bridge MT5. BERTO 2–8 consumano i dati acquisiti e distribuiti da BERTO 1: non vanno conteggiati come otto sincronizzazioni native indipendenti dopo un'interruzione.
+
+**Why:** L'utente ha precisato che soltanto BERTO DEMO Axi deve riconnettersi; gli altri BERTO seguono i dati forniti da quello.
+
+**How to apply:** Stimare e diagnosticare il recupero del bridge in base al solo BERTO 1. Verificare poi che il feed condiviso torni disponibile ai metodi interni; non attribuire loro timeout nativi o richiedere bridge separati.
+
 **Why:** L'utente ha scelto esplicitamente di mantenere gli ordini DEMO di BERTO 1, distinguendoli dalle simulazioni 2–8.
 
 **How to apply:** Non descrivere BERTO 1 come feed-only né BERTO 2–8 come ordini broker. Evidenziare che DEMO non è LIVE e che il confronto misura strategie interne rispetto alla possibile selezione futura di una logica vincente.
