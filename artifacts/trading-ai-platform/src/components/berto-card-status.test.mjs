@@ -9,34 +9,61 @@ import { BertoComparisonGrid } from "./berto-comparison-grid.tsx";
 
 globalThis.React = React;
 
-test("only recent healthy monitoring is green; closed sessions and missing data are orange", () => {
-  assert.equal(bertoCardStatus("MONITORING", true, false).state, "ready");
-  assert.match(bertoCardStatus("MONITORING", true, false).card, /emerald/);
+test("status colors distinguish healthy positions, waiting states, stale data, pauses and native errors", () => {
+  const status = (phase, options = {}) => bertoCardStatus({
+    phase, enabled: true, stale: false, ...options,
+  });
+  assert.equal(status("MONITORING").state, "ready");
+  assert.match(status("MONITORING").card, /emerald/);
+  assert.equal(status("MONITORING", { hasOpen: true }).state, "active");
+  assert.match(status("MONITORING", { hasOpen: true }).card, /emerald/);
   for (const phase of ["WAIT_SESSION", "WAIT_FIRST_CANDLE", "WAIT_DATA", "WAIT_QUOTE", "WAIT_MAPPING", "ERROR"]) {
-    assert.equal(bertoCardStatus(phase, true, false).state, "waiting");
-    assert.match(bertoCardStatus(phase, true, false).card, /orange/);
+    assert.equal(status(phase).state, "waiting");
+    assert.match(status(phase).card, /orange/);
   }
-  assert.equal(bertoCardStatus("MONITORING", true, true).state, "waiting");
-  assert.equal(bertoCardStatus("MONITORING", true, false, true).state, "waiting");
-  assert.equal(bertoCardStatus("MONITORING", false, false).state, "paused");
+  assert.equal(status("MONITORING", { hasPending: true }).state, "pending");
+  assert.equal(status("MONITORING", { stale: true }).state, "stale");
+  assert.match(status("MONITORING", { stale: true, hasOpen: true }).card, /orange/);
+  assert.equal(status("MONITORING", { error: true }).state, "error");
+  assert.match(status("MONITORING", { error: true }).card, /destructive/);
+  assert.equal(bertoCardStatus({ phase: "MONITORING", enabled: false, stale: false }).state, "paused");
+  assert.equal(bertoCardStatus({ phase: "MONITORING", enabled: false, stale: false, hasOpen: true }).state, "paused-exposure");
 });
 
-test("actual comparison cards show distinct session/data waits and change colour on the next response", () => {
+test("comparison cards explain method windows separately from market hours", () => {
   const at = "2026-10-23T08:20:00Z";
-  const phases = ["WAIT_SESSION", "WAIT_FIRST_CANDLE", "WAIT_DATA", "MONITORING", "MONITORING", "MONITORING", "MONITORING"];
+  const phases = ["WAIT_SESSION", "WAIT_FIRST_CANDLE", "WAIT_DATA", "MONITORING", "MONITORING", "WAIT_SESSION", "MONITORING"];
   const labels = {
-    "bvp.phase.WAIT_SESSION": "In attesa della sessione",
+    "cmp.nativeError": "Errore nativo",
+    "cmp.waitMarketSession": "In attesa della prossima sessione",
+    "cmp.methodWindow": "Fuori dalla finestra operativa BERTO",
+    "cmp.sessionUnverified": "Sessione non verificata",
+    "cmp.cycleStale": "Ciclo non aggiornato",
+    "cmp.staleOpenPosition": "Posizione aperta · ciclo non aggiornato",
+    "cmp.pausedOpenPosition": "In pausa · posizione ancora aperta",
     "bvp.phase.WAIT_FIRST_CANDLE": "In attesa della prima candela",
     "bvp.phase.WAIT_DATA": "In attesa dei dati",
+    "bvp.phase.MONITORING": "Monitoraggio",
+    "bvp.phase.WAIT_QUOTE": "In attesa del prezzo",
+    "bvp.phase.WAIT_MAPPING": "In attesa del simbolo broker",
     "bsp.waitSignal": "In attesa di segnale",
+    "bsp.tradeActive": "Attivo · posizione aperta",
+    "bsp.waitExecution": "Ordine pendente · in attesa d’ingresso",
+    "bsp.notStarted": "Non avviata",
+    "bsp.paused": "In pausa",
   };
   const sims = phases.map((phase, i) => ({
     number: i + 2, strategyId: `fixture-${i}`, phase, enabled: true, positions: [],
     startedAt: at, lastCycleAt: at, initialCapital: 5000, equity: 5000, balance: 5000, closedTrades: 0,
   }));
+  sims[4].positions = [{ status: "OPEN" }];
+  sims[6].lastCycleAt = new Date(Date.parse(at) - 6 * 60 * 1000).toISOString();
   const s = {
-    native: { enabled: true, phase: "WAIT_SESSION", lastCycleAt: at },
+    native: { enabled: true, phase: "WAIT_DATA", lastCycleAt: at, error: "health check failed", orders: [] },
     nativeMetrics: { netProfit: 0, closedTrades: 0 },
+    marketSessions: Array.from({ length: 8 }, (_, i) => ({
+      number: i + 1, marketId: "US500", status: [2, 3].includes(i + 1) ? "CLOSED" : "OPEN", checkedAt: at,
+    })),
   };
   const render = () => parseHTML(renderToStaticMarkup(React.createElement(Router, { ssrPath: "/laboratory" },
     React.createElement(BertoComparisonGrid, {
@@ -47,15 +74,15 @@ test("actual comparison cards show distinct session/data waits and change colour
   })))).document;
   const doc = render();
   assert.equal(doc.querySelectorAll("[data-session-state]").length, 8);
-  for (const n of [1, 2, 3, 4]) {
-    assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /orange/);
-  }
-  for (const n of [5, 6, 7, 8]) {
-    const card = doc.querySelector(`[data-testid=card-compare-berto-${n}]`);
-    assert.match(card.className, /emerald/);
-    assert.match(card.textContent, /In attesa di segnale/);
-  }
-  assert.match(doc.querySelector("[data-testid=card-compare-berto-2]").textContent, /In attesa della sessione/);
+  assert.match(doc.querySelector("[data-testid=card-compare-berto-1]").className, /destructive/);
+  assert.match(doc.querySelector("[data-testid=status-compare-berto-1]").textContent, /Errore nativo/);
+  for (const n of [2, 3, 4, 7, 8]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /orange/);
+  for (const n of [5, 6]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /emerald/);
+  assert.match(doc.querySelector("[data-testid=card-compare-berto-2]").textContent, /In attesa della prossima sessione/);
+  assert.match(doc.querySelector("[data-testid=card-compare-berto-7]").textContent, /Fuori dalla finestra operativa BERTO/);
+  assert.match(doc.querySelector("[data-testid=card-compare-berto-5]").textContent, /In attesa di segnale/);
+  assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Attivo · posizione aperta/);
+  assert.match(doc.querySelector("[data-testid=card-compare-berto-8]").textContent, /Ciclo non aggiornato/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-3]").textContent, /In attesa della prima candela/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-4]").textContent, /In attesa dei dati/);
   sims[0].phase = "MONITORING";

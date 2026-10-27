@@ -10,6 +10,7 @@ import { useI18n } from "@/lib/i18n";
 import { BertoComparisonGrid } from "@/components/berto-comparison-grid";
 import { SimulationRefreshStatus } from "@/components/simulation-refresh-status";
 import { SimulationDetail, hasHistory, needsSymbol, type ConfigInput, type Fmt, type Tx } from "@/components/berto-simulation-detail";
+import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
 
 function errText(e: unknown) {
   const err = e as { status?: number; message?: string; data?: unknown } | null;
@@ -41,7 +42,9 @@ export function BertoSimulationsPanel() {
   const sims = [...(s?.simulations ?? [])].sort((a, b) => a.number - b.number);
   const p = sims.find((x) => x.strategyId === sel) ?? sims[0];
   const name = (n: number) => tx(`bsp.name.${n}`, "");
-  const phase = (v: string) => tx(`bvp.phase.${v}`, v);
+  const phase = (v: string, marketStatus?: string) => v === "WAIT_SESSION"
+    ? tx(bertoCardLabelKey({ phase: v, enabled: true, stale: false, marketStatus }))
+    : tx(`bvp.phase.${v}`, v);
 
   const send = (strategyId: string, data: BertoSimulationControlInput) => {
     setMsg(undefined);
@@ -72,13 +75,24 @@ export function BertoSimulationsPanel() {
   const totalPnl = (x: BertoSimulationPortfolio) => x.equity != null && x.initialCapital != null ? x.equity - x.initialCapital : null;
   const totalReturn = (x: BertoSimulationPortfolio) => x.equity != null && x.initialCapital != null && x.initialCapital > 0
     ? (x.equity - x.initialCapital) / x.initialCapital * 100 : null;
-  const tradeState = (x: BertoSimulationPortfolio) => {
-    if (x.positions.some(position => position.status === "OPEN")) return tx("bsp.tradeActive");
-    if (!x.enabled) return x.phase === "NOT_STARTED" ? tx("bsp.notStarted") : tx("bsp.paused");
-    if (x.positions.some(position => position.status === "PENDING")) return tx("bsp.waitExecution");
-    if (["WAIT_MAPPING", "WAIT_DATA", "WAIT_QUOTE", "WAIT_SESSION", "WAIT_FIRST_CANDLE"].includes(x.phase)) return phase(x.phase);
-    return tx("bsp.waitSignal");
-  };
+  const simStatusInput = (x: BertoSimulationPortfolio) => ({
+    phase: x.phase,
+    enabled: x.enabled,
+    stale: x.enabled && (!x.lastCycleAt || Date.now() - new Date(x.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS),
+    hasOpen: x.positions.some(position => position.status === "OPEN"),
+    hasPending: x.positions.some(position => position.status === "PENDING"),
+    marketStatus: s?.marketSessions.find((session) => session.number === x.number)?.status,
+  });
+  const tradeState = (x: BertoSimulationPortfolio) => tx(bertoCardLabelKey(simStatusInput(x)));
+  const nativeStatusInput = s ? {
+    phase: s.native.phase,
+    enabled: s.native.enabled,
+    stale: s.native.enabled && (!s.native.lastCycleAt ||
+      Date.now() - new Date(s.native.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS),
+    error: !!s.native.error,
+    hasOpen: s.native.orders.some((order) => order.status.toUpperCase() === "OPEN"),
+    marketStatus: s.marketSessions.find((session) => session.number === 1)?.status,
+  } : null;
   const btn = "rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-40";
 
   const confirmBox = s && confirm && (
@@ -124,7 +138,35 @@ export function BertoSimulationsPanel() {
           <div className="min-w-0 space-y-2" data-testid="section-live-compare">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="eyebrow">{tx("cmp.title")}</h3>
-              <InfoButton title={tx("cmp.title")} testId="button-info-live-compare"><p>{tx("cmp.info")}</p><p>{tx("cmp.statusColors")}</p><p>{tx("cmp.marketInfo")}</p></InfoButton>
+              <InfoButton title={tx("cmp.infoTitle")} testId="button-info-live-compare">
+                <p>{tx("cmp.info")}</p>
+              </InfoButton>
+              <InfoButton title={tx("cmp.legendTitle")} label={tx("cmp.legendButton")} testId="button-info-comparison-legend">
+                <p>{tx("cmp.legendIntro")}</p>
+                <p><Badge tone="positive">{tx("cmp.legendGreenLabel")}</Badge> {tx("cmp.legendGreen")}</p>
+                <p><Badge tone="amber">{tx("cmp.legendOrangeLabel")}</Badge> {tx("cmp.legendOrange")}</p>
+                <p><Badge tone="negative">{tx("cmp.legendRedLabel")}</Badge> {tx("cmp.legendRed")}</p>
+                <p><Badge tone="neutral">{tx("cmp.legendGrayLabel")}</Badge> {tx("cmp.legendGray")}</p>
+                <p>{tx("cmp.legendMarket")}</p>
+                <div className="space-y-1.5 border-t border-border pt-3">
+                  <h4 className="font-semibold text-foreground">{tx("cmp.legendStatesTitle")}</h4>
+                  <p><strong className="text-foreground">{tx("bvp.phase.WAIT_DATA")}:</strong> {tx("cmp.legendWaitData")}</p>
+                  <p><strong className="text-foreground">{tx("bsp.waitSignal")}:</strong> {tx("cmp.legendWaitSignal")}</p>
+                  <p><strong className="text-foreground">{tx("cmp.waitMarketSession")} / {tx("cmp.methodWindow")}:</strong> {tx("cmp.legendMethodWindow")}</p>
+                  <p><strong className="text-foreground">{tx("bvp.phase.WAIT_FIRST_CANDLE")}:</strong> {tx("cmp.legendWaitFirstCandle")}</p>
+                  <p><strong className="text-foreground">{tx("bvp.phase.WAIT_QUOTE")}:</strong> {tx("cmp.legendWaitQuote")}</p>
+                  <p><strong className="text-foreground">{tx("bvp.phase.WAIT_MAPPING")}:</strong> {tx("cmp.legendWaitMapping")}</p>
+                  <p><strong className="text-foreground">{tx("bsp.waitExecution")}:</strong> {tx("cmp.legendPending")}</p>
+                  <p><strong className="text-foreground">{tx("bsp.tradeActive")}:</strong> {tx("cmp.legendOpen")}</p>
+                  <p><strong className="text-foreground">{tx("cmp.legendClosedTitle")}:</strong> {tx("cmp.legendClosed")}</p>
+                </div>
+                <div className="space-y-1.5 border-t border-border pt-3">
+                  <h4 className="font-semibold text-foreground">{tx("cmp.legendCapitalTitle")}</h4>
+                  <p>{tx("cmp.legendCapital")}</p>
+                  <p>{tx("cmp.legendRisk")}</p>
+                </div>
+              </InfoButton>
+              <InfoButton title={tx("cmp.market")} testId="button-info-comparison-market"><p>{tx("cmp.marketInfo")}</p></InfoButton>
               <span className="ml-auto flex flex-wrap gap-2">
                 <button type="button" disabled={ctl.isPending || capMismatch || !sims.some(x => !x.enabled)} onClick={() => setConfirm("ALL")} className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-all">{tx("bsp.startAll")}</button>
                 <button type="button" disabled={ctl.isPending || !sims.some((x) => x.enabled)} onClick={() => send("ALL", { action: "pause" })} className={`${btn} border border-border text-foreground`} data-testid="button-sim-pause-all">{tx("bsp.pauseAll")}</button>
@@ -157,11 +199,11 @@ export function BertoSimulationsPanel() {
           )}
           <div className="min-w-0 rounded-md border border-accent/30 bg-accent/5 p-3" data-testid="card-native-berto1">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-2 text-xs font-bold text-foreground"><span className="mono">BERTO 1</span><span className="font-normal text-muted-foreground">{name(1)}</span><Badge tone="positive">{tx("bsp.native")}</Badge><InfoButton title={tx("bsp.nativeTitle")} testId="button-info-native-berto1"><p>{tx("bsp.nativeInfo")}</p>{s.native.message && <p className="mono mt-2 break-words">{s.native.message}</p>}</InfoButton></span>
+              <span className="flex items-center gap-2 text-xs font-bold text-foreground"><span className="mono">BERTO 1</span><span className="font-normal text-muted-foreground">{name(1)}</span><Badge tone="teal">{tx("bsp.native")}</Badge><InfoButton title={tx("bsp.nativeTitle")} testId="button-info-native-berto1"><p>{tx("bsp.nativeInfo")}</p>{s.native.message && <p className="mono mt-2 break-words">{s.native.message}</p>}</InfoButton></span>
               <Link href="/axi-demo" className="text-[11px] font-semibold text-primary" data-testid="link-sim-axi-controls">{tx("bsp.toAxi")}</Link>
             </div>
             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] sm:grid-cols-4">
-              {([[tx("bsp.state"), phase(s.native.phase)], [tx("bsp.trades"), String(nm?.closedTrades ?? 0)], [tx("bsp.nativeRealizedPnl"), f.money(nm?.netProfit ?? null, s.native.currency)], [tx("bsp.nativeRealizedReturn"), f.num(nm?.netReturnPct ?? null, "%")], [tx("bsp.dd"), f.num(nm?.maxDrawdownPct ?? null, "%")], [tx("bsp.pf"), f.num(nm?.profitFactor ?? null)], [tx("bsp.costs"), f.money(nm?.totalCosts ?? null, s.native.currency)], [tx("bsp.period"), nm?.from ? `${f.date(nm.from)} · ${tx("bsp.nativePeriod")}` : tx("bsp.na")]] as [string, string][]).map(([k, v]) => (
+              {([[tx("bsp.state"), nativeStatusInput ? tx(bertoCardLabelKey(nativeStatusInput)) : phase(s.native.phase)], [tx("bsp.trades"), String(nm?.closedTrades ?? 0)], [tx("bsp.nativeRealizedPnl"), f.money(nm?.netProfit ?? null, s.native.currency)], [tx("bsp.nativeRealizedReturn"), f.num(nm?.netReturnPct ?? null, "%")], [tx("bsp.dd"), f.num(nm?.maxDrawdownPct ?? null, "%")], [tx("bsp.pf"), f.num(nm?.profitFactor ?? null)], [tx("bsp.costs"), f.money(nm?.totalCosts ?? null, s.native.currency)], [tx("bsp.period"), nm?.from ? `${f.date(nm.from)} · ${tx("bsp.nativePeriod")}` : tx("bsp.na")]] as [string, string][]).map(([k, v]) => (
                 <div key={k} className="min-w-0"><dt className="text-muted-foreground">{k}</dt><dd className="mono break-words text-foreground">{v}</dd></div>
               ))}
             </dl>
@@ -182,7 +224,7 @@ export function BertoSimulationsPanel() {
                   {sims.map((x) => (
                     <tr key={x.strategyId} onClick={() => setSel(x.strategyId)} className={`cursor-pointer border-t border-border hover:bg-secondary/30 ${x === p ? "bg-primary/5" : ""}`} data-testid={`row-sim-compare-${x.number}`}>
                       <td className="px-2 py-2"><span className="mono font-bold text-foreground">BERTO {x.number}</span> <span className="text-muted-foreground">{name(x.number) || x.label}</span><span className="mono block text-[10px] text-muted-foreground">{x.brokerSymbol ?? x.symbol}</span></td>
-                      <td className="px-2 py-2"><Badge tone={x.positions.some(position => position.status === "OPEN") ? "positive" : x.enabled ? "amber" : "neutral"}>{tradeState(x)}</Badge></td>
+                      <td className="px-2 py-2"><Badge tone={bertoCardStatus(simStatusInput(x)).badgeTone}>{tradeState(x)}</Badge></td>
                       <td className="mono px-2 py-2">{riskTxt(x)}</td>
                       <td className="mono px-2 py-2">{x.closedTrades}</td>
                       <td className={`mono px-2 py-2 ${(openPnl(x) ?? 0) < 0 ? "text-destructive" : "text-positive"}`}>{f.money(openPnl(x), x.currency)}</td>
@@ -214,14 +256,14 @@ export function BertoSimulationsPanel() {
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <h3 className="text-sm font-bold text-foreground"><span className="mono">BERTO {p.number}</span> <span className="font-normal text-muted-foreground">{name(p.number) || p.label}</span></h3>
                 <Badge tone="teal">{tx("bsp.paper")}</Badge>
-                <Badge tone={p.enabled && p.phase === "MONITORING" ? "positive" : p.reason ? "amber" : "neutral"}>{phase(p.phase)}</Badge>
+                <Badge tone={bertoCardStatus(simStatusInput(p)).badgeTone}>{tradeState(p)}</Badge>
                 {p.reason && <InfoButton title={tx("bsp.technical")} testId={`button-info-sim-reason-${p.number}`}><p className="mono break-words">{p.reason}</p></InfoButton>}
                 <span className="ml-auto flex flex-wrap gap-2">
                   {!p.enabled && <button type="button" disabled={ctl.isPending || !startable(p)} onClick={() => setConfirm(p.strategyId)} className={`${btn} bg-primary text-primary-foreground`} data-testid={`button-sim-start-${p.number}`}>{tx("bsp.start")}</button>}
                   {p.enabled && <button type="button" disabled={ctl.isPending} onClick={() => send(p.strategyId, { action: "pause" })} className={`${btn} border border-destructive/50 text-destructive`} data-testid={`button-sim-pause-${p.number}`}>{ctl.isPending ? tx("bsp.working") : tx("bsp.pause")}</button>}
                 </span>
               </div>
-              {p.reason && <p className="text-[11px] text-muted-foreground">{tx("bsp.reason")}: {tx(`bsp.reason.${p.reason}`, phase(p.phase))}</p>}
+              {p.reason && <p className="text-[11px] text-muted-foreground">{tx("bsp.reason")}: {tx(`bsp.reason.${p.reason}`, phase(p.phase, simStatusInput(p).marketStatus))}</p>}
               {p.enabled && <p className="text-[11px] text-muted-foreground">{tx("bsp.pauseNote")}</p>}
               {hasHistory(p) && <p className="text-[11px] text-muted-foreground">{tx("bsp.paperPeriod")}: {f.date(p.startedAt)}</p>}
               <SimulationDetail key={p.strategyId} p={p} tx={tx} f={f} pending={ctl.isPending} defaultCapital={s.capitalDefault} onConfigure={configure} />

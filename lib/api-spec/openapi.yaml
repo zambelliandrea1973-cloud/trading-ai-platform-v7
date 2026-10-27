@@ -765,6 +765,10 @@ components:
         status: { type: string, enum: [PENDING, OPEN] }
         openedAt: { type: [string, "null"] }
         exitAt: { type: string }
+        riskAmount:
+          type: number
+          minimum: 0
+          description: Estimated risk at the stop price, before commissions and slippage.
         pnlHistory:
           type: array
           items: { $ref: "#/components/schemas/BertoSimulationPnlPoint" }

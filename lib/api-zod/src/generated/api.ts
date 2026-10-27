@@ -1209,6 +1209,8 @@ export const GetBertoVariantsResponse = zod.object({
 /**
  * @summary Numbered internal paper portfolios alongside actual BERTO DEMO results
  */
+export const getBertoSimulationsResponseSimulationsItemPositionsItemRiskAmountMin = 0;
+
 export const getBertoSimulationsResponseMarketSessionsItemNumberMax = 8;
 
 
@@ -1325,6 +1327,7 @@ export const GetBertoSimulationsResponse = zod.object({
   "status": zod.enum(['PENDING', 'OPEN']),
   "openedAt": zod.string().nullable(),
   "exitAt": zod.string(),
+  "riskAmount": zod.number().min(getBertoSimulationsResponseSimulationsItemPositionsItemRiskAmountMin).optional().describe('Estimated risk at the stop price, before commissions and slippage.'),
   "pnlHistory": zod.array(zod.object({
   "at": zod.string().describe('ISO 8601 timestamp of a verified P&L mark.'),
   "netProfit": zod.number()
@@ -1401,6 +1404,8 @@ export const ControlBertoSimulationBody = zod.object({
   "commissionPerLot": zod.number().min(controlBertoSimulationBodyCommissionPerLotMin).max(controlBertoSimulationBodyCommissionPerLotMax).optional(),
   "slippagePoints": zod.number().min(controlBertoSimulationBodySlippagePointsMin).max(controlBertoSimulationBodySlippagePointsMax).optional()
 })
+
+export const controlBertoSimulationResponseSimulationsItemPositionsItemRiskAmountMin = 0;
 
 export const controlBertoSimulationResponseMarketSessionsItemNumberMax = 8;
 
@@ -1518,6 +1523,7 @@ export const ControlBertoSimulationResponse = zod.object({
   "status": zod.enum(['PENDING', 'OPEN']),
   "openedAt": zod.string().nullable(),
   "exitAt": zod.string(),
+  "riskAmount": zod.number().min(controlBertoSimulationResponseSimulationsItemPositionsItemRiskAmountMin).optional().describe('Estimated risk at the stop price, before commissions and slippage.'),
   "pnlHistory": zod.array(zod.object({
   "at": zod.string().describe('ISO 8601 timestamp of a verified P&L mark.'),
   "netProfit": zod.number()

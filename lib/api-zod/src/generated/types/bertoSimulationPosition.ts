@@ -20,5 +20,10 @@ export interface BertoSimulationPosition {
   /** @nullable */
   openedAt: string | null;
   exitAt: string;
+  /**
+     * Estimated risk at the stop price, before commissions and slippage.
+     * @minimum 0
+     */
+  riskAmount?: number;
   pnlHistory?: BertoSimulationPnlPoint[];
 }

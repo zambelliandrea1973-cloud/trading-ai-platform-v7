@@ -2,9 +2,7 @@ import { Link } from "wouter";
 import type { BertoMarketSession, BertoSimulationComparison, BertoSimulationPortfolio } from "@workspace/api-client-react";
 import { Badge } from "@/components/common";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
-import { bertoCardStatus } from "./berto-card-status";
-
-const STALE_MS = 5 * 60 * 1000;
+import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "./berto-card-status";
 const MARKET_LABEL_KEYS: Record<BertoMarketSession["marketId"], string> = {
   US500: "cmp.marketName.us500",
   QQQ: "cmp.marketName.qqq",
@@ -36,9 +34,15 @@ function Cell({ k, v, cls = "text-foreground", testId }: { k: string; v: string;
 
 export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, onSelect, onStart, onPause, startable }: Props) {
   const nm = s.nativeMetrics;
-  const nativeStale = s.native.lastCycleAt ? now - new Date(s.native.lastCycleAt).getTime() > STALE_MS : true;
-  const nativeStatus = bertoCardStatus(s.native.phase, s.native.enabled, nativeStale, !!s.native.error);
+  const nativeStale = s.native.enabled && (!s.native.lastCycleAt ||
+    now - new Date(s.native.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS);
   const marketSessions = new Map(s.marketSessions.map((session) => [session.number, session]));
+  const nativeHasOpen = s.native.orders.some((order) => order.status.toUpperCase() === "OPEN");
+  const nativeStateInput = {
+    phase: s.native.phase, enabled: s.native.enabled, stale: nativeStale,
+    error: !!s.native.error, hasOpen: nativeHasOpen, marketStatus: marketSessions.get(1)?.status,
+  };
+  const nativeStatus = bertoCardStatus(nativeStateInput);
   const marketLine = (number: number) => {
     const market = marketSessions.get(number);
     const state = market?.status ?? "UNKNOWN";
@@ -57,7 +61,6 @@ export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, on
     );
   };
   const name = (n: number) => tx(`bsp.name.${n}`, "");
-  const phase = (v: string) => tx(`bvp.phase.${v}`, v);
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
 
   return (
@@ -65,9 +68,12 @@ export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, on
       <li className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${nativeStatus.card}`} data-session-state={nativeStatus.state} data-testid="card-compare-berto-1">
         <div className="flex items-start justify-between gap-1">
           <div className="min-w-0"><p className="mono text-sm font-bold text-foreground">BERTO 1</p><p className="truncate text-[10px] text-muted-foreground">{name(1)}</p></div>
-          <Badge tone="positive">{tx("cmp.native")}</Badge>
+          <Badge tone="teal">{tx("cmp.native")}</Badge>
         </div>
-        <p className={`mt-1.5 truncate text-[11px] font-semibold ${nativeStatus.text}`}><span>{phase(s.native.phase)}</span></p>
+        <p className={`mt-1.5 truncate text-[11px] font-semibold ${nativeStatus.text}`} data-testid="status-compare-berto-1">
+          <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${nativeStatus.dot}`} />
+          <span>{tx(bertoCardLabelKey(nativeStateInput))}</span>
+        </p>
         {marketLine(1)}
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
           <Cell k={tx("cmp.realizedPnl")} v={f.money(nm.netProfit, s.native.currency)} cls={tone(nm.netProfit)} testId="text-compare-pnl-1" />
@@ -88,9 +94,17 @@ export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, on
         const openPnl = x.equity != null && x.balance != null ? x.equity - x.balance : null;
         const total = x.equity != null && x.initialCapital != null ? x.equity - x.initialCapital : null;
         const pct = total != null && x.initialCapital ? (total / x.initialCapital) * 100 : null;
-        const stale = x.enabled && (!x.lastCycleAt || now - new Date(x.lastCycleAt).getTime() > STALE_MS);
-        const status = bertoCardStatus(x.phase, x.enabled, stale);
-        const state = notStarted ? tx("bsp.notStarted") : hasOpen ? tx("bsp.tradeActive") : !x.enabled ? tx("bsp.paused") : hasPending ? tx("bsp.waitExecution") : x.phase === "MONITORING" ? tx("bsp.waitSignal") : phase(x.phase);
+        const riskAtStop = x.positions.length === 0 ? 0
+          : x.positions.every((position) => typeof position.riskAmount === "number" && Number.isFinite(position.riskAmount))
+            ? x.positions.reduce((sum, position) => sum + (position.riskAmount ?? 0), 0) : null;
+        const riskAtStopPct = riskAtStop != null && x.initialCapital > 0 ? riskAtStop / x.initialCapital * 100 : null;
+        const riskAtStopText = riskAtStop == null ? tx("cmp.unavailable")
+          : `${f.money(riskAtStop, x.currency)}${riskAtStopPct == null ? "" : ` · ${f.num(riskAtStopPct, "%")}`}`;
+        const stale = x.enabled && (!x.lastCycleAt || now - new Date(x.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS);
+        const market = marketSessions.get(x.number);
+        const stateInput = { phase: x.phase, enabled: x.enabled, stale, hasOpen, hasPending, marketStatus: market?.status };
+        const status = bertoCardStatus(stateInput);
+        const state = notStarted ? tx("bsp.notStarted") : tx(bertoCardLabelKey(stateInput));
         const na = tx("cmp.unavailable");
         const isSel = selected === x.strategyId;
         return (
@@ -107,6 +121,7 @@ export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, on
               <Cell k={tx("cmp.totalPnl")} v={notStarted ? na : f.money(total, x.currency)} cls={notStarted ? "text-muted-foreground" : tone(total)} testId={`text-compare-pnl-${x.number}`} />
               <Cell k={tx("cmp.totalPct")} v={notStarted ? na : f.num(pct, "%")} cls={notStarted ? "text-muted-foreground" : tone(pct)} />
               <Cell k={tx("cmp.openPnl")} v={notStarted ? na : f.money(openPnl, x.currency)} cls={notStarted ? "text-muted-foreground" : tone(openPnl)} />
+              <Cell k={tx("cmp.riskAtStop")} v={notStarted ? na : riskAtStopText} cls={riskAtStop != null && riskAtStop > 0 ? "text-orange-300" : "text-muted-foreground"} testId={`text-compare-risk-${x.number}`} />
               <Cell k={tx("cmp.equity")} v={notStarted ? na : f.money(x.equity, x.currency)} />
               <Cell k={tx("cmp.capital")} v={f.money(x.initialCapital, x.currency)} />
               <Cell k={tx("cmp.trades")} v={notStarted ? na : String(x.closedTrades)} />
