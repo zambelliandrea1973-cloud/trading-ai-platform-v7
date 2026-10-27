@@ -48,6 +48,20 @@ const nyDate = (at: Date) => new Intl.DateTimeFormat("en-CA", {
 }).format(at);
 const positive = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
 
+export function canManuallyResumeWaitData(input: {
+  enabled: boolean;
+  phase: string;
+  leaseOwner?: string | null;
+  leaseUntil?: Date | null;
+  nativeOrders: number;
+  nativePositions: number;
+  now: Date;
+}): boolean {
+  const activeLease = !!input.leaseOwner && !!input.leaseUntil && input.leaseUntil > input.now;
+  return !input.enabled && input.phase === "WAIT_DATA" && !activeLease &&
+    input.nativeOrders === 0 && input.nativePositions === 0;
+}
+
 export function validateNativeBertoState(value: unknown, accountId: string, now: Date,
   strategyId: BertoProfileId = BERTO_MAIN_ID): NativeBertoState {
   const data = value as NativeBertoState;
@@ -113,8 +127,8 @@ export async function startBertoDemo(userId: string, strategyId: BertoProfileId 
   if (binding && binding.accountId !== account.externalAccountId) {
     throw new Error("Il conto sul PC della variante è cambiato: verificare nuovamente l'associazione.");
   }
-  validateNativeBertoState(await transport.request(device.deviceId, bertoStatePath(strategyId), 10_000),
-    account.externalAccountId, new Date(), strategyId);
+  const nativeState = validateNativeBertoState(await transport.request(device.deviceId,
+    bertoStatePath(strategyId), 10_000), account.externalAccountId, new Date(), strategyId);
   const accountId = account.externalAccountId;
   await db.transaction(async tx => {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868450)`);
@@ -129,8 +143,13 @@ export async function startBertoDemo(userId: string, strategyId: BertoProfileId 
     throw new Error("Associazione della variante cambiata durante l'avvio.");
   }
   if (existing?.enabled) return;
-  if (existing && (!["PAUSED", "READY_DEMO"].includes((existing.state as Book).phase ?? "") ||
-    (existing.leaseUntil && existing.leaseUntil > new Date()))) {
+  const existingPhase = (existing?.state as Book | undefined)?.phase ?? "";
+  const recoveryStart = !!existing && canManuallyResumeWaitData({
+    enabled: existing.enabled, phase: existingPhase, leaseOwner: existing.leaseOwner, leaseUntil: existing.leaseUntil,
+    nativeOrders: nativeState.orders.length, nativePositions: nativeState.positions.length, now: new Date(),
+  });
+  const startablePhase = ["PAUSED", "READY_DEMO"].includes(existingPhase) || recoveryStart;
+  if (existing && !startablePhase) {
     throw new Error("Attendere il completamento della pausa e della riconciliazione broker.");
   }
   const active = await tx.select().from(orders).where(and(eq(orders.userId, userId),
@@ -159,7 +178,7 @@ export async function startBertoDemo(userId: string, strategyId: BertoProfileId 
   await tx.insert(runs).values({ userId, strategyId, deviceId: device.deviceId, accountId,
     enabled: true, activatedAt, state: nextState })
     .onConflictDoUpdate({ target: [runs.userId, runs.strategyId], set: { enabled: true, deviceId: device.deviceId,
-      accountId, activatedAt, state: nextState, error: null } });
+      accountId, activatedAt, state: nextState, error: null, leaseUntil: null, leaseOwner: null } });
   });
 }
 

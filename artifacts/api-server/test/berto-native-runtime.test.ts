@@ -12,7 +12,7 @@ import { BERTO_MAIN_ID, BERTO_VARIANT_2_ID, bertoProfileSettings, bertoStatePath
 process.env.DATABASE_URL = "postgres://isolated:unused@127.0.0.1:1/berto_runtime_fixture";
 const { db, pool, bertoDemoRunsTable: runs, bertoDemoOrdersTable: orders,
   bertoSettingsTable: settingsTable, strategyEntitlementsTable: entitlements } = await import("@workspace/db");
-const { runBertoCycle, digest } = await import("../src/lib/berto-demo-runtime");
+const { runBertoCycle, digest, canManuallyResumeWaitData } = await import("../src/lib/berto-demo-runtime");
 const { Mt5OutboundService } = await import("../src/lib/broker/outbound-store");
 const { mt5OutboundStore } = await import("../src/lib/broker/outbound-postgres-store");
 const { Mt5BridgeAdapter } = await import("../src/lib/broker/mt5-bridge-adapter");
@@ -22,6 +22,22 @@ const now = Date.parse("2026-10-12T13:35:00.000Z");
 type Run = typeof runs.$inferSelect;
 type OrderRow = typeof orders.$inferSelect;
 type Candle = { timestamp: string; open: number; high: number; low: number; close: number };
+
+test("manual WAIT_DATA resume requires a stopped run, no active lease, and an empty broker", () => {
+  const clock = new Date(now);
+  const eligible = {
+    enabled: false, phase: "WAIT_DATA", leaseOwner: null, leaseUntil: null,
+    nativeOrders: 0, nativePositions: 0, now: clock,
+  };
+  assert.equal(canManuallyResumeWaitData(eligible), true);
+  assert.equal(canManuallyResumeWaitData({ ...eligible, enabled: true }), false);
+  assert.equal(canManuallyResumeWaitData({ ...eligible, phase: "WAIT_QUOTE" }), false);
+  assert.equal(canManuallyResumeWaitData({
+    ...eligible, leaseOwner: "active-worker", leaseUntil: new Date(now + 1),
+  }), false);
+  assert.equal(canManuallyResumeWaitData({ ...eligible, nativeOrders: 1 }), false);
+  assert.equal(canManuallyResumeWaitData({ ...eligible, nativePositions: 1 }), false);
+});
 
 function fixture(t: TestContext, strategyId: BertoProfileId = BERTO_MAIN_ID) {
   t.mock.timers.enable({ apis: ["Date"], now });

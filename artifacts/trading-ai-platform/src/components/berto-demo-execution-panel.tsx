@@ -84,7 +84,8 @@ export function BertoDemoExecutionPanel() {
     else if (up === "NOT_STARTED") { label = t("bde.sNotStarted"); tone = "neutral"; }
     else if (up.includes("WAIT")) { label = t("bde.sWait"); tone = "amber"; }
   }
-  const canStart = !!s && !q.isError && !s.enabled && idlePhase(up) && !unresolved(s) && !ctl.isPending;
+  const canResumeData = up === "WAIT_DATA" && !!s && !s.enabled && !unresolved(s);
+  const canStart = !!s && !q.isError && !s.enabled && (idlePhase(up) || canResumeData) && !unresolved(s) && !ctl.isPending;
   const canStop = !!s && (s.enabled || !idlePhase(up) || unresolved(s)) && !up.includes("PAUSING") && !ctl.isPending;
   const th = "px-2 py-1.5 text-left font-semibold";
 
@@ -117,9 +118,11 @@ export function BertoDemoExecutionPanel() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={!canStart || consent} onClick={() => setConsent(true)} data-testid="button-bde-start" className="rounded-md bg-primary px-4 py-2 text-xs font-bold text-primary-foreground disabled:opacity-40">{ctl.isPending && ctl.variables?.data.action === "start" ? t("bde.starting") : t("bde.start")}</button>
+            <button type="button" disabled={!canStart || consent} onClick={() => setConsent(true)} data-testid="button-bde-start" className="rounded-md bg-primary px-4 py-2 text-xs font-bold text-primary-foreground disabled:opacity-40">{ctl.isPending && ctl.variables?.data.action === "start" ? (canResumeData ? t("bde.resuming") : t("bde.starting")) : (canResumeData ? t("bde.resume") : t("bde.start"))}</button>
             <button type="button" disabled={!canStop} onClick={() => run("stop")} data-testid="button-bde-stop" className="rounded-md border border-destructive/50 px-4 py-2 text-xs font-semibold text-foreground disabled:opacity-40">{ctl.isPending && ctl.variables?.data.action === "stop" ? t("bde.stopping") : t("bde.stop")}</button>
           </div>
+
+          {up === "WAIT_DATA" && !s.enabled && <p className="text-xs text-muted-foreground" role="status" data-testid="text-bde-resume-help">{t("bde.resumeHelp")}</p>}
 
           {consent && (
             <div className="rounded-md border border-primary/40 bg-primary/10 p-3" role="alertdialog" aria-labelledby="bde-consent-t" data-testid="dialog-bde-consent">
