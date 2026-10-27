@@ -1,10 +1,18 @@
 import { Link } from "wouter";
-import type { BertoSimulationComparison, BertoSimulationPortfolio } from "@workspace/api-client-react";
+import type { BertoMarketSession, BertoSimulationComparison, BertoSimulationPortfolio } from "@workspace/api-client-react";
 import { Badge } from "@/components/common";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import { bertoCardStatus } from "./berto-card-status";
 
 const STALE_MS = 5 * 60 * 1000;
+const MARKET_LABEL_KEYS: Record<BertoMarketSession["marketId"], string> = {
+  US500: "cmp.marketName.us500",
+  QQQ: "cmp.marketName.qqq",
+  DAX_XETRA: "cmp.marketName.dax",
+  NASDAQ: "cmp.marketName.nasdaq",
+  GBPUSD_FX: "cmp.marketName.gbpusd",
+  USDJPY_FX: "cmp.marketName.usdjpy",
+};
 
 type Props = {
   s: BertoSimulationComparison;
@@ -30,6 +38,24 @@ export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, on
   const nm = s.nativeMetrics;
   const nativeStale = s.native.lastCycleAt ? now - new Date(s.native.lastCycleAt).getTime() > STALE_MS : true;
   const nativeStatus = bertoCardStatus(s.native.phase, s.native.enabled, nativeStale, !!s.native.error);
+  const marketSessions = new Map(s.marketSessions.map((session) => [session.number, session]));
+  const marketLine = (number: number) => {
+    const market = marketSessions.get(number);
+    const state = market?.status ?? "UNKNOWN";
+    const badgeTone = state === "OPEN" ? "positive" : state === "CLOSED" ? "amber" : "neutral";
+    const labelKey = market ? MARKET_LABEL_KEYS[market.marketId] : "cmp.marketName.unknown";
+    const checkedAt = market ? new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome",
+    }).format(new Date(market.checkedAt)) : null;
+    return (
+      <p className="mt-1 flex flex-wrap items-center gap-1 text-[10px]" data-testid={`status-market-${number}`}>
+        <span className="text-muted-foreground">{tx("cmp.market")}:</span>
+        <span className="text-foreground">{tx(labelKey)}</span>
+        <Badge tone={badgeTone}>{tx(`cmp.marketStatus.${state}`)}</Badge>
+        {checkedAt && <span className="text-muted-foreground">{tx("cmp.marketAsOf")} {checkedAt}</span>}
+      </p>
+    );
+  };
   const name = (n: number) => tx(`bsp.name.${n}`, "");
   const phase = (v: string) => tx(`bvp.phase.${v}`, v);
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
@@ -42,6 +68,7 @@ export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, on
           <Badge tone="positive">{tx("cmp.native")}</Badge>
         </div>
         <p className={`mt-1.5 truncate text-[11px] font-semibold ${nativeStatus.text}`}><span>{phase(s.native.phase)}</span></p>
+        {marketLine(1)}
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
           <Cell k={tx("cmp.realizedPnl")} v={f.money(nm.netProfit, s.native.currency)} cls={tone(nm.netProfit)} testId="text-compare-pnl-1" />
           <Cell k={tx("cmp.realizedPct")} v={f.num(nm.netReturnPct, "%")} cls={tone(nm.netReturnPct)} />
@@ -75,6 +102,7 @@ export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, on
             <p className={`mt-1.5 flex items-center gap-1.5 truncate text-[11px] font-semibold ${status.text}`}>
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} /><span>{state}</span>
             </p>
+            {marketLine(x.number)}
             <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
               <Cell k={tx("cmp.totalPnl")} v={notStarted ? na : f.money(total, x.currency)} cls={notStarted ? "text-muted-foreground" : tone(total)} testId={`text-compare-pnl-${x.number}`} />
               <Cell k={tx("cmp.totalPct")} v={notStarted ? na : f.num(pct, "%")} cls={notStarted ? "text-muted-foreground" : tone(pct)} />

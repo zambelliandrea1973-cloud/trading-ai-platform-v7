@@ -1209,6 +1209,10 @@ export const GetBertoVariantsResponse = zod.object({
 /**
  * @summary Numbered internal paper portfolios alongside actual BERTO DEMO results
  */
+export const getBertoSimulationsResponseMarketSessionsItemNumberMax = 8;
+
+
+
 export const GetBertoSimulationsResponse = zod.object({
   "executionMode": zod.enum(['INTERNAL_SIMULATION']),
   "liveEnabled": zod.literal(false),
@@ -1345,6 +1349,13 @@ export const GetBertoSimulationsResponse = zod.object({
 })).optional()
 }))
 })),
+  "marketSessions": zod.array(zod.object({
+  "number": zod.number().min(1).max(getBertoSimulationsResponseMarketSessionsItemNumberMax),
+  "marketId": zod.enum(['US500', 'QQQ', 'DAX_XETRA', 'NASDAQ', 'GBPUSD_FX', 'USDJPY_FX']),
+  "status": zod.enum(['OPEN', 'CLOSED', 'UNKNOWN']),
+  "timeZone": zod.string(),
+  "checkedAt": zod.string()
+})),
   "sourceDevice": zod.string().nullable(),
   "sourceOnline": zod.boolean(),
   "capitalDefault": zod.number(),
@@ -1390,6 +1401,10 @@ export const ControlBertoSimulationBody = zod.object({
   "commissionPerLot": zod.number().min(controlBertoSimulationBodyCommissionPerLotMin).max(controlBertoSimulationBodyCommissionPerLotMax).optional(),
   "slippagePoints": zod.number().min(controlBertoSimulationBodySlippagePointsMin).max(controlBertoSimulationBodySlippagePointsMax).optional()
 })
+
+export const controlBertoSimulationResponseMarketSessionsItemNumberMax = 8;
+
+
 
 export const ControlBertoSimulationResponse = zod.object({
   "executionMode": zod.enum(['INTERNAL_SIMULATION']),
@@ -1526,6 +1541,13 @@ export const ControlBertoSimulationResponse = zod.object({
   "netProfit": zod.number()
 })).optional()
 }))
+})),
+  "marketSessions": zod.array(zod.object({
+  "number": zod.number().min(1).max(controlBertoSimulationResponseMarketSessionsItemNumberMax),
+  "marketId": zod.enum(['US500', 'QQQ', 'DAX_XETRA', 'NASDAQ', 'GBPUSD_FX', 'USDJPY_FX']),
+  "status": zod.enum(['OPEN', 'CLOSED', 'UNKNOWN']),
+  "timeZone": zod.string(),
+  "checkedAt": zod.string()
 })),
   "sourceDevice": zod.string().nullable(),
   "sourceOnline": zod.boolean(),

@@ -518,12 +518,46 @@ export const BertoSimulationComparisonExecutionMode = {
   INTERNAL_SIMULATION: 'INTERNAL_SIMULATION',
 } as const;
 
+export type BertoMarketSessionMarketId = typeof BertoMarketSessionMarketId[keyof typeof BertoMarketSessionMarketId];
+
+
+export const BertoMarketSessionMarketId = {
+  US500: 'US500',
+  QQQ: 'QQQ',
+  DAX_XETRA: 'DAX_XETRA',
+  NASDAQ: 'NASDAQ',
+  GBPUSD_FX: 'GBPUSD_FX',
+  USDJPY_FX: 'USDJPY_FX',
+} as const;
+
+export type BertoMarketSessionStatus = typeof BertoMarketSessionStatus[keyof typeof BertoMarketSessionStatus];
+
+
+export const BertoMarketSessionStatus = {
+  OPEN: 'OPEN',
+  CLOSED: 'CLOSED',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+export interface BertoMarketSession {
+  /**
+     * @minimum 1
+     * @maximum 8
+     */
+  number: number;
+  marketId: BertoMarketSessionMarketId;
+  status: BertoMarketSessionStatus;
+  timeZone: string;
+  checkedAt: string;
+}
+
 export interface BertoSimulationComparison {
   executionMode: BertoSimulationComparisonExecutionMode;
   liveEnabled: false;
   native: BertoDemoStatus;
   nativeMetrics: BertoVariantMetrics;
   simulations: BertoSimulationPortfolio[];
+  marketSessions: BertoMarketSession[];
   /** @nullable */
   sourceDevice: string | null;
   sourceOnline: boolean;

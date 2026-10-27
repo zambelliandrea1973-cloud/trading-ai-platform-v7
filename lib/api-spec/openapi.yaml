@@ -815,7 +815,7 @@ components:
           items: { $ref: "#/components/schemas/BertoSimulationTrade" }
     BertoSimulationComparison:
       type: object
-      required: [executionMode, liveEnabled, native, nativeMetrics, simulations, sourceDevice, sourceOnline, capitalDefault, currency, warnings]
+      required: [executionMode, liveEnabled, native, nativeMetrics, simulations, marketSessions, sourceDevice, sourceOnline, capitalDefault, currency, warnings]
       properties:
         executionMode: { type: string, enum: [INTERNAL_SIMULATION] }
         liveEnabled: { type: boolean, enum: [false] }
@@ -824,6 +824,9 @@ components:
         simulations:
           type: array
           items: { $ref: "#/components/schemas/BertoSimulationPortfolio" }
+        marketSessions:
+          type: array
+          items: { $ref: "#/components/schemas/BertoMarketSession" }
         sourceDevice: { type: [string, "null"] }
         sourceOnline: { type: boolean }
         capitalDefault: { type: number }
@@ -831,6 +834,17 @@ components:
         warnings:
           type: array
           items: { type: string }
+    BertoMarketSession:
+      type: object
+      required: [number, marketId, status, timeZone, checkedAt]
+      properties:
+        number: { type: number, minimum: 1, maximum: 8 }
+        marketId:
+          type: string
+          enum: [US500, QQQ, DAX_XETRA, NASDAQ, GBPUSD_FX, USDJPY_FX]
+        status: { type: string, enum: [OPEN, CLOSED, UNKNOWN] }
+        timeZone: { type: string }
+        checkedAt: { type: string }
     BertoVariantDevice:
       type: object
       required: [deviceId, displayName, online]

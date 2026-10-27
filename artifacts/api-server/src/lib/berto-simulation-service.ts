@@ -15,6 +15,7 @@ import { Mt5OutboundService } from "./broker/outbound-store";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
 import { resolveNyseSessions } from "./nyseCalendar";
+import { getBertoMarketSessions } from "./berto-market-hours";
 import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
 import { assertSimulationFrames, createSharedBertoFeed } from "./berto-shared-feed";
@@ -81,6 +82,7 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
   });
   return { executionMode: "INTERNAL_SIMULATION", liveEnabled: false, native,
     nativeMetrics: bertoVariantMetrics(native, state?.initialBalance), simulations,
+    marketSessions: getBertoMarketSessions(new Date()),
     sourceDevice: device?.displayName ?? null,
     sourceOnline: !!device?.lastSeenAt && Date.now() - device.lastSeenAt.getTime() <= 30000 &&
       device.lastSeenAt.getTime() <= Date.now() + 5000,
