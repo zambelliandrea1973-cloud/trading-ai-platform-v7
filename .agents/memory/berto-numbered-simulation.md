@@ -5,6 +5,12 @@ description: Owner-approved boundary between actual BERTO DEMO execution, intern
 
 BERTO principale resta operativo su Axi DEMO. I nuovi metodi numerati BERTO 2, 3, ecc. vanno confrontati tramite simulazioni interne separate che riutilizzano i dati reali del bridge, non copiando operazioni o rendimenti del principale.
 
+L'utente ha chiarito che BERTO 1 è il riferimento collegato ad Axi DEMO: fornisce la sorgente dati condivisa e mantiene anche la possibilità di eseguire ordini DEMO. BERTO 2–8 usano gli stessi dati ma creano posizioni solo nel ledger simulato interno.
+
+**Why:** L'utente ha scelto esplicitamente di mantenere gli ordini DEMO di BERTO 1, distinguendoli dalle simulazioni 2–8.
+
+**How to apply:** Non descrivere BERTO 1 come feed-only né BERTO 2–8 come ordini broker. Evidenziare che DEMO non è LIVE e che il confronto misura strategie interne rispetto alla possibile selezione futura di una logica vincente.
+
 L'utente richiede dati identici «distribuiti o accessibili contemporaneamente da tutti i berto»: ogni metodo simula il proprio ingresso nella sua finestra, segue le proprie regole di uscita e confronta la performance del movimento concluso.
 
 Ha ribadito: «tutti i berto dovrebbero avere la stessa capacità e sentiero di accesso uguale ... sono solo le sue regole interne d'ingaggio che variano ma l'accesso ai dati deve essere identico per tutti». Chiede di copiare una sola volta i dati già ricevuti da BERTO DEMO e redistribuirli ai simulatori; considera accettabile un ritardo di un secondo nelle simulazioni.

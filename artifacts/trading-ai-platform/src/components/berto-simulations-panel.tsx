@@ -152,7 +152,8 @@ export function BertoSimulationsPanel() {
                   <h4 className="font-semibold text-foreground">{tx("cmp.legendStatesTitle")}</h4>
                   <p><strong className="text-foreground">{tx("bvp.phase.WAIT_DATA")}:</strong> {tx("cmp.legendWaitData")}</p>
                   <p><strong className="text-foreground">{tx("bsp.waitSignal")}:</strong> {tx("cmp.legendWaitSignal")}</p>
-                  <p><strong className="text-foreground">{tx("cmp.waitMarketSession")} / {tx("cmp.methodWindow")}:</strong> {tx("cmp.legendMethodWindow")}</p>
+                  <p><strong className="text-foreground">{tx("cmp.waitMarketSession")}:</strong> {tx("cmp.legendMarketSession")}</p>
+                  <p><strong className="text-foreground">{tx("cmp.methodWindow")}:</strong> {tx("cmp.legendMethodWindow")}</p>
                   <p><strong className="text-foreground">{tx("bvp.phase.WAIT_FIRST_CANDLE")}:</strong> {tx("cmp.legendWaitFirstCandle")}</p>
                   <p><strong className="text-foreground">{tx("bvp.phase.WAIT_QUOTE")}:</strong> {tx("cmp.legendWaitQuote")}</p>
                   <p><strong className="text-foreground">{tx("bvp.phase.WAIT_MAPPING")}:</strong> {tx("cmp.legendWaitMapping")}</p>

@@ -4,6 +4,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseHTML } from "linkedom";
 import { Router } from "wouter";
+import { GetBertoSimulationsResponse } from "../../../../lib/api-zod/src/generated/api.ts";
 import { bertoCardStatus } from "./berto-card-status.ts";
 import { BertoComparisonGrid } from "./berto-comparison-grid.tsx";
 
@@ -28,6 +29,37 @@ test("status colors distinguish healthy positions, waiting states, stale data, p
   assert.match(status("MONITORING", { error: true }).card, /destructive/);
   assert.equal(bertoCardStatus({ phase: "MONITORING", enabled: false, stale: false }).state, "paused");
   assert.equal(bertoCardStatus({ phase: "MONITORING", enabled: false, stale: false, hasOpen: true }).state, "paused-exposure");
+});
+
+test("BERTO simulation response keeps exact stop-risk figures", () => {
+  const at = "2026-10-27T14:00:00Z";
+  const response = GetBertoSimulationsResponse.parse({
+    executionMode: "INTERNAL_SIMULATION",
+    liveEnabled: false,
+    native: {
+      enabled: false, liveEnabled: false, phase: "PAUSED", message: "Paused", error: null,
+      activatedAt: null, lastCycleAt: null, currency: null, closedTrades: 0, netProfit: null, orders: [],
+    },
+    nativeMetrics: {
+      closedTrades: 0, initialCapital: null, finalCapital: null, netProfit: null, netReturnPct: null,
+      maxDrawdownPct: null, maxConsecutiveLosses: null, profitFactor: null, totalCosts: null, from: null, to: null,
+    },
+    simulations: [{
+      strategyId: "BERTO_TEST", number: 2, label: "Test", symbol: "US500", riskPercent: 1, riskBasis: "TRADE",
+      rules: [], enabled: true, phase: "MONITORING", reason: null, brokerSymbol: null, initialCapital: 5000,
+      currency: "EUR", balance: 5000, equity: 5000, netProfit: 0, netReturnPct: 0, maxDrawdownPct: 0,
+      closedTrades: 0, winRate: null, profitFactor: null, averageR: null, totalCosts: 0, startedAt: at,
+      lastCycleAt: at, commissionPerLot: 0, slippagePoints: 0,
+      positions: [{
+        id: "position-1", side: "buy", entry: 100, stop: 99, takeProfit: null, volume: 1,
+        status: "OPEN", openedAt: at, exitAt: at, riskAmount: 50,
+      }],
+      trades: [],
+    }],
+    marketSessions: [],
+    sourceDevice: null, sourceOnline: false, capitalDefault: 5000, currency: "EUR", warnings: [],
+  });
+  assert.equal(response.simulations[0].positions[0].riskAmount, 50);
 });
 
 test("comparison cards explain method windows separately from market hours", () => {
@@ -56,7 +88,7 @@ test("comparison cards explain method windows separately from market hours", () 
     number: i + 2, strategyId: `fixture-${i}`, phase, enabled: true, positions: [],
     startedAt: at, lastCycleAt: at, initialCapital: 5000, equity: 5000, balance: 5000, closedTrades: 0,
   }));
-  sims[4].positions = [{ status: "OPEN" }];
+  sims[4].positions = [{ status: "OPEN", riskAmount: 125 }];
   sims[6].lastCycleAt = new Date(Date.parse(at) - 6 * 60 * 1000).toISOString();
   const s = {
     native: { enabled: true, phase: "WAIT_DATA", lastCycleAt: at, error: "health check failed", orders: [] },
@@ -69,7 +101,11 @@ test("comparison cards explain method windows separately from market hours", () 
     React.createElement(BertoComparisonGrid, {
     s, sims, now: Date.parse(at), selected: sims[3].strategyId, pending: false,
     tx: (key, fallback) => labels[key] ?? fallback ?? key,
-    f: { date: () => at, money: () => "5000", num: () => "0" },
+    f: {
+      date: () => at,
+      money: (value) => value == null ? "n/a" : `${Number(value).toFixed(2)} EUR`,
+      num: (value, suffix = "") => value == null ? "n/a" : `${Number(value).toFixed(2)}${suffix ? ` ${suffix}` : ""}`,
+    },
     onSelect() {}, onStart() {}, onPause() {}, startable: () => true,
   })))).document;
   const doc = render();
@@ -82,6 +118,7 @@ test("comparison cards explain method windows separately from market hours", () 
   assert.match(doc.querySelector("[data-testid=card-compare-berto-7]").textContent, /Fuori dalla finestra operativa BERTO/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-5]").textContent, /In attesa di segnale/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Attivo · posizione aperta/);
+  assert.match(doc.querySelector("[data-testid=text-compare-risk-6]").textContent, /125\.00 EUR · 2\.50/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-8]").textContent, /Ciclo non aggiornato/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-3]").textContent, /In attesa della prima candela/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-4]").textContent, /In attesa dei dati/);

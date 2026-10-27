@@ -97,7 +97,8 @@ export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, on
         const riskAtStop = x.positions.length === 0 ? 0
           : x.positions.every((position) => typeof position.riskAmount === "number" && Number.isFinite(position.riskAmount))
             ? x.positions.reduce((sum, position) => sum + (position.riskAmount ?? 0), 0) : null;
-        const riskAtStopPct = riskAtStop != null && x.initialCapital > 0 ? riskAtStop / x.initialCapital * 100 : null;
+        const riskAtStopPct = riskAtStop != null && x.initialCapital != null && x.initialCapital > 0
+          ? riskAtStop / x.initialCapital * 100 : null;
         const riskAtStopText = riskAtStop == null ? tx("cmp.unavailable")
           : `${f.money(riskAtStop, x.currency)}${riskAtStopPct == null ? "" : ` · ${f.num(riskAtStopPct, "%")}`}`;
         const stale = x.enabled && (!x.lastCycleAt || now - new Date(x.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS);
