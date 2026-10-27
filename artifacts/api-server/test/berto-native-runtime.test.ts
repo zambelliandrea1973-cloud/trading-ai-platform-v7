@@ -12,7 +12,7 @@ import { BERTO_MAIN_ID, BERTO_VARIANT_2_ID, bertoProfileSettings, bertoStatePath
 process.env.DATABASE_URL = "postgres://isolated:unused@127.0.0.1:1/berto_runtime_fixture";
 const { db, pool, bertoDemoRunsTable: runs, bertoDemoOrdersTable: orders,
   bertoSettingsTable: settingsTable, strategyEntitlementsTable: entitlements } = await import("@workspace/db");
-const { runBertoCycle, digest, canManuallyRetryWaitData } = await import("../src/lib/berto-demo-runtime");
+const { runBertoCycle, startBertoDemo, digest, canManuallyRetryWaitData } = await import("../src/lib/berto-demo-runtime");
 const { Mt5OutboundService } = await import("../src/lib/broker/outbound-store");
 const { mt5OutboundStore } = await import("../src/lib/broker/outbound-postgres-store");
 const { Mt5BridgeAdapter } = await import("../src/lib/broker/mt5-bridge-adapter");
@@ -368,6 +368,55 @@ test("Variante 2 uses the guide's 2% sizing including spread, independent order 
   assert.equal(f.orderRows[0]!.strategyId, BERTO_VARIANT_2_ID);
   assert.equal(intent.requestId, digest([BERTO_VARIANT_2_ID, f.run.userId, f.run.activatedAt.toISOString(), "2026-10-12", 7787]));
   assert.notEqual(intent.requestId, digest([BERTO_MAIN_ID, f.run.userId, f.run.activatedAt.toISOString(), "2026-10-12", 7787]));
+});
+
+test("manual retry of enabled WAIT_DATA releases only the backoff, preserving the trading period", async t => {
+  const f = fixture(t);
+  const stored = f.stored();
+  stored.state = { ...stored.state as object, phase: "WAIT_DATA" };
+  stored.leaseOwner = null;
+  stored.leaseUntil = new Date(now + 90_000);
+  const originalPeriod = stored.activatedAt.toISOString();
+  let updates = 0;
+  t.mock.method(mt5OutboundStore, "listDevices", async () => [{
+    deviceId: stored.deviceId, status: "paired", lastSeenAt: new Date(now),
+  }]);
+  t.mock.method(Mt5BridgeAdapter.prototype, "getAccountSnapshot", async () => ({
+    accountEnvironment: "DEMO", accountIdentityVerified: true, terminalType: "MT5",
+    externalAccountId: stored.accountId, balance: 10000, currency: "USD",
+  }));
+  t.mock.method(db, "select", (() => ({
+    from: (table: unknown) => ({
+      where: () => {
+        const rows = table === runs ? [structuredClone(stored)] :
+          table === settingsTable ? [{ settings: completeBertoSettings(f.plan.settings), updatedAt: new Date(now) }] : [];
+        const result = Promise.resolve(rows);
+        return Object.assign(result, { limit: () => result });
+      },
+    }),
+  })) as unknown as typeof db.select);
+  t.mock.method(db, "transaction", (async (callback: (tx: unknown) => Promise<unknown>) => callback({
+    execute: async () => undefined,
+    select: db.select,
+    update: () => ({
+      set: (values: Partial<Run>) => ({
+        where: () => ({
+          returning: async () => { updates++; Object.assign(stored, values); return [stored]; },
+        }),
+      }),
+    }),
+  })) as unknown as typeof db.transaction);
+  await startBertoDemo(stored.userId);
+  assert.equal(updates, 1, "An enabled WAIT_DATA run must actually release the retry delay, not silently return.");
+  assert.equal(stored.enabled, true);
+  assert.equal(stored.leaseOwner, null);
+  assert.equal(stored.leaseUntil, null);
+  assert.equal(stored.activatedAt.toISOString(), originalPeriod);
+  assert.equal((stored.state as { phase: string }).phase, "WAIT_DATA");
+  assert.equal(f.sent.length, 0, "The retry action itself must not send trading commands.");
+  f.native.positions.push({ ticket: "existing-position" });
+  await assert.rejects(startBertoDemo(stored.userId), /Riattivazione bloccata/);
+  assert.equal(updates, 1);
 });
 
 test("Variante 2 rejects an old or main-only bridge before reading candles or submitting", async t => {

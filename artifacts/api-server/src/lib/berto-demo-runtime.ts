@@ -142,7 +142,6 @@ export async function startBertoDemo(userId: string, strategyId: BertoProfileId 
   if (profile.guideStandard && (!existing || existing.deviceId !== device.deviceId || existing.accountId !== accountId)) {
     throw new Error("Associazione della variante cambiata durante l'avvio.");
   }
-  if (existing?.enabled) return;
   const existingPhase = (existing?.state as Book | undefined)?.phase ?? "";
   if (existing?.enabled) {
     if (existingPhase !== "WAIT_DATA") return;
