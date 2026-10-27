@@ -32,3 +32,9 @@ La simulazione del programma deve stare in una pagina separata e identificata, n
 **Why:** L’utente ha richiesto esplicitamente la separazione della simulazione e un passaggio rapido nello stesso posto quando sarà verificata l’efficacia della logica.
 
 **How to apply:** Tenere separati registri simulati e risultati del broker. Preparare la scelta DEMO/LIVE senza far credere che LIVE sia già disponibile; preservare la distinta verifica e autorizzazione all’esecuzione reale.
+
+La Panoramica delle performance deve collegarsi agli eventi reali del conto DEMO o ai registri delle simulazioni BERTO. Se una fonte non è disponibile, non mostrare valori d'esempio come risultati operativi: dichiarare il dato non disponibile o rimuovere la metrica. Non mescolare capitale simulato, saldo del conto, equity e P&L.
+
+**Why:** L'utente ha esplicitamente detto che una panoramica scollegata dagli eventi simulati o reali non ha senso e che i valori devono essere collegati a una fonte oppure eliminati.
+
+**How to apply:** Etichettare ogni dato con fonte e ambiente; separare Axi DEMO da BERTO 2–8 interni. Se saldo o P&L aperto non sono forniti da una fonte verificabile, non stimarli né sostituirli con dati mock.

@@ -3,7 +3,7 @@ import { useUser } from '@clerk/react';
 import { ArrowDownRight, ArrowUpRight, Brain, CheckCircle2, CircleDot, Gauge, RefreshCw, ShieldCheck, Target, Wifi } from 'lucide-react';
 import { useGetDashboard, useGetMarkets, useGetOpportunities, useHealthCheck, type Dashboard, type Market, type Opportunity } from '@workspace/api-client-react';
 import { Badge, MarketRow, Notice, OpportunityCard, PageButton, PageHeader, SectionLabel } from '@/components/common';
-import { InfoButton } from '@/components/info-button';
+import { DashboardBertoPerformance } from '@/components/dashboard-berto-performance';
 import { useI18n } from '@/lib/i18n';
 
 function useMockOr<T>(data: T | undefined, mock: T) { return data ?? mock; }
@@ -15,17 +15,6 @@ function money(value: number) {
 function signedMoney(value: number) {
   return `${value >= 0 ? '+' : ''}${money(value)}`;
 }
-
-function signedPct(value: number) {
-  return `${value >= 0 ? '+' : ''}${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
-}
-
-type PositionView = {
-  symbol: string;
-  quantity: number;
-  avgPrice: number;
-  currentPrice: number;
-};
 
 function StatusCard({ label, value, detail, tone = 'teal' }: { label: string; value: string; detail: string; tone?: 'teal' | 'amber' | 'red' }) {
   const toneClass = tone === 'red' ? 'text-destructive' : tone === 'amber' ? 'text-primary' : 'text-accent';
@@ -73,28 +62,6 @@ export function DashboardV71Page() {
 
   const buyDecision = opportunities.find((item) => /^(BUY|ACQUISTA)$/i.test(String(item.signal).trim()));
   const systemHealthy = !healthQuery.isError;
-  const rawDashboard = dashboard as unknown as Record<string, unknown>;
-  const rawPositions = Array.isArray(rawDashboard.positions) ? rawDashboard.positions as Array<Record<string, unknown>> : [];
-
-  const demoPositions: PositionView[] = useMemo(() => [
-    { symbol: 'QQQ', quantity: 10, avgPrice: 423.00, currentPrice: 443.81 },
-    { symbol: 'GLD', quantity: 20, avgPrice: 210.00, currentPrice: 214.66 },
-    { symbol: 'SPY', quantity: 20, avgPrice: 507.00, currentPrice: 518.42 },
-  ], []);
-
-  const positions: PositionView[] = rawPositions.length > 0 ? rawPositions.map((p) => ({
-    symbol: String(p.symbol ?? p.ticker ?? '—'),
-    quantity: Number(p.quantity ?? p.qty ?? p.volume ?? 0),
-    avgPrice: Number(p.avgPrice ?? p.averagePrice ?? p.entryPrice ?? p.costBasis ?? 0),
-    currentPrice: Number(p.currentPrice ?? p.mark ?? p.price ?? 0),
-  })).filter((p) => p.quantity > 0 && p.avgPrice > 0 && p.currentPrice > 0) : demoPositions;
-
-  const isPerformanceMock = rawPositions.length === 0;
-  const invested = positions.reduce((sum, p) => sum + p.quantity * p.avgPrice, 0);
-  const currentValue = positions.reduce((sum, p) => sum + p.quantity * p.currentPrice, 0);
-  const unrealized = currentValue - invested;
-  const unrealizedPct = invested > 0 ? unrealized / invested * 100 : 0;
-  const realized = Number(rawDashboard.realizedPnl ?? rawDashboard.realizedPnL ?? 0);
 
   const refreshAll = () => {
     void dashboardQuery.refetch();
@@ -149,36 +116,7 @@ export function DashboardV71Page() {
 
     {!buyDecision && <div className="mb-5 rounded-lg border border-border bg-card/40 px-4 py-3 text-xs text-muted-foreground"><span className="font-semibold text-foreground">Attività AI:</span> nessuna decisione di acquisto attiva. Le decisioni WAIT/NO TRADE restano nelle pagine di dettaglio.</div>}
 
-    <section className="mb-5 panel p-5 md:p-6">
-      <SectionLabel aside={<span className="flex items-center gap-2">
-        <Badge tone={isPerformanceMock ? 'amber' : 'positive'}>{t(isPerformanceMock ? 'dashboard.performanceMockBadge' : 'dashboard.performanceDataBadge')}</Badge>
-        <InfoButton title={t('dashboard.performanceInfoTitle')} testId="button-info-dashboard-performance">
-          <p>{t(isPerformanceMock ? 'dashboard.performanceInfoMock' : 'dashboard.performanceInfoData')}</p>
-        </InfoButton>
-      </span>}>Performance posizioni in trade</SectionLabel>
-      {isPerformanceMock && <div className="mb-4 rounded-md border border-primary/25 bg-primary/5 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground" data-testid="notice-dashboard-performance-mock">
-        <strong className="text-primary">{t('dashboard.performanceMockNoticeTitle')}</strong>{' '}{t('dashboard.performanceMockNotice')}
-      </div>}
-      <div className="mb-5 grid gap-3 md:grid-cols-4">
-        <div className="rounded-md border border-border bg-background/45 p-4"><p className="eyebrow">{t(isPerformanceMock ? 'dashboard.performanceMockInvested' : 'dashboard.performanceInvested')}</p><p className="mono mt-2 text-xl text-foreground">{money(invested)}</p></div>
-        <div className="rounded-md border border-border bg-background/45 p-4"><p className="eyebrow">{t(isPerformanceMock ? 'dashboard.performanceMockValue' : 'dashboard.performanceValue')}</p><p className="mono mt-2 text-xl text-foreground">{money(currentValue)}</p></div>
-        <div className="rounded-md border border-border bg-background/45 p-4"><p className="eyebrow">{t(isPerformanceMock ? 'dashboard.performanceMockUnrealized' : 'dashboard.performanceUnrealized')}</p><p className={`mono mt-2 text-xl ${unrealized >= 0 ? 'text-accent' : 'text-destructive'}`}>{signedMoney(unrealized)} · {signedPct(unrealizedPct)}</p></div>
-        <div className="rounded-md border border-border bg-background/45 p-4"><p className="eyebrow">{t(isPerformanceMock ? 'dashboard.performanceMockRealized' : 'dashboard.performanceRealized')}</p><p className={`mono mt-2 text-xl ${realized >= 0 ? 'text-accent' : 'text-destructive'}`}>{signedMoney(realized)}</p></div>
-      </div>
-      <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full min-w-[760px] text-left text-xs">
-          <thead className="bg-secondary/45 text-muted-foreground"><tr><th className="px-4 py-3">Asset</th><th className="px-4 py-3">Quantità</th><th className="px-4 py-3">Prezzo medio acquisto</th><th className="px-4 py-3">Prezzo attuale</th><th className="px-4 py-3">P&L</th><th className="px-4 py-3">P&L %</th><th className="px-4 py-3">Stato</th></tr></thead>
-          <tbody>{positions.map((p) => {
-            const pnl = p.quantity * (p.currentPrice - p.avgPrice);
-            const pct = (p.currentPrice - p.avgPrice) / p.avgPrice * 100;
-            const positive = pnl >= 0;
-            return <tr key={p.symbol} className="border-t border-border">
-              <td className="px-4 py-3 font-bold text-foreground">{p.symbol}</td><td className="mono px-4 py-3 text-muted-foreground">{p.quantity}</td><td className="mono px-4 py-3 text-foreground">{money(p.avgPrice)}</td><td className="mono px-4 py-3 text-foreground">{money(p.currentPrice)}</td><td className={`mono px-4 py-3 font-semibold ${positive ? 'text-accent' : 'text-destructive'}`}>{signedMoney(pnl)}</td><td className={`mono px-4 py-3 font-semibold ${positive ? 'text-accent' : 'text-destructive'}`}>{signedPct(pct)}</td><td className="px-4 py-3"><Badge tone={positive ? 'positive' : 'negative'}>{positive ? 'IN ATTIVO' : 'IN PASSIVO'}</Badge></td>
-            </tr>;
-          })}</tbody>
-        </table>
-      </div>
-    </section>
+    <DashboardBertoPerformance />
 
     <div className="mb-5 grid gap-5 lg:grid-cols-[1.2fr_.8fr]">
       <section className="panel p-5"><div className="mb-4 flex items-start justify-between"><div><p className="eyebrow mb-2">STATO MERCATO</p><h2 className="display text-2xl font-bold text-foreground">{dashboard.marketState}</h2><p className="mt-1 text-xs text-muted-foreground">{dashboard.marketStateDetail}</p></div><Badge tone="teal"><CircleDot size={11} />{dashboard.regime}</Badge></div><div className="grid grid-cols-3 gap-3 border-t border-border pt-4"><div><p className="eyebrow">P&L oggi</p><p className={`mono mt-1 text-sm ${dashboard.dailyPnl >= 0 ? 'text-accent' : 'text-destructive'}`}>{signedMoney(dashboard.dailyPnl)}</p></div><div><p className="eyebrow">Posizioni</p><p className="mono mt-1 text-sm text-foreground">{dashboard.openPositions}</p></div><div><p className="eyebrow">Rischio</p><p className="mono mt-1 text-sm text-primary">{dashboard.riskScore}/100</p></div></div></section>

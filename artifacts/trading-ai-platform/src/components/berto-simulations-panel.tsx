@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUser } from "@clerk/react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetBertoSimulationsQueryKey, useControlBertoSimulation, useGetBertoSimulations } from "@workspace/api-client-react";
@@ -18,6 +19,7 @@ function errText(e: unknown) {
 }
 
 export function BertoSimulationsPanel() {
+  const { user } = useUser();
   const { locale, t } = useI18n();
   const raw = t as unknown as (k: string) => string | undefined;
   const tx: Tx = (k, fb) => raw(k) ?? fb ?? k;
@@ -28,7 +30,8 @@ export function BertoSimulationsPanel() {
     num: (v, suf = "") => (v == null ? tx("bsp.na") : `${v.toLocaleString(loc, { maximumFractionDigits: 2 })}${suf}`),
   };
   const qc = useQueryClient();
-  const q = useGetBertoSimulations({ query: { queryKey: getGetBertoSimulationsQueryKey(), refetchInterval: 10000 } });
+  const queryKey = [...getGetBertoSimulationsQueryKey(), user?.id];
+  const q = useGetBertoSimulations({ query: { queryKey, enabled: !!user?.id, refetchInterval: 10000 } });
   const ctl = useControlBertoSimulation();
   const [sel, setSel] = useState<string>();
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -44,8 +47,8 @@ export function BertoSimulationsPanel() {
     setMsg(undefined);
     ctl.mutate({ strategyId, data }, {
       onSuccess: (r: BertoSimulationComparison) => {
-        qc.setQueryData(getGetBertoSimulationsQueryKey(), r);
-        void qc.invalidateQueries({ queryKey: getGetBertoSimulationsQueryKey() });
+        qc.setQueryData(queryKey, r);
+        void qc.invalidateQueries({ queryKey });
         setMsg({ ok: true, text: tx("bsp.updated") }); setConfirm(null);
       },
       onError: (e) => { setMsg({ ok: false, text: `${tx("bsp.errPrefix")}: ${errText(e)}` }); setConfirm(null); },
