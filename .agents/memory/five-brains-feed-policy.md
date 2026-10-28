@@ -33,6 +33,12 @@ The user selected the opposite verified Five Brains signal as the exit condition
 
 **How to apply:** Close a virtual BUY only on a later verified SELL proposal, and vice versa. Do not open or close from stale, incomplete, or unverified proposals; do not treat the opposite signal as a real broker order.
 
+For Five Brains simulated positions, the user selected BERTO 3's stop rules, without asking to copy BERTO 3's entry strategy.
+
+**Why:** The user chose BERTO 3 when asked how Five Brains paper positions should be sized.
+
+**How to apply:** Reuse only the risk/stop policy—0.5% risk, initial stop at 0.2 × ATR20 D1, and 0.3 × ATR20 D1 trailing after +1.5R—alongside the separately chosen opposite-signal exit. Require verified D1 ATR and contract-value inputs; never infer missing values or copy BERTO 3's DAX-specific entries.
+
 Use public free sources now. Prepare authorized professional/paid sources as a subsequent step; do not activate subscriptions or licensed ingestion without approval and appropriate usage rights.
 
 **Why:** The user selected “Solo fonti pubbliche gratuite”, then said “i siti autorevoli a pagamento sarà lo step sucessivo da integrare che va comunque predisposto”. On October 14, 2026, after reviewing ANSA professional and Reuters/LSEG options, the user selected “Mantieni solo le fonti gratuite”.
