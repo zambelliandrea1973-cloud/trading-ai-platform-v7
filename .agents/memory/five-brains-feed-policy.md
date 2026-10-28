@@ -21,6 +21,12 @@ The user wants the Cinque Cervelli to work in parallel with BERTO for performanc
 
 **How to apply:** Make the comparison use consistent market periods, risk assumptions and reporting currency. Keep simulated outcomes distinct from actual Axi-confirmed DEMO fills; incomplete feeds must not be presented as a functioning five-brain comparison.
 
+Five Brains may learn from closed outcomes from both BERTO 1 Axi DEMO and BERTO 2–8 internal PAPER, while preserving each source and strategy identity.
+
+**Why:** The user explicitly selected both groups of BERTO results on October 28, 2026.
+
+**How to apply:** Include only verified closed trades from the same exact symbol and direction, whose close timestamp is no later than the Five Brains decision. Keep DEMO and PAPER counts separate, do not mix open P&L, and never modify BERTO rules.
+
 Use public free sources now. Prepare authorized professional/paid sources as a subsequent step; do not activate subscriptions or licensed ingestion without approval and appropriate usage rights.
 
 **Why:** The user selected “Solo fonti pubbliche gratuite”, then said “i siti autorevoli a pagamento sarà lo step sucessivo da integrare che va comunque predisposto”. On October 14, 2026, after reviewing ANSA professional and Reuters/LSEG options, the user selected “Mantieni solo le fonti gratuite”.

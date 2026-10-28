@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import type { BertoMarketSession, BertoSimulationComparison, BertoSimulationPortfolio } from "@workspace/api-client-react";
 import { Badge } from "@/components/common";
+import { InfoButton } from "@/components/info-button";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "./berto-card-status";
 const MARKET_LABEL_KEYS: Record<BertoMarketSession["marketId"], string> = {
@@ -117,6 +118,13 @@ export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, on
             <p className={`mt-1.5 flex items-center gap-1.5 truncate text-[11px] font-semibold ${status.text}`}>
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} /><span>{state}</span>
             </p>
+            <InfoButton title={`${tx("bsp.rules")} — BERTO ${x.number}`} label={tx("bsp.rules")}
+              testId={`button-info-compare-rules-${x.number}`}>
+              <p className="font-semibold text-foreground">{x.riskPercent}% {x.riskBasis === "LEVEL_GROUP" ? tx("bsp.groupRisk") : tx("bsp.tradeRisk")}</p>
+              <ul className="list-disc space-y-1 pl-4">
+                {x.rules.map((rule, index) => <li key={index}>{rule}</li>)}
+              </ul>
+            </InfoButton>
             {marketLine(x.number)}
             <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
               <Cell k={tx("cmp.totalPnl")} v={notStarted ? na : f.money(total, x.currency)} cls={notStarted ? "text-muted-foreground" : tone(total)} testId={`text-compare-pnl-${x.number}`} />

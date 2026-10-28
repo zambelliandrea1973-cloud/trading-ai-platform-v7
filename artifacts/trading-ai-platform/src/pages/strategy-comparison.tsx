@@ -317,12 +317,35 @@ function DemoCyclePanel({
               const result = strategyResults.find((item) => item.strategyId === strategyId);
               const persisted = persistedStates.find((item) => item.strategy_id === strategyId || item.strategyId === strategyId);
               const entry = result ?? persisted;
+              const resultBody = isRecord(result?.result) ? result.result : undefined;
+              const learning = isRecord(resultBody?.bertoLearning) ? resultBody.bertoLearning : undefined;
+              const sourceSummary = isRecord(learning?.sourceSummary) ? learning.sourceSummary : undefined;
+              const nativeLearning = isRecord(sourceSummary?.BERTO_1_DEMO) ? sourceSummary.BERTO_1_DEMO : undefined;
+              const paperLearning = isRecord(sourceSummary?.BERTO_2_8_PAPER) ? sourceSummary.BERTO_2_8_PAPER : undefined;
+              const nativeStrategies = Array.isArray(nativeLearning?.strategies) ? nativeLearning.strategies.join(", ") : "—";
+              const paperStrategies = Array.isArray(paperLearning?.strategies) ? paperLearning.strategies.join(", ") : "—";
               if (!entry) return null;
               return (
                 <div key={strategyId} className="rounded-md border border-border bg-secondary/25 p-3" data-testid={`status-cycle-strategy-${strategyId}`} aria-label={`Stato ciclo ${strategyId}`}>
                   <p className="text-xs font-semibold text-foreground">{strategyId}</p>
                   <p className="mt-1 text-xs text-muted-foreground">Stato: {readableValue(entry.state)}.</p>
                   {typeof entry.reason === "string" && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{entry.reason}</p>}
+                  {strategyId === "FIVE_BRAINS_STRATEGY" && learning && (
+                    <div className="mt-2 rounded-md border border-border bg-background/40 p-2" data-testid="status-five-brains-berto-learning">
+                      <p className="text-[11px] font-semibold text-foreground">
+                        Apprendimento BERTO: {learning.applied === true ? "applicato" : "non applicato"} · {String(learning.symbol ?? "simbolo non disponibile")}
+                      </p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        Decisione {readableValue(learning.baselineDecision)} → {readableValue(learning.adjustedDecision)} · campione {String(learning.sampleSize ?? 0)}/{String(learning.minimumSampleSize ?? "?")} · win rate {learning.winRatePct == null ? "n/d" : `${String(learning.winRatePct)}%`}
+                        {" · "}punteggio {learning.baselineScore == null ? "n/d" : String(learning.baselineScore)} → {learning.adjustedScore == null ? "n/d" : String(learning.adjustedScore)}
+                      </p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        BERTO 1 DEMO: {String(nativeLearning?.closedTrades ?? 0)} chiusi ({nativeStrategies}) · BERTO 2–8 PAPER: {String(paperLearning?.closedTrades ?? 0)} chiusi ({paperStrategies})
+                        {typeof learning.lastClosedAt === "string" ? ` · ultimo ${formatTimestamp(learning.lastClosedAt)}` : ""}
+                      </p>
+                      {typeof learning.note === "string" && <p className="mt-1 text-[11px] text-muted-foreground">{learning.note}</p>}
+                    </div>
+                  )}
                   {typeof (persisted?.updated_at ?? persisted?.updatedAt) === "string" && (
                     <p className="mt-1 text-[11px] text-muted-foreground">Aggiornato: {formatTimestamp(persisted?.updated_at ?? persisted?.updatedAt)}.</p>
                   )}

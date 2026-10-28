@@ -18,6 +18,7 @@ import type {
 import { mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
 import { getOwnerExecutionAdapter } from "./broker/execution-device";
 import { evaluateVerifiedBertoDemo, evaluateFiveBrainsDemo } from "./strategyDemo";
+import { loadBertoLearningContext } from "./berto-learning";
 import { createFiveBrainsCycleProvider } from "./fiveBrainsCycleProvider";
 import { INDEX_REPORT_MAX_AGE_MS } from "./fiveBrainsIndexFundamentals";
 import {
@@ -1169,6 +1170,17 @@ export class StrategyDemoCycleService {
         });
         continue;
       }
+      let bertoLearning;
+      try {
+        bertoLearning = await loadBertoLearningContext(userId, request.symbol, cycleAt);
+      } catch {
+        strategies.push({
+          strategyId,
+          state: "WAIT_DATA",
+          reason: "Closed BERTO learning history could not be verified; Five Brains waits without adapting or inventing history.",
+        });
+        continue;
+      }
       const evaluation = evaluateFiveBrainsDemo({
         ...(fiveBrainsBundle.input as Record<string, unknown>),
         market: {
@@ -1177,19 +1189,18 @@ export class StrategyDemoCycleService {
           price: (quote!.bid + quote!.ask) / 2,
           provenance: "VERIFIED_BROKER_QUOTE",
         },
-      });
-      const proposal = isRecord(evaluation.result) && isRecord(evaluation.result["proposal"])
-        ? evaluation.result["proposal"]
-        : undefined;
+      }, bertoLearning);
+      const evaluationResult = isRecord(evaluation.result) ? evaluation.result : undefined;
+      const proposal = evaluationResult && isRecord(evaluationResult["proposal"])
+        ? evaluationResult["proposal"] : undefined;
       const side = proposal?.["decision"] === "BUY" || proposal?.["decision"] === "SELL"
         ? proposal["decision"]
         : undefined;
       let state: DemoCycleStrategyState = evaluation.state === "EVALUATED" ? "EVALUATED" : "WAIT_DATA";
       let reason = evaluation.reason;
-      let strategyResult = evaluation.result;
+      let strategyResult: object | undefined = evaluation.result;
       if (side) {
-        state = "WAIT_DATA";
-        reason = "Five Brains virtual execution is disabled pending its own independently verified execution contract.";
+        reason = "Proposta Five Brains valutata e adattata solo con chiusure BERTO precedenti; resta SHADOW, senza fill simulato né ordine al broker.";
       }
       strategies.push({
         strategyId,

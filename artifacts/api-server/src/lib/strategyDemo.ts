@@ -14,6 +14,7 @@ import {
   type MasterDecisionInput,
   type SafetyContext,
 } from "./masterDecisionEngine";
+import { adaptFiveBrainsProposal, type BertoLearningContext } from "./berto-learning";
 import {
   getNyseSession,
   nyseCalendarReadInfo,
@@ -225,7 +226,10 @@ function isAllowedQqqProvenance(value: unknown, allowVerified: boolean): boolean
   return ["YAHOO_FINANCE", "STOOQ", "ALPHA_VANTAGE", "INVESTING_COM"].includes(String(value.source));
 }
 
-export function evaluateFiveBrainsDemo(input: unknown): StrategyDemoEvaluation {
+export function evaluateFiveBrainsDemo(
+  input: unknown,
+  bertoLearning?: BertoLearningContext,
+): StrategyDemoEvaluation {
   const strategyId = DEMO_STRATEGIES.fiveBrains;
   if (!isRecord(input)) return waitForStrategy(strategyId, "Five Brains inputs are required.");
   const horizon = input.horizon;
@@ -255,18 +259,24 @@ export function evaluateFiveBrainsDemo(input: unknown): StrategyDemoEvaluation {
       ? input.statistical as unknown as MasterDecisionInput["statistical"]
       : undefined,
   };
-  const proposal = evaluateMasterDecision(masterInput);
+  const baselineProposal = evaluateMasterDecision(masterInput);
+  const adapted = bertoLearning
+    ? adaptFiveBrainsProposal(baselineProposal, bertoLearning)
+    : { proposal: baselineProposal, adaptation: null };
+  const proposal = adapted.proposal;
   return {
     strategyId,
     mode: "DEMO",
     liveEnabled: false,
     state: "EVALUATED",
-    reason: "Decision proposal evaluated from supplied inputs; this is not an order or simulated fill.",
+    reason: "Decision proposal evaluated from supplied inputs; this is not a broker order or confirmed fill.",
     result: {
       proposal,
+      baselineProposal,
+      bertoLearning: adapted.adaptation,
       market,
-      execution: { simulatedFill: false, status: "NOT_SIMULATED" },
-      profitability: { calculated: false, reason: "No trade or profitability simulation was performed." },
+      execution: { simulatedFill: false, status: "SHADOW_PROPOSAL_ONLY" },
+      profitability: { calculated: false, reason: "No virtual fill or profitability simulation was performed." },
     },
   };
 }

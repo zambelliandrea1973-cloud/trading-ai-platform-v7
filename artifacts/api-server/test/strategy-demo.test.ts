@@ -10,6 +10,8 @@ import {
   evaluateVerifiedFiveBrainsDemo,
 } from "../src/lib/strategyDemo";
 import { createStrategyDemoRouter } from "../src/routes/strategy-demo";
+import { adaptFiveBrainsProposal, type BertoLearningContext } from "../src/lib/berto-learning";
+import { evaluateMasterDecision } from "../src/lib/masterDecisionEngine";
 
 const sessionCandles: NormalizedM1Candle[] = [
   {
@@ -84,6 +86,58 @@ test("Berto waits by default for missing previous QQQ candle and native M1 sessi
   assert.match(missingOpen.reason, /09:30 session-open candle/i);
 });
 
+test("Five Brains adjusts only its same-symbol side using prior closed BERTO outcomes", () => {
+  const baseline = evaluateMasterDecision({
+    horizon: "intraday",
+    technical: { score: 76, confidence: 80 },
+    macroNews: { score: 74, confidence: 75 },
+    safety: { brokerConnected: true, dataHealth: "OK" },
+  });
+  const context: BertoLearningContext = {
+    symbol: "US500",
+    asOf: "2026-10-28T14:00:00.000Z",
+    windowDays: 90,
+    eligibleTrades: 10,
+    excludedUnverifiedTrades: 2,
+    sources: {
+      BERTO_1_DEMO: { closedTrades: 4, strategies: ["BERTO_GOLDEN_SETUP"] },
+      BERTO_2_8_PAPER: { closedTrades: 6, strategies: ["BERTO_VARIANT_2", "BERTO_FADE_QQQ"] },
+    },
+    bySide: {
+      BUY: {
+        closedTrades: 10, wins: 2, winRatePct: 20, strategyCount: 3,
+        sourceCounts: { BERTO_1_DEMO: 4, BERTO_2_8_PAPER: 6 }, readyForAdaptation: true,
+      },
+      SELL: {
+        closedTrades: 0, wins: 0, winRatePct: null, strategyCount: 0,
+        sourceCounts: { BERTO_1_DEMO: 0, BERTO_2_8_PAPER: 0 }, readyForAdaptation: false,
+      },
+    },
+    lastClosedAt: "2026-10-27T15:00:00.000Z",
+  };
+
+  const result = adaptFiveBrainsProposal(baseline, context);
+  assert.equal(result.adaptation["applied"], true);
+  assert.equal(result.adaptation["source"], "BERTO_1_DEMO_AND_BERTO_2_8_PAPER");
+  assert.equal(result.proposal.decision, "BUY");
+  assert.ok(result.proposal.finalScore! < baseline.finalScore!);
+  assert.ok(result.proposal.sizeMultiplier <= baseline.sizeMultiplier);
+  assert.deepEqual(result.adaptation["sourceCounts"], {
+    BERTO_1_DEMO: 4,
+    BERTO_2_8_PAPER: 6,
+  });
+
+  const insufficient = adaptFiveBrainsProposal(baseline, {
+    ...context,
+    bySide: {
+      ...context.bySide,
+      BUY: { ...context.bySide.BUY, closedTrades: 4, readyForAdaptation: false },
+    },
+  });
+  assert.equal(insufficient.adaptation["applied"], false);
+  assert.equal(insufficient.proposal.finalScore, baseline.finalScore);
+});
+
 test("Berto evaluates only complete supplied inputs and makes no simulated fill", () => {
   const result = evaluateBertoDemo(bertoInput, sessionCandles);
   assert.equal(result.state, "EVALUATED");
@@ -151,7 +205,7 @@ test("Five Brains waits for explicit validated brain and market inputs", () => {
   if (!complete.result || !("execution" in complete.result)) assert.fail("Expected execution disclosure.");
   assert.deepEqual(complete.result.execution, {
     simulatedFill: false,
-    status: "NOT_SIMULATED",
+    status: "SHADOW_PROPOSAL_ONLY",
   });
 });
 
