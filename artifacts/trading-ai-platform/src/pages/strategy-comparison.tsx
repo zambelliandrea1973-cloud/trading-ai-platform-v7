@@ -682,6 +682,34 @@ export function StrategyComparisonPage() {
   const access = snapshot?.access;
   const ai = access?.FIVE_BRAINS_STRATEGY ? snapshot?.strategies.FIVE_BRAINS_STRATEGY : undefined;
   const berto = access?.BERTO_GOLDEN_SETUP ? snapshot?.strategies.BERTO_GOLDEN_SETUP : undefined;
+  const demoCycle = isRecord(demoStatus?.cycle) ? demoStatus.cycle : undefined;
+  const latestDemoCycle = isRecord(demoCycle?.latestCycle) ? demoCycle.latestCycle : undefined;
+  const cycleStrategies = Array.isArray(latestDemoCycle?.strategies)
+    ? latestDemoCycle.strategies.filter(isRecord)
+    : [];
+  const fiveBrainsCycleResult = cycleStrategies.find((item) => item.strategyId === "FIVE_BRAINS_STRATEGY");
+  const fiveBrainsResult = isRecord(fiveBrainsCycleResult?.result) ? fiveBrainsCycleResult.result : undefined;
+  const fiveBrainsProposal = isRecord(fiveBrainsResult?.proposal) ? fiveBrainsResult.proposal : undefined;
+  const fiveBrainsLearning = isRecord(fiveBrainsResult?.bertoLearning) ? fiveBrainsResult.bertoLearning : undefined;
+  const fiveBrainsSources = isRecord(fiveBrainsLearning?.sourceSummary) ? fiveBrainsLearning.sourceSummary : undefined;
+  const fiveBrainsNativeSource = isRecord(fiveBrainsSources?.BERTO_1_DEMO) ? fiveBrainsSources.BERTO_1_DEMO : undefined;
+  const fiveBrainsPaperSource = isRecord(fiveBrainsSources?.BERTO_2_8_PAPER) ? fiveBrainsSources.BERTO_2_8_PAPER : undefined;
+  const fiveBrainsForGrid = {
+    state: typeof fiveBrainsCycleResult?.state === "string" ? fiveBrainsCycleResult.state : "WAIT_DATA",
+    reason: typeof fiveBrainsCycleResult?.reason === "string" ? fiveBrainsCycleResult.reason : undefined,
+    cycleAt: typeof latestDemoCycle?.cycleAt === "string" ? latestDemoCycle.cycleAt : undefined,
+    symbol: typeof latestDemoCycle?.symbol === "string" ? latestDemoCycle.symbol : undefined,
+    decision: typeof fiveBrainsProposal?.decision === "string" ? fiveBrainsProposal.decision : undefined,
+    score: typeof fiveBrainsProposal?.finalScore === "number" ? fiveBrainsProposal.finalScore : null,
+    baselineDecision: typeof fiveBrainsLearning?.baselineDecision === "string" ? fiveBrainsLearning.baselineDecision : undefined,
+    baselineScore: typeof fiveBrainsLearning?.baselineScore === "number" ? fiveBrainsLearning.baselineScore : null,
+    learningApplied: fiveBrainsLearning?.applied === true,
+    sampleSize: typeof fiveBrainsLearning?.sampleSize === "number" ? fiveBrainsLearning.sampleSize : null,
+    minimumSampleSize: typeof fiveBrainsLearning?.minimumSampleSize === "number" ? fiveBrainsLearning.minimumSampleSize : null,
+    winRatePct: typeof fiveBrainsLearning?.winRatePct === "number" ? fiveBrainsLearning.winRatePct : null,
+    berto1Closed: typeof fiveBrainsNativeSource?.closedTrades === "number" ? fiveBrainsNativeSource.closedTrades : null,
+    berto2to8Closed: typeof fiveBrainsPaperSource?.closedTrades === "number" ? fiveBrainsPaperSource.closedTrades : null,
+  };
   const aiHasEvidence = Boolean(ai && ai.closedTrades > 0);
   const bertoHasEvidence = Boolean(berto && berto.closedTrades > 0);
   const rules = access?.BERTO_GOLDEN_SETUP ? snapshot?.bertoRules : undefined;
@@ -758,7 +786,7 @@ export function StrategyComparisonPage() {
       )}
       {demoStatusError && <div className="my-4"><Notice tone="negative"><span>{demoStatusError}</span></Notice></div>}
       {entitlementsError && <div className="my-4"><Notice tone="negative"><span>{entitlementsError}</span></Notice></div>}
-      <BertoSimulationsPanel />
+      <BertoSimulationsPanel fiveBrains={fiveBrainsForGrid} />
       <details className="my-5 rounded-lg border border-border bg-card/60 px-4 py-3" data-testid="disclosure-lab-explanations">
         <summary className="cursor-pointer text-sm font-semibold text-foreground">{t("lab.more")}</summary>
         <div className="mt-3">

@@ -16,6 +16,22 @@ const MARKET_LABEL_KEYS: Record<BertoMarketSession["marketId"], string> = {
 type Props = {
   s: BertoSimulationComparison;
   sims: BertoSimulationPortfolio[];
+  fiveBrains: {
+    state: string;
+    reason?: string;
+    cycleAt?: string;
+    symbol?: string;
+    decision?: string;
+    score: number | null;
+    baselineDecision?: string;
+    baselineScore: number | null;
+    learningApplied: boolean;
+    sampleSize: number | null;
+    minimumSampleSize: number | null;
+    winRatePct: number | null;
+    berto1Closed: number | null;
+    berto2to8Closed: number | null;
+  };
   tx: Tx;
   f: Fmt;
   selected?: string;
@@ -33,7 +49,7 @@ function Cell({ k, v, cls = "text-foreground", testId }: { k: string; v: string;
   return <div className="min-w-0"><dt className="break-words text-[9px] uppercase tracking-wider text-muted-foreground">{k}</dt><dd className={`mono break-words text-[11px] sm:text-xs ${cls}`} data-testid={testId}>{v}</dd></div>;
 }
 
-export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, onSelect, onStart, onPause, startable }: Props) {
+export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pending, now, onSelect, onStart, onPause, startable }: Props) {
   const nm = s.nativeMetrics;
   const nativeStale = s.native.enabled && (!s.native.lastCycleAt ||
     now - new Date(s.native.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS);
@@ -87,6 +103,35 @@ export function BertoComparisonGrid({ s, sims, tx, f, selected, pending, now, on
         <p className={`mt-2 text-[10px] ${nativeStale ? "text-primary" : "text-muted-foreground"}`}>{tx("cmp.lastCycle")}: {f.date(s.native.lastCycleAt)}{s.native.lastCycleAt && nativeStale ? ` · ${tx("cmp.stale")}` : ""}</p>
         {s.native.error && <p className="mt-1 text-[10px] text-destructive">{tx("bvp2.failure")}</p>}
         <div className="mt-auto pt-2"><Link href="/axi-demo" className="flex min-h-8 items-center justify-center rounded-md border border-accent/40 px-2 text-[11px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link></div>
+      </li>
+      <li className="flex min-w-0 flex-col rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5 sm:p-3" data-testid="card-compare-five-brains">
+        <div className="flex items-start justify-between gap-1">
+          <div className="min-w-0"><p className="mono text-sm font-bold text-foreground">{tx("bsp.fiveBrainsTitle")}</p><p className="truncate text-[10px] text-muted-foreground">{tx("bsp.fiveBrainsCompare")}{fiveBrains.symbol ? ` · ${fiveBrains.symbol}` : ""}</p></div>
+          <Badge tone="amber">{tx("bsp.fiveBrainsShadow")}</Badge>
+        </div>
+        <p className="mt-1.5 truncate text-[11px] font-semibold text-primary" data-testid="status-compare-five-brains">
+          {fiveBrains.state === "EVALUATED" ? tx("bsp.fiveBrainsEvaluated") : fiveBrains.state.replace(/_/g, " ")}
+        </p>
+        <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
+          <Cell k={tx("bsp.fiveBrainsDecision")} v={fiveBrains.decision ?? "—"} testId="text-five-brains-decision" />
+          <Cell k={tx("bsp.fiveBrainsScore")} v={fiveBrains.score == null ? "—" : `${fiveBrains.score}`} testId="text-five-brains-score" />
+          <Cell k={tx("bsp.fiveBrainsLearning")} v={fiveBrains.learningApplied ? tx("bsp.fiveBrainsLearningApplied") : tx("bsp.fiveBrainsLearningWaiting")} />
+          <Cell k={tx("bsp.fiveBrainsSample")} v={fiveBrains.sampleSize == null || fiveBrains.minimumSampleSize == null
+            ? "—" : `${fiveBrains.sampleSize} / ${fiveBrains.minimumSampleSize}`} />
+          <Cell k={tx("bsp.fiveBrainsWinRate")} v={fiveBrains.winRatePct == null ? "—" : `${fiveBrains.winRatePct}%`} />
+          <Cell k={tx("bsp.fiveBrainsBerto1Closed")} v={fiveBrains.berto1Closed == null ? "—" : String(fiveBrains.berto1Closed)} />
+          <Cell k={tx("bsp.fiveBrainsBertoPaperClosed")} v={fiveBrains.berto2to8Closed == null ? "—" : String(fiveBrains.berto2to8Closed)} />
+          <Cell k={tx("bsp.fiveBrainsPnl")} v={tx("bsp.fiveBrainsNotSimulated")} cls="text-muted-foreground" />
+        </dl>
+        {fiveBrains.baselineDecision && fiveBrains.decision && (
+          <p className="mt-2 text-[10px] text-muted-foreground">
+            {tx("bsp.fiveBrainsBaseline")} {fiveBrains.baselineDecision}{fiveBrains.baselineScore == null ? "" : ` · ${fiveBrains.baselineScore}`} → {fiveBrains.decision}{fiveBrains.score == null ? "" : ` · ${fiveBrains.score}`}
+          </p>
+        )}
+        {fiveBrains.reason && <p className="mt-1 line-clamp-2 text-[10px] text-muted-foreground" title={fiveBrains.reason}>{fiveBrains.reason}</p>}
+        <p className="mt-auto pt-2 text-[10px] text-muted-foreground">
+          {fiveBrains.cycleAt ? `${tx("bsp.fiveBrainsLatestCycle")}: ${f.date(fiveBrains.cycleAt)}` : tx("bsp.fiveBrainsNoCycle")}
+        </p>
       </li>
       {sims.map((x) => {
         const notStarted = !x.startedAt && x.phase === "NOT_STARTED";

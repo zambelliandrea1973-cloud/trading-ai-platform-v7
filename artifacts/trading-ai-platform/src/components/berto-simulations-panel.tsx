@@ -12,6 +12,23 @@ import { SimulationRefreshStatus } from "@/components/simulation-refresh-status"
 import { SimulationDetail, hasHistory, needsSymbol, type ConfigInput, type Fmt, type Tx } from "@/components/berto-simulation-detail";
 import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
 
+type FiveBrainsGridData = {
+  state: string;
+  reason?: string;
+  cycleAt?: string;
+  symbol?: string;
+  decision?: string;
+  score: number | null;
+  baselineDecision?: string;
+  baselineScore: number | null;
+  learningApplied: boolean;
+  sampleSize: number | null;
+  minimumSampleSize: number | null;
+  winRatePct: number | null;
+  berto1Closed: number | null;
+  berto2to8Closed: number | null;
+};
+
 function errText(e: unknown) {
   const err = e as { status?: number; message?: string; data?: unknown } | null;
   const data = err?.data as { error?: string; message?: string } | string | null | undefined;
@@ -19,7 +36,7 @@ function errText(e: unknown) {
   return [err?.status ? `HTTP ${err.status}` : null, detail ?? err?.message ?? String(e)].filter(Boolean).join(" · ");
 }
 
-export function BertoSimulationsPanel() {
+export function BertoSimulationsPanel({ fiveBrains }: { fiveBrains: FiveBrainsGridData }) {
   const { user } = useUser();
   const { locale, t } = useI18n();
   const raw = t as unknown as (k: string) => string | undefined;
@@ -183,7 +200,7 @@ export function BertoSimulationsPanel() {
             {capMismatch && <Notice><span>{tx("bsp.capitalMismatch")}</span></Notice>}
             {confirmBox}
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
-            <BertoComparisonGrid s={s} sims={sims} tx={tx} f={f} selected={p?.strategyId} pending={ctl.isPending} now={Date.now()} startable={startable}
+            <BertoComparisonGrid s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={p?.strategyId} pending={ctl.isPending} now={Date.now()} startable={startable}
               onSelect={(id) => { setSel(id); document.getElementById("bsp-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
               onStart={(id) => setConfirm(id)} onPause={(id) => send(id, { action: "pause" })} />
             <p className="text-[10px] text-muted-foreground">{tx("cmp.footnote")}</p>
