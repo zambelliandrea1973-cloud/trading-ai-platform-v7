@@ -27,6 +27,12 @@ Five Brains may learn from closed outcomes from both BERTO 1 Axi DEMO and BERTO 
 
 **How to apply:** Include only verified closed trades from the same exact symbol and direction, whose close timestamp is no later than the Five Brains decision. Keep DEMO and PAPER counts separate, do not mix open P&L, and never modify BERTO rules.
 
+The user selected the opposite verified Five Brains signal as the exit condition for a simulated position.
+
+**Why:** This is the user's chosen exit rule for comparing Five Brains with BERTO.
+
+**How to apply:** Close a virtual BUY only on a later verified SELL proposal, and vice versa. Do not open or close from stale, incomplete, or unverified proposals; do not treat the opposite signal as a real broker order.
+
 Use public free sources now. Prepare authorized professional/paid sources as a subsequent step; do not activate subscriptions or licensed ingestion without approval and appropriate usage rights.
 
 **Why:** The user selected “Solo fonti pubbliche gratuite”, then said “i siti autorevoli a pagamento sarà lo step sucessivo da integrare che va comunque predisposto”. On October 14, 2026, after reviewing ANSA professional and Reuters/LSEG options, the user selected “Mantieni solo le fonti gratuite”.
