@@ -97,6 +97,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           <Cell k={tx("cmp.realizedPct")} v={f.num(nm.netReturnPct, "%")} cls={tone(nm.netReturnPct)} />
           <Cell k={tx("cmp.openPnl")} v={tx("cmp.unavailable")} cls="text-muted-foreground" />
           <Cell k={tx("cmp.equity")} v={tx("cmp.unavailable")} cls="text-muted-foreground" />
+          <Cell k={tx("bsp.capital")} v={f.money(nm.initialCapital, s.native.currency)} />
           <Cell k={tx("cmp.realizedCap")} v={f.money(nm.finalCapital, s.native.currency)} />
           <Cell k={tx("cmp.trades")} v={String(nm.closedTrades)} />
         </dl>
