@@ -832,7 +832,7 @@ export function StrategyComparisonPage() {
       <DemoCyclePanel status={demoStatus} loading={demoStatusLoading} />
         </div>
       </details>
-      {snapshot && access && (!access.FIVE_BRAINS_STRATEGY || !access.BERTO_GOLDEN_SETUP) && <div className="mt-3"><Notice tone="amber"><span>Permessi DEMO parziali: sono mostrate solo le strategie autorizzate. I dettagli delle altre strategie sono omessi.</span></Notice></div>}
+      {snapshot && access && (!access.FIVE_BRAINS_STRATEGY || !access.BERTO_GOLDEN_SETUP) && <div className="mt-3"><Notice tone="amber"><span>{t("botData.legacyEvaluatorPermission")}</span></Notice></div>}
       {snapshot?.access.BERTO_GOLDEN_SETUP && snapshot.measurementAudit && (
         <details className="my-4 rounded-md border border-border bg-card/60 px-4 py-3" data-testid="disclosure-berto-measurement-audit">
           <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs font-semibold text-foreground">
@@ -937,7 +937,7 @@ export function StrategyComparisonPage() {
           {snapshot?.minimumClosedTradesForReview} trade chiusi per strategia e
           di una verifica fuori campione.
         </p>
-      </section> : snapshot && access && (!access.FIVE_BRAINS_STRATEGY || !access.BERTO_GOLDEN_SETUP) ? <div className="mb-5"><Notice tone="teal"><span>Confronto affiancato non disponibile con permessi parziali; le metriche delle strategie non accessibili non vengono mostrate.</span></Notice></div> : snapshot ? <div className="mb-5"><Notice tone="teal"><span>Confronto non ancora supportato da evidenza sufficiente. Le metriche compaiono solo per strategie autorizzate con almeno un trade chiuso; i dati mancanti non vengono sostituiti con zeri.</span></Notice></div> : <div className="mb-5"><Notice tone={loading ? "teal" : "negative"}><span>{loading ? "Caricamento metriche reali del confronto…" : "Metriche non disponibili: non vengono mostrati valori di esempio o inventati."}</span></Notice></div>}
+      </section> : snapshot && access && (!access.FIVE_BRAINS_STRATEGY || !access.BERTO_GOLDEN_SETUP) ? <div className="mb-5"><Notice tone="teal"><span>{t("botData.legacyEvaluatorPermission")}</span></Notice></div> : snapshot ? <div className="mb-5"><Notice tone="teal"><span>Confronto non ancora supportato da evidenza sufficiente. Le metriche compaiono solo per strategie autorizzate con almeno un trade chiuso; i dati mancanti non vengono sostituiti con zeri.</span></Notice></div> : <div className="mb-5"><Notice tone={loading ? "teal" : "negative"}><span>{loading ? "Caricamento metriche reali del confronto…" : "Metriche non disponibili: non vengono mostrati valori di esempio o inventati."}</span></Notice></div>}
 
       {snapshot && (canShowBertoRules || canShowFiveBrainsRules) && <section
         className="mb-5 panel p-5 md:p-6"

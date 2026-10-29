@@ -15,6 +15,12 @@ The user stated: “l'infrastruttura per il collegamento dei bot e cinque cervel
 
 **How to apply:** Riutilizzare lo stesso conto, PC e bridge in sola lettura. Condividere dati di mercato, non segnali, decisioni o trade di BERTO 1. Ogni strategia mantiene le proprie regole; uno strumento o timeframe non disponibile non può essere sostituito con US500 o dati sintetici.
 
+«I permessi le istruzioni e i collegamenti che utilizza ad esempio berto 7 per fare le sue simulazioni deve poterle avere anche 5 cervelli». Le differenze sono le regole d'ingaggio proprie di Five Brains e la possibilità di imparare dalle regole e dalle performance degli altri BERTO.
+
+**Why:** L'utente ha corretto la richiesta di configurare permessi e collegamenti separati per Five Brains; vuole lo stesso percorso delle simulazioni BERTO già in uso.
+
+**How to apply:** Il motore PAPER Five Brains deve condividere autorizzazione di simulazione, sorgente del conto/PC e ciclo continuo dei BERTO, non dipendere dai permessi del vecchio valutatore manuale o da un'associazione/pianificazione separata. Conservare regole e storico propri, senza copiare segnali BERTO o abilitare ordini Axi/LIVE.
+
 Give native operational bridge requests priority over internal simulation inventory/market-data reads on the shared PC.
 
 **Why:** Background simulation load can leave health and native-state requests queued until they expire, even when completed terminal checks are fast. A delayed PAPER refresh is preferable to delaying native safety checks.

@@ -200,6 +200,11 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           </p>
         )}
         {fiveBrains.reason && <p className="mt-1 line-clamp-2 text-[10px] text-muted-foreground" title={fiveBrains.reason}>{fiveBrains.reason}</p>}
+        <button type="button" disabled={pending} className="mt-3 rounded border border-border px-3 py-2 text-xs disabled:opacity-50"
+          data-testid="button-compare-five-brains-control"
+          onClick={() => s.fiveBrains?.enabled ? onPause("FIVE_BRAINS_PAPER") : onStart("FIVE_BRAINS_PAPER")}>
+          {s.fiveBrains?.enabled ? tx("bsp.pause") : tx("bsp.start")}
+        </button>
         <p className="mt-auto pt-2 text-[10px] text-muted-foreground">
           {fiveBrains.cycleAt ? `${tx("bsp.fiveBrainsLatestCycle")}: ${f.date(fiveBrains.cycleAt)}` : tx("bsp.fiveBrainsNoCycle")}
         </p>

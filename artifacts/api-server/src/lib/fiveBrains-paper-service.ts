@@ -10,6 +10,7 @@ import { resolveOwnerExecutionDevice } from "./broker/execution-device";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { Mt5OutboundService } from "./broker/outbound-store";
 import { createSharedBertoFeed } from "./berto-shared-feed";
+import { axiServerTimestampToUtc } from "./broker/axi-time";
 import {
   advanceFiveBrainsPaper,
   FIVE_BRAINS_INITIAL_CAPITAL_EUR,
@@ -62,7 +63,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const positive = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value > 0;
 
-function readBook(value: unknown): FiveBrainsPaperBook {
+export function readBook(value: unknown): FiveBrainsPaperBook {
   if (!isRecord(value)) throw new Error("Stato Five Brains PAPER non valido; nessun reset automatico del capitale.");
   const numbers = ["cash", "equity", "peakEquity", "maxDrawdownPct", "closedTrades", "wins", "grossProfit", "grossLoss"];
   if (numbers.some(key => typeof value[key] !== "number" || !Number.isFinite(value[key]))) {
@@ -94,7 +95,7 @@ function readBook(value: unknown): FiveBrainsPaperBook {
   };
 }
 
-function summary(row: PaperPortfolio, book: FiveBrainsPaperBook, reason = row.reason): FiveBrainsPaperSummary {
+export function summary(row: PaperPortfolio, book: FiveBrainsPaperBook, reason = row.reason): FiveBrainsPaperSummary {
   const position = book.position;
   const openPnl = position ? book.equity - book.cash : 0;
   const netProfit = book.cash - row.initialCapital;
@@ -159,7 +160,7 @@ function parseMarket(
     throw new Error(`WAIT_DATA: capitale PAPER in EUR, conto DEMO in ${accountCurrency}; manca un cambio verificato.`);
   }
   const observedMs = Date.parse(raw.observedAt);
-  const quoteAt = new Date(raw.quoteTime * 1000);
+  const quoteAt = new Date(axiServerTimestampToUtc(new Date(raw.quoteTime * 1000).toISOString()));
   if (!Number.isFinite(quoteAt.getTime()) || Math.abs(cycleNow.getTime() - observedMs) > 15_000 ||
     Math.abs(cycleNow.getTime() - quoteAt.getTime()) > 5_000 || quoteAt.getTime() > cycleNow.getTime() + 1_000) {
     throw new Error("WAIT_DATA: quotazione o stato MT5 non aggiornato; nessun fill PAPER creato.");
@@ -176,8 +177,8 @@ function parseMarket(
       minimumLot: raw.minimumLot,
       maximumLot: raw.maximumLot,
       lotStep: raw.lotStep,
-      m1: parseBars(bars.m1),
-      m5: parseBars(bars.m5),
+      m1: parseBars(bars.m1).map(bar => ({ ...bar, time: Date.parse(axiServerTimestampToUtc(new Date(bar.time * 1000).toISOString())) / 1000 })),
+      m5: parseBars(bars.m5).map(bar => ({ ...bar, time: Date.parse(axiServerTimestampToUtc(new Date(bar.time * 1000).toISOString())) / 1000 })),
     },
   };
 }
@@ -196,6 +197,9 @@ export async function runFiveBrainsPaperCycle(input: {
   cycleAt: string;
   accountCurrency?: string | null;
   signal: FiveBrainsPaperSignal;
+  readMarket?: () => Promise<unknown>;
+  runtime?: Record<string, unknown>;
+  lease?: string;
 }): Promise<FiveBrainsPaperSummary | null> {
   const cycleDate = new Date(input.cycleAt);
   if (!Number.isFinite(cycleDate.getTime())) throw new Error("Orario del ciclo Five Brains non valido.");
@@ -252,18 +256,19 @@ export async function runFiveBrainsPaperCycle(input: {
   let market: FiveBrainsPaperMarket;
   let brokerSymbol: string;
   try {
-    const raw = await sharedFeed.snapshot({
+    const raw = await (input.readMarket ? input.readMarket() : sharedFeed.snapshot({
       deviceId: device.deviceId,
       accountId: input.accountId,
       currency: accountCurrency,
       strategyId: "FIVE_BRAINS_PAPER",
       symbol: input.symbol,
       brokerSymbol: row.brokerSymbol,
-    });
+    }));
     const parsed = parseMarket(raw, input.accountId, accountCurrency, new Date());
     market = parsed.market;
     brokerSymbol = parsed.brokerSymbol;
   } catch (error) {
+    if (input.lease) throw error;
     const reason = error instanceof Error ? error.message : "WAIT_DATA: feed MT5 Five Brains non disponibile.";
     await db.update(bertoSimulationsTable).set({ phase: "WAIT_DATA", reason })
       .where(eq(bertoSimulationsTable.id, row.id));
@@ -277,15 +282,19 @@ export async function runFiveBrainsPaperCycle(input: {
     )).for("update");
     if (!current) throw new Error("Portafoglio Five Brains PAPER non disponibile.");
     const book = readBook(current.state);
+    if (input.lease && (current.leaseOwner !== input.lease || !current.leaseUntil ||
+      current.leaseUntil.getTime() <= Date.now())) throw new Error("Lease PAPER Five Brains scaduta.");
     if (current.lastCycleAt && current.lastCycleAt.getTime() >= cycleDate.getTime()) {
       return summary(current, book);
     }
-    const advanced = advanceFiveBrainsPaper({ book, market, signal: input.signal, cycleAt: input.cycleAt });
+    // Pause prevents new entries, while verified exits and protective stops still run.
+    const signal = current.enabled || book.position ? input.signal : { ...input.signal, ready: false };
+    const advanced = advanceFiveBrainsPaper({ book, market, signal, cycleAt: input.cycleAt });
     const [updated] = await tx.update(bertoSimulationsTable).set({
-      state: advanced.book,
+      state: { ...advanced.book, runtime: input.runtime ?? (isRecord(current.state) ? current.state.runtime : undefined) },
       brokerSymbol,
-      phase: advanced.phase,
-      reason: advanced.reason,
+      phase: current.enabled ? advanced.phase : advanced.book.position ? "PAUSING" : "PAUSED",
+      reason: current.enabled ? advanced.reason : "Simulazione in pausa; nessun nuovo ingresso. Storico conservato.",
       lastCycleAt: cycleDate,
       leaseOwner: null,
       leaseUntil: null,

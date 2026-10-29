@@ -1,0 +1,89 @@
+import { createHash } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { db, bertoSimulationsTable as portfolios } from "@workspace/db";
+import { createDeviceAdapter } from "./broker/execution-device";
+import { collectFiveBrainsFeeds } from "./fiveBrainsFeeds";
+import { evaluateFiveBrainsDemo } from "./strategyDemo";
+import { loadBertoLearningContext } from "./berto-learning";
+import { FIVE_BRAINS_PAPER_ID, initialFiveBrainsPaperBook, type FiveBrainsPaperSignal } from "./fiveBrains-paper-engine";
+import { readBook, summary, runFiveBrainsPaperCycle } from "./fiveBrains-paper-service";
+
+type Portfolio = typeof portfolios.$inferSelect;
+const identity = (user: string) => createHash("sha256").update(JSON.stringify([user, FIVE_BRAINS_PAPER_ID])).digest("hex");
+const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Same owner/account/device as the BERTO PAPER source. Never grants LIVE or copies BERTO signals. */
+export async function configureSharedFiveBrains(input: {
+  userId: string; deviceId: string; accountId: string; currency: string; enabled: boolean; onlyIfMissing?: boolean;
+}) {
+  if (input.currency !== "EUR") throw new Error("Five Brains richiede il capitale EUR approvato; manca un cambio verificato.");
+  await db.transaction(async tx => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${input.userId}), 1191977125)`);
+    const [old] = await tx.select().from(portfolios).where(and(eq(portfolios.userId, input.userId),
+      eq(portfolios.strategyId, FIVE_BRAINS_PAPER_ID))).for("update");
+    // Auto-enrolment must never restart a portfolio explicitly paused by its owner.
+    if (old && input.onlyIfMissing) return;
+    if (old && (old.accountId !== input.accountId || old.deviceId !== input.deviceId || old.currency !== "EUR" ||
+      old.initialCapital !== 5000)) throw new Error("Sorgente o capitale Five Brains cambiati; nessuna migrazione o reintegro automatico.");
+    const values = { enabled: input.enabled, phase: input.enabled ? "WAIT_DATA" : "PAUSED",
+      reason: input.enabled ? "Motore PAPER condiviso con BERTO; attendo fonti Five Brains verificate." : "Simulazione in pausa; storico conservato." };
+    if (old) await tx.update(portfolios).set(values).where(eq(portfolios.id, old.id));
+    else await tx.insert(portfolios).values({ id: identity(input.userId), userId: input.userId,
+      strategyId: FIVE_BRAINS_PAPER_ID, deviceId: input.deviceId, accountId: input.accountId,
+      currency: "EUR", initialCapital: 5000, state: initialFiveBrainsPaperBook(), ...values });
+  });
+}
+
+export async function getSharedFiveBrains(userId: string) {
+  const [row] = await db.select().from(portfolios).where(and(eq(portfolios.userId, userId),
+    eq(portfolios.strategyId, FIVE_BRAINS_PAPER_ID)));
+  if (!row) return null;
+  const runtime = record(row.state) && record(row.state.runtime) ? row.state.runtime : {};
+  return { ...summary(row, readBook(row.state)), runtime };
+}
+
+export function sharedFiveBrainsSignal(runtime: Record<string, unknown>, enabled: boolean, now: number, hasOpen = false): FiveBrainsPaperSignal {
+  const evaluatedAt = typeof runtime.evaluatedAt === "string" ? Date.parse(runtime.evaluatedAt) : NaN;
+  const proposal = record(runtime.proposal) ? runtime.proposal : {};
+  const age = now - evaluatedAt;
+  return {
+    ready: (enabled || hasOpen) && runtime.ready === true && age >= 0 && age <= 5000,
+    decision: proposal.decision === "BUY" || proposal.decision === "SELL" ||
+      proposal.decision === "WAIT" || proposal.decision === "NO_TRADE" ? proposal.decision : undefined,
+    hardVeto: proposal.hardVeto === true,
+    sizeMultiplier: typeof proposal.sizeMultiplier === "number" ? proposal.sizeMultiplier : 0,
+  };
+}
+
+/** Called by the same leased, continuous PAPER worker as BERTO 2–8. */
+export async function runSharedFiveBrains(row: Portfolio, lease: string, readMarket: () => Promise<unknown>) {
+  let runtime = record(row.state) && record(row.state.runtime) ? row.state.runtime : {};
+  const checked = typeof runtime.attemptedAt === "string" ? Date.parse(runtime.attemptedAt) : NaN;
+  if (!Number.isFinite(checked) || Date.now() - checked >= 60_000) {
+    const attemptedAt = new Date().toISOString();
+    try {
+      const adapter = createDeviceAdapter(row.deviceId);
+      const feeds = await collectFiveBrainsFeeds({ accountId: row.accountId, symbol: "US500",
+        comparisonSymbol: "NAS100", horizon: "intraday" }, adapter, Date.now());
+      const learning = await loadBertoLearningContext(row.userId, "US500", new Date().toISOString());
+      const evaluated = feeds.ready && feeds.market ? evaluateFiveBrainsDemo({ ...feeds.input,
+        market: { symbol: feeds.market.symbol, observedAt: feeds.market.observedAt,
+          price: (feeds.market.bid + feeds.market.ask) / 2, provenance: "VERIFIED_BROKER_QUOTE" } }, learning) : null;
+      const result = evaluated && record(evaluated.result) ? evaluated.result : {};
+      runtime = { attemptedAt, evaluatedAt: new Date().toISOString(),
+        ready: feeds.ready && evaluated?.state === "EVALUATED", evidence: feeds.evidence,
+        proposal: result.proposal, bertoLearning: result.bertoLearning,
+        reason: evaluated?.reason ?? Object.entries(feeds.evidence).filter(([, v]) => v.health !== "OK")
+          .map(([name, v]) => `${name}: ${v.detail ?? v.health}`).join(" | ") };
+    } catch (error) {
+      runtime = { attemptedAt, evaluatedAt: new Date().toISOString(), ready: false,
+        reason: error instanceof Error ? error.message : "Fonti Five Brains non disponibili." };
+    }
+    // Persist diagnostics even when the subsequent market read fails. Never overwrite the book here.
+    await db.update(portfolios).set({ state: sql`jsonb_set(${portfolios.state}, '{runtime}', ${JSON.stringify(runtime)}::jsonb, true)` })
+      .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease), sql`${portfolios.leaseUntil} > now()`));
+  }
+  await runFiveBrainsPaperCycle({ userId: row.userId, accountId: row.accountId, symbol: "US500",
+    accountCurrency: row.currency, cycleAt: new Date().toISOString(), lease, runtime, readMarket,
+    signal: sharedFiveBrainsSignal(runtime, row.enabled, Date.now(), !!readBook(row.state).position) });
+}

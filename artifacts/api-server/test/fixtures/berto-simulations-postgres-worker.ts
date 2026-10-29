@@ -8,15 +8,14 @@ import { GetBertoSimulationsResponse } from "@workspace/api-zod";
 import { Mt5OutboundService } from "../../src/lib/broker/outbound-store";
 import { controlSimulation, getSimulations, runSimulation, validatePaperSnapshot } from "../../src/lib/berto-simulation-service";
 import { initialPaperBook, PAPER_IDS, type PaperBook, type PaperPosition } from "../../src/lib/berto-paper-engine";
+import { axiOffsetMs } from "../../src/lib/broker/axi-time";
 const database = new URL(process.env.DATABASE_URL!);
 assert.equal(database.hostname, "127.0.0.1"); assert.equal(database.pathname, "/berto_variant_test");
 const user = `paper-fixture-${randomUUID()}`, device = randomUUID(), account = "900001";
 let remoteReads = 0, environment = "DEMO", legacy = false;
 const scope = (method: string) => and(eq(runs.userId, user), eq(runs.strategyId, method));
 function brokerEpoch(now: Date) {
-  const parts = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Helsinki", year: "numeric",
-    month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(now);
-  return Date.parse(parts.replace(" ", "T") + "Z") / 1000;
+  return Math.floor((now.getTime() + axiOffsetMs(now.getTime())) / 1000);
 }
 const snapshot = () => {
   const now = new Date(), stamp = brokerEpoch(now), minute = Math.floor(stamp / 60) * 60;

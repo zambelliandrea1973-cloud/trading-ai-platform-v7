@@ -60,7 +60,7 @@ function errText(e: unknown) {
   return [err?.status ? `HTTP ${err.status}` : null, detail ?? err?.message ?? String(e)].filter(Boolean).join(" · ");
 }
 
-export function BertoSimulationsPanel({ fiveBrains }: { fiveBrains: FiveBrainsGridData }) {
+export function BertoSimulationsPanel({ fiveBrains: legacyFiveBrains }: { fiveBrains: FiveBrainsGridData }) {
   const { user } = useUser();
   const { locale, t } = useI18n();
   const raw = t as unknown as (k: string) => string | undefined;
@@ -80,6 +80,25 @@ export function BertoSimulationsPanel({ fiveBrains }: { fiveBrains: FiveBrainsGr
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
 
   const s = q.data;
+  const paper = s?.fiveBrains;
+  const runtime = paper?.runtime;
+  const proposal = runtime?.proposal as Record<string, unknown> | undefined;
+  const learning = runtime?.bertoLearning as Record<string, unknown> | undefined;
+  const sourceSummary = learning?.sourceSummary as Record<string, { closedTrades?: number }> | undefined;
+  const numeric = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null;
+  const text = (v: unknown) => typeof v === "string" ? v : undefined;
+  const fiveBrains: FiveBrainsGridData = {
+    // Shared PAPER reporting must not fall back to the independently authorized legacy evaluator.
+    state: paper?.phase ?? "NOT_STARTED", reason: text(runtime?.reason) ?? paper?.reason ?? undefined,
+    cycleAt: paper?.lastCycleAt ?? undefined, symbol: "US500",
+    decision: text(proposal?.decision), score: numeric(proposal?.finalScore),
+    baselineDecision: text(learning?.baselineDecision), baselineScore: numeric(learning?.baselineScore),
+    learningApplied: learning?.applied === true, sampleSize: numeric(learning?.sampleSize),
+    minimumSampleSize: numeric(learning?.minimumSampleSize), winRatePct: numeric(learning?.winRatePct),
+    berto1Closed: numeric(sourceSummary?.BERTO_1_DEMO?.closedTrades),
+    berto2to8Closed: numeric(sourceSummary?.BERTO_2_8_PAPER?.closedTrades),
+    paper: paper ? { ...paper, reason: paper.reason ?? undefined } : undefined,
+  };
   const sims = [...(s?.simulations ?? [])].sort((a, b) => a.number - b.number);
   const p = sims.find((x) => x.strategyId === sel) ?? sims[0];
   const name = (n: number) => tx(`bsp.name.${n}`, "");
@@ -227,7 +246,8 @@ export function BertoSimulationsPanel({ fiveBrains }: { fiveBrains: FiveBrainsGr
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
             <BertoComparisonGrid s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={p?.strategyId} pending={ctl.isPending} now={Date.now()} startable={startable}
               onSelect={(id) => { setSel(id); document.getElementById("bsp-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
-              onStart={(id) => setConfirm(id)} onPause={(id) => send(id, { action: "pause" })} />
+              onStart={(id) => id === "FIVE_BRAINS_PAPER" ? send(id, { action: "start" }) : setConfirm(id)}
+              onPause={(id) => send(id, { action: "pause" })} />
             <p className="text-[10px] text-muted-foreground">{tx("cmp.footnote")}</p>
           </div>
 

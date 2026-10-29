@@ -1222,6 +1222,33 @@ export const getBertoSimulationsResponseMarketSessionsItemNumberMax = 8;
 
 
 export const GetBertoSimulationsResponse = zod.object({
+  "fiveBrains": zod.object({
+  "enabled": zod.boolean(),
+  "phase": zod.string(),
+  "reason": zod.string().nullable(),
+  "initialCapital": zod.number(),
+  "currency": zod.string(),
+  "balance": zod.number(),
+  "equity": zod.number(),
+  "openPnl": zod.number(),
+  "netProfit": zod.number(),
+  "netReturnPct": zod.number(),
+  "maxDrawdownPct": zod.number(),
+  "closedTrades": zod.number(),
+  "winRatePct": zod.number().nullable(),
+  "riskAtStop": zod.number().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "runtime": zod.record(zod.string(), zod.unknown()),
+  "position": zod.object({
+  "side": zod.enum(['buy', 'sell']),
+  "entry": zod.number(),
+  "stop": zod.number(),
+  "volume": zod.number(),
+  "riskAmount": zod.number(),
+  "openedAt": zod.string(),
+  "openPnl": zod.number()
+}).nullable()
+}).nullish(),
   "executionMode": zod.enum(['INTERNAL_SIMULATION']),
   "liveEnabled": zod.literal(false),
   "native": zod.object({
@@ -1433,6 +1460,33 @@ export const controlBertoSimulationResponseMarketSessionsItemNumberMax = 8;
 
 
 export const ControlBertoSimulationResponse = zod.object({
+  "fiveBrains": zod.object({
+  "enabled": zod.boolean(),
+  "phase": zod.string(),
+  "reason": zod.string().nullable(),
+  "initialCapital": zod.number(),
+  "currency": zod.string(),
+  "balance": zod.number(),
+  "equity": zod.number(),
+  "openPnl": zod.number(),
+  "netProfit": zod.number(),
+  "netReturnPct": zod.number(),
+  "maxDrawdownPct": zod.number(),
+  "closedTrades": zod.number(),
+  "winRatePct": zod.number().nullable(),
+  "riskAtStop": zod.number().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "runtime": zod.record(zod.string(), zod.unknown()),
+  "position": zod.object({
+  "side": zod.enum(['buy', 'sell']),
+  "entry": zod.number(),
+  "stop": zod.number(),
+  "volume": zod.number(),
+  "riskAmount": zod.number(),
+  "openedAt": zod.string(),
+  "openPnl": zod.number()
+}).nullable()
+}).nullish(),
   "executionMode": zod.enum(['INTERNAL_SIMULATION']),
   "liveEnabled": zod.literal(false),
   "native": zod.object({

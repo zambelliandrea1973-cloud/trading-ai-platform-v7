@@ -540,6 +540,57 @@ export const BertoSimulationComparisonExecutionMode = {
   INTERNAL_SIMULATION: 'INTERNAL_SIMULATION',
 } as const;
 
+export type SharedFiveBrainsReportPositionSide = typeof SharedFiveBrainsReportPositionSide[keyof typeof SharedFiveBrainsReportPositionSide];
+
+
+export const SharedFiveBrainsReportPositionSide = {
+  buy: 'buy',
+  sell: 'sell',
+} as const;
+
+export type SharedFiveBrainsReportRuntime = { [key: string]: unknown };
+
+/**
+ * @nullable
+ */
+export type SharedFiveBrainsReportPosition = {
+  side: SharedFiveBrainsReportPositionSide;
+  entry: number;
+  stop: number;
+  volume: number;
+  riskAmount: number;
+  openedAt: string;
+  openPnl: number;
+} | null;
+
+/**
+ * @nullable
+ */
+export type SharedFiveBrainsReport = {
+  enabled: boolean;
+  phase: string;
+  /** @nullable */
+  reason: string | null;
+  initialCapital: number;
+  currency: string;
+  balance: number;
+  equity: number;
+  openPnl: number;
+  netProfit: number;
+  netReturnPct: number;
+  maxDrawdownPct: number;
+  closedTrades: number;
+  /** @nullable */
+  winRatePct: number | null;
+  /** @nullable */
+  riskAtStop: number | null;
+  /** @nullable */
+  lastCycleAt: string | null;
+  runtime: SharedFiveBrainsReportRuntime;
+  /** @nullable */
+  position: SharedFiveBrainsReportPosition;
+} | null;
+
 export type BertoNativeAccountMetricsStatus = typeof BertoNativeAccountMetricsStatus[keyof typeof BertoNativeAccountMetricsStatus];
 
 
@@ -604,6 +655,7 @@ export interface BertoMarketSession {
 }
 
 export interface BertoSimulationComparison {
+  fiveBrains?: SharedFiveBrainsReport | null;
   executionMode: BertoSimulationComparisonExecutionMode;
   liveEnabled: false;
   native: BertoDemoStatus;

@@ -20,6 +20,8 @@ import { getBertoMarketSessions } from "./berto-market-hours";
 import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
 import { assertSimulationFrames, createSharedBertoFeed } from "./berto-shared-feed";
+import { configureSharedFiveBrains, getSharedFiveBrains, runSharedFiveBrains } from "./fiveBrains-shared-simulation";
+import { FIVE_BRAINS_PAPER_ID } from "./fiveBrains-paper-engine";
 const transport = new Mt5OutboundService(mt5OutboundStore);
 const readNativeAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
 const sharedFeed = createSharedBertoFeed((deviceId, path, timeout) => transport.request(deviceId, path, timeout));
@@ -87,6 +89,7 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
       positions: book?.positions ?? [], trades: ownTrades.slice(0, 100) };
   });
   return { executionMode: "INTERNAL_SIMULATION", liveEnabled: false, native,
+    fiveBrains: await getSharedFiveBrains(userId),
     nativeMetrics: bertoVariantMetrics(native, state?.initialBalance), nativeAccount, simulations,
     marketSessions: getBertoMarketSessions(new Date()),
     sourceDevice: device?.displayName ?? null,
@@ -100,13 +103,15 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
 export type SimulationControl = { action: "start" | "pause" | "configure"; initialCapital?: number;
   brokerSymbol?: string; commissionPerLot?: number; slippagePoints?: number };
 export async function controlSimulation(userId: string, id: string, input: SimulationControl) {
-  if (id !== "ALL" && !paperId(id)) throw new Error("Strategia simulata sconosciuta.");
-  const ids = id === "ALL" ? [...PAPER_IDS] : [id as PaperId];
+  if (id !== "ALL" && id !== FIVE_BRAINS_PAPER_ID && !paperId(id)) throw new Error("Strategia simulata sconosciuta.");
+  // Preserve BERTO bulk configuration/capital semantics. ALL pause also stops
+  // new Five Brains entries; its independent capital is never rewritten.
+  const ids = id === "ALL" ? [...PAPER_IDS, ...(input.action === "pause" ? [FIVE_BRAINS_PAPER_ID] : [])] : [id];
   if (id === "ALL" && input.action === "configure") throw new Error("Configura un simbolo alla volta.");
   if (input.action === "pause") {
     for (const method of ids) await db.update(portfolios).set({ enabled: false,
-      phase: sql`CASE WHEN jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0 THEN 'PAUSING' ELSE 'PAUSED' END`,
-      reason: sql`CASE WHEN jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0
+      phase: sql`CASE WHEN jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0 OR ${portfolios.state}->'position'->>'side' IS NOT NULL THEN 'PAUSING' ELSE 'PAUSED' END`,
+      reason: sql`CASE WHEN jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0 OR ${portfolios.state}->'position'->>'side' IS NOT NULL
         THEN 'Nessun nuovo ingresso; gestione simulata delle posizioni già aperte.'
         ELSE 'Simulazione in pausa; storico conservato.' END`, leaseOwner: null, leaseUntil: null })
       .where(and(eq(portfolios.userId, userId), eq(portfolios.strategyId, method)));
@@ -114,6 +119,15 @@ export async function controlSimulation(userId: string, id: string, input: Simul
   }
   const { device, main } = await source(userId), nativeState = main?.state as { initialBalance?: number; currency?: string } | undefined;
   if (!main || !nativeState?.currency) throw new Error("Avvia prima la lettura DEMO di BERTO per verificare conto e valuta.");
+  if (ids.includes(FIVE_BRAINS_PAPER_ID)) {
+    if (input.action === "configure" || input.initialCapital !== undefined || input.brokerSymbol !== undefined ||
+      input.commissionPerLot !== undefined || input.slippagePoints !== undefined) {
+      throw new Error("Five Brains mantiene le proprie regole approvate: EUR 5.000, rischio massimo 2%, stop ATR(14) M5.");
+    }
+    await configureSharedFiveBrains({ userId, deviceId: device.deviceId, accountId: main.accountId,
+      currency: nativeState.currency, enabled: input.action === "start" });
+    if (id === FIVE_BRAINS_PAPER_ID) return;
+  }
   const capital = input.initialCapital ?? (nativeState.initialBalance && nativeState.initialBalance > 0 ? nativeState.initialBalance : 10000);
   let selected: string | undefined;
   if (input.brokerSymbol) {
@@ -124,6 +138,7 @@ export async function controlSimulation(userId: string, id: string, input: Simul
   await db.transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868499)`);
     for (const method of ids) {
+      if (!paperId(method)) continue;
       const [old] = await tx.select().from(portfolios).where(and(eq(portfolios.userId, userId), eq(portfolios.strategyId, method)));
       if (input.action === "configure" && old && (old.enabled || (old.state as PaperBook).positions.length)) {
         throw new Error("Sospendi la simulazione e attendi la chiusura delle sue posizioni prima di cambiare configurazione.");
@@ -226,18 +241,39 @@ export async function runSimulation(row: Portfolio, lease: string, readMarket?: 
 }
 export function startSimulationScheduler() {
   let busy = false;
+  let nextEnrollment = 0;
   const tick = async () => {
     if (busy) return; busy = true;
     try {
+      // Owner-authorized shared infrastructure: existing BERTO PAPER users get
+      // Five Brains on the same source. Never restart a paused existing book.
+      const active = Date.now() >= nextEnrollment
+        ? await db.select().from(portfolios).where(eq(portfolios.enabled, true)).limit(100) : [];
+      nextEnrollment = active.length ? Date.now() + 60_000 : nextEnrollment;
+      const owners = new Set<string>();
+      for (const row of active) {
+        if (!paperId(row.strategyId) || owners.has(row.userId)) continue;
+        owners.add(row.userId);
+        if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP")) continue;
+        try {
+          const { main, device } = await source(row.userId);
+          const currency = (main?.state as { currency?: string } | undefined)?.currency;
+          if (main && currency && main.accountId === row.accountId && device.deviceId === row.deviceId) {
+            await configureSharedFiveBrains({ userId: row.userId, accountId: main.accountId,
+              deviceId: device.deviceId, currency, enabled: true, onlyIfMissing: true });
+          }
+        } catch (error) { logger.warn({ err: error }, "Five Brains awaits the existing BERTO PAPER source"); }
+      }
       const candidates = await db.select().from(portfolios).where(or(eq(portfolios.enabled, true),
-        sql`jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0`)).limit(100);
+        sql`jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0`,
+        sql`${portfolios.state}->'position'->>'side' IS NOT NULL`)).limit(100);
       // One read per account/asset per cycle, not one read per strategy.
       // Different explicitly selected contracts must never be mixed.
       const groups = new Map<string, Portfolio[]>();
       for (const candidate of candidates) {
-        if (!paperId(candidate.strategyId)) continue;
+        if (!paperId(candidate.strategyId) && candidate.strategyId !== FIVE_BRAINS_PAPER_ID) continue;
         const key = JSON.stringify([candidate.userId, candidate.deviceId, candidate.accountId,
-          candidate.currency, simulationMethod(candidate.strategyId).symbol]);
+          candidate.currency, candidate.strategyId === FIVE_BRAINS_PAPER_ID ? "US500" : simulationMethod(candidate.strategyId as PaperId).symbol]);
         groups.set(key, [...(groups.get(key) ?? []), candidate]);
       }
       const batches = [...groups.values()];
@@ -250,7 +286,7 @@ export function startSimulationScheduler() {
           let pending = marketReads.get(key);
           if (!pending) {
             pending = sharedFeed.snapshot({ deviceId: c.deviceId, accountId: c.accountId, currency: c.currency,
-              strategyId: c.strategyId, symbol: simulationMethod(c.strategyId as PaperId).symbol, brokerSymbol });
+              strategyId: c.strategyId, symbol: c.strategyId === FIVE_BRAINS_PAPER_ID ? "US500" : simulationMethod(c.strategyId as PaperId).symbol, brokerSymbol });
             marketReads.set(key, pending);
           }
           // No strategy may mutate another strategy's market snapshot.
@@ -261,7 +297,16 @@ export function startSimulationScheduler() {
         const [row] = await db.update(portfolios).set({ leaseOwner: lease, leaseUntil: new Date(Date.now() + 60000) })
           .where(and(eq(portfolios.id, c.id), or(isNull(portfolios.leaseUntil), lt(portfolios.leaseUntil, new Date())))).returning();
         if (!row) return;
-        try { await runSimulation(row, lease, () => readMarket(row)); }
+        try {
+          if (row.strategyId === FIVE_BRAINS_PAPER_ID) {
+            const { main, device } = await source(row.userId);
+            if (!main || main.accountId !== row.accountId || device.deviceId !== row.deviceId) {
+              throw new Error("Sorgente PAPER Five Brains diversa dal collegamento BERTO verificato.");
+            }
+            if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP")) throw new Error("Permesso simulazioni BERTO richiesto.");
+            await runSharedFiveBrains(row, lease, () => readMarket(row));
+          } else await runSimulation(row, lease, () => readMarket(row));
+        }
         catch (error) {
           const message = error instanceof Error ? error.message : "Dati non disponibili.";
           await db.update(portfolios).set({ phase: message.startsWith("WAIT_MAPPING") ? "WAIT_MAPPING" :

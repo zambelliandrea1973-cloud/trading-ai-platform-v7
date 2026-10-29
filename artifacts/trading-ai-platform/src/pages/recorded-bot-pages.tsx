@@ -1,6 +1,6 @@
 import { useUser } from "@clerk/react";
-import { useQuery } from "@tanstack/react-query";
-import { getGetBertoSimulationsQueryKey, useGetBertoSimulations } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getGetBertoSimulationsQueryKey, useGetBertoSimulations, useControlBertoSimulation } from "@workspace/api-client-react";
 import { Badge, Notice, PageButton, PageHeader, StateMessage } from "@/components/common";
 import { useI18n } from "@/lib/i18n";
 
@@ -25,25 +25,6 @@ function useRecordedBots() {
   });
 }
 
-function useFiveBrainsRecord() {
-  const { user } = useUser();
-  return useQuery({
-    queryKey: ["recorded-five-brains", user?.id],
-    enabled: !!user?.id,
-    refetchInterval: 10_000,
-    retry: false,
-    queryFn: async ({ signal }) => {
-      const response = await fetch("/api/strategy-demo/status", { credentials: "include", signal });
-      if (!response.ok) throw new Error("Bot status unavailable");
-      const value: unknown = await response.json();
-      if (!record(value) || value.mode !== "DEMO" || value.liveEnabled !== false) {
-        throw new Error("Unsupported data environment");
-      }
-      return value;
-    },
-  });
-}
-
 function useFormats() {
   const { locale } = useI18n();
   const language = locale === "it" ? "it-IT" : "en-GB";
@@ -59,33 +40,42 @@ function useFormats() {
 }
 
 export function FiveBrainsRecord() {
-  const query = useFiveBrainsRecord();
+  const query = useRecordedBots();
+  const control = useControlBertoSimulation();
+  const cache = useQueryClient();
+  const { user } = useUser();
   const { t } = useI18n();
   const f = useFormats();
-  const cycle = record(query.data?.cycle) ? query.data.cycle : undefined;
-  const latest = record(cycle?.latestCycle) ? cycle.latestCycle : undefined;
-  const schedule = record(cycle?.schedule) ? cycle.schedule : undefined;
-  const result = Array.isArray(latest?.strategies)
-    ? latest.strategies.find((item: unknown) => record(item) && item.strategyId === "FIVE_BRAINS_STRATEGY")
-    : undefined;
-  const strategy = record(result) ? result : undefined;
-  const output = record(strategy?.result) ? strategy.result : undefined;
-  const paper = record(output?.paper) ? output.paper : undefined;
-  const proposal = record(output?.proposal) ? output.proposal : undefined;
-  const authorized = Array.isArray(query.data?.strategies) && query.data.strategies.some((item: unknown) =>
-    record(item) && item.strategyId === "FIVE_BRAINS_STRATEGY" && item.demoEnabled === true);
+  const paper = query.isError ? undefined : query.data?.fiveBrains;
+  const runtime = record(paper?.runtime) ? paper.runtime : undefined;
+  const proposal = record(runtime?.proposal) ? runtime.proposal : undefined;
+  const change = () => control.mutate({ strategyId: "FIVE_BRAINS_PAPER",
+    data: { action: paper?.enabled ? "pause" : "start" } }, {
+    onSuccess: data => {
+      cache.setQueryData([...getGetBertoSimulationsQueryKey(), user?.id], data);
+      void cache.invalidateQueries({ queryKey: getGetBertoSimulationsQueryKey() });
+    },
+  });
   return <section className="panel mt-5 p-5" data-testid="recorded-five-brains">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-sm font-bold">Five Brains</h2>
-      <Badge tone="amber">PAPER · LIVE {t("system.disabled")}</Badge>
+      <div className="flex items-center gap-2">
+        <Badge tone="amber">PAPER · LIVE {t("system.disabled")}</Badge>
+        <button type="button" onClick={change} disabled={query.isPending || query.isError || control.isPending}
+          className="rounded border border-border px-3 py-2 text-xs disabled:opacity-50" data-testid="control-shared-five-brains">
+          {paper?.enabled ? t("bsp.pause") : t("bsp.start")}
+        </button>
+      </div>
     </div>
+    <p className="mt-3 text-xs text-muted-foreground">{t("botData.sharedFiveBrains")}</p>
+    {control.isError && <p role="alert" className="mt-2 text-sm text-destructive">{control.error.message}</p>}
     {query.isPending ? <p className="mt-3 text-sm" aria-busy="true">{t("markets.loading")}</p>
       : query.isError ? <StateMessage kind="error" title={t("botData.unavailable")} body={t("botData.noFallback")} onRetry={() => void query.refetch()} />
-      : !authorized ? <p className="mt-3 text-sm">{t("botData.noAccess")}</p> : <>
-        <p className="mt-3 text-sm">{t("botData.schedule")}: {schedule?.enabled === true ? t("bsp.enabled") : t("system.disabled")}</p>
-        <p className="mt-2 text-sm">{t("bsp.state")}: {typeof strategy?.state === "string" ? strategy.state : t("botData.noCycle")}</p>
-        <p className="mt-2 text-xs text-muted-foreground">{typeof strategy?.reason === "string" ? strategy.reason : t("botData.noCycleBody")}</p>
-        <p className="mt-2 text-xs text-muted-foreground">{t("botData.recordedAt")}: {f.date(latest?.cycleAt)}</p>
+      : <>
+        <p className="mt-3 text-sm">{t("botData.schedule")}: {paper?.enabled === true ? t("bsp.enabled") : t("system.disabled")}</p>
+        <p className="mt-2 text-sm">{t("bsp.state")}: {paper?.phase ?? t("botData.noCycle")}</p>
+        <p className="mt-2 text-xs text-muted-foreground">{typeof runtime?.reason === "string" ? runtime.reason : paper?.reason ?? t("botData.noCycleBody")}</p>
+        <p className="mt-2 text-xs text-muted-foreground">{t("botData.recordedAt")}: {f.date(paper?.lastCycleAt)}</p>
         {proposal && <p className="mt-2 mono text-sm">{t("botData.decision")}: {typeof proposal.decision === "string" ? proposal.decision : "—"}</p>}
         {paper && <dl className="mt-4 grid gap-3 sm:grid-cols-3">
           {[

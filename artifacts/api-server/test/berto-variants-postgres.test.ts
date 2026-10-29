@@ -58,6 +58,9 @@ test("isolated PostgreSQL preserves main BERTO while verifying, starting and pau
     const paper = await exec("pnpm", ["--filter", "@workspace/api-server", "exec", "tsx",
       "test/fixtures/berto-simulations-postgres-worker.ts"], { cwd: root, env, timeout: 60000 });
     assert.match(paper.stdout, /BERTO internal simulation PostgreSQL checks passed/);
+    const five = await exec("pnpm", ["--filter", "@workspace/api-server", "exec", "tsx",
+      "test/fixtures/five-brains-shared-postgres-worker.ts"], { cwd: root, env, timeout: 60000 });
+    assert.match(five.stdout, /Five Brains shared PAPER PostgreSQL checks passed/);
   } finally {
     if (started) await exec("pg_ctl", ["-D", data, "-m", "immediate", "-w", "stop"]);
     await rm(temp, { recursive: true, force: true });

@@ -11,8 +11,10 @@ import type { BertoNativeAccountMetrics } from './bertoNativeAccountMetrics';
 import type { BertoSimulationComparisonExecutionMode } from './bertoSimulationComparisonExecutionMode';
 import type { BertoSimulationPortfolio } from './bertoSimulationPortfolio';
 import type { BertoVariantMetrics } from './bertoVariantMetrics';
+import type { SharedFiveBrainsReport } from './sharedFiveBrainsReport';
 
 export interface BertoSimulationComparison {
+  fiveBrains?: SharedFiveBrainsReport | null;
   executionMode: BertoSimulationComparisonExecutionMode;
   liveEnabled: false;
   native: BertoDemoStatus;

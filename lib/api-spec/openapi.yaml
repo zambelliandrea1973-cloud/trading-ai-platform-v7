@@ -821,6 +821,7 @@ components:
       type: object
       required: [executionMode, liveEnabled, native, nativeMetrics, simulations, marketSessions, sourceDevice, sourceOnline, capitalDefault, currency, warnings]
       properties:
+        fiveBrains: { $ref: "#/components/schemas/SharedFiveBrainsReport" }
         executionMode: { type: string, enum: [INTERNAL_SIMULATION] }
         liveEnabled: { type: boolean, enum: [false] }
         native: { $ref: "#/components/schemas/BertoDemoStatus" }
@@ -839,6 +840,39 @@ components:
         warnings:
           type: array
           items: { type: string }
+    SharedFiveBrainsReport:
+      type: [object, "null"]
+      required: [enabled, phase, reason, initialCapital, currency, balance, equity, openPnl, netProfit, netReturnPct, maxDrawdownPct, closedTrades, winRatePct, riskAtStop, position, lastCycleAt, runtime]
+      properties:
+        enabled: { type: boolean }
+        phase: { type: string }
+        reason: { type: [string, "null"] }
+        initialCapital: { type: number }
+        currency: { type: string }
+        balance: { type: number }
+        equity: { type: number }
+        openPnl: { type: number }
+        netProfit: { type: number }
+        netReturnPct: { type: number }
+        maxDrawdownPct: { type: number }
+        closedTrades: { type: number }
+        winRatePct: { type: [number, "null"] }
+        riskAtStop: { type: [number, "null"] }
+        lastCycleAt: { type: [string, "null"] }
+        runtime:
+          type: object
+          additionalProperties: true
+        position:
+          type: [object, "null"]
+          required: [side, entry, stop, volume, riskAmount, openedAt, openPnl]
+          properties:
+            side: { type: string, enum: [buy, sell] }
+            entry: { type: number }
+            stop: { type: number }
+            volume: { type: number }
+            riskAmount: { type: number }
+            openedAt: { type: string }
+            openPnl: { type: number }
     BertoNativeAccountMetrics:
       type: object
       required: [status, reason, currency, observedAt, balance, equity, margin, freeMargin, strategyOpenPnl, strategyObservedAt]
