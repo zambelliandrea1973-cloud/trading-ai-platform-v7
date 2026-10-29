@@ -7,6 +7,7 @@
  */
 import type { BertoDemoOrder } from './bertoDemoOrder';
 import type { BertoDemoReview } from './bertoDemoReview';
+import type { BertoDemoStatusFailureKind } from './bertoDemoStatusFailureKind';
 
 export interface BertoDemoStatus {
   enabled: boolean;
@@ -15,6 +16,12 @@ export interface BertoDemoStatus {
   message: string;
   /** @nullable */
   error: string | null;
+  /** @nullable */
+  failureKind?: BertoDemoStatusFailureKind;
+  /** @nullable */
+  failureAt?: string | null;
+  /** @nullable */
+  lastBrokerReadAt?: string | null;
   /** @nullable */
   activatedAt: string | null;
   /** @nullable */

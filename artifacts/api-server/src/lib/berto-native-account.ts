@@ -1,0 +1,88 @@
+import type { BertoNativeAccountMetrics } from "@workspace/api-zod";
+import type { AccountSnapshot } from "./broker/contract";
+
+type PositionEvidence = {
+  accountId: string; currency: string; observedAt: string; openPnl: number;
+};
+const record = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v);
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const fresh = (v: unknown, now: number) => typeof v === "string" &&
+  Number.isFinite(Date.parse(v)) && now - Date.parse(v) >= -1_000 && now - Date.parse(v) <= 30_000;
+
+/** Bridge berto/state contains only positions matching BERTO's magic, symbol and comment. */
+export function projectBertoPositionEvidence(value: {
+  accountId: string; currency: string; observedAt: string; positions: Record<string, unknown>[];
+}): PositionEvidence | null {
+  if (!value.currency || !Number.isFinite(Date.parse(value.observedAt)) ||
+    value.positions.some(position => !finite(position.profit))) return null;
+  const openPnl = value.positions.reduce((sum, position) => sum + (position.profit as number), 0);
+  if (!Number.isFinite(openPnl)) return null;
+  return { accountId: value.accountId, currency: value.currency, observedAt: value.observedAt,
+    openPnl: Number(openPnl.toFixed(8)) };
+}
+
+export function createBertoAccountReader(
+  read: (deviceId: string) => Promise<AccountSnapshot>,
+  now: () => number = Date.now,
+) {
+  // Coalesce both successful reads and failures; dashboard polling must not flood the PC.
+  const cache = new Map<string, { until: number; pending: Promise<Partial<BertoNativeAccountMetrics>> }>();
+  return async (input: {
+    userId: string; deviceId?: string; accountId?: string; online: boolean; state?: unknown;
+  }): Promise<BertoNativeAccountMetrics> => {
+    const base: BertoNativeAccountMetrics = {
+      status: "UNAVAILABLE", reason: null, currency: null, observedAt: null,
+      balance: null, equity: null, margin: null, freeMargin: null,
+      strategyOpenPnl: null, strategyObservedAt: null,
+    };
+    const state = record(input.state) ? input.state : {};
+    const position = record(state.nativePositionMetrics) ? state.nativePositionMetrics : undefined;
+    if (position && position.accountId === input.accountId && finite(position.openPnl) &&
+      typeof position.currency === "string" && fresh(position.observedAt, now())) {
+      base.strategyOpenPnl = position.openPnl;
+      base.strategyObservedAt = position.observedAt as string;
+      base.currency = position.currency;
+    }
+    if (!input.deviceId || !input.accountId || !input.online) {
+      return { ...base, reason: "Bridge del conto DEMO non raggiungibile; nessun valore stimato." };
+    }
+    for (const [key, entry] of cache) if (entry.until < now()) cache.delete(key);
+    const key = JSON.stringify([input.userId, input.deviceId, input.accountId]);
+    let entry = cache.get(key);
+    if (!entry) {
+      const pending = (async (): Promise<Partial<BertoNativeAccountMetrics>> => {
+        try {
+          const account = await read(input.deviceId!);
+          if (account.externalAccountId !== input.accountId || !account.accountIdentityVerified ||
+            account.accountEnvironment !== "DEMO" || account.terminalType !== "MT5" ||
+            !fresh(account.observedAt, now()) || !account.currency ||
+            !finite(account.balance) || !finite(account.equity)) {
+            return { reason: "Identità, conto DEMO o freschezza della lettura MT5 non verificati." };
+          }
+          return { status: "READY", reason: null, currency: account.currency, observedAt: account.observedAt!,
+            balance: account.balance, equity: account.equity,
+            margin: finite(account.margin) ? account.margin : null,
+            freeMargin: finite(account.freeMargin) ? account.freeMargin : null };
+        } catch {
+          return { reason: "Lettura conto Axi DEMO non riuscita; nessun saldo o equity inventato." };
+        }
+      })();
+      entry = { until: now() + 20_000, pending };
+      cache.set(key, entry);
+    }
+    const account = await entry.pending;
+    if (!fresh(base.strategyObservedAt, now())) {
+      base.strategyOpenPnl = null;
+      base.strategyObservedAt = null;
+    }
+    if (account.status === "READY" && !fresh(account.observedAt, now())) {
+      return { ...base, reason: "Lettura conto Axi DEMO scaduta; in attesa di aggiornamento." };
+    }
+    if (account.currency && base.currency && base.currency !== account.currency) {
+      base.strategyOpenPnl = null;
+      base.strategyObservedAt = null;
+    }
+    return { ...base, ...account };
+  };
+}

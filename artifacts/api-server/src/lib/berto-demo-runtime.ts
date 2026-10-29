@@ -5,7 +5,8 @@ import { Mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { resolveOwnerExecutionDevice } from "./broker/execution-device";
 import { Mt5OutboundService } from "./broker/outbound-store";
-import { bertoReadRecovery } from "./berto-transport-recovery";
+import { bertoReadRecovery, bertoReadFailureEndpoint } from "./berto-transport-recovery";
+import { projectBertoPositionEvidence } from "./berto-native-account";
 import { encodeBertoCommand, type BertoCommand } from "./broker/berto-command";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { BERTO_QUOTE_RETRY_SECONDS, BertoStaleQuoteError, createBertoQuoteRecovery,
@@ -261,13 +262,15 @@ export async function runBertoCycle(run: Run, lease: string) {
     // Every quote recovery read also updates its matching coverage window.
     // It is never used as permission to change strategy capital or risk.
     const cashFlows = qualifyAccountCashFlows(snapshot.accountCashFlows, run.accountId, snapshot.currency, snapshot.observedAt);
-    if (cashFlows) {
-      const evidence = mergeAccountCashFlows((run.state as Book).accountCashFlows, cashFlows);
-      await db.update(runs).set({ state: sql`${runs.state} || ${JSON.stringify({ accountCashFlows: evidence })}::jsonb` })
-        .where(and(eq(runs.userId, run.userId), eq(runs.strategyId, profile.id),
-          eq(runs.leaseOwner, lease), sql`${runs.leaseUntil} > now()`));
-      run = { ...run, state: { ...(run.state as Book), accountCashFlows: evidence } };
-    }
+    const metricsPatch = {
+      nativeReadObservedAt: snapshot.observedAt,
+      nativePositionMetrics: projectBertoPositionEvidence(snapshot),
+      ...(cashFlows ? { accountCashFlows: mergeAccountCashFlows((run.state as Book).accountCashFlows, cashFlows) } : {}),
+    };
+    await db.update(runs).set({ state: sql`${runs.state} || ${JSON.stringify(metricsPatch)}::jsonb` })
+      .where(and(eq(runs.userId, run.userId), eq(runs.strategyId, profile.id),
+        eq(runs.leaseOwner, lease), sql`${runs.leaseUntil} > now()`));
+    run = { ...run, state: { ...(run.state as Book), ...metricsPatch } };
     return snapshot;
   };
   let native = await readNative();
@@ -471,6 +474,11 @@ export function startBertoDemoScheduler() {
           const staleQuote = error instanceof BertoStaleQuoteError;
           const readRecovery = bertoReadRecovery(error,
             (run.state as Book & { readTimeoutRetries?: unknown }).readTimeoutRetries);
+          const readEndpoint = bertoReadFailureEndpoint(error);
+          const failure = { kind: readEndpoint ? "READ_TIMEOUT" : "OTHER", at: new Date().toISOString() };
+          if (!waiting) logger.warn({ strategyId: run.strategyId, failureKind: failure.kind,
+            readEndpoint: readEndpoint ?? null, retryDelaySeconds: staleQuote ? BERTO_QUOTE_RETRY_SECONDS : readRecovery.quick ? 3 : BERTO_RULES.reconnectDelaySeconds },
+            "BERTO cycle paused; new entries not authorized");
           const patch = cycleStatePatch({ ...(run.state as Book),
             phase: waiting ? error.phase : staleQuote ? "WAIT_QUOTE" : "WAIT_DATA",
             message: waiting ? error.message : staleQuote
@@ -478,7 +486,7 @@ export function startBertoDemoScheduler() {
               : "Nessun nuovo ordine autorizzato: la verifica dei dati o del broker non è riuscita.",
           });
           await db.update(runs).set({ error: waiting ? null : error instanceof Error ? error.message : "Verifica broker non riuscita.",
-            state: sql`${runs.state} || ${JSON.stringify({ ...patch, readTimeoutRetries: readRecovery.attempts })}::jsonb`, lastCycleAt: new Date(),
+            state: sql`${runs.state} || ${JSON.stringify({ ...patch, lastBrokerFailure: failure, readTimeoutRetries: readRecovery.attempts })}::jsonb`, lastCycleAt: new Date(),
             leaseUntil: new Date(Date.now() + (waiting ? 60 : staleQuote ? BERTO_QUOTE_RETRY_SECONDS :
               readRecovery.quick ? 3 : BERTO_RULES.reconnectDelaySeconds) * 1000), leaseOwner: null })
             .where(and(eq(runs.userId, run.userId), eq(runs.strategyId, run.strategyId), eq(runs.leaseOwner, lease)));

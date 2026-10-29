@@ -130,7 +130,8 @@ export function BertoSimulationsPanel({ fiveBrains }: { fiveBrains: FiveBrainsGr
     enabled: s.native.enabled,
     stale: s.native.enabled && (!s.native.lastCycleAt ||
       Date.now() - new Date(s.native.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS),
-    error: !!s.native.error,
+    error: s.native.orders.some(order => order.status === "UNCERTAIN") ||
+      (!!s.native.error && s.native.failureKind !== "READ_TIMEOUT"),
     hasOpen: s.native.orders.some((order) => order.status.toUpperCase() === "OPEN"),
     marketStatus: s.marketSessions.find((session) => session.number === 1)?.status,
   } : null;

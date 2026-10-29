@@ -12,6 +12,7 @@
     "test:bridge-release": "tsx --test test/bridge-installation.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_python_preflight.py && python ../../scripts/check-mt5-bridge-release.py",
     "test:berto-native": "tsx --test test/berto-native-demo.test.ts test/berto-native-runtime.test.ts test/berto-native-routes.test.ts test/berto-native-session-review.test.ts test/berto-quote-recovery.test.ts test/berto-variants.test.ts test/axi-time.test.ts test/mt5-health-clock.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_berto_demo.py",
     "test:berto-market-hours": "tsx --test test/berto-market-hours.test.ts",
+    "test:berto-account": "tsx --test test/berto-native-account.test.ts test/berto-transport-recovery.test.ts",
     "test:berto-variants-postgres": "tsx --test test/berto-variants-postgres.test.ts",
     "test:berto-cash-flows": "tsx --test test/berto-account-cash-flows.test.ts test/berto-comparison-history.test.ts test/berto-native-runtime.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_account_cash_flows.py",
     "test:macro-news": "tsx --test test/five-brains-calendar-revalidation.test.ts test/licensed-news-provider.test.ts",

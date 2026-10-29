@@ -7,6 +7,7 @@
  */
 import type { BertoDemoStatus } from './bertoDemoStatus';
 import type { BertoMarketSession } from './bertoMarketSession';
+import type { BertoNativeAccountMetrics } from './bertoNativeAccountMetrics';
 import type { BertoSimulationComparisonExecutionMode } from './bertoSimulationComparisonExecutionMode';
 import type { BertoSimulationPortfolio } from './bertoSimulationPortfolio';
 import type { BertoVariantMetrics } from './bertoVariantMetrics';
@@ -16,6 +17,7 @@ export interface BertoSimulationComparison {
   liveEnabled: false;
   native: BertoDemoStatus;
   nativeMetrics: BertoVariantMetrics;
+  nativeAccount?: BertoNativeAccountMetrics;
   simulations: BertoSimulationPortfolio[];
   marketSessions: BertoMarketSession[];
   /** @nullable */

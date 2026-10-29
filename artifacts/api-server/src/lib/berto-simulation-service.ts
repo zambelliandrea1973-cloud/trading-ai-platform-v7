@@ -9,7 +9,8 @@ import { PAPER_IDS, paperId, initialPaperBook, advancePaper, paperStatistics,
 import { clock, assertGuideBars, type GuideBar } from "./guide-strategies";
 import { getBertoDemoReport } from "./berto-demo-report";
 import { bertoVariantMetrics } from "./berto-variant-metrics";
-import { resolveOwnerExecutionDevice } from "./broker/execution-device";
+import { createDeviceAdapter, resolveOwnerExecutionDevice } from "./broker/execution-device";
+import { createBertoAccountReader } from "./berto-native-account";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { Mt5OutboundService } from "./broker/outbound-store";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
@@ -20,6 +21,7 @@ import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
 import { assertSimulationFrames, createSharedBertoFeed } from "./berto-shared-feed";
 const transport = new Mt5OutboundService(mt5OutboundStore);
+const readNativeAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
 const sharedFeed = createSharedBertoFeed((deviceId, path, timeout) => transport.request(deviceId, path, timeout));
 const identity = (user: string, strategy: string) => createHash("sha256").update(JSON.stringify([user, strategy])).digest("hex");
 const qqqSource = createConfiguredGuideQqqSource(async url => {
@@ -62,6 +64,10 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
   ]);
   const main = mainRows[0], state = main?.state as { initialBalance?: number; currency?: string } | undefined;
   const device = devices.find(d => d.deviceId === main?.deviceId);
+  const sourceOnline = !!device?.lastSeenAt && device.status === "paired" &&
+    Date.now() - device.lastSeenAt.getTime() <= 30000 && device.lastSeenAt.getTime() <= Date.now() + 5000;
+  const nativeAccount = await readNativeAccount({ userId, deviceId: device?.deviceId,
+    accountId: main?.accountId, online: sourceOnline, state: main?.state });
   const simulations: BertoSimulationPortfolio[] = PAPER_IDS.map(id => {
     const row = saved.find(r => r.strategyId === id), method = simulationMethod(id);
     const book = row?.state as PaperBook | undefined;
@@ -81,11 +87,10 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
       positions: book?.positions ?? [], trades: ownTrades.slice(0, 100) };
   });
   return { executionMode: "INTERNAL_SIMULATION", liveEnabled: false, native,
-    nativeMetrics: bertoVariantMetrics(native, state?.initialBalance), simulations,
+    nativeMetrics: bertoVariantMetrics(native, state?.initialBalance), nativeAccount, simulations,
     marketSessions: getBertoMarketSessions(new Date()),
     sourceDevice: device?.displayName ?? null,
-    sourceOnline: !!device?.lastSeenAt && Date.now() - device.lastSeenAt.getTime() <= 30000 &&
-      device.lastSeenAt.getTime() <= Date.now() + 5000,
+    sourceOnline,
     capitalDefault: state?.initialBalance && state.initialBalance > 0 ? state.initialBalance : 10000,
     currency: state?.currency ?? null,
     warnings: ["PAPER_NOT_BROKER_FILLS", "STOP_FIRST_AMBIGUOUS_M1", "COSTS_CONFIGURED_NOT_BROKER_VERIFIED",

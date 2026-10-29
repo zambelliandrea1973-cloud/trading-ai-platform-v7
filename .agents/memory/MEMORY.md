@@ -32,3 +32,4 @@
 - [BERTO cycle recovery](berto-cycle-recovery.md) — levels and candle progress form one checkpoint; broker effects survive failures and must be reconciled separately.
 - [BERTO Variante 2](berto-variant2.md) — use the guide standard with 2% risk and trailing 25; the user rejected fixed TP and wants to test whether extra risk pays.
 - [Numbered BERTO comparison](berto-numbered-simulation.md) — main BERTO stays on Axi DEMO; new guide methods run internally on real bridge data; any later LIVE choice remains manual.
+- [Native account reporting](native-account-reporting.md) — separate whole-account Axi values from BERTO performance, and current transport failures from historical rejections.

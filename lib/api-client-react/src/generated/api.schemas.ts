@@ -144,6 +144,17 @@ export const BertoVariantInfoRiskBasis = {
   LEVEL_GROUP: 'LEVEL_GROUP',
 } as const;
 
+/**
+ * @nullable
+ */
+export type BertoDemoStatusFailureKind = typeof BertoDemoStatusFailureKind[keyof typeof BertoDemoStatusFailureKind] | null;
+
+
+export const BertoDemoStatusFailureKind = {
+  READ_TIMEOUT: 'READ_TIMEOUT',
+  OTHER: 'OTHER',
+} as const;
+
 export interface BertoDemoFill {
   ticket: string;
   orderId: string;
@@ -220,6 +231,12 @@ export interface BertoDemoStatus {
   message: string;
   /** @nullable */
   error: string | null;
+  /** @nullable */
+  failureKind?: BertoDemoStatusFailureKind;
+  /** @nullable */
+  failureAt?: string | null;
+  /** @nullable */
+  lastBrokerReadAt?: string | null;
   /** @nullable */
   activatedAt: string | null;
   /** @nullable */
@@ -523,6 +540,36 @@ export const BertoSimulationComparisonExecutionMode = {
   INTERNAL_SIMULATION: 'INTERNAL_SIMULATION',
 } as const;
 
+export type BertoNativeAccountMetricsStatus = typeof BertoNativeAccountMetricsStatus[keyof typeof BertoNativeAccountMetricsStatus];
+
+
+export const BertoNativeAccountMetricsStatus = {
+  READY: 'READY',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+export interface BertoNativeAccountMetrics {
+  status: BertoNativeAccountMetricsStatus;
+  /** @nullable */
+  reason: string | null;
+  /** @nullable */
+  currency: string | null;
+  /** @nullable */
+  observedAt: string | null;
+  /** @nullable */
+  balance: number | null;
+  /** @nullable */
+  equity: number | null;
+  /** @nullable */
+  margin: number | null;
+  /** @nullable */
+  freeMargin: number | null;
+  /** @nullable */
+  strategyOpenPnl: number | null;
+  /** @nullable */
+  strategyObservedAt: string | null;
+}
+
 export type BertoMarketSessionMarketId = typeof BertoMarketSessionMarketId[keyof typeof BertoMarketSessionMarketId];
 
 
@@ -561,6 +608,7 @@ export interface BertoSimulationComparison {
   liveEnabled: false;
   native: BertoDemoStatus;
   nativeMetrics: BertoVariantMetrics;
+  nativeAccount?: BertoNativeAccountMetrics;
   simulations: BertoSimulationPortfolio[];
   marketSessions: BertoMarketSession[];
   /** @nullable */

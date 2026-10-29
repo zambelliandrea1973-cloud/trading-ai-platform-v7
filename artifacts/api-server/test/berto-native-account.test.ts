@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createBertoAccountReader, projectBertoPositionEvidence } from "../src/lib/berto-native-account";
+import { cycleStatePatch } from "../src/lib/berto-demo-review";
+import { bertoReadFailureEndpoint } from "../src/lib/berto-transport-recovery";
+import { OutboundReadTimeoutError, OutboundRequestError } from "../src/lib/broker/outbound-store";
+import type { AccountSnapshot } from "../src/lib/broker/contract";
+
+const at = Date.parse("2026-10-29T15:22:00Z");
+const account = (): AccountSnapshot => ({
+  externalAccountId: "123", balance: 5000, equity: 5200, margin: 100, freeMargin: 5100,
+  currency: "EUR", accountEnvironment: "DEMO", terminalType: "MT5",
+  accountIdentityVerified: true, observedAt: new Date(at).toISOString(),
+});
+const input = { userId: "owner", deviceId: "pc", accountId: "123", online: true };
+const evidence = (profit = 7) => projectBertoPositionEvidence({
+  accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(), positions: [{ profit }],
+});
+
+test("Axi read-only account metrics stay separate from BERTO-only open P&L and survive API validation", async () => {
+  const read = createBertoAccountReader(async () => account(), () => at);
+  const result = await read({ ...input, state: { nativePositionMetrics: evidence() } });
+  const { GetBertoSimulationsResponse } = await import("@workspace/api-zod");
+  const schema = GetBertoSimulationsResponse.shape.nativeAccount;
+  assert.deepEqual(schema.parse(result), result);
+  assert.equal(result.status, "READY");
+  assert.equal(result.balance, 5000);
+  assert.equal(result.equity, 5200);
+  assert.equal(result.strategyOpenPnl, 7); // Never equity minus balance (=200).
+  assert.equal(result.freeMargin, 5100);
+});
+
+test("account reads coalesce, isolate owners, cache failure briefly and recover", async () => {
+  let calls = 0, clock = at, fail = true;
+  const read = createBertoAccountReader(async () => {
+    calls++;
+    if (fail) throw new Error("private backend details");
+    return { ...account(), observedAt: new Date(clock).toISOString() };
+  }, () => clock);
+  const first = await Promise.all([read(input), read(input)]);
+  assert.equal(calls, 1);
+  assert.equal(first[0].balance, null);
+  assert.doesNotMatch(first[0].reason!, /private/);
+  await read({ ...input, userId: "different-owner" });
+  assert.equal(calls, 2);
+  fail = false;
+  clock += 21_000;
+  assert.equal((await read(input)).status, "READY");
+  assert.equal(calls, 3);
+});
+
+test("offline, wrong account, REAL, old and unverified snapshots never populate account metrics", async () => {
+  let calls = 0;
+  const offline = createBertoAccountReader(async () => { calls++; return account(); }, () => at);
+  assert.equal((await offline({ ...input, online: false })).balance, null);
+  assert.equal(calls, 0);
+  for (const patch of [
+    { externalAccountId: "other" }, { accountEnvironment: "REAL" as const },
+    { accountIdentityVerified: false }, { terminalType: "MT4" as const },
+    { observedAt: new Date(at - 31_000).toISOString() },
+    { observedAt: new Date(at + 2000).toISOString() }, { equity: NaN },
+  ]) {
+    const read = createBertoAccountReader(async () => ({ ...account(), ...patch }), () => at);
+    const result = await read(input);
+    assert.equal(result.status, "UNAVAILABLE");
+    assert.equal(result.equity, null);
+  }
+});
+
+test("strategy P&L requires complete, fresh, same-account and same-currency evidence", async () => {
+  assert.equal(projectBertoPositionEvidence({
+    accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(), positions: [],
+  })?.openPnl, 0);
+  assert.equal(projectBertoPositionEvidence({
+    accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(), positions: [{ profit: null }],
+  }), null);
+  for (const patch of [
+    { accountId: "other" }, { currency: "USD" }, { observedAt: new Date(at - 31_000).toISOString() },
+  ]) {
+    const read = createBertoAccountReader(async () => account(), () => at);
+    assert.equal((await read({ ...input, state: { nativePositionMetrics: { ...evidence(), ...patch } } })).strategyOpenPnl, null);
+  }
+  assert.equal("nativePositionMetrics" in cycleStatePatch({ nativePositionMetrics: evidence(), phase: "WAIT_DATA" }), false);
+});
+
+test("only positively typed read timeouts are labelled read errors; order timeouts remain uncertain", () => {
+  assert.equal(bertoReadFailureEndpoint(new OutboundReadTimeoutError("berto/state")), "berto/state");
+  assert.equal(bertoReadFailureEndpoint(new OutboundRequestError("Outbound bridge response timed out.", 503)), undefined);
+});
+
+test("rejected broker receipts expose the stored cause without claiming a fill", async () => {
+  const { projectNativeOrder } = await import("../src/lib/berto-demo-report");
+  const order = projectNativeOrder({
+    id: "test", accountId: "123", status: "REJECTED", level: "100", brokerOrderId: null,
+    positionId: null, createdAt: new Date(at), updatedAt: new Date(at), error: null,
+    fills: [], receipt: { reason: "Terminal/account automated trading permission is disabled.", retcode: 10017 },
+  } as unknown as Parameters<typeof projectNativeOrder>[0]);
+  assert.match(order.error!, /automated trading permission is disabled/);
+  assert.match(order.error!, /10017/);
+  assert.equal(order.netProfit, null);
+  assert.deepEqual(order.fills, []);
+});

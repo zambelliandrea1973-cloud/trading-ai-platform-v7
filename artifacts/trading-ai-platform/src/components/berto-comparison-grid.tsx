@@ -75,13 +75,19 @@ function Cell({ k, v, cls = "text-foreground", testId }: { k: string; v: string;
 
 export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pending, now, onSelect, onStart, onPause, startable }: Props) {
   const nm = s.nativeMetrics;
+  const account = s.nativeAccount;
+  const recent = (at: string | null | undefined) => !!at &&
+    now - Date.parse(at) >= -1000 && now - Date.parse(at) <= 30000;
+  const accountFresh = account?.status === "READY" && recent(account.observedAt);
+  const openPnl = recent(account?.strategyObservedAt) ? account?.strategyOpenPnl ?? null : null;
   const nativeStale = s.native.enabled && (!s.native.lastCycleAt ||
     now - new Date(s.native.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS);
   const marketSessions = new Map(s.marketSessions.map((session) => [session.number, session]));
   const nativeHasOpen = s.native.orders.some((order) => order.status.toUpperCase() === "OPEN");
   const nativeStateInput = {
     phase: s.native.phase, enabled: s.native.enabled, stale: nativeStale,
-    error: !!s.native.error, hasOpen: nativeHasOpen, marketStatus: marketSessions.get(1)?.status,
+    error: s.native.orders.some(order => order.status === "UNCERTAIN") ||
+      (!!s.native.error && s.native.failureKind !== "READ_TIMEOUT"), hasOpen: nativeHasOpen, marketStatus: marketSessions.get(1)?.status,
   };
   const nativeStatus = bertoCardStatus(nativeStateInput);
   const marketLine = (number: number) => {
@@ -126,14 +132,21 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
           <Cell k={tx("cmp.realizedPnl")} v={f.money(nm.netProfit, s.native.currency)} cls={tone(nm.netProfit)} testId="text-compare-pnl-1" />
           <Cell k={tx("cmp.realizedPct")} v={f.num(nm.netReturnPct, "%")} cls={tone(nm.netReturnPct)} />
-          <Cell k={tx("cmp.openPnl")} v={tx("cmp.unavailable")} cls="text-muted-foreground" />
-          <Cell k={tx("cmp.equity")} v={tx("cmp.unavailable")} cls="text-muted-foreground" />
+          <Cell k={tx("cmp.openPnl")} v={f.money(openPnl, account?.currency ?? s.native.currency)} cls={tone(openPnl)} testId="text-compare-open-pnl-1" />
+          <Cell k={tx("cmp.accountEquity")} v={f.money(accountFresh ? account?.equity ?? null : null, account?.currency ?? undefined)} testId="text-compare-equity-1" />
+          <Cell k={tx("cmp.accountBalance")} v={f.money(accountFresh ? account?.balance ?? null : null, account?.currency ?? undefined)} testId="text-compare-balance-1" />
+          <Cell k={tx("cmp.accountMargin")} v={f.money(accountFresh ? account?.margin ?? null : null, account?.currency ?? undefined)} />
+          <Cell k={tx("cmp.accountFreeMargin")} v={f.money(accountFresh ? account?.freeMargin ?? null : null, account?.currency ?? undefined)} />
           <Cell k={tx("bsp.capital")} v={f.money(nm.initialCapital, s.native.currency)} />
           <Cell k={tx("cmp.realizedCap")} v={f.money(nm.finalCapital, s.native.currency)} />
           <Cell k={tx("cmp.trades")} v={String(nm.closedTrades)} />
         </dl>
         <p className={`mt-2 text-[10px] ${nativeStale ? "text-primary" : "text-muted-foreground"}`}>{tx("cmp.lastCycle")}: {f.date(s.native.lastCycleAt)}{s.native.lastCycleAt && nativeStale ? ` · ${tx("cmp.stale")}` : ""}</p>
-        {s.native.error && <p className="mt-1 text-[10px] text-destructive">{tx("bvp2.failure")}</p>}
+        {s.native.error && <p className={`mt-1 text-[10px] ${s.native.failureKind === "READ_TIMEOUT" ? "text-primary" : "text-destructive"}`}>{tx(s.native.failureKind === "READ_TIMEOUT" ? "bde.readTimeoutHelp" : "bvp2.failure")}</p>}
+        <InfoButton title={tx("cmp.axiReadOnly")} testId="button-info-native-account"><p>{tx("cmp.nativeAccountInfo")}</p></InfoButton>
+        <p className="mt-1 text-[10px] text-muted-foreground">{tx("cmp.axiReadOnly")}: {accountFresh ? f.date(account?.observedAt) : tx("cmp.unavailable")}</p>
+        <p className="mt-1 text-[10px] text-muted-foreground">{tx("cmp.strategyPnlAsOf")}: {recent(account?.strategyObservedAt) ? f.date(account?.strategyObservedAt ?? null) : tx("cmp.unavailable")}</p>
+        {!accountFresh && account?.reason && <p className="mt-1 text-[10px] text-primary">{account.reason}</p>}
         <div className="mt-auto pt-2"><Link href="/axi-demo" className="flex min-h-8 items-center justify-center rounded-md border border-accent/40 px-2 text-[11px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link></div>
       </li>
       <li className="flex min-w-0 flex-col rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5 sm:p-3" data-testid="card-compare-five-brains">

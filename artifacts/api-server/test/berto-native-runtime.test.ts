@@ -180,6 +180,11 @@ function fixture(t: TestContext, strategyId: BertoProfileId = BERTO_MAIN_ID) {
   };
 }
 
+function withoutReadMetrics(state: unknown) {
+  const { nativePositionMetrics: _readEvidence, nativeReadObservedAt: _readTime, ...checkpoint } = state as Record<string, unknown>;
+  return checkpoint;
+}
+
 test("final quote read failure rolls back candle progress and preserves the first touch on recovery", async t => {
   const f = fixture(t);
   const initial = structuredClone(f.run.state);
@@ -187,7 +192,7 @@ test("final quote read failure rolls back candle progress and preserves the firs
   f.failRead(2);
   await assert.rejects(runBertoCycle(f.run, "fixture-lease"), /snapshot read failure/);
   assert.deepEqual(cycleStatePatch(f.run.state as Record<string, unknown>), cycleStatePatch(initial as Record<string, unknown>));
-  assert.deepEqual(f.stored().state, initial);
+  assert.deepEqual(withoutReadMetrics(f.stored().state), initial);
   assert.equal(f.sent.length, 0);
   f.recoverQuote();
   await runBertoCycle(f.next(), "fixture-lease");
@@ -247,7 +252,7 @@ test("interrupted protection after processed candles restores both cursor and fa
   f.failProtect(1);
   await assert.rejects(runBertoCycle(f.run, "fixture-lease"), /protection interruption/);
   assert.deepEqual(f.run.state, initial);
-  assert.deepEqual(f.stored().state, initial);
+  assert.deepEqual(withoutReadMetrics(f.stored().state), initial);
   f.failProtect(0);
   await runBertoCycle(f.next(), "fixture-lease");
   const state = f.stored().state as { lastCandle: string; levels: { favorableExtreme: number }[] };
@@ -274,7 +279,7 @@ test("a touch in a completed candle is not skipped when a later candle's protect
   f.failProtect(3); // First touch at 13:31; interrupt on the following candle.
   await assert.rejects(runBertoCycle(f.run, "fixture-lease"), /protection interruption/);
   assert.deepEqual(f.run.state, initial);
-  assert.deepEqual(f.stored().state, initial);
+  assert.deepEqual(withoutReadMetrics(f.stored().state), initial);
   assert.equal(f.native.positions[0]!.sl, 7811, "Confirmed broker protection survives state rollback.");
   f.failProtect(0);
   await runBertoCycle(f.next(), "fixture-lease");
@@ -338,10 +343,21 @@ test("uncertain placement is persisted once and reconciliation never submits it 
   assert.equal(f.sent[0]!.requestId, f.orderRows[0]!.id);
 });
 
-test("lease takeover prevents both broker submission and state commit", async t => {
+test("lease takeover prevents broker submission and strategy commit, preserving earlier read-only evidence", async t => {
   const f = fixture(t);
   const initial = structuredClone(f.stored().state);
   f.loseLease();
+  await runBertoCycle(f.run, "fixture-lease");
+  assert.deepEqual(withoutReadMetrics(f.stored().state), initial);
+  assert.equal((f.stored().state as Record<string, any>).nativePositionMetrics.openPnl, 0);
+  assert.equal(f.orderRows.length, 0);
+  assert.equal(f.sent.length, 0);
+});
+
+test("an already-lost lease cannot persist new read-only evidence or send orders", async t => {
+  const f = fixture(t);
+  const initial = structuredClone(f.stored().state);
+  f.stored().leaseOwner = "another-owner";
   await runBertoCycle(f.run, "fixture-lease");
   assert.deepEqual(f.stored().state, initial);
   assert.equal(f.orderRows.length, 0);

@@ -35,9 +35,14 @@ export function hasCompleteClosureEvidence(fills: BertoDemoFill[]): boolean {
 
 export function projectNativeOrder(row: typeof bertoDemoOrdersTable.$inferSelect) {
   const fills = (row.fills as Record<string, unknown>[]).map(projectNativeFill);
+  const receipt = row.receipt && typeof row.receipt === "object" ? row.receipt as Record<string, unknown> : {};
+  const rejection = row.status === "REJECTED" ? [
+    typeof receipt.reason === "string" ? receipt.reason.slice(0, 500) : null,
+    typeof receipt.retcode === "number" && Number.isFinite(receipt.retcode) ? `MT5 retcode: ${receipt.retcode}` : null,
+  ].filter(Boolean).join(" · ") : "";
   return { id: row.id, accountId: row.accountId, status: row.status, level: row.level, brokerOrderId: row.brokerOrderId,
     positionId: row.positionId, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
-    error: row.error, fills, netProfit: row.status === "CLOSED" && hasCompleteClosureEvidence(fills) ? nativeNetProfit(fills) : null };
+     error: row.error ?? (rejection || null), fills, netProfit: row.status === "CLOSED" && hasCompleteClosureEvidence(fills) ? nativeNetProfit(fills) : null };
 }
 
 export async function getBertoDemoReport(userId: string, strategyId: BertoProfileId = BERTO_MAIN_ID): Promise<BertoDemoStatus> {
@@ -48,12 +53,21 @@ export async function getBertoDemoReport(userId: string, strategyId: BertoProfil
     run ? eq(bertoDemoOrdersTable.accountId, run.accountId) : undefined))
     .orderBy(desc(bertoDemoOrdersTable.createdAt));
   const book = (run?.state ?? {}) as { phase?: string; message?: string; currency?: string; sessionReview?: unknown };
+  const evidence = (run?.state ?? {}) as {
+    nativeReadObservedAt?: unknown;
+    lastBrokerFailure?: { kind?: unknown; at?: unknown };
+    nativePositionMetrics?: { observedAt?: unknown };
+  };
+  const failure = evidence.lastBrokerFailure;
   const review = ReviewBertoDemoSessionResponse.safeParse(book.sessionReview);
   const orders = rows.map(projectNativeOrder);
   const closed = orders.filter(order => order.status === "CLOSED" && order.netProfit !== null);
   return {
     enabled: run?.enabled ?? false, liveEnabled: false, phase: book.phase ?? "NOT_STARTED",
     message: book.message ?? "Nessuna esecuzione BERTO DEMO avviata.", error: run?.error ?? null,
+     failureKind: run?.error ? failure?.kind === "READ_TIMEOUT" ? "READ_TIMEOUT" : "OTHER" : null,
+     failureAt: run?.error && typeof failure?.at === "string" ? failure.at : null,
+     lastBrokerReadAt: typeof evidence.nativeReadObservedAt === "string" ? evidence.nativeReadObservedAt : null,
     activatedAt: run?.activatedAt.toISOString() ?? null, lastCycleAt: run?.lastCycleAt?.toISOString() ?? null,
     currency: book.currency ?? null, closedTrades: closed.length,
     netProfit: closed.length ? Number(closed.reduce((sum, order) => sum + order.netProfit!, 0).toFixed(8)) : null,

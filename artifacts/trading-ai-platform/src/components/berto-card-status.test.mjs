@@ -62,7 +62,14 @@ test("BERTO simulation response keeps exact stop-risk figures", () => {
   assert.equal(response.simulations[0].positions[0].riskAmount, 50);
 });
 
-test("comparison cards explain method windows separately from market hours", () => {
+test("comparison cards explain method windows separately from market hours", async (testContext) => {
+  const { I18nProvider } = await import("../lib/i18n.tsx");
+  const priorWindow = globalThis.window;
+  globalThis.window = { localStorage: { getItem: () => "it", setItem() {} } };
+  testContext.after(() => {
+    if (priorWindow === undefined) delete globalThis.window;
+    else globalThis.window = priorWindow;
+  });
   const at = "2026-10-23T08:20:00Z";
   const phases = ["WAIT_SESSION", "WAIT_FIRST_CANDLE", "WAIT_DATA", "MONITORING", "MONITORING", "WAIT_SESSION", "MONITORING"];
   const labels = {
@@ -86,6 +93,7 @@ test("comparison cards explain method windows separately from market hours", () 
   };
   const sims = phases.map((phase, i) => ({
     number: i + 2, strategyId: `fixture-${i}`, phase, enabled: true, positions: [],
+    rules: [], riskPercent: 1, riskBasis: "TRADE", currency: "EUR",
     startedAt: at, lastCycleAt: at, initialCapital: 5000, equity: 5000, balance: 5000, closedTrades: 0,
   }));
   sims[4].positions = [{ status: "OPEN", riskAmount: 125 }];
@@ -93,13 +101,21 @@ test("comparison cards explain method windows separately from market hours", () 
   const s = {
     native: { enabled: true, phase: "WAIT_DATA", lastCycleAt: at, error: "health check failed", orders: [] },
     nativeMetrics: { netProfit: 0, closedTrades: 0 },
+    nativeAccount: {
+      status: "READY", reason: null, currency: "EUR", observedAt: at,
+      balance: 5000, equity: 5200, margin: 100, freeMargin: 5100,
+      strategyOpenPnl: 7, strategyObservedAt: at,
+    },
     marketSessions: Array.from({ length: 8 }, (_, i) => ({
       number: i + 1, marketId: "US500", status: [2, 3].includes(i + 1) ? "CLOSED" : "OPEN", checkedAt: at,
     })),
   };
-  const render = () => parseHTML(renderToStaticMarkup(React.createElement(Router, { ssrPath: "/laboratory" },
+  const render = () => parseHTML(renderToStaticMarkup(React.createElement(I18nProvider, null,
+    React.createElement(Router, { ssrPath: "/laboratory" },
     React.createElement(BertoComparisonGrid, {
     s, sims, now: Date.parse(at), selected: sims[3].strategyId, pending: false,
+    fiveBrains: { state: "WAIT_DATA", score: null, baselineScore: null, learningApplied: false,
+      sampleSize: null, minimumSampleSize: null, winRatePct: null, berto1Closed: null, berto2to8Closed: null },
     tx: (key, fallback) => labels[key] ?? fallback ?? key,
     f: {
       date: () => at,
@@ -107,7 +123,7 @@ test("comparison cards explain method windows separately from market hours", () 
       num: (value, suffix = "") => value == null ? "n/a" : `${Number(value).toFixed(2)}${suffix ? ` ${suffix}` : ""}`,
     },
     onSelect() {}, onStart() {}, onPause() {}, startable: () => true,
-  })))).document;
+  }))))).document;
   const doc = render();
   assert.equal(doc.querySelectorAll("[data-session-state]").length, 8);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-1]").className, /destructive/);
@@ -122,6 +138,16 @@ test("comparison cards explain method windows separately from market hours", () 
   assert.match(doc.querySelector("[data-testid=card-compare-berto-8]").textContent, /Ciclo non aggiornato/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-3]").textContent, /In attesa della prima candela/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-4]").textContent, /In attesa dei dati/);
+  assert.equal(doc.querySelector("[data-testid=text-compare-equity-1]").textContent, "5200.00 EUR");
+  assert.equal(doc.querySelector("[data-testid=text-compare-open-pnl-1]").textContent, "7.00 EUR");
   sims[0].phase = "MONITORING";
   assert.match(render().querySelector("[data-testid=card-compare-berto-2]").className, /emerald/);
+  s.native.failureKind = "READ_TIMEOUT";
+  assert.match(render().querySelector("[data-testid=card-compare-berto-1]").className, /orange/);
+  s.native.orders = [{ status: "UNCERTAIN" }];
+  assert.match(render().querySelector("[data-testid=card-compare-berto-1]").className, /destructive/);
+  s.nativeAccount.observedAt = s.nativeAccount.strategyObservedAt = new Date(Date.parse(at) - 31000).toISOString();
+  const stale = render();
+  assert.equal(stale.querySelector("[data-testid=text-compare-equity-1]").textContent, "n/a");
+  assert.equal(stale.querySelector("[data-testid=text-compare-open-pnl-1]").textContent, "n/a");
 });

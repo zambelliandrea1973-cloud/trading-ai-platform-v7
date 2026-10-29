@@ -825,6 +825,7 @@ components:
         liveEnabled: { type: boolean, enum: [false] }
         native: { $ref: "#/components/schemas/BertoDemoStatus" }
         nativeMetrics: { $ref: "#/components/schemas/BertoVariantMetrics" }
+        nativeAccount: { $ref: "#/components/schemas/BertoNativeAccountMetrics" }
         simulations:
           type: array
           items: { $ref: "#/components/schemas/BertoSimulationPortfolio" }
@@ -838,6 +839,20 @@ components:
         warnings:
           type: array
           items: { type: string }
+    BertoNativeAccountMetrics:
+      type: object
+      required: [status, reason, currency, observedAt, balance, equity, margin, freeMargin, strategyOpenPnl, strategyObservedAt]
+      properties:
+        status: { type: string, enum: [READY, UNAVAILABLE] }
+        reason: { type: [string, "null"] }
+        currency: { type: [string, "null"] }
+        observedAt: { type: [string, "null"] }
+        balance: { type: [number, "null"] }
+        equity: { type: [number, "null"] }
+        margin: { type: [number, "null"] }
+        freeMargin: { type: [number, "null"] }
+        strategyOpenPnl: { type: [number, "null"] }
+        strategyObservedAt: { type: [string, "null"] }
     BertoMarketSession:
       type: object
       required: [number, marketId, status, timeZone, checkedAt]
@@ -1020,6 +1035,9 @@ components:
         phase: { type: string }
         message: { type: string }
         error: { type: [string, "null"] }
+        failureKind: { type: [string, "null"], enum: [READ_TIMEOUT, OTHER, null] }
+        failureAt: { type: [string, "null"] }
+        lastBrokerReadAt: { type: [string, "null"] }
         activatedAt: { type: [string, "null"] }
         lastCycleAt: { type: [string, "null"] }
         currency: { type: [string, "null"] }

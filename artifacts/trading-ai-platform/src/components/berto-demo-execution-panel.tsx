@@ -76,8 +76,9 @@ export function BertoDemoExecutionPanel() {
   const up = phase.toUpperCase();
   let label = t("bde.sActive"); let tone: "positive" | "amber" | "negative" | "neutral" = "positive";
   if (s) {
-    if (s.error || up.includes("ERROR")) { label = t("bde.sError"); tone = "negative"; }
-    else if (up.includes("UNCERTAIN") || s.orders.some(o => o.status === "UNCERTAIN")) { label = t("bde.sUncertain"); tone = "negative"; }
+    if (up.includes("UNCERTAIN") || s.orders.some(o => o.status === "UNCERTAIN")) { label = t("bde.sUncertain"); tone = "negative"; }
+    else if (s.error && s.failureKind === "READ_TIMEOUT" && up === "WAIT_DATA") { label = t("bde.sBridgeWait"); tone = "amber"; }
+    else if (s.error || up.includes("ERROR")) { label = t("bde.sError"); tone = "negative"; }
     else if (up.includes("PAUSING")) { label = t("bde.sPausing"); tone = "amber"; }
     else if (up.includes("RECONCIL")) { label = t("bde.sReconciling"); tone = "amber"; }
     else if (up === "PAUSED") { label = t("bde.sPaused"); tone = "neutral"; }
@@ -111,6 +112,8 @@ export function BertoDemoExecutionPanel() {
             </div>
             {s.message && <p className="mt-2 text-xs text-foreground" data-testid="text-bde-message">{s.message}</p>}
             {s.error && <p className="mt-2 text-xs text-destructive" role="alert" data-testid="text-bde-api-error">{s.error}</p>}
+            {s.failureKind === "READ_TIMEOUT" && <p className="mt-2 text-xs text-primary">{t("bde.readTimeoutHelp")}</p>}
+            <p className="mt-2 text-[11px] text-muted-foreground">{t("bde.lastBrokerRead")}: {fmt(s.lastBrokerReadAt)}{s.failureAt ? ` · ${t("bde.lastFailure")}: ${fmt(s.failureAt)}` : ""}</p>
             <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
               <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{t("bde.lastSync")}</dt><dd className="mono text-foreground" data-testid="text-bde-last-sync">{fmt(s.lastCycleAt)}</dd></div>
               <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{t("bde.activated")}</dt><dd className="mono text-foreground">{fmt(s.activatedAt)}</dd></div>
@@ -158,7 +161,7 @@ export function BertoDemoExecutionPanel() {
                         <span className="mono text-[11px] text-muted-foreground">{t("bde.net")}: {num(o.netProfit, s.currency)}</span>
                         <button type="button" aria-expanded={isOpen} onClick={() => setOpen((p) => ({ ...p, [o.id]: !p[o.id] }))} data-testid={`button-bde-toggle-${o.id}`} className="rounded-md border border-border px-2 py-1 text-[11px] font-semibold text-foreground">{isOpen ? t("bde.hide") : t("bde.details")}</button>
                       </div>
-                      {o.error && <p className="mt-1 text-xs text-destructive">{o.error}</p>}
+                      {o.error && <p className="mt-1 text-xs text-destructive">{o.error === "Terminal/account automated trading permission is disabled." ? t("bde.automationDisabled") : o.error === "Native broker preflight rejected the BERTO request." ? t("bde.preflightRejected") : o.error}</p>}
                       {isOpen && (
                         <div className="mt-2 overflow-x-auto" data-testid={`table-bde-fills-${o.id}`}>
                           <p className="mono mb-1 text-[11px] text-muted-foreground">{t("bde.broker")}: {o.brokerOrderId ?? dash} · {t("bde.pos")}: {o.positionId ?? dash} · {fmt(o.updatedAt)}</p>
