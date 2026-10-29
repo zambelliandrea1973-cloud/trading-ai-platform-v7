@@ -15,6 +15,12 @@ The user stated: “l'infrastruttura per il collegamento dei bot e cinque cervel
 
 **How to apply:** Riutilizzare lo stesso conto, PC e bridge in sola lettura. Condividere dati di mercato, non segnali, decisioni o trade di BERTO 1. Ogni strategia mantiene le proprie regole; uno strumento o timeframe non disponibile non può essere sostituito con US500 o dati sintetici.
 
+Give native operational bridge requests priority over internal simulation inventory/market-data reads on the shared PC.
+
+**Why:** Background simulation load can leave health and native-state requests queued until they expire, even when completed terminal checks are fast. A delayed PAPER refresh is preferable to delaying native safety checks.
+
+**How to apply:** Keep FIFO within each priority class and preserve original expiry, ownership and atomic claim protections. Background work uses remaining capacity and must report missing data honestly. Priority does not authorize orders, extend quote freshness, or allow resubmission of uncertain trades.
+
 The shared connection must support both the desktop and the laptop, rather than requiring the user to abandon one installation.
 
 **Why:** The user stated: “vorrei che il programma supportasse entrambi i pc sia per berto che 5 cervelli e i futuri bot da installare in futuro perche vorrei avere accesso sia a casa che al lavoro”.

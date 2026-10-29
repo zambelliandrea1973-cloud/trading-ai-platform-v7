@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db, mt5OutboundCommandsTable, mt5OutboundDevicesTable, mt5OutboundPairingsTable, mt5ReadVerificationsTable } from "@workspace/db";
 import { PostgresMt5OutboundStore } from "../src/lib/broker/outbound-postgres-store";
 import { Mt5OutboundService } from "../src/lib/broker/outbound-store";
@@ -11,6 +11,52 @@ import { once } from "node:events";
 import expectedRelease from "../src/lib/broker/bridge-release.json";
 import { createMt5OutboundRouter, createMt5OutboundMachineRouter } from "../src/routes/mt5-outbound";
 import { GetMt5OutboundDeviceStatusResponse } from "@workspace/api-zod";
+
+test("operational commands precede simulation backlog without changing expiry, ownership or FIFO within a class", {
+  skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
+}, async () => {
+  const store = new PostgresMt5OutboundStore();
+  const now = new Date();
+  const deviceIds = [randomUUID(), randomUUID()];
+  const seed = async (deviceId: string, path: string, age: number, expired = false) => {
+    const id = randomUUID();
+    await db.insert(mt5OutboundCommandsTable).values({
+      id, deviceId, path, status: "queued", createdAt: new Date(now.getTime() - age),
+      expiresAt: new Date(now.getTime() + (expired ? -1 : 10_000)),
+    });
+    return id;
+  };
+  try {
+    await db.insert(mt5OutboundDevicesTable).values(deviceIds.map(id => ({
+      id, clerkUserId: `queue-fixture-${id}`, tokenHash: "isolated-fixture-no-client",
+      status: "paired", pairedAt: now,
+    })));
+    const background1 = await seed(deviceIds[0]!, "simulation/market-data?symbol=US500", 5000);
+    const background2 = await seed(deviceIds[0]!, "simulation/inventory", 4000);
+    const health = await seed(deviceIds[0]!, "health", 3000);
+    const rates = await seed(deviceIds[0]!, "rates?symbol=US500", 2000);
+    // Never dispatched to a real client: the fixture only tests queue ordering.
+    const execution = await seed(deviceIds[0]!, "berto/execute?intent=isolated-fixture", 1000);
+    const expired = await seed(deviceIds[0]!, "health", 6000, true);
+    const foreign = await seed(deviceIds[1]!, "health", 7000);
+    for (const expected of [health, rates, execution, background1, background2]) {
+      const claimed = await store.claimNext(deviceIds[0]!, now);
+      assert.equal(claimed?.id, expected);
+      assert.equal(claimed?.expiresAt.getTime(), now.getTime() + 10_000);
+      assert.equal((await store.getCommand(expected))?.status, "claimed");
+    }
+    assert.equal(await store.claimNext(deviceIds[0]!, now), undefined);
+    assert.equal((await store.getCommand(expired))?.status, "expired");
+    assert.equal((await store.getCommand(foreign))?.status, "queued");
+    const concurrent = [await seed(deviceIds[0]!, "health", 200),
+      await seed(deviceIds[0]!, "berto/state", 100)];
+    const claims = await Promise.all([store.claimNext(deviceIds[0]!, now), store.claimNext(deviceIds[0]!, now)]);
+    assert.deepEqual(new Set(claims.map(command => command?.id)), new Set(concurrent));
+  } finally {
+    await db.delete(mt5OutboundCommandsTable).where(inArray(mt5OutboundCommandsTable.deviceId, deviceIds));
+    await db.delete(mt5OutboundDevicesTable).where(inArray(mt5OutboundDevicesTable.id, deviceIds));
+  }
+});
 
 test("authenticated polling identifies MT5-down clients durably, isolates two owners and preserves legacy freshness", {
   skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
