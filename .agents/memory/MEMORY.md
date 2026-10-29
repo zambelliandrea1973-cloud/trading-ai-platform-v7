@@ -33,3 +33,4 @@
 - [BERTO Variante 2](berto-variant2.md) — use the guide standard with 2% risk and trailing 25; the user rejected fixed TP and wants to test whether extra risk pays.
 - [Numbered BERTO comparison](berto-numbered-simulation.md) — main BERTO stays on Axi DEMO; new guide methods run internally on real bridge data; any later LIVE choice remains manual.
 - [Native account reporting](native-account-reporting.md) — separate whole-account Axi values from BERTO performance, and current transport failures from historical rejections.
+- [Recorded bot data](recorded-bot-data-policy.md) — replace demo figures with recorded DEMO/PAPER bot outputs; future LIVE reporting must never fall back to DEMO/PAPER.

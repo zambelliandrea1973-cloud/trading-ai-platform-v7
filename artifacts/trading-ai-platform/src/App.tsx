@@ -15,7 +15,8 @@ import { DashboardV71Page } from '@/pages/dashboard-v71';
 import { AxiDemoPage } from '@/pages/axi-demo';
 import { StrategyComparisonPage } from '@/pages/strategy-comparison';
 import { StrategyControlPage } from '@/pages/strategy-control';
-import { AssetPage, BacktestPage, HistoryPage, MarketsPage, NewsPage, OpportunitiesPage, PortfolioPage, RiskPage, SettingsPage, SimulatorPage, SystemPage } from '@/pages/platform';
+import { AssetPage, BacktestPage, MarketsPage, NewsPage, SettingsPage, SystemPage } from '@/pages/platform';
+import { HistoryPage, PortfolioPage, RiskPage, SimulatorPage, RecordedOpportunitiesPage } from '@/pages/recorded-bot-pages';
 
 const queryClient = new QueryClient();
 const clerkPubKey = publishableKeyFromHost(
@@ -196,7 +197,7 @@ function AppRoutes() {
     <Route path="/strategy-control"><ProtectedArea><Shell><StrategyControlPage /></Shell></ProtectedArea></Route>
     <Route path="/markets"><ProtectedArea><Shell><MarketsPage /></Shell></ProtectedArea></Route>
     <Route path="/assets/:symbol"><ProtectedArea><Shell><AssetPage /></Shell></ProtectedArea></Route>
-    <Route path="/opportunities"><ProtectedArea><Shell><OpportunitiesPage /></Shell></ProtectedArea></Route>
+    <Route path="/opportunities"><ProtectedArea><Shell><RecordedOpportunitiesPage /></Shell></ProtectedArea></Route>
     <Route path="/portfolio"><ProtectedArea><Shell><PortfolioPage /></Shell></ProtectedArea></Route>
     <Route path="/simulator"><ProtectedArea><Shell><SimulatorPage /></Shell></ProtectedArea></Route>
     <Route path="/news"><ProtectedArea><Shell><NewsPage /></Shell></ProtectedArea></Route>

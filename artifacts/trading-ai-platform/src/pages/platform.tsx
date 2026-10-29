@@ -5,6 +5,7 @@ import { useGetAssetAnalysis, getGetAssetAnalysisQueryKey, useGetBrokerStatus, g
 import { Badge, MarketRow, Metric, Notice, OpportunityCard, PageButton, PageHeader, SectionLabel, StateMessage } from '@/components/common';
 import { useI18n } from '@/lib/i18n';
 import { Mt5OutboundPanel } from '@/components/mt5-outbound-panel';
+import { FiveBrainsRecord } from '@/pages/recorded-bot-pages';
 
 function formatNewsTimestamp(value: string, locale: 'it' | 'en') {
   const date = new Date(value);
@@ -309,10 +310,8 @@ export function SystemPage() {
   const brokerQuery = useGetBrokerStatus({ query: { queryKey: getGetBrokerStatusQueryKey(), refetchInterval: 5_000 } });
   const broker = brokerQuery.data;
   const services = [
-    [t('system.marketData'), t('system.delayed15m'), true],
-    [t('system.analysisEngine'), t('system.threeBrainsReady'), true],
-    [t('system.paperPersistence'), t('system.unavailable'), false],
-    [t('system.healthEndpoint'), query.isLoading ? t('system.checking') : online ? t('system.healthy') : t('system.mockFallback'), online],
+    [t('system.marketData'), broker?.dataStatus.quotes.status ?? t('broker.dataUnknown'), broker?.dataStatus.quotes.status === 'available'],
+    [t('system.healthEndpoint'), query.isLoading ? t('system.checking') : online ? t('system.healthy') : t('system.unavailable'), online],
   ];
   const brokerState = broker?.connected ? t('broker.ready') : t('broker.disconnected');
   const healthTone = broker?.health === 'healthy' ? 'positive' : broker?.health === 'degraded' ? 'negative' : 'amber';
@@ -360,8 +359,8 @@ export function SystemPage() {
   return <div className="content-wrap">
     <PageHeader eyebrow={t('system.eyebrow')} title={t('system.title')} subtitle={t('system.subtitle')} action={<button onClick={() => { query.refetch(); brokerQuery.refetch(); }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-primary" data-testid="button-refresh-system"><RefreshCw size={14} />{t('system.runChecks')}</button>} />
     <div className="mb-5 grid gap-3 md:grid-cols-3">
-      <Metric label={t('system.state')} value={t('system.operational')} detail={t('system.surfacesAvailable')} tone="positive" icon={<Wifi size={15} className="text-accent" />} />
-      <Metric label={t('system.freshness')} value={t('system.15min')} detail={t('system.quotesDelayed')} tone="amber" icon={<Timer size={15} className="text-primary" />} />
+      <Metric label={t('system.state')} value={query.isLoading ? t('system.checking') : online ? t('system.healthy') : t('system.unavailable')} detail={t('botData.apiOnly')} tone={online ? "positive" : "amber"} icon={<Wifi size={15} className="text-accent" />} />
+      <Metric label={t('broker.readQuotes')} value={broker ? dataReadLabel(broker.dataStatus.quotes.status) : t('broker.dataUnknown')} detail={formatTimestamp(broker?.dataStatus.quotes.lastCheckedAt)} tone="amber" icon={<Timer size={15} className="text-primary" />} />
       <Metric label={t('system.execLink')} value={t('system.disabled')} detail={t('system.paperOnlyEnv')} icon={<Pause size={15} className="text-muted-foreground" />} />
     </div>
     {heartbeatState === 'stale' && <Notice tone="negative"><div><p className="font-semibold">{t('broker.heartbeatStaleTitle')}</p><p className="mt-1">{t('broker.heartbeatStaleDetail')} <strong>{formatHeartbeatAge(heartbeatAgeMs)}</strong>. {t('broker.checkVps')}</p></div></Notice>}
@@ -392,6 +391,7 @@ export function SystemPage() {
       </div>
     </div>}
     <Mt5OutboundPanel />
+    <FiveBrainsRecord />
     <div className="mb-5 panel p-5 md:p-6">
       <SectionLabel>{t('broker.auditTrail')}</SectionLabel>
       {broker?.auditTrail?.length ? <div className="divide-y divide-border">{broker.auditTrail.slice(-5).reverse().map((event) => <div className="flex items-start justify-between gap-4 py-3" key={`${event.at}-${event.event}`}><div><p className="mono text-xs text-foreground">{event.event}</p><p className="mt-1 text-xs text-muted-foreground">{event.detail ?? event.actor}</p></div><time className="shrink-0 mono text-[10px] text-muted-foreground">{formatTimestamp(event.at)}</time></div>)}</div> : <p className="text-sm text-muted-foreground">{t('broker.noAudit')}</p>}

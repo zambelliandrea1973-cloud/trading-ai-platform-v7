@@ -1,6 +1,7 @@
 import { useUser } from '@clerk/react';
 import { PageHeader, Notice } from '@/components/common';
 import { DashboardBertoPerformance } from '@/components/dashboard-berto-performance';
+import { FiveBrainsRecord } from '@/pages/recorded-bot-pages';
 import { useI18n } from '@/lib/i18n';
 
 export function DashboardV71Page() {
@@ -16,11 +17,12 @@ export function DashboardV71Page() {
     />
 
     <Notice tone="amber">
-      <span>{t('dashboard.axiDataUnavailable')}</span>
+      <span>{t('botData.sourcePolicy')}</span>
     </Notice>
 
     <div className="mt-5">
       <DashboardBertoPerformance />
+      <FiveBrainsRecord />
     </div>
   </div>;
 }
