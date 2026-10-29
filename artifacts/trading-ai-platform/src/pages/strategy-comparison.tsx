@@ -606,11 +606,8 @@ export function StrategyComparisonPage() {
     void load();
     void loadDemoStatus();
     void loadEntitlements();
-    let pollCount = 0;
     const pollTimer = window.setInterval(() => {
-      pollCount += 1;
-      void loadDemoStatus();
-      if (pollCount >= 10) window.clearInterval(pollTimer);
+      if (document.visibilityState === "visible") void loadDemoStatus();
     }, 30_000);
     return () => window.clearInterval(pollTimer);
   }, []);
@@ -691,6 +688,8 @@ export function StrategyComparisonPage() {
   const fiveBrainsResult = isRecord(fiveBrainsCycleResult?.result) ? fiveBrainsCycleResult.result : undefined;
   const fiveBrainsProposal = isRecord(fiveBrainsResult?.proposal) ? fiveBrainsResult.proposal : undefined;
   const fiveBrainsLearning = isRecord(fiveBrainsResult?.bertoLearning) ? fiveBrainsResult.bertoLearning : undefined;
+  const fiveBrainsPaper = isRecord(fiveBrainsResult?.paper) ? fiveBrainsResult.paper : undefined;
+  const fiveBrainsPaperPosition = isRecord(fiveBrainsPaper?.position) ? fiveBrainsPaper.position : undefined;
   const fiveBrainsSources = isRecord(fiveBrainsLearning?.sourceSummary) ? fiveBrainsLearning.sourceSummary : undefined;
   const fiveBrainsNativeSource = isRecord(fiveBrainsSources?.BERTO_1_DEMO) ? fiveBrainsSources.BERTO_1_DEMO : undefined;
   const fiveBrainsPaperSource = isRecord(fiveBrainsSources?.BERTO_2_8_PAPER) ? fiveBrainsSources.BERTO_2_8_PAPER : undefined;
@@ -709,6 +708,31 @@ export function StrategyComparisonPage() {
     winRatePct: typeof fiveBrainsLearning?.winRatePct === "number" ? fiveBrainsLearning.winRatePct : null,
     berto1Closed: typeof fiveBrainsNativeSource?.closedTrades === "number" ? fiveBrainsNativeSource.closedTrades : null,
     berto2to8Closed: typeof fiveBrainsPaperSource?.closedTrades === "number" ? fiveBrainsPaperSource.closedTrades : null,
+    paper: fiveBrainsPaper ? {
+      phase: typeof fiveBrainsPaper.phase === "string" ? fiveBrainsPaper.phase : "WAIT_DATA",
+      reason: typeof fiveBrainsPaper.reason === "string" ? fiveBrainsPaper.reason : undefined,
+      initialCapital: typeof fiveBrainsPaper.initialCapital === "number" ? fiveBrainsPaper.initialCapital : null,
+      currency: typeof fiveBrainsPaper.currency === "string" ? fiveBrainsPaper.currency : null,
+      balance: typeof fiveBrainsPaper.balance === "number" ? fiveBrainsPaper.balance : null,
+      equity: typeof fiveBrainsPaper.equity === "number" ? fiveBrainsPaper.equity : null,
+      openPnl: typeof fiveBrainsPaper.openPnl === "number" ? fiveBrainsPaper.openPnl : null,
+      netProfit: typeof fiveBrainsPaper.netProfit === "number" ? fiveBrainsPaper.netProfit : null,
+      netReturnPct: typeof fiveBrainsPaper.netReturnPct === "number" ? fiveBrainsPaper.netReturnPct : null,
+      maxDrawdownPct: typeof fiveBrainsPaper.maxDrawdownPct === "number" ? fiveBrainsPaper.maxDrawdownPct : null,
+      closedTrades: typeof fiveBrainsPaper.closedTrades === "number" ? fiveBrainsPaper.closedTrades : null,
+      winRatePct: typeof fiveBrainsPaper.winRatePct === "number" ? fiveBrainsPaper.winRatePct : null,
+      riskAtStop: typeof fiveBrainsPaper.riskAtStop === "number" ? fiveBrainsPaper.riskAtStop : null,
+      lastCycleAt: typeof fiveBrainsPaper.lastCycleAt === "string" ? fiveBrainsPaper.lastCycleAt : null,
+      position: fiveBrainsPaperPosition ? {
+        side: (fiveBrainsPaperPosition.side === "buy" ? fiveBrainsPaperPosition.side
+          : fiveBrainsPaperPosition.side === "sell" ? fiveBrainsPaperPosition.side : undefined) as "buy" | "sell" | undefined,
+        entry: typeof fiveBrainsPaperPosition.entry === "number" ? fiveBrainsPaperPosition.entry : null,
+        stop: typeof fiveBrainsPaperPosition.stop === "number" ? fiveBrainsPaperPosition.stop : null,
+        volume: typeof fiveBrainsPaperPosition.volume === "number" ? fiveBrainsPaperPosition.volume : null,
+        riskAmount: typeof fiveBrainsPaperPosition.riskAmount === "number" ? fiveBrainsPaperPosition.riskAmount : null,
+        openPnl: typeof fiveBrainsPaperPosition.openPnl === "number" ? fiveBrainsPaperPosition.openPnl : null,
+      } : null,
+    } : undefined,
   };
   const aiHasEvidence = Boolean(ai && ai.closedTrades > 0);
   const bertoHasEvidence = Boolean(berto && berto.closedTrades > 0);

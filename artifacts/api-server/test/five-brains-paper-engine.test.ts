@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  advanceFiveBrainsPaper,
+  atr14M5,
+  initialFiveBrainsPaperBook,
+  type FiveBrainsPaperMarket,
+  type FiveBrainsPaperSignal,
+} from "../src/lib/fiveBrains-paper-engine";
+
+function recentM5Bars(now: number) {
+  const last = Math.floor((now - 6 * 60_000) / 300_000) * 300;
+  return Array.from({ length: 16 }, (_, index) => ({
+    time: last - (15 - index) * 300,
+    open: 100,
+    high: 101,
+    low: 99,
+    close: 100,
+  }));
+}
+
+function market(now: number, bid = 100, ask = 100.2): FiveBrainsPaperMarket {
+  const timestamp = new Date(now - 250).toISOString();
+  return {
+    observedAt: timestamp,
+    quoteAt: timestamp,
+    bid,
+    ask,
+    pointValuePerLot: 1,
+    minimumLot: 0.01,
+    maximumLot: 100,
+    lotStep: 0.01,
+    m1: [],
+    m5: recentM5Bars(now),
+  };
+}
+
+function signal(decision: FiveBrainsPaperSignal["decision"], overrides: Partial<FiveBrainsPaperSignal> = {}): FiveBrainsPaperSignal {
+  return { ready: true, decision, hardVeto: false, sizeMultiplier: 1, ...overrides };
+}
+
+test("Five Brains PAPER opens only inside the 2% risk budget with an ATR14 M5 stop", () => {
+  const now = Date.now();
+  const current = market(now);
+  assert.equal(atr14M5(current.m5, new Date(Date.parse(current.quoteAt))), 2);
+  const result = advanceFiveBrainsPaper({
+    book: initialFiveBrainsPaperBook(),
+    market: current,
+    signal: signal("BUY"),
+    cycleAt: current.quoteAt,
+  });
+  assert.equal(result.phase, "POSITION_OPEN");
+  assert.ok(result.book.position);
+  assert.equal(result.book.position.side, "buy");
+  assert.equal(result.book.position.stop, 98.2);
+  assert.ok(result.book.position.riskAmount <= 100);
+  assert.ok(result.book.position.riskAmount > 99);
+});
+
+test("Five Brains PAPER closes on an opposite verified signal and records virtual P&L", () => {
+  const start = Date.now();
+  const firstMarket = market(start);
+  const opened = advanceFiveBrainsPaper({
+    book: initialFiveBrainsPaperBook(),
+    market: firstMarket,
+    signal: signal("BUY"),
+    cycleAt: firstMarket.quoteAt,
+  });
+  const later = Date.now() + 1000;
+  const nextMarket = market(later, 100.5, 100.7);
+  const closed = advanceFiveBrainsPaper({
+    book: opened.book,
+    market: nextMarket,
+    signal: signal("SELL"),
+    cycleAt: new Date(Date.parse(nextMarket.quoteAt) + 100).toISOString(),
+  });
+  assert.equal(closed.book.position, null);
+  assert.equal(closed.book.closedTrades, 1);
+  assert.equal(closed.trades[0]?.reason, "OPPOSITE_SIGNAL");
+  assert.ok((closed.trades[0]?.netProfit ?? 0) > 0);
+});
+
+test("Five Brains PAPER treats a verified WAIT as HOLD and closes an open position", () => {
+  const start = Date.now();
+  const firstMarket = market(start);
+  const opened = advanceFiveBrainsPaper({
+    book: initialFiveBrainsPaperBook(),
+    market: firstMarket,
+    signal: signal("BUY"),
+    cycleAt: firstMarket.quoteAt,
+  });
+  const later = Date.now() + 1000;
+  const nextMarket = market(later);
+  const closed = advanceFiveBrainsPaper({
+    book: opened.book,
+    market: nextMarket,
+    signal: signal("WAIT"),
+    cycleAt: new Date(Date.parse(nextMarket.quoteAt) + 100).toISOString(),
+  });
+  assert.equal(closed.book.position, null);
+  assert.equal(closed.trades[0]?.reason, "SIGNAL_HOLD");
+  assert.equal(closed.book.closedTrades, 1);
+});
+
+test("Five Brains PAPER closes at the ATR stop from a later closed native M1 candle", () => {
+  const start = Date.now();
+  const firstMarket = market(start);
+  const opened = advanceFiveBrainsPaper({
+    book: initialFiveBrainsPaperBook(),
+    market: firstMarket,
+    signal: signal("BUY"),
+    cycleAt: firstMarket.quoteAt,
+  });
+  const later = Date.now();
+  const position = opened.book.position!;
+  const openedAt = later - 180_000;
+  const nextMinute = Math.floor((later - 90_000) / 60_000) * 60;
+  position.openedAt = new Date(openedAt).toISOString();
+  position.lastProcessedM1 = nextMinute - 60;
+  const nextMarket = {
+    ...market(later, 98, 98.2),
+    m1: [{
+      time: nextMinute,
+      open: 99,
+      high: 100,
+      low: 97.5,
+      close: 98,
+    }],
+  };
+  const stopped = advanceFiveBrainsPaper({
+    book: opened.book,
+    market: nextMarket,
+    signal: signal("BUY"),
+    cycleAt: new Date(Date.parse(nextMarket.quoteAt) + 100).toISOString(),
+  });
+  assert.equal(stopped.book.position, null);
+  assert.equal(stopped.book.closedTrades, 1);
+  assert.equal(stopped.trades[0]?.reason, "ATR14_M5_STOP");
+  assert.equal(stopped.trades[0]?.exit, position.stop);
+});
+
+test("Five Brains PAPER does not open on a hard risk veto or unverified signal", () => {
+  const now = Date.now();
+  const current = market(now);
+  const vetoed = advanceFiveBrainsPaper({
+    book: initialFiveBrainsPaperBook(),
+    market: current,
+    signal: signal("BUY", { hardVeto: true, sizeMultiplier: 0 }),
+    cycleAt: current.quoteAt,
+  });
+  assert.equal(vetoed.book.position, null);
+  assert.equal(vetoed.phase, "WAIT_RISK");
+
+  const unverified = advanceFiveBrainsPaper({
+    book: initialFiveBrainsPaperBook(),
+    market: current,
+    signal: { ready: false, decision: "BUY", sizeMultiplier: 1 },
+    cycleAt: new Date(Date.parse(current.quoteAt) + 100).toISOString(),
+  });
+  assert.equal(unverified.book.position, null);
+  assert.equal(unverified.phase, "WAIT_DATA");
+});

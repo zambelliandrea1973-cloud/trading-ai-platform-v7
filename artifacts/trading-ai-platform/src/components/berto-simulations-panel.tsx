@@ -27,6 +27,30 @@ type FiveBrainsGridData = {
   winRatePct: number | null;
   berto1Closed: number | null;
   berto2to8Closed: number | null;
+  paper?: {
+    phase: string;
+    reason?: string;
+    initialCapital: number | null;
+    currency: string | null;
+    balance: number | null;
+    equity: number | null;
+    openPnl: number | null;
+    netProfit: number | null;
+    netReturnPct: number | null;
+    maxDrawdownPct: number | null;
+    closedTrades: number | null;
+    winRatePct: number | null;
+    riskAtStop: number | null;
+    lastCycleAt: string | null;
+    position: null | {
+      side?: "buy" | "sell";
+      entry: number | null;
+      stop: number | null;
+      volume: number | null;
+      riskAmount: number | null;
+      openPnl: number | null;
+    };
+  };
 };
 
 function errText(e: unknown) {

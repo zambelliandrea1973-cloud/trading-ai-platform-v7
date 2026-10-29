@@ -20,6 +20,7 @@ import { getOwnerExecutionAdapter } from "./broker/execution-device";
 import { evaluateVerifiedBertoDemo, evaluateFiveBrainsDemo } from "./strategyDemo";
 import { loadBertoLearningContext } from "./berto-learning";
 import { createFiveBrainsCycleProvider } from "./fiveBrainsCycleProvider";
+import { runFiveBrainsPaperCycle } from "./fiveBrains-paper-service";
 import { INDEX_REPORT_MAX_AGE_MS } from "./fiveBrainsIndexFundamentals";
 import {
   BERTO_RULES,
@@ -565,6 +566,7 @@ export interface DemoCycleServiceDependencies {
   now?: () => Date;
   qqqSource?: QqqPreviousDailyProvider;
   fiveBrainsInputProvider?: FiveBrainsInputProvider;
+  fiveBrainsPaperCycle?: typeof runFiveBrainsPaperCycle;
   bertoExecutionHistoryProvider?: BertoExecutionHistoryProvider;
   bertoSettingsProvider?: (userId: string) => Promise<Partial<BertoSettings> | undefined>;
   accountBindingAdminUserIds?: string[];
@@ -1163,10 +1165,22 @@ export class StrategyDemoCycleService {
 
       if (!fiveBrainsBundle || !finalFiveQuality.ready || !marketSnapshot
         || !verifiedProviderValuesMatch(fiveBrainsBundle)) {
+        let paper: unknown;
+        try {
+          const paperCycle = this.dependencies.fiveBrainsPaperCycle;
+          if (paperCycle) paper = await paperCycle({
+              userId, accountId, symbol: request.symbol, cycleAt,
+              accountCurrency: snapshot?.currency,
+              signal: { ready: false },
+            });
+        } catch (error) {
+          paper = { phase: "WAIT_DATA", reason: error instanceof Error ? error.message : "Feed PAPER non disponibile." };
+        }
         strategies.push({
           strategyId,
           state: "WAIT_DATA",
           reason: "Five Brains waits for verified technical, macro/news, fundamental, statistical and safety feed outputs; no scores are invented.",
+          ...(paper ? { result: { paper } } : {}),
         });
         continue;
       }
@@ -1174,10 +1188,22 @@ export class StrategyDemoCycleService {
       try {
         bertoLearning = await loadBertoLearningContext(userId, request.symbol, cycleAt);
       } catch {
+        let paper: unknown;
+        try {
+          const paperCycle = this.dependencies.fiveBrainsPaperCycle;
+          if (paperCycle) paper = await paperCycle({
+              userId, accountId, symbol: request.symbol, cycleAt,
+              accountCurrency: snapshot?.currency,
+              signal: { ready: false },
+            });
+        } catch (error) {
+          paper = { phase: "WAIT_DATA", reason: error instanceof Error ? error.message : "Feed PAPER non disponibile." };
+        }
         strategies.push({
           strategyId,
           state: "WAIT_DATA",
           reason: "Closed BERTO learning history could not be verified; Five Brains waits without adapting or inventing history.",
+          ...(paper ? { result: { paper } } : {}),
         });
         continue;
       }
@@ -1196,11 +1222,32 @@ export class StrategyDemoCycleService {
       const side = proposal?.["decision"] === "BUY" || proposal?.["decision"] === "SELL"
         ? proposal["decision"]
         : undefined;
+      let paper: unknown;
+      try {
+        const paperCycle = this.dependencies.fiveBrainsPaperCycle;
+        if (paperCycle) paper = await paperCycle({
+            userId, accountId, symbol: request.symbol, cycleAt,
+            accountCurrency: snapshot?.currency,
+            signal: {
+              ready: evaluation.state === "EVALUATED",
+              ...(proposal?.["decision"] === "BUY" || proposal?.["decision"] === "SELL" ||
+                proposal?.["decision"] === "WAIT" || proposal?.["decision"] === "NO_TRADE"
+                ? { decision: proposal["decision"] } : {}),
+              hardVeto: proposal?.["hardVeto"] === true,
+              sizeMultiplier: typeof proposal?.["sizeMultiplier"] === "number" ? proposal["sizeMultiplier"] : 0,
+            },
+          });
+      } catch (error) {
+        paper = { phase: "WAIT_DATA", reason: error instanceof Error ? error.message : "Feed PAPER non disponibile." };
+      }
       let state: DemoCycleStrategyState = evaluation.state === "EVALUATED" ? "EVALUATED" : "WAIT_DATA";
       let reason = evaluation.reason;
-      let strategyResult: object | undefined = evaluation.result;
+      let strategyResult: object | undefined = isRecord(evaluation.result)
+        ? { ...evaluation.result, ...(paper ? { paper } : {}) }
+        : paper ? { paper } : undefined;
       if (side) {
-        reason = "Proposta Five Brains valutata e adattata solo con chiusure BERTO precedenti; resta SHADOW, senza fill simulato né ordine al broker.";
+        const paperState = isRecord(paper) && typeof paper.phase === "string" ? paper.phase : "WAIT_DATA";
+        reason = `Proposta Five Brains valutata con apprendimento da chiusure BERTO; portafoglio PAPER: ${paperState}. Nessun ordine inviato al broker.`;
       }
       strategies.push({
         strategyId,
@@ -1935,4 +1982,5 @@ export const strategyDemoCycleService = new StrategyDemoCycleService({
   adapter: mt5BridgeAdapter,
   adapterForUser: getOwnerExecutionAdapter,
   fiveBrainsInputProvider: createFiveBrainsCycleProvider(mt5BridgeAdapter),
+  fiveBrainsPaperCycle: runFiveBrainsPaperCycle,
 });

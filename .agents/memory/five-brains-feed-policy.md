@@ -27,17 +27,17 @@ Five Brains may learn from closed outcomes from both BERTO 1 Axi DEMO and BERTO 
 
 **How to apply:** Include only verified closed trades from the same exact symbol and direction, whose close timestamp is no later than the Five Brains decision. Keep DEMO and PAPER counts separate, do not mix open P&L, and never modify BERTO rules.
 
-The user selected the opposite verified Five Brains signal as the exit condition for a simulated position.
+For Five Brains PAPER positions, close on a verified opposite directional signal or a valid WAIT/HOLD; stale or incomplete proposals are not exit signals.
 
-**Why:** This is the user's chosen exit rule for comparing Five Brains with BERTO.
+**Why:** The user selected the opposite signal or HOLD for the independent Five Brains simulation.
 
-**How to apply:** Close a virtual BUY only on a later verified SELL proposal, and vice versa. Do not open or close from stale, incomplete, or unverified proposals; do not treat the opposite signal as a real broker order.
+**How to apply:** Close a virtual BUY on a later verified SELL, a virtual SELL on a later verified BUY, or either side on a valid HOLD/WAIT. Missing, stale or invalid inputs only pause signal-based exits; never send broker orders.
 
-For Five Brains simulated positions, the user selected BERTO 3's stop rules, without asking to copy BERTO 3's entry strategy.
+Five Brains PAPER has separate €5,000 virtual capital, a 2% maximum risk per trade and an initial stop at 1× ATR(14) M5; this replaces the earlier BERTO 3-derived risk policy.
 
-**Why:** The user chose BERTO 3 when asked how Five Brains paper positions should be sized.
+**Why:** The user selected these rules for the independent Five Brains PAPER portfolio.
 
-**How to apply:** Reuse only the risk/stop policy—0.5% risk, initial stop at 0.2 × ATR20 D1, and 0.3 × ATR20 D1 trailing after +1.5R—alongside the separately chosen opposite-signal exit. Require verified D1 ATR and contract-value inputs; never infer missing values or copy BERTO 3's DAX-specific entries.
+**How to apply:** Calculate size from verified ATR, bid/ask spread, contract value and lot limits; do not exceed 2% of virtual equity at the stop. Keep the portfolio separate from BERTO 1's Axi DEMO account, do not top up capital automatically, do not send Axi orders, and do not use Five Brains' own trades as learning outcomes. Do not invent margin, commission or slippage costs when no verified source exists.
 
 Use public free sources now. Prepare authorized professional/paid sources as a subsequent step; do not activate subscriptions or licensed ingestion without approval and appropriate usage rights.
 

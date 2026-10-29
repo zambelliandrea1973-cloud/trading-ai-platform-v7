@@ -31,6 +31,30 @@ type Props = {
     winRatePct: number | null;
     berto1Closed: number | null;
     berto2to8Closed: number | null;
+    paper?: {
+      phase: string;
+      reason?: string;
+      initialCapital: number | null;
+      currency: string | null;
+      balance: number | null;
+      equity: number | null;
+      openPnl: number | null;
+      netProfit: number | null;
+      netReturnPct: number | null;
+      maxDrawdownPct: number | null;
+      closedTrades: number | null;
+      winRatePct: number | null;
+      riskAtStop: number | null;
+      lastCycleAt: string | null;
+      position: null | {
+        side?: "buy" | "sell";
+        entry: number | null;
+        stop: number | null;
+        volume: number | null;
+        riskAmount: number | null;
+        openPnl: number | null;
+      };
+    };
   };
   tx: Tx;
   f: Fmt;
@@ -79,6 +103,13 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   };
   const name = (n: number) => tx(`bsp.name.${n}`, "");
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
+  const paperPhase = (phase?: string) => {
+    if (phase === "POSITION_OPEN") return tx("bsp.fiveBrainsPaperOpen");
+    if (phase === "WAIT_SIGNAL") return tx("bsp.fiveBrainsPaperWaitSignal");
+    if (phase === "WAIT_RISK") return tx("bsp.fiveBrainsPaperWaitRisk");
+    if (phase === "WAIT_DATA") return tx("bsp.fiveBrainsPaperWaitData");
+    return phase?.replace(/_/g, " ") ?? tx("bsp.fiveBrainsPaperWaitData");
+  };
 
   return (
     <ul className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="grid-berto-compare">
@@ -108,10 +139,13 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
       <li className="flex min-w-0 flex-col rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5 sm:p-3" data-testid="card-compare-five-brains">
         <div className="flex items-start justify-between gap-1">
           <div className="min-w-0"><p className="mono text-sm font-bold text-foreground">{tx("bsp.fiveBrainsTitle")}</p><p className="truncate text-[10px] text-muted-foreground">{tx("bsp.fiveBrainsCompare")}{fiveBrains.symbol ? ` · ${fiveBrains.symbol}` : ""}</p></div>
-          <Badge tone="amber">{tx("bsp.fiveBrainsShadow")}</Badge>
+           <Badge tone="amber">{tx("bsp.fiveBrainsPaper")}</Badge>
         </div>
         <p className="mt-1.5 truncate text-[11px] font-semibold text-primary" data-testid="status-compare-five-brains">
           {fiveBrains.state === "EVALUATED" ? tx("bsp.fiveBrainsEvaluated") : fiveBrains.state.replace(/_/g, " ")}
+        </p>
+        <p className="mt-1 truncate text-[10px] font-semibold text-muted-foreground" data-testid="status-five-brains-paper">
+          {paperPhase(fiveBrains.paper?.phase)} · {tx("bsp.fiveBrainsNoBrokerOrders")}
         </p>
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
           <Cell k={tx("bsp.fiveBrainsDecision")} v={fiveBrains.decision ?? "—"} testId="text-five-brains-decision" />
@@ -122,8 +156,31 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           <Cell k={tx("bsp.fiveBrainsWinRate")} v={fiveBrains.winRatePct == null ? "—" : `${fiveBrains.winRatePct}%`} />
           <Cell k={tx("bsp.fiveBrainsBerto1Closed")} v={fiveBrains.berto1Closed == null ? "—" : String(fiveBrains.berto1Closed)} />
           <Cell k={tx("bsp.fiveBrainsBertoPaperClosed")} v={fiveBrains.berto2to8Closed == null ? "—" : String(fiveBrains.berto2to8Closed)} />
-          <Cell k={tx("bsp.fiveBrainsPnl")} v={tx("bsp.fiveBrainsNotSimulated")} cls="text-muted-foreground" />
+          <Cell k={tx("bsp.fiveBrainsInitialCapital")} v={f.money(fiveBrains.paper?.initialCapital ?? null, fiveBrains.paper?.currency ?? undefined)} />
+          <Cell k={tx("bsp.fiveBrainsBalance")} v={f.money(fiveBrains.paper?.balance ?? null, fiveBrains.paper?.currency ?? undefined)} />
+          <Cell k={tx("bsp.fiveBrainsEquity")} v={f.money(fiveBrains.paper?.equity ?? null, fiveBrains.paper?.currency ?? undefined)} />
+          <Cell k={tx("cmp.openPnl")} v={f.money(fiveBrains.paper?.openPnl ?? null, fiveBrains.paper?.currency ?? undefined)}
+            cls={tone(fiveBrains.paper?.openPnl ?? null)} testId="text-five-brains-open-pnl" />
+          <Cell k={tx("bsp.fiveBrainsPnl")} v={f.money(fiveBrains.paper?.netProfit ?? null, fiveBrains.paper?.currency ?? undefined)}
+            cls={tone(fiveBrains.paper?.netProfit ?? null)} testId="text-five-brains-realized-pnl" />
+          <Cell k={tx("cmp.riskAtStop")} v={f.money(fiveBrains.paper?.riskAtStop ?? null, fiveBrains.paper?.currency ?? undefined)}
+            cls={fiveBrains.paper?.riskAtStop ? "text-orange-300" : "text-muted-foreground"} testId="text-five-brains-risk" />
+          <Cell k={tx("cmp.trades")} v={fiveBrains.paper?.closedTrades == null ? "—" : String(fiveBrains.paper.closedTrades)} />
+          <Cell k={tx("cmp.maxDrawdown")} v={f.num(fiveBrains.paper?.maxDrawdownPct ?? null, "%")} />
+          {fiveBrains.paper?.position && <>
+            <Cell k={tx("bsp.fiveBrainsPosition")} v={`${fiveBrains.paper.position.side?.toUpperCase() ?? "—"} · ${f.num(fiveBrains.paper.position.volume)}`} />
+            <Cell k={tx("bsp.fiveBrainsStop")} v={f.num(fiveBrains.paper.position.stop)} />
+          </>}
         </dl>
+        <p className="mt-2 text-[10px] text-muted-foreground">
+          {tx("bsp.fiveBrainsRiskRule")}
+        </p>
+        {fiveBrains.paper?.reason && <p className="mt-1 line-clamp-2 text-[10px] text-muted-foreground" title={fiveBrains.paper.reason}>{fiveBrains.paper.reason}</p>}
+        <p className="mt-1 text-[10px] text-muted-foreground" data-testid="text-five-brains-paper-updated">
+          {fiveBrains.paper?.lastCycleAt
+            ? `${tx("bsp.fiveBrainsPaperUpdated")}: ${f.date(fiveBrains.paper.lastCycleAt)}`
+            : tx("bsp.fiveBrainsNoPaperUpdate")}
+        </p>
         {fiveBrains.baselineDecision && fiveBrains.decision && (
           <p className="mt-2 text-[10px] text-muted-foreground">
             {tx("bsp.fiveBrainsBaseline")} {fiveBrains.baselineDecision}{fiveBrains.baselineScore == null ? "" : ` · ${fiveBrains.baselineScore}`} → {fiveBrains.decision}{fiveBrains.score == null ? "" : ` · ${fiveBrains.score}`}

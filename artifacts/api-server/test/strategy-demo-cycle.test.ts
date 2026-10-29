@@ -187,6 +187,50 @@ test("shared DEMO cycle is idempotent within its cycle minute", async () => {
   assert.equal(first.ordersCreated, 0);
 });
 
+test("Five Brains records its separate PAPER status even while verified feeds wait", async () => {
+  const repository = new MemoryCycleRepository();
+  let paperCalls = 0;
+  const service = new StrategyDemoCycleService({
+    adapter: makeAdapter(),
+    repository,
+    now: () => new Date(cycleAt),
+    qqqSource: readyQqqSource,
+    bertoSettingsProvider: readyBertoSettingsProvider,
+    fiveBrainsPaperCycle: async ({ signal }) => {
+      paperCalls += 1;
+      assert.equal(signal.ready, false);
+      return {
+        enabled: true,
+        phase: "WAIT_DATA",
+        reason: "Waiting for a verified Five Brains feed.",
+        initialCapital: 5000,
+        currency: "EUR",
+        balance: 5000,
+        equity: 5000,
+        openPnl: 0,
+        netProfit: 0,
+        netReturnPct: 0,
+        maxDrawdownPct: 0,
+        closedTrades: 0,
+        winRatePct: null,
+        riskAtStop: null,
+        position: null,
+        lastCycleAt: null,
+      };
+    },
+  });
+  const result = await service.run("user-1", request, {
+    BERTO_GOLDEN_SETUP: true,
+    FIVE_BRAINS_STRATEGY: true,
+  });
+  assert.equal(paperCalls, 1);
+  const fiveBrains = result.strategies.find(row => row.strategyId === "FIVE_BRAINS_STRATEGY");
+  assert.equal(fiveBrains?.state, "WAIT_DATA");
+  assert.equal((fiveBrains?.result as { paper?: { initialCapital?: number } } | undefined)?.paper?.initialCapital, 5000);
+  assert.equal(result.ordersCreated, 0);
+  assert.equal(result.liveEnabled, false);
+});
+
 test("BERTO keeps cycle identity fixed while post-read account/history validation uses advancing time", async () => {
   const repository = new MemoryCycleRepository();
   let clock = Date.parse(cycleAt);
