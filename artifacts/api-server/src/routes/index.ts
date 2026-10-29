@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
 import tradingRouter from "./trading";
+import marketsRouter from "./markets";
 import brokerRouter, { mt5HeartbeatRouter } from "./broker";
 import mt5OutboundRouter, { mt5OutboundMachineRouter } from "./mt5-outbound";
 import fundamentalsRouter from "./fundamentals";
@@ -29,6 +30,7 @@ router.use(mt5OutboundMachineRouter);
 router.use(requireAuth);
 router.use(mt5OutboundRouter);
 router.use(tradingRouter);
+router.use(marketsRouter);
 router.use(fundamentalsRouter);
 router.use(decisionRouter);
 router.use(v72Router);

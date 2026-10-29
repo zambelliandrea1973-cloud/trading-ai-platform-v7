@@ -12,3 +12,9 @@ When a future LIVE environment is introduced, its operational views must use onl
 **Why:** The user said “quando si passera a live allora i dati saranno solo quelli live”.
 
 **How to apply:** Retain explicit source and observation-time labels. A working API or bridge is not evidence that a bot is running. This reporting requirement does not authorize enabling LIVE execution.
+
+La pagina Mercati deve estrapolare «solo dati e grafici che noi utilizziamo nei nostri trade demo o simulati».
+
+**Why:** L'utente ha limitato esplicitamente il collegamento ai mercati utilizzati dai bot, non a un elenco generico di strumenti.
+
+**How to apply:** Derivare strumenti e contratti dalle configurazioni effettive dei bot dell'utente sul conto/PC selezionato. Non aggiungere watchlist dimostrative, strumenti estranei o contratti alternativi indovinati.

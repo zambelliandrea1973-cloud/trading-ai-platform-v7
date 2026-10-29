@@ -678,7 +678,6 @@ router.get("/dashboard", (_req, res) => {
   res.status(503).json({ message: "Axi-backed dashboard data is unavailable." });
 });
 
-router.get("/markets", (_req, res) => res.json([]));
 router.get("/opportunities", (_req, res) => res.json([]));
 
 router.get("/news", async (req, res) => {

@@ -43,7 +43,7 @@ import type {
   GetBrokerQuotesParams,
   GetNewsParams,
   HealthStatus,
-  Market,
+  MarketFeed,
   Mt5BridgeHeartbeat,
   Mt5DeviceNameInput,
   Mt5DeviceNameResult,
@@ -259,11 +259,11 @@ export const getGetMarketsUrl = () => {
 }
 
 /**
- * @summary List tracked markets
+ * @summary Read owner-scoped Axi DEMO prices and native candle history
  */
-export const getMarkets = async ( options?: Parameters<typeof customFetch>[1]): Promise<Market[]> => {
+export const getMarkets = async ( options?: Parameters<typeof customFetch>[1]): Promise<MarketFeed> => {
 
-  return customFetch<Market[]>(getGetMarketsUrl(),
+  return customFetch<MarketFeed>(getGetMarketsUrl(),
   {
     ...options,
     method: 'GET'
@@ -283,7 +283,7 @@ export const getGetMarketsQueryKey = () => {
     }
 
 
-export const getGetMarketsQueryOptions = <TData = Awaited<ReturnType<typeof getMarkets>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMarkets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetMarketsQueryOptions = <TData = Awaited<ReturnType<typeof getMarkets>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMarkets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -302,14 +302,14 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetMarketsQueryResult = NonNullable<Awaited<ReturnType<typeof getMarkets>>>
-export type GetMarketsQueryError = ErrorType<unknown>
+export type GetMarketsQueryError = ErrorType<void>
 
 
 /**
- * @summary List tracked markets
+ * @summary Read owner-scoped Axi DEMO prices and native candle history
  */
 
-export function useGetMarkets<TData = Awaited<ReturnType<typeof getMarkets>>, TError = ErrorType<unknown>>(
+export function useGetMarkets<TData = Awaited<ReturnType<typeof getMarkets>>, TError = ErrorType<void>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMarkets>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {

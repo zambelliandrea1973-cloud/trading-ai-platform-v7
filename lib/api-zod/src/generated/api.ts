@@ -46,19 +46,39 @@ export const GetDashboardResponse = zod.object({
 
 
 /**
- * @summary List tracked markets
+ * @summary Read owner-scoped Axi DEMO prices and native candle history
  */
-export const GetMarketsResponseItem = zod.object({
+export const GetMarketsResponse = zod.object({
+  "source": zod.enum(['AXI_MT5']),
+  "environment": zod.enum(['DEMO']),
+  "checkedAt": zod.string(),
+  "sourceDevice": zod.string().nullable(),
+  "updating": zod.boolean(),
+  "markets": zod.array(zod.object({
   "symbol": zod.string(),
   "name": zod.string(),
   "assetClass": zod.string(),
-  "price": zod.number(),
-  "change": zod.number(),
-  "changePercent": zod.number(),
+  "price": zod.number().nullable(),
+  "change": zod.number().nullable(),
+  "changePercent": zod.number().nullable(),
+  "bid": zod.number().nullish(),
+  "ask": zod.number().nullish(),
+  "brokerSymbol": zod.string().nullish(),
+  "quoteAt": zod.string().nullish(),
+  "observedAt": zod.string().nullish(),
+  "historyAt": zod.string().nullish(),
+  "reason": zod.string().nullish(),
+  "candles": zod.array(zod.object({
+  "timestamp": zod.string(),
+  "open": zod.number(),
+  "high": zod.number(),
+  "low": zod.number(),
+  "close": zod.number()
+})).optional(),
   "sparkline": zod.array(zod.number()),
   "status": zod.string()
+}))
 })
-export const GetMarketsResponse = zod.array(GetMarketsResponseItem)
 
 
 /**

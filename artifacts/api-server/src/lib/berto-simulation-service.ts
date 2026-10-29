@@ -24,7 +24,7 @@ import { configureSharedFiveBrains, getSharedFiveBrains, runSharedFiveBrains } f
 import { FIVE_BRAINS_PAPER_ID } from "./fiveBrains-paper-engine";
 const transport = new Mt5OutboundService(mt5OutboundStore);
 const readNativeAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
-const sharedFeed = createSharedBertoFeed((deviceId, path, timeout) => transport.request(deviceId, path, timeout));
+export const sharedFeed = createSharedBertoFeed((deviceId, path, timeout) => transport.request(deviceId, path, timeout));
 const identity = (user: string, strategy: string) => createHash("sha256").update(JSON.stringify([user, strategy])).digest("hex");
 const qqqSource = createConfiguredGuideQqqSource(async url => {
   const r = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: "error" });
@@ -41,7 +41,7 @@ export const simulationMethod = (id: PaperId) => isGuideMethod(id) ? {
     "Ingresso livello ±8; spread massimo 2; inseguimento massimo 2 punti; un trade per livello."] };
 type Portfolio = typeof portfolios.$inferSelect;
 
-async function source(userId: string) {
+export async function source(userId: string) {
   const [main] = await db.select().from(nativeRuns).where(and(eq(nativeRuns.userId, userId),
     eq(nativeRuns.strategyId, "BERTO_GOLDEN_SETUP")));
   const binding = main ?? await resolveOwnerExecutionDevice(userId);

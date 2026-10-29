@@ -870,15 +870,65 @@ export interface StrategyComparisonSnapshot {
   persistence: StrategyComparisonSnapshotPersistence;
 }
 
+export interface MarketCandle {
+  timestamp: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
 export interface Market {
   symbol: string;
   name: string;
   assetClass: string;
-  price: number;
-  change: number;
-  changePercent: number;
+  /** @nullable */
+  price: number | null;
+  /** @nullable */
+  change: number | null;
+  /** @nullable */
+  changePercent: number | null;
+  /** @nullable */
+  bid?: number | null;
+  /** @nullable */
+  ask?: number | null;
+  /** @nullable */
+  brokerSymbol?: string | null;
+  /** @nullable */
+  quoteAt?: string | null;
+  /** @nullable */
+  observedAt?: string | null;
+  /** @nullable */
+  historyAt?: string | null;
+  /** @nullable */
+  reason?: string | null;
+  candles?: MarketCandle[];
   sparkline: number[];
   status: string;
+}
+
+export type MarketFeedSource = typeof MarketFeedSource[keyof typeof MarketFeedSource];
+
+
+export const MarketFeedSource = {
+  AXI_MT5: 'AXI_MT5',
+} as const;
+
+export type MarketFeedEnvironment = typeof MarketFeedEnvironment[keyof typeof MarketFeedEnvironment];
+
+
+export const MarketFeedEnvironment = {
+  DEMO: 'DEMO',
+} as const;
+
+export interface MarketFeed {
+  source: MarketFeedSource;
+  environment: MarketFeedEnvironment;
+  checkedAt: string;
+  /** @nullable */
+  sourceDevice: string | null;
+  updating: boolean;
+  markets: Market[];
 }
 
 export interface Opportunity {

@@ -5,14 +5,33 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { MarketCandle } from './marketCandle';
 
 export interface Market {
   symbol: string;
   name: string;
   assetClass: string;
-  price: number;
-  change: number;
-  changePercent: number;
+  /** @nullable */
+  price: number | null;
+  /** @nullable */
+  change: number | null;
+  /** @nullable */
+  changePercent: number | null;
+  /** @nullable */
+  bid?: number | null;
+  /** @nullable */
+  ask?: number | null;
+  /** @nullable */
+  brokerSymbol?: string | null;
+  /** @nullable */
+  quoteAt?: string | null;
+  /** @nullable */
+  observedAt?: string | null;
+  /** @nullable */
+  historyAt?: string | null;
+  /** @nullable */
+  reason?: string | null;
+  candles?: MarketCandle[];
   sparkline: number[];
   status: string;
 }

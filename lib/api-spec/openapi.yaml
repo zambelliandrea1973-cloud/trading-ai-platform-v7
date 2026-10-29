@@ -46,16 +46,18 @@ paths:
     get:
       operationId: getMarkets
       tags: [trading]
-      summary: List tracked markets
+      summary: Read owner-scoped Axi DEMO prices and native candle history
       responses:
         "200":
           description: Market snapshots
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Market"
+                $ref: "#/components/schemas/MarketFeed"
+        "401":
+          description: Authentication required
+        "503":
+          description: Owner's verified DEMO source unavailable
   /opportunities:
     get:
       operationId: getOpportunities
@@ -1246,14 +1248,45 @@ components:
         symbol: { type: string }
         name: { type: string }
         assetClass: { type: string }
-        price: { type: number }
-        change: { type: number }
-        changePercent: { type: number }
+        price: { type: [number, "null"] }
+        change: { type: [number, "null"] }
+        changePercent: { type: [number, "null"] }
+        bid: { type: [number, "null"] }
+        ask: { type: [number, "null"] }
+        brokerSymbol: { type: [string, "null"] }
+        quoteAt: { type: [string, "null"] }
+        observedAt: { type: [string, "null"] }
+        historyAt: { type: [string, "null"] }
+        reason: { type: [string, "null"] }
+        candles:
+          type: array
+          items: { $ref: "#/components/schemas/MarketCandle" }
         sparkline:
           type: array
           items: { type: number }
         status: { type: string }
       required: [symbol, name, assetClass, price, change, changePercent, sparkline, status]
+    MarketFeed:
+      type: object
+      required: [source, environment, checkedAt, sourceDevice, updating, markets]
+      properties:
+        source: { type: string, enum: [AXI_MT5] }
+        environment: { type: string, enum: [DEMO] }
+        checkedAt: { type: string }
+        sourceDevice: { type: [string, "null"] }
+        updating: { type: boolean }
+        markets:
+          type: array
+          items: { $ref: "#/components/schemas/Market" }
+    MarketCandle:
+      type: object
+      required: [timestamp, open, high, low, close]
+      properties:
+        timestamp: { type: string }
+        open: { type: number }
+        high: { type: number }
+        low: { type: number }
+        close: { type: number }
     Opportunity:
       type: object
       properties:

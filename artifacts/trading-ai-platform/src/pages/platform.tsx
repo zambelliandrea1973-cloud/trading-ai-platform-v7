@@ -1,4 +1,5 @@
 import { useState, type FormEvent, useMemo } from 'react';
+import { useUser } from "@clerk/react";
 import { BarChart3, Brain, CheckCircle2, Clock3, ExternalLink, Info, LockKeyhole, Pause, Play, Plus, Radio, RefreshCw, ShieldAlert, SlidersHorizontal, Timer, Wifi } from 'lucide-react';
 import { Link, useLocation, useParams } from 'wouter';
 import { useGetAssetAnalysis, getGetAssetAnalysisQueryKey, useGetBrokerStatus, getGetBrokerStatusQueryKey, getGetMarketsQueryKey, getGetOpportunitiesQueryKey, useGetMarkets, useGetOpportunities, useHealthCheck, useGetNews, getGetNewsQueryKey, type AssetAnalysis, type Market, type GetNewsParams } from '@workspace/api-client-react';
@@ -23,10 +24,20 @@ function verificationTone(status: 'confirmed' | 'contradicted' | 'duplicate' | '
 
 export function MarketsPage() {
   const { t } = useI18n();
-  const query = useGetMarkets({ query: { queryKey: [...getGetMarketsQueryKey(), 'verified-axi-data-only-v1'] } }); const [filter, setFilter] = useState(t('markets.all'));
-  const markets = query.data ?? []; const classes = [t('markets.all'), ...Array.from(new Set(markets.map((m) => m.assetClass)))];
+  const { user } = useUser();
+  const query = useGetMarkets({ query: { queryKey: [...getGetMarketsQueryKey(), user?.id, 'axi-owner-feed'],
+    enabled: !!user?.id, refetchInterval: 5000, retry: false } }); const [filter, setFilter] = useState(t('markets.all'));
+  const valid = !query.isError && query.data?.source === "AXI_MT5" && query.data.environment === "DEMO";
+  const markets = valid ? query.data!.markets : []; const classes = [t('markets.all'), ...Array.from(new Set(markets.map((m) => m.assetClass)))];
   const filtered = filter === t('markets.all') ? markets : markets.filter((m) => m.assetClass === filter);
-  return <div className="content-wrap"><PageHeader eyebrow={t('markets.eyebrow')} title={t('markets.title')} subtitle={t('markets.subtitle')} action={<Badge tone="neutral"><Radio size={11} />{markets.length} {t('common.instrument')}</Badge>} />{markets.length > 0 && <div className="mb-5 flex flex-wrap gap-2">{classes.map((item) => <button key={item} onClick={() => setFilter(item)} className={`rounded-md px-3 py-2 text-xs font-semibold transition ${filter === item ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground'}`} data-testid={`button-filter-${item.toLowerCase()}`}>{item}</button>)}</div>}{query.isLoading ? <StateMessage kind="loading" title={t('markets.loading')} body="" /> : query.isError && !query.data ? <StateMessage kind="error" title={t('markets.unavailable')} body={t('markets.unavailableBody')} onRetry={() => query.refetch()} /> : filtered.length === 0 ? <StateMessage kind="empty" title={t('markets.noVerifiedData')} body={t('markets.noVerifiedDataBody')} /> : <div className="space-y-2">{filtered.map((market) => <MarketRow market={market} key={market.symbol} />)}</div>}<p className="mt-4 mono text-[10px] text-muted-foreground">{t('markets.quotes')}</p></div>;
+  return <div className="content-wrap"><PageHeader eyebrow={t('markets.eyebrow')} title={t('markets.title')} subtitle={t('markets.botScope')} action={<Badge tone="neutral"><Radio size={11} />{markets.length} {t('common.instrument')}</Badge>} />
+    {valid && <p className="mb-4 text-xs text-muted-foreground">Axi MT5 · DEMO · {query.data?.sourceDevice ?? "—"} · {t("markets.refreshPolicy")}</p>}
+    {markets.length > 0 && <div className="mb-5 flex flex-wrap gap-2">{classes.map((item) => <button key={item} onClick={() => setFilter(item)} className={`rounded-md px-3 py-2 text-xs font-semibold transition ${filter === item ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground'}`} data-testid={`button-filter-${item.toLowerCase()}`}>{item}</button>)}</div>}
+    {query.isLoading ? <StateMessage kind="loading" title={t('markets.loading')} body="" />
+      : query.isError ? <StateMessage kind="error" title={t('markets.unavailable')} body={t('markets.unavailableBody')} onRetry={() => query.refetch()} />
+      : filtered.length === 0 ? <StateMessage kind="empty" title={t('markets.noVerifiedData')} body={t('markets.noVerifiedDataBody')} />
+      : <div className="space-y-2">{filtered.map((market) => <MarketRow market={market} key={`${market.symbol}-${market.brokerSymbol ?? market.name}`} />)}</div>}
+    <p className="mt-4 mono text-[10px] text-muted-foreground">{t('markets.quotes')}</p></div>;
 }
 
 export function OpportunitiesPage() {

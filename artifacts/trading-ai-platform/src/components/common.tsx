@@ -1,7 +1,8 @@
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, ChevronRight, CircleHelp, LoaderCircle, RefreshCw, ServerCrash } from 'lucide-react';
 import { Link } from 'wouter';
-import { type ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { Market, Opportunity } from '@workspace/api-client-react';
+import { MarketPriceChart } from "./market-price-chart";
 import { useI18n } from '@/lib/i18n';
 
 export function PageHeader({ eyebrow, title, subtitle, action }: { eyebrow: string; title: string; subtitle: string; action?: ReactNode }) {
@@ -31,13 +32,36 @@ export function StateMessage({ kind, title, body, onRetry }: { kind: 'loading' |
 }
 
 export function MarketRow({ market }: { market: Market }) {
-  const { t } = useI18n();
-  const up = market.changePercent >= 0;
-  return <Link href={`/assets/${market.symbol}`} className="panel panel-hover grid grid-cols-[1.2fr_.8fr_110px_100px] items-center gap-3 px-4 py-3 no-underline" data-testid={`row-market-${market.symbol}`}>
+  const { t, locale } = useI18n();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const state = market.status === "FRESH" && (!market.quoteAt || !market.observedAt ||
+    now - Date.parse(market.quoteAt) > 5000 || now - Date.parse(market.observedAt) > 15000) ? "STALE" : market.status;
+  const up = market.changePercent != null && market.changePercent >= 0;
+  const language = locale === "it" ? "it-IT" : "en-GB";
+  const number = (v: number | null | undefined) => v == null ? "—" : v.toLocaleString(language, { maximumFractionDigits: 5 });
+  const date = (v: string | null | undefined) => v ? new Date(v).toLocaleString(language, { timeZone: "Europe/Rome" }) : "—";
+  const status: Record<string, string> = { FRESH: t("markets.fresh"), STALE: t("markets.stale"),
+    LOADING: t("markets.loading"), UNAVAILABLE: t("markets.unavailable") };
+  return <details className="panel px-4 py-3" data-testid={`row-market-${market.brokerSymbol ?? market.symbol}`}>
+    <summary className="grid cursor-pointer grid-cols-[1fr_1fr] items-center gap-3 md:grid-cols-[1.2fr_.8fr_110px_150px]">
     <div><div className="flex items-center gap-2"><span className="mono text-sm font-medium text-foreground">{market.symbol}</span><Badge tone="neutral">{market.assetClass}</Badge></div><p className="mt-1 text-xs text-muted-foreground">{market.name}</p></div>
-    <div className="text-right"><p className="mono text-sm text-foreground">{market.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}</p><p className={`mono text-[11px] ${up ? 'text-positive' : 'text-negative'}`}>{up ? '+' : ''}{market.changePercent.toFixed(2)}%</p></div>
-    <Sparkline values={market.sparkline} positive={up} /><div className="flex justify-end"><Badge tone={market.status.toLowerCase().includes('active') || market.status.toLowerCase().includes('attivo') ? 'positive' : 'neutral'}>{market.status === 'Active' || market.status === 'Open' ? t('common.open') : market.status}</Badge></div>
-  </Link>;
+    <div className="text-right"><p className="mono text-sm text-foreground">{number(market.price)}</p>
+      <p className={`mono text-[11px] ${market.changePercent == null ? 'text-muted-foreground' : up ? 'text-positive' : 'text-negative'}`}>
+        {market.changePercent == null ? "—" : `${up ? '+' : ''}${market.changePercent.toFixed(2)}%`}
+      </p></div>
+    <Sparkline values={market.sparkline} positive={up} />
+    <div className="flex justify-end"><Badge tone={state === "FRESH" ? "positive" : "amber"}>{status[state] ?? state}</Badge></div>
+    <p className="col-span-full text-[11px] text-muted-foreground">{t("markets.quoteAt")}: {date(market.quoteAt)} · {t("markets.openChart")}</p>
+    </summary>
+    <div className="mt-4 border-t border-border pt-4">
+      <p className="mono text-xs">BID {number(market.bid)} · ASK {number(market.ask)} · MT5: {market.brokerSymbol ?? "—"}</p>
+      {market.reason && <p className="mt-2 text-xs text-amber">{market.reason}</p>}
+      <p className="my-3 text-xs text-muted-foreground">{t("markets.historyLabel")} · {t("markets.historyAt")}: {date(market.historyAt)}</p>
+      <MarketPriceChart candles={market.candles ?? []} />
+      <p className="mt-2 text-[11px] text-muted-foreground">{t("markets.changeBasis")}</p>
+    </div>
+  </details>;
 }
 
 export function OpportunityCard({ opportunity, index = 0 }: { opportunity: Opportunity; index?: number }) {
