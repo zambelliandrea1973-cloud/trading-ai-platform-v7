@@ -1,13 +1,10 @@
 import { useState, type FormEvent, useMemo } from 'react';
-import { useUser } from '@clerk/react';
-import { ArrowDownRight, ArrowUpRight, BarChart3, Brain, CheckCircle2, CircleDot, Clock3, ExternalLink, Gauge, Info, LockKeyhole, Pause, Play, Plus, Radio, RefreshCw, ShieldAlert, SlidersHorizontal, Target, Timer, Wifi } from 'lucide-react';
+import { BarChart3, Brain, CheckCircle2, Clock3, ExternalLink, Info, LockKeyhole, Pause, Play, Plus, Radio, RefreshCw, ShieldAlert, SlidersHorizontal, Timer, Wifi } from 'lucide-react';
 import { Link, useLocation, useParams } from 'wouter';
-import { useGetAssetAnalysis, getGetAssetAnalysisQueryKey, useGetBrokerStatus, getGetBrokerStatusQueryKey, useGetDashboard, useGetMarkets, useGetOpportunities, useHealthCheck, useGetNews, getGetNewsQueryKey, type AssetAnalysis, type Dashboard, type Market, type Opportunity, type GetNewsParams } from '@workspace/api-client-react';
+import { useGetAssetAnalysis, getGetAssetAnalysisQueryKey, useGetBrokerStatus, getGetBrokerStatusQueryKey, getGetMarketsQueryKey, getGetOpportunitiesQueryKey, useGetMarkets, useGetOpportunities, useHealthCheck, useGetNews, getGetNewsQueryKey, type AssetAnalysis, type Market, type GetNewsParams } from '@workspace/api-client-react';
 import { Badge, MarketRow, Metric, Notice, OpportunityCard, PageButton, PageHeader, SectionLabel, StateMessage } from '@/components/common';
 import { useI18n } from '@/lib/i18n';
 import { Mt5OutboundPanel } from '@/components/mt5-outbound-panel';
-
-function useMockOr<T>(data: T | undefined, mock: T) { return data ?? mock; }
 
 function formatNewsTimestamp(value: string, locale: 'it' | 'en') {
   const date = new Date(value);
@@ -23,85 +20,19 @@ function verificationTone(status: 'confirmed' | 'contradicted' | 'duplicate' | '
   return status === 'confirmed' ? 'positive' : status === 'contradicted' ? 'negative' : status === 'duplicate' ? 'amber' : 'neutral';
 }
 
-export function DashboardPage() {
-  const { t } = useI18n();
-  const { user } = useUser();
-  const displayName = user?.firstName || user?.username || user?.primaryEmailAddress?.emailAddress?.split('@')[0] || t('shell.analyst');
-  const mockOpps: Opportunity[] = useMemo(() => [
-    { symbol: 'QQQ', signal: 'LONG BIAS', confidence: 78, risk: 'Moderato', state: 'Aumento di slancio', rationale: 'Migliora l\'ampiezza tecnica mentre il regime macro rimane a supporto.' },
-    { symbol: 'GLD', signal: 'LONG BIAS', confidence: 71, risk: 'Basso', state: 'Trend intatto', rationale: 'La domanda difensiva e l\'indebolimento del rendimento reale sono allineati.' },
-    { symbol: 'TLT', signal: 'WAIT', confidence: 63, risk: 'Moderato', state: 'In flessione', rationale: 'I tassi si avvicinano a una zona decisionale.' },
-    { symbol: 'BTC-USD', signal: 'AVOID', confidence: 67, risk: 'Alto', state: 'Rumore elevato', rationale: 'Il prezzo è sotto il trend di breve termine.' },
-  ], []);
-  const mockDash: Dashboard = useMemo(() => ({ marketState: 'Cautamente costruttivo', marketStateDetail: 'L\'ampiezza sta migliorando, ma i tassi rimangono la variabile chiave.', riskScore: 32, riskLabel: t('dashboard.contained'), riskUpdatedAt: '2 min fa', paperCapital: 100000, equity: 103842, dailyPnl: 486.2, openPositions: 3, exposure: 42, drawdown: 1.8, opportunities: mockOpps, regime: 'Espansione tardiva', warningLevel: 'low' }), [t, mockOpps]);
-  const mockMarkets: Market[] = useMemo(() => [
-    { symbol: 'SPY', name: 'SPDR S&P 500 ETF', assetClass: t('news.catEquities'), price: 518.42, change: 2.18, changePercent: 0.42, sparkline: [4, 3.2, 3.4, 5, 4.2, 6, 6.4], status: t('common.open') },
-    { symbol: 'QQQ', name: 'Invesco QQQ Trust', assetClass: t('news.catEquities'), price: 443.81, change: 3.72, changePercent: 0.85, sparkline: [2, 2.8, 2.2, 3.5, 4.5, 4.2, 5.8], status: t('common.open') },
-    { symbol: 'BTC-USD', name: 'Bitcoin / Dollaro USA', assetClass: t('news.catCrypto'), price: 67240.15, change: -412.2, changePercent: -0.61, sparkline: [7, 6, 6.7, 5.6, 5.8, 4.8, 4.3], status: t('common.open') },
-    { symbol: 'GLD', name: 'SPDR Gold Shares', assetClass: 'Materie Prime', price: 214.66, change: 0.84, changePercent: 0.39, sparkline: [3, 3.4, 3.1, 3.9, 4, 4.4, 4.8], status: t('common.open') },
-    { symbol: 'TLT', name: 'iShares 20+ Year Treasury', assetClass: t('news.catMacroRates'), price: 91.27, change: -0.3, changePercent: -0.33, sparkline: [5, 5.4, 4, 4.3, 3.8, 3.1, 2.7], status: t('common.open') },
-  ], [t]);
-
-  const query = useGetDashboard();
-  const dashboard = useMockOr(query.data, mockDash);
-  const marketsQuery = useGetMarkets();
-  const markets = useMockOr(marketsQuery.data, mockMarkets);
-  const oppsQuery = useGetOpportunities();
-  const opportunities = useMockOr(oppsQuery.data, mockOpps);
-  const refreshing = query.isFetching || marketsQuery.isFetching;
-  
-  return <div className="content-wrap">
-     <PageHeader eyebrow={t('dashboard.eyebrow')} title={`${t('dashboard.greeting')} ${displayName}.`} subtitle={t('dashboard.subtitle')} action={<div className="flex items-center gap-2">{query.isError && <Badge tone="amber">{t('common.mockSnapshot')}</Badge>}<button onClick={() => query.refetch()} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:border-primary/50 hover:text-primary" data-testid="button-refresh-dashboard"><RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />{t('dashboard.refresh')}</button></div>} />
-    <div className="mb-6 grid gap-3 md:grid-cols-4">
-      <Metric label={t('dashboard.paperEquity')} value={`$${dashboard.equity.toLocaleString()}`} detail={`${t('dashboard.capital')} $${dashboard.paperCapital.toLocaleString()}`} tone="amber" icon={<WalletIcon />} />
-      <Metric label={t('dashboard.dailyPnl')} value={`${dashboard.dailyPnl >= 0 ? '+' : ''}$${dashboard.dailyPnl.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} detail={t('dashboard.previousClose')} tone={dashboard.dailyPnl >= 0 ? 'positive' : 'negative'} icon={dashboard.dailyPnl >= 0 ? <ArrowUpRight size={16} className="text-accent" /> : <ArrowDownRight size={16} className="text-destructive" />} />
-      <Metric label={t('dashboard.openPositions')} value={String(dashboard.openPositions)} detail={`${dashboard.exposure}% ${t('dashboard.exposure')}`} icon={<Target size={16} className="text-muted-foreground" />} />
-      <Metric label={t('dashboard.riskScore')} value={`${dashboard.riskScore}/100`} detail={`${dashboard.riskLabel} · ${dashboard.riskUpdatedAt}`} tone={dashboard.riskScore > 65 ? 'negative' : 'positive'} icon={<Gauge size={16} className={dashboard.riskScore > 65 ? 'text-destructive' : 'text-accent'} />} />
-    </div>
-    <div className="mb-6 grid gap-5 lg:grid-cols-[1.45fr_.85fr]">
-      <section className="panel overflow-hidden p-5 md:p-6">
-        <div className="mb-7 flex items-start justify-between"><div><p className="eyebrow mb-2">{t('dashboard.regime')}</p><h2 className="display text-2xl font-bold text-foreground">{dashboard.marketState}</h2><p className="mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">{dashboard.marketStateDetail}</p></div><Badge tone="teal"><CircleDot size={11} />{dashboard.regime}</Badge></div>
-        <div className="relative h-32 overflow-hidden rounded-md border border-border bg-background/50 p-3"><div className="absolute inset-x-0 top-1/2 border-t border-dashed border-border" /><svg viewBox="0 0 800 120" preserveAspectRatio="none" className="h-full w-full text-primary"><path d="M0,88 C55,94 70,55 125,63 S205,95 252,69 S315,46 354,56 S411,89 459,58 S519,38 550,47 S600,82 644,52 S710,28 800,31" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg><div className="absolute bottom-2 left-3 right-3 flex justify-between mono text-[9px] text-muted-foreground"><span>{t('dashboard.daysAgo')}</span><span>{t('dashboard.now')}</span></div></div>
-        <div className="mt-4 grid grid-cols-3 gap-3"><div><p className="eyebrow">{t('dashboard.breadth')}</p><p className="mono mt-1 text-sm text-accent">+14.2%</p></div><div><p className="eyebrow">{t('dashboard.volatility')}</p><p className="mono mt-1 text-sm text-foreground">{t('dashboard.contained')}</p></div><div><p className="eyebrow">{t('dashboard.warning')}</p><p className="mono mt-1 text-sm text-primary">{dashboard.warningLevel}</p></div></div>
-      </section>
-      <section className="panel p-5 md:p-6"><SectionLabel aside={<PageButton href="/risk">{t('common.openControls')}</PageButton>}>{t('dashboard.riskPosture')}</SectionLabel><div className="flex items-center gap-6 py-4"><div className="relative flex h-32 w-32 shrink-0 items-center justify-center rounded-full" style={{ background: `conic-gradient(hsl(var(--accent)) ${dashboard.riskScore}%, hsl(var(--secondary)) 0)` }}><div className="flex h-24 w-24 flex-col items-center justify-center rounded-full bg-card"><span className="mono text-3xl text-foreground">{dashboard.riskScore}</span><span className="eyebrow mt-1">{t('dashboard.of')}</span></div></div><div><Badge tone="positive">{dashboard.riskLabel}</Badge><p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t('dashboard.currentBook')}</p></div></div><div className="mt-2 border-t border-border pt-4"><div className="flex justify-between text-xs"><span className="text-muted-foreground">{t('dashboard.drawdown')}</span><span className="mono text-foreground">{dashboard.drawdown}% / {t('dashboard.limit')} 8%</span></div><div className="mt-2 h-1.5 rounded-full bg-secondary"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(dashboard.drawdown / 8 * 100, 100)}%` }} /></div></div></section>
-    </div>
-    <div className="mb-6 grid gap-5 xl:grid-cols-[1fr_1fr]">
-      <section><SectionLabel aside={<PageButton href="/markets">{t('common.allMarkets')}</PageButton>}>{t('dashboard.trackedMarkets')}</SectionLabel><div className="space-y-2">{markets.slice(0, 4).map((market) => <MarketRow market={market} key={market.symbol} />)}</div></section>
-      <section><SectionLabel aside={<PageButton href="/opportunities">{t('common.viewRanking')}</PageButton>}>{t('dashboard.highestConviction')}</SectionLabel><div className="grid gap-3 sm:grid-cols-2">{opportunities.slice(0, 4).map((opportunity, index) => <OpportunityCard opportunity={opportunity} index={index} key={opportunity.symbol} />)}</div></section>
-    </div>
-    <Notice tone="teal"><span><strong>{t('dashboard.simulatedEnv')}</strong> {t('dashboard.simulatedNotice')}{query.isError && ' ' + t('dashboard.mockNotice')}</span></Notice>
-  </div>;
-}
-
-function WalletIcon() { return <span className="mono text-[11px] text-primary">$</span>; }
-
 export function MarketsPage() {
   const { t } = useI18n();
-  const mockMarkets: Market[] = useMemo(() => [
-    { symbol: 'SPY', name: 'SPDR S&P 500 ETF', assetClass: t('news.catEquities'), price: 518.42, change: 2.18, changePercent: 0.42, sparkline: [4, 3.2, 3.4, 5, 4.2, 6, 6.4], status: t('common.open') },
-    { symbol: 'QQQ', name: 'Invesco QQQ Trust', assetClass: t('news.catEquities'), price: 443.81, change: 3.72, changePercent: 0.85, sparkline: [2, 2.8, 2.2, 3.5, 4.5, 4.2, 5.8], status: t('common.open') },
-    { symbol: 'BTC-USD', name: 'Bitcoin / Dollaro USA', assetClass: t('news.catCrypto'), price: 67240.15, change: -412.2, changePercent: -0.61, sparkline: [7, 6, 6.7, 5.6, 5.8, 4.8, 4.3], status: t('common.open') },
-    { symbol: 'GLD', name: 'SPDR Gold Shares', assetClass: 'Materie Prime', price: 214.66, change: 0.84, changePercent: 0.39, sparkline: [3, 3.4, 3.1, 3.9, 4, 4.4, 4.8], status: t('common.open') },
-    { symbol: 'TLT', name: 'iShares 20+ Year Treasury', assetClass: t('news.catMacroRates'), price: 91.27, change: -0.3, changePercent: -0.33, sparkline: [5, 5.4, 4, 4.3, 3.8, 3.1, 2.7], status: t('common.open') },
-  ], [t]);
-  const query = useGetMarkets(); const [filter, setFilter] = useState(t('markets.all'));
-  const markets = useMockOr(query.data, mockMarkets); const classes = [t('markets.all'), ...Array.from(new Set(markets.map((m) => m.assetClass)))];
+  const query = useGetMarkets({ query: { queryKey: [...getGetMarketsQueryKey(), 'verified-axi-data-only-v1'] } }); const [filter, setFilter] = useState(t('markets.all'));
+  const markets = query.data ?? []; const classes = [t('markets.all'), ...Array.from(new Set(markets.map((m) => m.assetClass)))];
   const filtered = filter === t('markets.all') ? markets : markets.filter((m) => m.assetClass === filter);
-  return <div className="content-wrap"><PageHeader eyebrow={t('markets.eyebrow')} title={t('markets.title')} subtitle={t('markets.subtitle')} action={<Badge tone="neutral"><Radio size={11} />{markets.length} {t('common.instrument')}</Badge>} /><div className="mb-5 flex flex-wrap gap-2">{classes.map((item) => <button key={item} onClick={() => setFilter(item)} className={`rounded-md px-3 py-2 text-xs font-semibold transition ${filter === item ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground'}`} data-testid={`button-filter-${item.toLowerCase()}`}>{item}</button>)}</div>{query.isLoading ? <StateMessage kind="loading" title={t('markets.loading')} body="" /> : query.isError && !query.data ? <StateMessage kind="error" title={t('markets.unavailable')} body={t('markets.unavailableBody')} onRetry={() => query.refetch()} /> : <div className="space-y-2">{filtered.map((market) => <MarketRow market={market} key={market.symbol} />)}</div>}<p className="mt-4 mono text-[10px] text-muted-foreground">{t('markets.quotes')}</p></div>;
+  return <div className="content-wrap"><PageHeader eyebrow={t('markets.eyebrow')} title={t('markets.title')} subtitle={t('markets.subtitle')} action={<Badge tone="neutral"><Radio size={11} />{markets.length} {t('common.instrument')}</Badge>} />{markets.length > 0 && <div className="mb-5 flex flex-wrap gap-2">{classes.map((item) => <button key={item} onClick={() => setFilter(item)} className={`rounded-md px-3 py-2 text-xs font-semibold transition ${filter === item ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground'}`} data-testid={`button-filter-${item.toLowerCase()}`}>{item}</button>)}</div>}{query.isLoading ? <StateMessage kind="loading" title={t('markets.loading')} body="" /> : query.isError && !query.data ? <StateMessage kind="error" title={t('markets.unavailable')} body={t('markets.unavailableBody')} onRetry={() => query.refetch()} /> : filtered.length === 0 ? <StateMessage kind="empty" title={t('markets.noVerifiedData')} body={t('markets.noVerifiedDataBody')} /> : <div className="space-y-2">{filtered.map((market) => <MarketRow market={market} key={market.symbol} />)}</div>}<p className="mt-4 mono text-[10px] text-muted-foreground">{t('markets.quotes')}</p></div>;
 }
 
 export function OpportunitiesPage() {
   const { t } = useI18n();
-  const mockOpps: Opportunity[] = useMemo(() => [
-    { symbol: 'QQQ', signal: 'LONG BIAS', confidence: 78, risk: 'Moderato', state: 'Aumento di slancio', rationale: 'Migliora l\'ampiezza tecnica mentre il regime macro rimane a supporto.' },
-    { symbol: 'GLD', signal: 'LONG BIAS', confidence: 71, risk: 'Basso', state: 'Trend intatto', rationale: 'La domanda difensiva e l\'indebolimento del rendimento reale sono allineati.' },
-    { symbol: 'TLT', signal: 'WAIT', confidence: 63, risk: 'Moderato', state: 'In flessione', rationale: 'I tassi si avvicinano a una zona decisionale.' },
-    { symbol: 'BTC-USD', signal: 'AVOID', confidence: 67, risk: 'Alto', state: 'Rumore elevato', rationale: 'Il prezzo è sotto il trend di breve termine.' },
-  ], []);
-  const query = useGetOpportunities(); const opportunities = useMockOr(query.data, mockOpps); const [mode, setMode] = useState(t('opps.all'));
+  const query = useGetOpportunities({ query: { queryKey: [...getGetOpportunitiesQueryKey(), 'verified-data-only-v1'] } }); const opportunities = query.data ?? []; const [mode, setMode] = useState(t('opps.all'));
   const filters = [t('opps.all'), 'LONG BIAS', 'WATCH', 'AVOID']; const filtered = mode === t('opps.all') ? opportunities : opportunities.filter((o) => o.signal === mode);
-  return <div className="content-wrap"><PageHeader eyebrow={t('opps.eyebrow')} title={t('opps.title')} subtitle={t('opps.subtitle')} action={<div className="flex items-center gap-2">{query.isError && <Badge tone="amber">{t('opps.mockBoard')}</Badge>}<Badge tone="amber"><Brain size={11} />{t('opps.threeBrain')}</Badge></div>} /><div className="mb-5 flex flex-wrap gap-2">{filters.map((item) => <button key={item} onClick={() => setMode(item)} className={`rounded-md px-3 py-2 text-xs font-semibold ${mode === item ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground'}`} data-testid={`button-opportunity-filter-${item.toLowerCase().replaceAll(' ', '-')}`}>{item}</button>)}</div>{query.isLoading ? <StateMessage kind="loading" title={t('opps.title')} body="" /> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{filtered.map((item, index) => <OpportunityCard opportunity={item} index={index} key={item.symbol} />)}</div>}<div className="mt-6 rounded-lg border border-border bg-secondary/30 p-4 text-xs text-muted-foreground"><Info size={14} className="mr-2 inline text-primary" />{t('opps.agreement')}</div></div>;
+  return <div className="content-wrap"><PageHeader eyebrow={t('opps.eyebrow')} title={t('opps.title')} subtitle={t('opps.subtitle')} />{opportunities.length > 0 && <div className="mb-5 flex flex-wrap gap-2">{filters.map((item) => <button key={item} onClick={() => setMode(item)} className={`rounded-md px-3 py-2 text-xs font-semibold ${mode === item ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground'}`} data-testid={`button-opportunity-filter-${item.toLowerCase().replaceAll(' ', '-')}`}>{item}</button>)}</div>}{query.isLoading ? <StateMessage kind="loading" title={t('opps.title')} body="" /> : query.isError && !query.data ? <StateMessage kind="error" title={t('opps.title')} body={t('opps.unavailableBody')} onRetry={() => query.refetch()} /> : filtered.length === 0 ? <StateMessage kind="empty" title={t('opps.noVerifiedData')} body={t('opps.noVerifiedDataBody')} /> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{filtered.map((item, index) => <OpportunityCard opportunity={item} index={index} key={item.symbol} />)}</div>}</div>;
 }
 
 export function AssetPage() {
@@ -109,10 +40,10 @@ export function AssetPage() {
   const params = useParams<{ symbol: string }>();
   const symbol = params.symbol || 'SPY';
   const analysisParams = { locale };
-  const query = useGetAssetAnalysis(symbol, analysisParams, { query: { queryKey: getGetAssetAnalysisQueryKey(symbol, analysisParams) } });
+  const query = useGetAssetAnalysis(symbol, analysisParams, { query: { queryKey: [...getGetAssetAnalysisQueryKey(symbol, analysisParams), 'verified-data-only-v1'] } });
 
   // Never display source news, including an older cached server response.
-  const asset: typeof query.data = query.data ? { ...query.data, news: [], newsConflicts: [], newsDuplicates: [] } : undefined;
+  const asset: typeof query.data = !query.isError && query.data ? { ...query.data, news: [], newsConflicts: [], newsDuplicates: [] } : undefined;
   const brain = asset ? [{ label: t('asset.techBrain'), data: asset.technical, color: 'text-accent' }, { label: t('asset.fundBrain'), data: asset.fundamental, color: 'text-primary' }, { label: t('asset.riskBrain'), data: asset.risk, color: 'text-[hsl(209_78%_65%)]' }] : [];
 
   return <div className="content-wrap">

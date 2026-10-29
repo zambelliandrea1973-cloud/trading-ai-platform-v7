@@ -18,9 +18,9 @@ export function Metric({ label, value, detail, tone = 'neutral', icon }: { label
 }
 
 export function Sparkline({ values, positive = true }: { values: number[]; positive?: boolean }) {
-  const safe = values?.length ? values : [2, 3, 2.5, 4, 3.7, 5, 4.8];
-  const min = Math.min(...safe); const max = Math.max(...safe); const range = max - min || 1;
-  const points = safe.map((v, i) => `${(i / (safe.length - 1 || 1)) * 100},${34 - ((v - min) / range) * 29}`).join(' ');
+  if (!values || values.length < 2) return <span className="mono text-xs text-muted-foreground" aria-label="Storico prezzi non disponibile">—</span>;
+  const min = Math.min(...values); const max = Math.max(...values); const range = max - min || 1;
+  const points = values.map((v, i) => `${(i / (values.length - 1)) * 100},${34 - ((v - min) / range) * 29}`).join(' ');
   return <svg viewBox="0 0 100 38" className={`h-9 w-[100px] ${positive ? 'text-accent' : 'text-destructive'}`} preserveAspectRatio="none" aria-label="Trend del prezzo"><polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
