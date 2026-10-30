@@ -1,8 +1,9 @@
 {
   "release": "1.5.2",
-  "buildId": "sha256:1a4b6aded7a91f3b48aed477ab251a269124b5e2800585340b1c515f4212b73f",
+  "buildId": "sha256:3ba3a07f3ad58b04638d214004275f4dc5d8007d9a92de6677890908a842a189",
   "protocol": 1,
   "capabilities": [
+    "statistical-h1-h4-risk-readonly-v1",
     "account-cash-flows-readonly-v1",
     "numbered-strategies-readonly-v1",
     "berto-variants-demo-v1",

@@ -5,6 +5,7 @@ from pathlib import Path
 RELEASE_VERSION = "1.5.2"
 PROTOCOL_VERSION = 1
 CAPABILITIES = (
+    "statistical-h1-h4-risk-readonly-v1",
     "account-cash-flows-readonly-v1",
     "numbered-strategies-readonly-v1",
     "berto-variants-demo-v1",
@@ -14,7 +15,7 @@ CAPABILITIES = (
 CODE_FILES = (
     "bridge.py", "outbound_client.py", "bridge_release.py",
     "AVVIA_BRIDGE.cmd", "INSTALLA_AVVIO_AUTOMATICO.cmd",
-    "berto_demo.py", "account_cash_flows.py", "simulation_data.py", "AVVIA_BERTO_DEMO.cmd",
+    "berto_demo.py", "account_cash_flows.py", "simulation_data.py", "statistical_data.py", "AVVIA_BERTO_DEMO.cmd",
     "ATTIVA_APERTURA_VECTOR_AI.cmd", "Install-VectorAI.ps1", "Launch-VectorAI.ps1",
     "Python-Preflight.cmd",
 )

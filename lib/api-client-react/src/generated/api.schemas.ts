@@ -533,6 +533,92 @@ export interface BertoSimulationPortfolio {
   trades: BertoSimulationTrade[];
 }
 
+export type Andrea9ControlInputAction = typeof Andrea9ControlInputAction[keyof typeof Andrea9ControlInputAction];
+
+
+export const Andrea9ControlInputAction = {
+  start: 'start',
+  pause: 'pause',
+  configure: 'configure',
+} as const;
+
+export type Andrea9ControlInputParams = {[key: string]: number};
+
+export interface Andrea9ControlInput {
+  action: Andrea9ControlInputAction;
+  params?: Andrea9ControlInputParams;
+}
+
+export type Andrea9ReportExecutionMode = typeof Andrea9ReportExecutionMode[keyof typeof Andrea9ReportExecutionMode];
+
+
+export const Andrea9ReportExecutionMode = {
+  INTERNAL_SIMULATION: 'INTERNAL_SIMULATION',
+} as const;
+
+/**
+ * @nullable
+ */
+export type Andrea9ReportPosition = { [key: string]: unknown } | null;
+
+export type Andrea9ReportParams = {[key: string]: number};
+
+export type Andrea9ReportDiagnostics = { [key: string]: unknown };
+
+export type Andrea9ReportBrokerSymbols = {[key: string]: string};
+
+export type Andrea9ReportEventsItemDetail = { [key: string]: unknown };
+
+export type Andrea9ReportEventsItem = {
+  id: string;
+  at: string;
+  type: string;
+  symbol: string;
+  detail: Andrea9ReportEventsItemDetail;
+};
+
+export interface Andrea9Report {
+  strategyId: string;
+  label: string;
+  executionMode: Andrea9ReportExecutionMode;
+  liveEnabled: false;
+  enabled: boolean;
+  phase: string;
+  /** @nullable */
+  reason: string | null;
+  initialCapital: number;
+  currency: string;
+  /** @nullable */
+  balance: number | null;
+  /** @nullable */
+  equity: number | null;
+  /** @nullable */
+  netProfit: number | null;
+  /** @nullable */
+  openPnl: number | null;
+  /** @nullable */
+  maxDrawdownPct: number | null;
+  /** @nullable */
+  lastCycleAt: string | null;
+  /** @nullable */
+  lastMarkedAt: string | null;
+  /** @nullable */
+  position: Andrea9ReportPosition;
+  params: Andrea9ReportParams;
+  diagnostics: Andrea9ReportDiagnostics;
+  brokerSymbols: Andrea9ReportBrokerSymbols;
+  closedTrades: number;
+  /** @nullable */
+  winRate: number | null;
+  /** @nullable */
+  profitFactor: number | null;
+  /** @nullable */
+  expectancy: number | null;
+  validation: string;
+  warnings: string[];
+  events: Andrea9ReportEventsItem[];
+}
+
 export type BertoSimulationComparisonExecutionMode = typeof BertoSimulationComparisonExecutionMode[keyof typeof BertoSimulationComparisonExecutionMode];
 
 

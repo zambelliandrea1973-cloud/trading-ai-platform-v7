@@ -218,7 +218,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         // reads/commands behind their background market-data backlog.
         // Preserve FIFO within each class, the original expiry and SKIP LOCKED.
         .orderBy(sql`CASE WHEN split_part(${mt5OutboundCommandsTable.path}, '?', 1)
-          IN ('simulation/inventory', 'simulation/market-data') THEN 1 ELSE 0 END`,
+          IN ('simulation/inventory', 'simulation/market-data', 'simulation/statistical-data') THEN 1 ELSE 0 END`,
           asc(mt5OutboundCommandsTable.createdAt), asc(mt5OutboundCommandsTable.id))
         .limit(1)
         .for("update", { skipLocked: true });

@@ -73,6 +73,13 @@ async function ownerSource(userId: string): Promise<Source> {
   const instruments: Instrument[] = [{ symbol: "US500", name: "US500 · BERTO 1", assetClass: "Index",
     brokerSymbol: typeof nativeState.brokerSymbol === "string" ? nativeState.brokerSymbol : null }];
   for (const row of saved) {
+    if (row.strategyId === "STATISTICAL_MEAN_REVERSION_V1") {
+      const symbols = record(row.state) && record(row.state.brokerSymbols) ? row.state.brokerSymbols : {};
+      for (const symbol of ["US500", "NASDAQ"]) if (typeof symbols[symbol] === "string") {
+        instruments.push({ symbol, name: `${symbol} · Andrea9`, assetClass: "Index", brokerSymbol: symbols[symbol] as string });
+      }
+      continue;
+    }
     if (!paperId(row.strategyId) && row.strategyId !== "FIVE_BRAINS_PAPER") continue;
     const method = row.strategyId === "FIVE_BRAINS_PAPER" ? { symbol: "US500", label: "Five Brains" }
       : simulationMethod(row.strategyId as PaperId);

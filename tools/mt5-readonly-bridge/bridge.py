@@ -239,6 +239,9 @@ class BridgeService:
             validate_query_keys(query, set())
             from berto_demo import native_account_history
             return native_account_history(self)
+        if endpoint == "simulation/statistical-data":
+            from statistical_data import handle
+            return handle(self, query)
         if endpoint in ("simulation/inventory", "simulation/market-data"):
             from simulation_data import handle
             return handle(self, endpoint, query)

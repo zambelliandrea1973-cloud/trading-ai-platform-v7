@@ -1,3 +1,4 @@
+- [Andrea9 simulation policy](andrea9-simulation-policy.md) — approved H1/H4 mean-reversion PAPER strategy, same Axi source, one position across US500/US100; no broker orders.
 - [Localization approach](localization-approach.md) — Italian and English are first-class UI locales, managed through one central dictionary and persisted user choice.
 - [Dynamic text safety](dynamic-text-safety.md) — keep polling text inside stable elements; external DOM translation can invalidate React-owned text nodes.
 - [Axi MT5 integration boundary](axi-mt5-integration.md) — broker work stays behind an explicit MT5 bridge adapter; LIVE execution begins disabled and requires a separate approval stage.

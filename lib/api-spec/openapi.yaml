@@ -487,6 +487,37 @@ paths:
                         brokerSymbol: { type: string }
                         description: { type: string }
         "503": { description: Update or connect the Windows bridge }
+  /strategy-demo/andrea9:
+    get:
+      operationId: getAndrea9
+      summary: Read Andrea9 owner-scoped internal simulation and decision journal
+      responses:
+        "200":
+          description: Andrea9 recorded PAPER results, never broker fills
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Andrea9Report" }
+        "401": { description: Authentication required }
+        "403": { description: BERTO simulation permission required }
+        "503": { description: Report temporarily unavailable }
+    post:
+      operationId: controlAndrea9
+      summary: Start, pause or configure Andrea9 without sending Axi orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Andrea9ControlInput" }
+      responses:
+        "200":
+          description: Updated recorded state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Andrea9Report" }
+        "400": { description: Invalid control parameters }
+        "401": { description: Authentication required }
+        "403": { description: BERTO simulation permission required }
+        "409": { description: Source or configuration change is not safe }
   /strategy-demo/berto-simulations/{strategyId}:
     post:
       operationId: controlBertoSimulation
@@ -819,6 +850,67 @@ components:
         trades:
           type: array
           items: { $ref: "#/components/schemas/BertoSimulationTrade" }
+    Andrea9ControlInput:
+      type: object
+      required: [action]
+      properties:
+        action: { type: string, enum: [start, pause, configure] }
+        params:
+          type: object
+          additionalProperties: { type: number }
+    Andrea9Report:
+      type: object
+      required: [strategyId, label, executionMode, liveEnabled, enabled, phase, reason, initialCapital, currency, balance, equity, netProfit, openPnl, maxDrawdownPct, lastCycleAt, lastMarkedAt, position, params, diagnostics, brokerSymbols, closedTrades, winRate, profitFactor, expectancy, validation, warnings, events]
+      properties:
+        strategyId: { type: string }
+        label: { type: string }
+        executionMode: { type: string, enum: [INTERNAL_SIMULATION] }
+        liveEnabled: { type: boolean, enum: [false] }
+        enabled: { type: boolean }
+        phase: { type: string }
+        reason: { type: [string, "null"] }
+        initialCapital: { type: number }
+        currency: { type: string }
+        balance: { type: [number, "null"] }
+        equity: { type: [number, "null"] }
+        netProfit: { type: [number, "null"] }
+        openPnl: { type: [number, "null"] }
+        maxDrawdownPct: { type: [number, "null"] }
+        lastCycleAt: { type: [string, "null"] }
+        lastMarkedAt: { type: [string, "null"] }
+        position:
+          type: [object, "null"]
+          additionalProperties: true
+        params:
+          type: object
+          additionalProperties: { type: number }
+        diagnostics:
+          type: object
+          additionalProperties: true
+        brokerSymbols:
+          type: object
+          additionalProperties: { type: string }
+        closedTrades: { type: number }
+        winRate: { type: [number, "null"] }
+        profitFactor: { type: [number, "null"] }
+        expectancy: { type: [number, "null"] }
+        validation: { type: string }
+        warnings:
+          type: array
+          items: { type: string }
+        events:
+          type: array
+          items:
+            type: object
+            required: [id, at, type, symbol, detail]
+            properties:
+              id: { type: string }
+              at: { type: string }
+              type: { type: string }
+              symbol: { type: string }
+              detail:
+                type: object
+                additionalProperties: true
     BertoSimulationComparison:
       type: object
       required: [executionMode, liveEnabled, native, nativeMetrics, simulations, marketSessions, sourceDevice, sourceOnline, capitalDefault, currency, warnings]

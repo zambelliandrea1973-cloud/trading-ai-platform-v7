@@ -21,6 +21,8 @@ import type {
 
 import type {
   AccountSnapshot,
+  Andrea9ControlInput,
+  Andrea9Report,
   AssetAnalysis,
   BertoDemoControlInput,
   BertoDemoReview,
@@ -2084,6 +2086,154 @@ export function useGetBertoSimulationSymbols<TData = Awaited<ReturnType<typeof g
 
 
 
+
+export const getGetAndrea9Url = () => {
+
+
+
+
+  return `/api/strategy-demo/andrea9`
+}
+
+/**
+ * @summary Read Andrea9 owner-scoped internal simulation and decision journal
+ */
+export const getAndrea9 = async ( options?: Parameters<typeof customFetch>[1]): Promise<Andrea9Report> => {
+
+  return customFetch<Andrea9Report>(getGetAndrea9Url(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAndrea9QueryKey = () => {
+    return [
+    `/api/strategy-demo/andrea9`
+    ] as const;
+    }
+
+
+export const getGetAndrea9QueryOptions = <TData = Awaited<ReturnType<typeof getAndrea9>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAndrea9>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAndrea9QueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAndrea9>>> = ({ signal }) => getAndrea9({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAndrea9>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAndrea9QueryResult = NonNullable<Awaited<ReturnType<typeof getAndrea9>>>
+export type GetAndrea9QueryError = ErrorType<void>
+
+
+/**
+ * @summary Read Andrea9 owner-scoped internal simulation and decision journal
+ */
+
+export function useGetAndrea9<TData = Awaited<ReturnType<typeof getAndrea9>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAndrea9>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAndrea9QueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getControlAndrea9Url = () => {
+
+
+
+
+  return `/api/strategy-demo/andrea9`
+}
+
+/**
+ * @summary Start, pause or configure Andrea9 without sending Axi orders
+ */
+export const controlAndrea9 = async (andrea9ControlInput: Andrea9ControlInput, options?: Parameters<typeof customFetch>[1]): Promise<Andrea9Report> => {
+
+  return customFetch<Andrea9Report>(getControlAndrea9Url(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(andrea9ControlInput)
+  }
+);}
+
+
+
+
+
+export const getControlAndrea9MutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlAndrea9>>, TError,{data: BodyType<Andrea9ControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof controlAndrea9>>, TError,{data: BodyType<Andrea9ControlInput>}, TContext> => {
+
+const mutationKey = ['controlAndrea9'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof controlAndrea9>>, {data: BodyType<Andrea9ControlInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  controlAndrea9(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ControlAndrea9MutationResult = NonNullable<Awaited<ReturnType<typeof controlAndrea9>>>
+    export type ControlAndrea9MutationBody = BodyType<Andrea9ControlInput>
+    export type ControlAndrea9MutationError = ErrorType<void>
+
+    /**
+ * @summary Start, pause or configure Andrea9 without sending Axi orders
+ */
+export const useControlAndrea9 = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlAndrea9>>, TError,{data: BodyType<Andrea9ControlInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof controlAndrea9>>,
+        TError,
+        {data: BodyType<Andrea9ControlInput>},
+        TContext
+      > => {
+      return useMutation(getControlAndrea9MutationOptions(options));
+    }
 
 export const getControlBertoSimulationUrl = (strategyId: string,) => {
 

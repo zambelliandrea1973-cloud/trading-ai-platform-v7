@@ -9,6 +9,7 @@ import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 import { BertoComparisonGrid } from "@/components/berto-comparison-grid";
 import { SimulationRefreshStatus } from "@/components/simulation-refresh-status";
+import { Andrea9Panel } from "@/components/andrea9-panel";
 import { SimulationDetail, hasHistory, needsSymbol, type ConfigInput, type Fmt, type Tx } from "@/components/berto-simulation-detail";
 import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
 
@@ -334,6 +335,7 @@ export function BertoSimulationsPanel({ fiveBrains: legacyFiveBrains }: { fiveBr
           )}
         </div>
       )}
+      <Andrea9Panel />
     </section>
   );
 }

@@ -1447,6 +1447,91 @@ export const GetBertoSimulationSymbolsResponse = zod.object({
 
 
 /**
+ * @summary Read Andrea9 owner-scoped internal simulation and decision journal
+ */
+export const GetAndrea9Response = zod.object({
+  "strategyId": zod.string(),
+  "label": zod.string(),
+  "executionMode": zod.enum(['INTERNAL_SIMULATION']),
+  "liveEnabled": zod.literal(false),
+  "enabled": zod.boolean(),
+  "phase": zod.string(),
+  "reason": zod.string().nullable(),
+  "initialCapital": zod.number(),
+  "currency": zod.string(),
+  "balance": zod.number().nullable(),
+  "equity": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "openPnl": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "lastMarkedAt": zod.string().nullable(),
+  "position": zod.record(zod.string(), zod.unknown()).nullable(),
+  "params": zod.record(zod.string(), zod.number()),
+  "diagnostics": zod.record(zod.string(), zod.unknown()),
+  "brokerSymbols": zod.record(zod.string(), zod.string()),
+  "closedTrades": zod.number(),
+  "winRate": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "expectancy": zod.number().nullable(),
+  "validation": zod.string(),
+  "warnings": zod.array(zod.string()),
+  "events": zod.array(zod.object({
+  "id": zod.string(),
+  "at": zod.string(),
+  "type": zod.string(),
+  "symbol": zod.string(),
+  "detail": zod.record(zod.string(), zod.unknown())
+}))
+})
+
+
+/**
+ * @summary Start, pause or configure Andrea9 without sending Axi orders
+ */
+export const ControlAndrea9Body = zod.object({
+  "action": zod.enum(['start', 'pause', 'configure']),
+  "params": zod.record(zod.string(), zod.number()).optional()
+})
+
+export const ControlAndrea9Response = zod.object({
+  "strategyId": zod.string(),
+  "label": zod.string(),
+  "executionMode": zod.enum(['INTERNAL_SIMULATION']),
+  "liveEnabled": zod.literal(false),
+  "enabled": zod.boolean(),
+  "phase": zod.string(),
+  "reason": zod.string().nullable(),
+  "initialCapital": zod.number(),
+  "currency": zod.string(),
+  "balance": zod.number().nullable(),
+  "equity": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "openPnl": zod.number().nullable(),
+  "maxDrawdownPct": zod.number().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "lastMarkedAt": zod.string().nullable(),
+  "position": zod.record(zod.string(), zod.unknown()).nullable(),
+  "params": zod.record(zod.string(), zod.number()),
+  "diagnostics": zod.record(zod.string(), zod.unknown()),
+  "brokerSymbols": zod.record(zod.string(), zod.string()),
+  "closedTrades": zod.number(),
+  "winRate": zod.number().nullable(),
+  "profitFactor": zod.number().nullable(),
+  "expectancy": zod.number().nullable(),
+  "validation": zod.string(),
+  "warnings": zod.array(zod.string()),
+  "events": zod.array(zod.object({
+  "id": zod.string(),
+  "at": zod.string(),
+  "type": zod.string(),
+  "symbol": zod.string(),
+  "detail": zod.record(zod.string(), zod.unknown())
+}))
+})
+
+
+/**
  * @summary Start, pause or bind a paper portfolio without creating Axi orders
  */
 export const ControlBertoSimulationParams = zod.object({

@@ -10,6 +10,8 @@
     "test": "tsx --test test/mt5-outbound.test.ts test/mt5-bridge-audit.test.ts test/mt5-bridge-m1-candles.test.ts test/mt4-bridge-adapter.test.ts test/mt5-demo-order-safety.test.ts test/demo-readiness.test.ts test/demo-bound-trial-progress.test.ts test/broker-routes.test.ts test/news-verification-audit.test.ts test/fundamental-brain.test.ts test/master-decision-engine.test.ts test/v72-performance-resilience.test.ts test/institutional-context.test.ts test/strategy-mode-manager.test.ts test/axi-mcp-shadow.test.ts test/strategy-comparison-lab.test.ts test/strategy-entitlements.test.ts test/strategy-demo.test.ts test/strategy-demo-cycle.test.ts test/strategy-demo-scheduler.test.ts test/demo-input-quality.test.ts test/five-brains-feeds.test.ts test/five-brains-public-sources.test.ts test/five-brains-index-fundamentals.test.ts test/five-brains-paper-engine.test.ts test/berto-execution-evidence.test.ts test/strategy-comparison-demo-ledger.test.ts",
     "test:postgres": "tsx --test test/postgres-audit.test.ts",
     "test:markets": "tsx --test test/axi-market-feed.test.ts",
+    "test:andrea9": "tsx --test test/andrea9.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_statistical_data.py",
+    "test:andrea9-postgres": "tsx --test test/andrea9-postgres.test.ts",
     "test:bridge-release": "tsx --test test/bridge-installation.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_python_preflight.py && python ../../scripts/check-mt5-bridge-release.py",
     "test:berto-native": "tsx --test test/berto-native-demo.test.ts test/berto-native-runtime.test.ts test/berto-native-routes.test.ts test/berto-native-session-review.test.ts test/berto-quote-recovery.test.ts test/berto-variants.test.ts test/axi-time.test.ts test/mt5-health-clock.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_berto_demo.py",
     "test:berto-market-hours": "tsx --test test/berto-market-hours.test.ts",
@@ -32,7 +34,8 @@
     "express": "^5.2.1",
     "http-proxy-middleware": "^4.2.0",
     "pino": "^9.14.0",
-    "pino-http": "^10.5.0"
+    "pino-http": "^10.5.0",
+    "zod": "3.25.76"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",

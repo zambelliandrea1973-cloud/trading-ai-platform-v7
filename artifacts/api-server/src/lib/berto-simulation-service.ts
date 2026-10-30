@@ -106,7 +106,7 @@ export async function controlSimulation(userId: string, id: string, input: Simul
   if (id !== "ALL" && id !== FIVE_BRAINS_PAPER_ID && !paperId(id)) throw new Error("Strategia simulata sconosciuta.");
   // Preserve BERTO bulk configuration/capital semantics. ALL pause also stops
   // new Five Brains entries; its independent capital is never rewritten.
-  const ids = id === "ALL" ? [...PAPER_IDS, ...(input.action === "pause" ? [FIVE_BRAINS_PAPER_ID] : [])] : [id];
+  const ids = id === "ALL" ? [...PAPER_IDS, ...(input.action === "pause" ? [FIVE_BRAINS_PAPER_ID, "STATISTICAL_MEAN_REVERSION_V1"] : [])] : [id];
   if (id === "ALL" && input.action === "configure") throw new Error("Configura un simbolo alla volta.");
   if (input.action === "pause") {
     for (const method of ids) await db.update(portfolios).set({ enabled: false,
@@ -240,6 +240,9 @@ export async function runSimulation(row: Portfolio, lease: string, readMarket?: 
   });
 }
 export function startSimulationScheduler() {
+  // Independent PAPER worker: slow H1/H4 reads must never hold up the BERTO cycle.
+  void import("./andrea9-service").then(({ startAndrea9Scheduler }) => startAndrea9Scheduler())
+    .catch(err => logger.error({ err }, "Andrea9 scheduler could not start"));
   let busy = false;
   let nextEnrollment = 0;
   const tick = async () => {
