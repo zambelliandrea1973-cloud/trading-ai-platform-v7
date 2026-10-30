@@ -132,7 +132,7 @@ test("comparison cards explain method windows separately from market hours", asy
     onSelect() {}, onStart() {}, onPause() {}, startable: () => true, extraCards,
   }))))).document;
   const doc = render();
-  assert.equal(doc.querySelectorAll("[data-session-state]").length, 8);
+  assert.equal(doc.querySelectorAll("[data-session-state]").length, 9);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-1]").className, /destructive/);
   assert.match(doc.querySelector("[data-testid=status-compare-berto-1]").textContent, /Errore nativo/);
   for (const n of [2, 3, 4, 7, 8]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /orange/);
@@ -143,9 +143,16 @@ test("comparison cards explain method windows separately from market hours", asy
   assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Attivo · posizione aperta/);
   assert.match(doc.querySelector("[data-testid=text-compare-risk-6]").textContent, /125\.00 EUR · 2\.50/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-8]").textContent, /Ciclo non aggiornato/);
-  assert.match(doc.querySelector("[data-testid=status-compare-five-brains]").textContent, /Attivo/);
-  assert.match(doc.querySelector("[data-testid=status-five-brains-paper]").textContent, /In attesa di segnale/);
-  assert.match(doc.querySelector("[data-testid=status-five-brains-paper]").textContent, /nessun ordine Axi/);
+  const fiveBrainsStatus = doc.querySelector("[data-testid=status-compare-five-brains]").textContent;
+  assert.match(fiveBrainsStatus, /Attivo/);
+  assert.match(fiveBrainsStatus, /In attesa di segnale/);
+  const firstMetricList = (card) => Array.from(card.children).find((el) => el.tagName === "DL");
+  const metricLabels = (card) => Array.from(firstMetricList(card).querySelectorAll("dt"), (el) => el.textContent);
+  assert.deepEqual(
+    metricLabels(doc.querySelector("[data-testid=card-compare-five-brains]")),
+    metricLabels(doc.querySelector("[data-testid=card-compare-berto-8]")),
+  );
+  assert.equal(doc.querySelector("[data-testid=text-five-brains-pnl]").textContent, "0.00 EUR");
   const withAndrea9 = render(React.createElement("li", { "data-testid": "card-compare-andrea9" }, "Andrea9"));
   const cards = Array.from(withAndrea9.querySelector("[data-testid=grid-berto-compare]").children);
   assert.equal(cards.indexOf(withAndrea9.querySelector('[data-testid="card-compare-andrea9"]')),

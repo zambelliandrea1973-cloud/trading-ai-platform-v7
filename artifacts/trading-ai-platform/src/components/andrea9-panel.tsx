@@ -2,8 +2,11 @@ import { useState } from "react";
 import { useUser } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetAndrea9QueryKey, useGetAndrea9, useControlAndrea9, type Andrea9ControlInput } from "@workspace/api-client-react";
-import { Badge, Metric, Notice } from "./common";
+import { Badge, Notice } from "./common";
 import { useI18n } from "@/lib/i18n";
+import { InfoButton } from "@/components/info-button";
+import { BERTO_STATUS_STALE_MS, bertoCardStatus } from "@/components/berto-card-status";
+import { ComparisonMetricCell, ComparisonStandardMetrics, comparisonMetricTone } from "@/components/comparison-standard-metrics";
 
 export function Andrea9Panel() {
   const { user } = useUser(), { t, locale } = useI18n(), qc = useQueryClient();
@@ -18,15 +21,26 @@ export function Andrea9Panel() {
     ? `${v.toLocaleString(language, { maximumFractionDigits: 2 })}${suffix}` : "—";
   const text = (v: unknown) => typeof v === "string" ? v : "—";
   const date = (v: string | null | undefined) => v ? new Date(v).toLocaleString(language, { timeZone: "Europe/Rome" }) : "—";
-  const stale = !!r?.enabled && (!r.lastCycleAt || Date.now() - Date.parse(r.lastCycleAt) > 90000);
+  const stale = !!r?.enabled && (!r.lastCycleAt || Date.now() - Date.parse(r.lastCycleAt) > BERTO_STATUS_STALE_MS);
+  const hasPosition = !!r?.position;
+  const cardStatus = bertoCardStatus({
+    phase: r?.phase ?? "NOT_STARTED", enabled: r?.enabled ?? false, stale, hasOpen: hasPosition,
+  });
   const markStale = !r?.lastMarkedAt || Date.now() - Date.parse(r.lastMarkedAt) > 90000;
   const phaseLabel = (phase: string) => phase === "POSITION_OPEN"
     ? t("bsp.fiveBrainsPaperOpen")
     : phase === "WAIT_SIGNAL"
       ? t("bsp.fiveBrainsPaperWaitSignal")
+      : phase === "MONITORING"
+        ? t("bsp.waitSignal")
       : phase.startsWith("WAIT_")
         ? t("bsp.fiveBrainsPaperWaitData")
         : phase.replace(/_/g, " ");
+  const statusLabel = !r ? "—"
+    : r.enabled
+      ? `${t("a9.active")} · ${stale ? t("a9.stale") : hasPosition ? t("bsp.tradeActive") : phaseLabel(r.phase)}`
+      : r.phase === "NOT_STARTED" ? t("bsp.notStarted")
+        : `${t("a9.paused")}${hasPosition ? ` · ${t("cmp.pausedOpenPosition")}` : ""}`;
   const params = draft ?? r?.params ?? {};
   const change = async (action: Andrea9ControlInput["action"]) => {
     setError(undefined);
@@ -47,68 +61,94 @@ export function Andrea9Panel() {
     maxAggregateRiskPercent: t("a9.aggregate"), maxDailyLossPercent: t("a9.daily"),
     correlationLimit: t("a9.correlation"), maxHoldingBars: t("a9.holding"),
   };
-  return <li className="flex min-w-0 flex-col rounded-lg border border-primary/30 bg-primary/5 p-2.5 sm:p-3" data-testid="card-compare-andrea9" data-panel-testid="panel-andrea9">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h3 className="text-lg font-semibold">Andrea9</h3><p className="text-xs text-muted-foreground">{t("a9.subtitle")}</p></div>
-      <div className="flex flex-wrap gap-2"><Badge tone="neutral">PAPER · Axi DEMO</Badge>
-        <Badge tone={r?.enabled ? "positive" : "neutral"}>{!r ? "—" : r.enabled ? t("a9.active") : t("a9.paused")}</Badge>
-        <Badge tone={stale ? "amber" : r?.phase === "POSITION_OPEN" ? "positive" : "neutral"}>{stale ? t("a9.stale") : r ? phaseLabel(r.phase) : "—"}</Badge></div>
+  const totalPnl = r?.equity != null ? r.equity - r.initialCapital : null;
+  const totalPct = totalPnl != null && r?.initialCapital ? totalPnl / r.initialCapital * 100 : null;
+  const openPnl = r ? (hasPosition ? r.openPnl : 0) : null;
+  const positionRisk = r?.position && typeof r.position.riskAmount === "number" ? r.position.riskAmount : null;
+  const riskAtStop = r ? (hasPosition ? positionRisk : 0) : null;
+  const f = {
+    money: (v: number | null, cur?: string | null) => v == null ? "—"
+      : `${v.toLocaleString(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur ?? r?.currency ?? "EUR"}`,
+    num: (v: number | null, suffix = "") => v == null ? "—"
+      : `${v.toLocaleString(language, { maximumFractionDigits: 2 })}${suffix ? ` ${suffix}` : ""}`,
+    date,
+  };
+  const positionSide = text(r?.position?.side);
+  const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
+  return <li className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${cardStatus.card}`}
+    data-session-state={cardStatus.state} data-testid="card-compare-andrea9" data-panel-testid="panel-andrea9">
+    <div className="flex items-start justify-between gap-1">
+      <div className="min-w-0"><h3 className="mono text-sm font-bold text-foreground">Andrea9</h3><p className="truncate text-[10px] text-muted-foreground">{t("a9.subtitle")}</p></div>
+      <Badge tone="teal">{t("cmp.virtual")}</Badge>
     </div>
-    <details className="my-3 text-xs"><summary className="cursor-pointer text-primary">Info · {t("a9.rulesTitle")}</summary>
-      <p className="mt-2 leading-relaxed text-muted-foreground">{t("a9.rules")}</p>
+    <p className={`mt-1.5 flex items-center gap-1.5 truncate text-[11px] font-semibold ${cardStatus.text}`} data-testid="status-compare-andrea9">
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${cardStatus.dot}`} /><span>{statusLabel}</span>
+    </p>
+    <InfoButton title={`${t("bsp.rules")} — Andrea9`} label={t("bsp.rules")} testId="button-info-andrea9-rules">
+      <p>{t("a9.rules")}</p>
       <p className="mt-2 text-amber">{t("a9.research")}</p>
-    </details>
-    {q.isError ? <Notice tone="negative">{t("a9.error")}</Notice> : q.isLoading ? <p>{t("a9.loading")}</p> : r && <>
-      <p className="mb-3 break-words text-xs text-muted-foreground" data-testid="andrea9-reason">{r.reason ?? t("a9.notStarted")}</p>
-      <div className="flex flex-wrap gap-2 text-xs">
+      <p className="mt-2">{t("a9.executionInfo")}</p>
+    </InfoButton>
+    <p className="mt-1 text-[10px] text-muted-foreground">{t("cmp.market")}: US500 · US100</p>
+    {q.isError && <Notice tone="negative">{t("a9.error")}</Notice>}
+    {q.isLoading && !r && <p className="mt-1 text-[10px] text-muted-foreground">{t("a9.loading")}</p>}
+    <ComparisonStandardMetrics totalPnl={totalPnl} totalPct={totalPct} openPnl={openPnl}
+      riskAtStop={riskAtStop} equity={r?.equity ?? null} capital={r?.initialCapital ?? null}
+      closedTrades={r?.closedTrades ?? null} currency={r?.currency} notStarted={r?.phase === "NOT_STARTED"}
+      tx={t} f={f} testIdPrefix="text-andrea9" />
+    {r && <div className="mt-3 border-t border-border/70 pt-2">
+      <p className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">{t("a9.details")}</p>
+      <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5">
+        <ComparisonMetricCell k={t("a9.closedPnl")} v={f.money(r.netProfit, r.currency)}
+          cls={comparisonMetricTone(r.netProfit)} testId="text-andrea9-realized-pnl" />
+        <ComparisonMetricCell k={t("a9.profitFactor")} v={number(r.profitFactor)} />
+        <ComparisonMetricCell k={t("a9.expectancy")} v={number(r.expectancy, " EUR")} />
+        <ComparisonMetricCell k={t("a9.drawdown")} v={number(r.maxDrawdownPct, "%")} />
+        <ComparisonMetricCell k={t("a9.trades")} v={number(r.closedTrades)} />
+        <ComparisonMetricCell k={t("a9.lastCheck")} v={date(r.lastCycleAt)} />
+      </dl>
+      <p className="mt-1 text-[10px] text-muted-foreground">
+        {t("a9.equity")}: {markStale ? t("a9.markStale") : date(r.lastMarkedAt)}
+      </p>
+      {r.position && <p className="mt-2 text-[10px] text-muted-foreground" data-testid="andrea9-position">
+        {text(r.position.symbol)} · {positionSide} · {number(r.position.volume)} {t("a9.lots")} ·
+        {" "}{t("a9.entry")} {number(r.position.entry)} · SL {number(r.position.stop)} · TP {number(r.position.takeProfit)} ·
+        {" "}{t("a9.riskAtStop")} {number(r.position.riskAmount, " EUR")}
+      </p>}
+      <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
         {["US500", "NASDAQ"].map(symbol => <Badge key={symbol} tone={r.brokerSymbols[symbol] ? "positive" : "amber"}>
           {symbol === "NASDAQ" ? "US100" : symbol}: {r.brokerSymbols[symbol] ?? t("a9.toVerify")}
         </Badge>)}
       </div>
-      <div className="my-4 grid grid-cols-2 gap-2">
-        <Metric label={t("a9.balance")} value={number(r.balance, " EUR")} />
-        <Metric label={t("a9.equity")} value={number(r.equity, " EUR")} detail={markStale ? t("a9.markStale") : date(r.lastMarkedAt)} />
-        <Metric label={t("a9.closedPnl")} value={number(r.netProfit, " EUR")} />
-        <Metric label={t("a9.openPnl")} value={number(r.openPnl, " EUR")} detail={markStale ? t("a9.markStale") : undefined} />
-        <Metric label={t("a9.trades")} value={number(r.closedTrades)} />
-        <Metric label="Profit factor" value={number(r.profitFactor)} />
-        <Metric label={t("a9.expectancy")} value={number(r.expectancy, " EUR")} />
-        <Metric label="Drawdown" value={number(r.maxDrawdownPct, "%")} />
-      </div>
-      {r.position && <div className="mb-4 rounded border border-border p-3 text-xs" data-testid="andrea9-position">
-        {text(r.position.symbol)} · {text(r.position.side)} · {number(r.position.volume)} {t("a9.lots")} ·
-        {" "}{t("a9.entry")} {number(r.position.entry)} · SL {number(r.position.stop)} · TP {number(r.position.takeProfit)}
-        {" · "}{t("a9.riskAtStop")} {number(r.position.riskAmount, " EUR")}
-      </div>}
-      <p className="mb-3 text-[11px] text-muted-foreground">{t("a9.lastCheck")}: {date(r.lastCycleAt)} · {t("a9.fixedCapital")}</p>
-      <div className="flex gap-2">
-        <button className="rounded bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-40" onClick={() => change("start")} disabled={ctl.isPending || r.enabled} data-testid="andrea9-start">{t("a9.start")}</button>
-        <button className="rounded border border-border px-3 py-2 text-sm disabled:opacity-40" onClick={() => change("pause")} disabled={ctl.isPending || !r.enabled} data-testid="andrea9-pause">{t("a9.pause")}</button>
-      </div>
-      <details className="mt-4">
-        <summary className="cursor-pointer text-sm">{t("a9.parameters")}</summary>
-        <p className="my-2 text-xs text-muted-foreground">{t("a9.parametersInfo")}</p>
+      {r.reason && <p className="mt-2 line-clamp-2 text-[10px] text-muted-foreground" title={r.reason} data-testid="andrea9-reason">{r.reason}</p>}
+      <details className="mt-3">
+        <summary className="cursor-pointer text-xs">{t("a9.parameters")}</summary>
+        <p className="my-2 text-[10px] text-muted-foreground">{t("a9.parametersInfo")}</p>
         <div className="grid grid-cols-2 gap-2">
-          {Object.entries(params).map(([key, value]) => <label className="text-xs" key={key}>{paramLabel[key] ?? key}
+          {Object.entries(params).map(([key, value]) => <label className="text-[10px]" key={key}>{paramLabel[key] ?? key}
             <input type="number" step="any" className="mt-1 w-full rounded border border-border bg-background p-2"
               value={value} disabled={r.enabled || !!r.position || ctl.isPending}
               onChange={e => setDraft({ ...params, [key]: Number(e.target.value) })} data-testid={`andrea9-param-${key}`} />
           </label>)}
         </div>
-        <button className="mt-3 rounded border border-border px-3 py-2 text-sm disabled:opacity-40" onClick={() => change("configure")} disabled={ctl.isPending || r.enabled || !!r.position || !draft} data-testid="andrea9-save">{t("a9.save")}</button>
+        <button className="mt-2 rounded border border-border px-2 py-1.5 text-xs disabled:opacity-40" onClick={() => change("configure")} disabled={ctl.isPending || r.enabled || !!r.position || !draft} data-testid="andrea9-save">{t("a9.save")}</button>
       </details>
-      <details className="mt-4">
-        <summary className="cursor-pointer text-sm">{t("a9.journal")} · {r.events.length}</summary>
-        <div className="mt-2 max-h-96 space-y-2 overflow-y-auto">
-          {r.events.length === 0 && <p className="text-xs text-muted-foreground">{t("a9.noEvents")}</p>}
-          {r.events.map(e => <div className="rounded border border-border p-2 text-xs" key={e.id}>
+      <details className="mt-2">
+        <summary className="cursor-pointer text-xs">{t("a9.journal")} · {r.events.length}</summary>
+        <div className="mt-2 max-h-48 space-y-2 overflow-y-auto">
+          {r.events.length === 0 && <p className="text-[10px] text-muted-foreground">{t("a9.noEvents")}</p>}
+          {r.events.map(e => <div className="rounded border border-border p-2 text-[10px]" key={e.id}>
             <span className="mono">{date(e.at)} · {e.symbol} · {e.type}</span>
             <p className="mt-1 break-words">{text(e.detail.reason ?? (e.type === "OPEN" ? "PAPER · SL / TP / MT5 risk verified" : undefined))}</p>
             {e.type === "CLOSE" && <p>{t("a9.closedPnl")}: {number(e.detail.netProfit, " EUR")} · {t("a9.costs")}: {number(e.detail.costs, " EUR")}</p>}
           </div>)}
         </div>
       </details>
-    </>}
-    {error && <p className="mt-3 text-sm text-negative" role="alert">{error}</p>}
+    </div>}
+    {error && <p className="mt-2 text-xs text-negative" role="alert">{error}</p>}
+    <div className="mt-auto flex gap-1.5 pt-2">
+      <button className={`${btn} bg-primary text-primary-foreground`} onClick={() => change("start")} disabled={ctl.isPending || !r || r.enabled} data-testid="andrea9-start">{t("a9.start")}</button>
+      <button className={`${btn} border border-destructive/50 text-destructive`} onClick={() => change("pause")} disabled={ctl.isPending || !r?.enabled} data-testid="andrea9-pause">{t("a9.pause")}</button>
+    </div>
   </li>;
 }
