@@ -201,8 +201,34 @@ test("GBPUSD obeys D1 colour/SMA20, 3 pip buffer, midday deadline and opposing f
   const r = evaluateGuide(x); assert.equal(r.signals.length, 1);
   assert.equal(r.signals[0]!.side, "buy"); assert.equal(r.signals[0]!.entry, 1.1203);
   assert.equal(r.signals[0]!.stop, 1.11);
+  const paper = advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled: true,
+    book: initialPaperBook(10000), market: market({ now: x.now, activatedAt: x.activatedAt, bid: x.bid, ask: x.ask,
+      pip: x.pip, m1: x.m1, m5: x.m5, m15: x.m15, d1: x.d1 }), commission: 0, slippage: 0 });
+  assert.equal(paper.book.positions[0]!.breakEvenAfterProfit, true, "Only newly created GBPUSD trades opt in to the stop");
   assert.equal(evaluateGuide({ ...x, now: new Date("2026-10-20T10:01:00Z") }).signals.length, 0);
   assert.equal(evaluateGuide({ ...x, m1: [...m1.slice(0, -1), { ...m1.at(-1)!, high: 1.111, low: 1.099, close: 1.10 }] }).signals.length, 0);
+});
+test("new GBPUSD trades arm break-even after profit and close on entry return; legacy trades stay unchanged", () => {
+  const entry = 1.1205, spread = 0.0002;
+  const protectedShort = position({ side: "sell", entry, stop: entry + 0.01, takeProfit: null,
+    spread, extreme: entry, breakEvenAfterProfit: true, initialRisk: 0.01, value: 100000 });
+  const favorable = advance({ bid: entry - 0.0005, ask: entry - 0.0003,
+    m1: [bar("2026-10-20T10:00:00Z", entry - 0.0004, entry - 0.0005, entry - 0.0003)] }, [protectedShort]);
+  assert.equal(favorable.book.positions[0]!.stop, entry);
+  assert.equal(favorable.book.positions[0]!.breakEvenAfterProfit, true);
+  const returned = advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled: false, book: favorable.book,
+    market: market({ now: new Date("2026-10-20T10:02:03Z"), bid: entry - spread, ask: entry,
+      m1: [bar("2026-10-20T10:01:00Z", entry - spread, entry - spread, entry - spread)] }),
+    commission: 0, slippage: 0 });
+  assert.equal(returned.trades[0]!.reason, "BREAKEVEN_STOP");
+  assert.equal(returned.trades[0]!.exit, entry);
+  assert.equal(returned.trades[0]!.netProfit, 0);
+
+  const legacy = advance({ bid: entry - 0.0005, ask: entry - 0.0003,
+    m1: [bar("2026-10-20T10:00:00Z", entry - 0.0004, entry - 0.0005, entry - 0.0003)] },
+    [position({ entry, stop: entry - 0.01, takeProfit: null, spread, extreme: entry })]);
+  assert.equal(legacy.book.positions[0]!.stop, entry - 0.01);
+  assert.equal(legacy.book.positions[0]!.breakEvenAfterProfit, undefined);
 });
 test("NASDAQ uses its own 0.04% risk, midpoint minimum and 2R trailing", () => {
   const m1 = asia(1010, 1000);

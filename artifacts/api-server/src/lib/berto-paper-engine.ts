@@ -22,6 +22,8 @@ export type PaperPosition = {
   initialRisk: number; groupTarget?: number; invalidateAt?: number; oco?: boolean;
   /** Trusted minute-by-minute DEMO marks, persisted with the virtual position and its closed trade. */
   pnlHistory?: PaperPnlPoint[];
+  /** New GBPUSD Asia positions only: arm a break-even stop after a favorable excursion. */
+  breakEvenAfterProfit?: boolean;
 };
 export type PaperBook = GuideBook & {
   positions: PaperPosition[]; cash: number; equity: number; peak: number; maxDrawdown: number;
@@ -135,10 +137,13 @@ export function advancePaper(input: {
       const stopHit = buy ? lo <= p.stop : hi + conservativeSpread >= p.stop;
       const tpHit = p.takeProfit !== null && (buy ? hi >= p.takeProfit : lo + conservativeSpread <= p.takeProfit);
       if (stopHit) close(p, buy ? Math.min(p.stop, open) : Math.max(p.stop, open + conservativeSpread), exitAt,
-        tpHit ? "AMBIGUOUS_BAR_STOP_FIRST" : "STOP");
+        tpHit ? "AMBIGUOUS_BAR_STOP_FIRST"
+          : p.breakEvenAfterProfit && p.stop === p.entry ? "BREAKEVEN_STOP" : "STOP");
       else if (tpHit) close(p, p.takeProfit!, exitAt, "TAKE_PROFIT");
       else {
         if (candle || id === "BERTO_USDJPY_ASIA") p.extreme = buy ? Math.max(p.extreme, hi) : Math.min(p.extreme, lo + conservativeSpread);
+        if (p.breakEvenAfterProfit && (p.extreme - p.entry) * s > 0 &&
+          (p.stop - p.entry) * s < 0) p.stop = p.entry;
         const distance = id === "BERTO_VARIANT_2" ? 25 : id === "BERTO_NASDAQ_ASIA" ? 2 * p.initialRisk :
           id === "BERTO_USDJPY_ASIA" ? 3 * p.initialRisk : trailingAt(at);
         const activation = id === "BERTO_DAX_0910" ? 1.5 * p.initialRisk : 0;
@@ -213,7 +218,8 @@ export function advancePaper(input: {
           status: "PENDING", openedAt: null, createdAt: now, exitAt: signal.exitAt, value: m.pointValue,
           riskAmount: lots * (distances + legs * spread) * m.pointValue,
           spread, extreme: entry, initialRisk: Math.abs(entry - signal.stop), groupTarget: signal.groupTarget,
-          invalidateAt: signal.invalidateAt, oco: signal.oco };
+          invalidateAt: signal.invalidateAt, oco: signal.oco,
+          ...(id === "BERTO_GBPUSD_ASIA" ? { breakEvenAfterProfit: true } : {}) };
         book.positions.push(p);
         if (kind === "market" || (kind === "stop" && chase >= 0)) fill(p, quote, now);
       }

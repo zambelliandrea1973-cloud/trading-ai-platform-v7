@@ -16,6 +16,7 @@
 - [Broker read-status persistence](broker-read-status-persistence.md) — preserve broker endpoint outcomes with singleton, endpoint-specific atomic writes; never overwrite a whole snapshot.
 - [Encoded asset path parameters](encoded-asset-path-parameters.md) — generated client path parameters are not URL-encoded; encode slash-bearing symbols before calling asset hooks.
 - [BERTO session-close behavior](berto-session-close.md) — after 21:55 Rome time, reject new fills on started setups without changing their recorded state.
+- [BERTO 5 break-even stop](berto5-breakeven.md) — new GBPUSD Asia trades move the stop to entry after a favorable excursion; existing positions retain their original rules.
 - [BERTO strategy identifier](berto-strategy-identifier.md) — keep the historical strategy ID stable when changing execution rules; version the rules instead.
 - [Managed DB publish schema](managed-db-publish-schema.md) — rely on the schema diff for publishing; custom SQL triggers and dev-only migrations must not be assumed in production.
 - [Five Brains feed policy](five-brains-feed-policy.md) — six verified sources, owner-approved schedule checks, private temporary news, and future professional feeds kept disabled.
