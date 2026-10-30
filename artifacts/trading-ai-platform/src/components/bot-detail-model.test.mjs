@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BotDetailPanel } from "./bot-detail-panel.tsx";
+import {
+  buildAndrea9Detail,
+  buildBertoSimulationDetail,
+  buildFiveBrainsDetail,
+  buildNativeBertoDetail,
+} from "./bot-detail-model.ts";
+
+globalThis.React = React;
+
+const at = "2026-10-28T12:00:00.000Z";
+const tx = (_key, fallback) => fallback ?? _key;
+const f = {
+  money: (value, currency) => value == null ? "—" : `${Number(value).toFixed(2)}${currency ? ` ${currency}` : ""}`,
+  num: (value, suffix = "") => value == null ? "—" : `${Number(value).toFixed(2)}${suffix}`,
+  date: (value) => value ?? "—",
+};
+const trade = (id, netProfit, closedAt = at) => ({
+  id, group: id, side: "buy", entry: 100, exit: 110, volume: 1, netProfit, costs: 0,
+  riskAmount: 5, openedAt: at, closedAt, reason: "verified close",
+});
+
+test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trades", () => {
+  const portfolio = {
+    strategyId: "BERTO_VARIANT_2", number: 2, label: "Breakout", symbol: "US500",
+    riskPercent: 1, riskBasis: "TRADE", rules: ["recorded rule"], enabled: true,
+    phase: "MONITORING", reason: null, brokerSymbol: null, initialCapital: 1000,
+    currency: "EUR", balance: 1010, equity: 1015, netProfit: 10, netReturnPct: 1.5,
+    maxDrawdownPct: 0, closedTrades: 1, winRate: 100, profitFactor: 2,
+    averageR: 1, totalCosts: 0, startedAt: at, lastCycleAt: at,
+    commissionPerLot: 0, slippagePoints: 0,
+    positions: [
+      { id: "open-1", side: "buy", entry: 100, stop: 95, takeProfit: null, volume: 1,
+        status: "OPEN", openedAt: at, exitAt: at, riskAmount: 5, pnlHistory: [{ at, netProfit: 3 }] },
+      { id: "pending-1", side: "sell", entry: 105, stop: 110, takeProfit: null, volume: 1,
+        status: "PENDING", openedAt: null, exitAt: at, riskAmount: 5 },
+    ],
+    trades: [trade("berto-close", 10)],
+  };
+  const berto = buildBertoSimulationDetail(portfolio, tx, f, Date.parse(at));
+  assert.equal(berto.openTrades.length, 1);
+  assert.equal(berto.pendingTrades.length, 1);
+  assert.equal(berto.closedTrades[0].id, "berto-close");
+  assert.equal(berto.closedCurve[0].netProfit, 10);
+
+  const fiveBrains = buildFiveBrainsDetail({
+    enabled: true, phase: "POSITION_OPEN", reason: null, initialCapital: 5000, currency: "EUR",
+    balance: 5010, equity: 5015, openPnl: 5, netProfit: 10, netReturnPct: 0.3,
+    maxDrawdownPct: 1, closedTrades: 1, winRatePct: 100, riskAtStop: 10, lastCycleAt: at,
+    runtime: { ready: true, proposal: { decision: "BUY", finalScore: 0.8, sizeMultiplier: 1, hardVeto: false }, evidence: {} },
+    position: { side: "buy", entry: 100, stop: 95, volume: 1, riskAmount: 10, openedAt: at, openPnl: 5 },
+    trades: [trade("five-brains-close", 10)],
+  }, tx, f, Date.parse(at));
+  assert.equal(fiveBrains.openTrades[0].netProfit, 5);
+  assert.equal(fiveBrains.closedTrades[0].id, "five-brains-close");
+  assert.equal(fiveBrains.closedCurve[0].netProfit, 10);
+
+  const andrea9 = buildAndrea9Detail({
+    strategyId: "STATISTICAL_MEAN_REVERSION_V1", label: "Andrea9", executionMode: "INTERNAL_SIMULATION",
+    liveEnabled: false, enabled: true, phase: "POSITION_OPEN", reason: null, initialCapital: 1000,
+    currency: "EUR", balance: 1004, equity: 1006, netProfit: 4, openPnl: 2, maxDrawdownPct: 1,
+    lastCycleAt: at, lastMarkedAt: at,
+    position: { symbol: "US500", side: "buy", volume: 1, entry: 100, stop: 95, takeProfit: 110, riskAmount: 5 },
+    params: { riskPercent: 1 }, diagnostics: {}, brokerSymbols: { US500: "US500" },
+    closedTrades: 1, winRate: 100, profitFactor: 2, expectancy: 4, validation: "PAPER",
+    warnings: [], events: [{ id: "a9-close", at, type: "CLOSE", symbol: "US500",
+      detail: { entry: 100, exit: 110, volume: 1, netProfit: 4, costs: 0, reason: "verified close" } }],
+  }, tx, f, Date.parse(at));
+  assert.equal(andrea9.openTrades[0].netProfit, 2);
+  assert.equal(andrea9.closedTrades[0].id, "a9-close");
+  assert.equal(andrea9.closedCurve[0].netProfit, 4);
+});
+
+test("native BERTO keeps whole-account values separate and omits unverified P&L points", () => {
+  const fill = (entry, price, positionId) => ({
+    ticket: `${entry}-${price}`, orderId: "order", positionId, entry, price, volume: 1,
+    profit: 0, commission: 0, swap: 0, fee: 0, at,
+  });
+  const comparison = {
+    executionMode: "INTERNAL_SIMULATION", liveEnabled: false,
+    native: {
+      enabled: false, liveEnabled: false, phase: "PAUSED", message: "Native report",
+      error: null, activatedAt: at, lastCycleAt: at, currency: "EUR", closedTrades: 1,
+      netProfit: 10, orders: [
+        { id: "verified", status: "CLOSED", level: "L1", brokerOrderId: "b1", positionId: "p1",
+          createdAt: at, updatedAt: at, error: null, netProfit: 10,
+          fills: [fill(0, 100, "p1"), fill(1, 110, "p1")] },
+        { id: "unverified", status: "CLOSED", level: "L2", brokerOrderId: "b2", positionId: "p2",
+          createdAt: at, updatedAt: at, error: null, netProfit: null, fills: [fill(0, 100, "p2")] },
+        { id: "open", status: "OPEN", level: "L3", brokerOrderId: "b3", positionId: "p3",
+          createdAt: at, updatedAt: at, error: null, netProfit: null, fills: [fill(0, 100, "p3")] },
+      ],
+    },
+    nativeMetrics: {
+      closedTrades: 1, initialCapital: 1000, finalCapital: 1010, netProfit: 10, netReturnPct: 1,
+      maxDrawdownPct: 0, maxConsecutiveLosses: 0, profitFactor: 2, totalCosts: 0, from: at, to: at,
+    },
+    nativeAccount: {
+      status: "READY", reason: null, currency: "EUR", observedAt: at, balance: 20000, equity: 20100,
+      margin: 100, freeMargin: 20000, strategyOpenPnl: 6, strategyObservedAt: at,
+    },
+    simulations: [], marketSessions: [{ number: 1, marketId: "US500", status: "OPEN", checkedAt: at }],
+    sourceDevice: null, sourceOnline: false, capitalDefault: 1000, currency: "EUR", warnings: [],
+  };
+  const native = buildNativeBertoDetail(comparison, tx, f, Date.parse(at), {
+    riskPercent: 1, fixedLots: 0.01, maximumLots: 50, stopPoints: 13,
+    trailingDistancePoints: 25, maximumPreviousRangePct: 1.3,
+    maximumDistanceFromOpenPoints: 50, dataSource: "YAHOO",
+  }, false, false, at);
+  assert.equal(native.openTrades.length, 1);
+  assert.equal(native.closedTrades.length, 2);
+  assert.equal(native.closedCurve.length, 1);
+  assert.equal(native.closedCurve[0].netProfit, 10);
+  assert.ok(native.metrics.some((item) => item.value === "6.00 EUR"));
+  assert.ok(native.metrics.some((item) => item.value === "20100.00 EUR"));
+  assert.ok(native.parameters.some((item) => item.value === "1.00%"));
+  assert.ok(native.parameters.some((item) => item.value === "YAHOO"));
+});
+
+test("the shared detail panel renders the common sections and recorded P&L chart", () => {
+  const model = buildBertoSimulationDetail({
+    strategyId: "BERTO_VARIANT_2", number: 2, label: "Breakout", symbol: "US500",
+    riskPercent: 1, riskBasis: "TRADE", rules: [], enabled: false, phase: "PAUSED",
+    reason: null, brokerSymbol: null, initialCapital: 1000, currency: "EUR", balance: 1000,
+    equity: 1000, netProfit: 0, netReturnPct: 0, maxDrawdownPct: 0, closedTrades: 2,
+    winRate: 50, profitFactor: 1, averageR: 0, totalCosts: 0, startedAt: at,
+    lastCycleAt: at, commissionPerLot: 0, slippagePoints: 0, positions: [],
+    trades: [trade("first", 2, "2026-10-28T12:00:00.000Z"), trade("second", -1, "2026-10-28T13:00:00.000Z")],
+  }, tx, f, Date.parse(at));
+  const html = renderToStaticMarkup(React.createElement(BotDetailPanel, { model, tx, f }));
+  assert.match(html, /Selected bot/);
+  assert.match(html, /Parameters/);
+  assert.match(html, /Open trades/);
+  assert.match(html, /Closed trades/);
+  assert.match(html, /chart-berto-position-pnl/);
+  assert.match(html, /1\.00 EUR/);
+});

@@ -2,13 +2,17 @@ import type { BertoSimulationPnlPoint } from "@workspace/api-client-react";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 
 export function BertoPnlTimeline({
-  history, active, f, tx,
+  history, active, f, tx, title, currency, gapThresholdMs = 90_000,
 }: {
   history?: BertoSimulationPnlPoint[];
   active: boolean;
   f: Fmt;
   tx: Tx;
+  title?: string;
+  currency?: string | null;
+  gapThresholdMs?: number;
 }) {
+  const chartTitle = title ?? tx("bsp.pnlChart");
   const points = (history ?? []).filter(p => Number.isFinite(p.netProfit) && Number.isFinite(Date.parse(p.at)));
   const last = points.at(-1);
   const range = Math.max(1, ...points.map(p => Math.abs(p.netProfit))) * 1.15;
@@ -20,7 +24,7 @@ export function BertoPnlTimeline({
   for (const point of points) {
     const current = segments.at(-1);
     const previous = current?.at(-1);
-    if (!previous || Date.parse(point.at) - Date.parse(previous.at) > 90000) segments.push([point]);
+    if (!previous || Date.parse(point.at) - Date.parse(previous.at) > gapThresholdMs) segments.push([point]);
     else if (current) current.push(point);
   }
   const positivePaths: string[] = [], negativePaths: string[] = [];
@@ -49,17 +53,17 @@ export function BertoPnlTimeline({
     flushPath(path, isPositive);
   }
   return (
-    <section className="mt-2 rounded border border-border/70 bg-background/35 p-2" aria-label={tx("bsp.pnlChart")}>
+    <section className="mt-2 rounded border border-border/70 bg-background/35 p-2" aria-label={chartTitle}>
       <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold text-foreground">{tx("bsp.pnlChart")}</span>
+        <span className="text-[10px] font-semibold text-foreground">{chartTitle}</span>
         <span className={`mono text-[10px] font-semibold ${last?.netProfit === undefined || last.netProfit >= 0 ? "text-positive" : "text-destructive"}`}>
-          {last ? f.money(last.netProfit) : "—"}
+          {last ? f.money(last.netProfit, currency) : "—"}
         </span>
       </div>
-      {points.length >= 2 ? (
+      {points.length > 0 ? (
         <>
           <svg className="h-20 w-full overflow-visible" viewBox="0 0 640 66" role="img"
-            aria-label={`${tx("bsp.pnlChart")} · ${last ? f.money(last.netProfit) : "—"}`}
+            aria-label={`${chartTitle} · ${last ? f.money(last.netProfit, currency) : "—"}`}
             data-testid="chart-berto-position-pnl">
             <line x1="28" x2="620" y1="51" y2="51" stroke="currentColor" strokeOpacity=".4" strokeDasharray="3 4" />
             <text x="1" y="54" fill="currentColor" opacity=".6" fontSize="9">0</text>
@@ -67,7 +71,7 @@ export function BertoPnlTimeline({
             {negativePaths.map((path, index) => <path key={`negative-${index}`} d={path} fill="none" stroke="var(--color-destructive, #f06d73)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />)}
             {points.length > 0 && <circle cx={x(last!.at)} cy={y(last!.netProfit)} r="3.5"
               fill={last!.netProfit >= 0 ? "var(--color-positive, #33c78a)" : "var(--color-destructive, #f06d73)"}>
-              <title>{`${f.date(last!.at)} · ${f.money(last!.netProfit)}`}</title>
+              <title>{`${f.date(last!.at)} · ${f.money(last!.netProfit, currency)}`}</title>
             </circle>}
           </svg>
           <div className="flex justify-between text-[9px] text-muted-foreground">

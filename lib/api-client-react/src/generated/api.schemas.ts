@@ -673,6 +673,7 @@ export type SharedFiveBrainsReport = {
   /** @nullable */
   lastCycleAt: string | null;
   runtime: SharedFiveBrainsReportRuntime;
+  trades: BertoSimulationTrade[];
   /** @nullable */
   position: SharedFiveBrainsReportPosition;
 } | null;

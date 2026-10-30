@@ -78,6 +78,8 @@ type Props = {
 export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pending, now, extraCards, onSelect, onStart, onPause, startable }: Props) {
   const nm = s.nativeMetrics;
   const account = s.nativeAccount;
+  const nativeSelected = selected === "BERTO_GOLDEN_SETUP";
+  const fiveBrainsSelected = selected === "FIVE_BRAINS_PAPER";
   const recent = (at: string | null | undefined) => !!at &&
     now - Date.parse(at) >= -1000 && now - Date.parse(at) <= 30000;
   const accountFresh = account?.status === "READY" && recent(account.observedAt);
@@ -139,11 +141,12 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
 
   return (
     <ul className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="grid-berto-compare">
-      <li className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${nativeStatus.card}`} data-session-state={nativeStatus.state} data-testid="card-compare-berto-1">
-        <div className="flex items-start justify-between gap-1">
-          <div className="min-w-0"><p className="mono text-sm font-bold text-foreground">BERTO 1</p><p className="truncate text-[10px] text-muted-foreground">{name(1)}</p></div>
+      <li className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${nativeStatus.card} ${nativeSelected ? "ring-1 ring-foreground/40" : ""}`} data-session-state={nativeStatus.state} data-testid="card-compare-berto-1">
+        <button type="button" onClick={() => onSelect("BERTO_GOLDEN_SETUP")} aria-pressed={nativeSelected}
+          className="flex items-start justify-between gap-1 text-left" data-testid="button-compare-select-native">
+          <span className="min-w-0"><span className="mono block text-sm font-bold text-foreground">BERTO 1</span><span className="block truncate text-[10px] text-muted-foreground">{name(1)}</span></span>
           <Badge tone="teal">{tx("cmp.native")}</Badge>
-        </div>
+        </button>
         <p className={`mt-1.5 truncate text-[11px] font-semibold ${nativeStatus.text}`} data-testid="status-compare-berto-1">
           <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${nativeStatus.dot}`} />
           <span>{tx(bertoCardLabelKey(nativeStateInput))}</span>
@@ -167,14 +170,19 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         <p className="mt-1 text-[10px] text-muted-foreground">{tx("cmp.axiReadOnly")}: {accountFresh ? f.date(account?.observedAt) : tx("cmp.unavailable")}</p>
         <p className="mt-1 text-[10px] text-muted-foreground">{tx("cmp.strategyPnlAsOf")}: {recent(account?.strategyObservedAt) ? f.date(account?.strategyObservedAt ?? null) : tx("cmp.unavailable")}</p>
         {!accountFresh && account?.reason && <p className="mt-1 text-[10px] text-primary">{account.reason}</p>}
-        <div className="mt-auto pt-2"><Link href="/axi-demo" className="flex min-h-8 items-center justify-center rounded-md border border-accent/40 px-2 text-[11px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link></div>
+        <div className="mt-auto flex gap-1.5 pt-2">
+          <Link href="/axi-demo" className="flex min-h-8 flex-1 items-center justify-center rounded-md border border-accent/40 px-2 text-[11px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link>
+          <button type="button" onClick={() => onSelect("BERTO_GOLDEN_SETUP")} aria-pressed={nativeSelected}
+            className={`${btn} border border-border text-foreground`} data-testid="button-compare-detail-native">{tx("cmp.detail")}</button>
+        </div>
       </li>
-      <li className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${fbStatus.card}`}
-        data-session-state={fbStatus.state} data-testid="card-compare-five-brains">
-        <div className="flex items-start justify-between gap-1">
+      <li className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${fbStatus.card} ${fiveBrainsSelected ? "ring-1 ring-foreground/40" : ""}`}
+        data-session-state={fbStatus.state} data-testid="card-compare-five-brains" data-selected={fiveBrainsSelected || undefined}>
+        <button type="button" onClick={() => onSelect("FIVE_BRAINS_PAPER")} aria-pressed={fiveBrainsSelected}
+          className={`flex items-start justify-between gap-1 text-left ${fiveBrainsSelected ? "rounded-sm ring-1 ring-foreground/40" : ""}`} data-testid="button-compare-select-five-brains">
           <div className="min-w-0"><p className="mono text-sm font-bold text-foreground">{tx("bsp.fiveBrainsTitle")}</p><p className="truncate text-[10px] text-muted-foreground">{tx("bsp.fiveBrainsCompare")}{fiveBrains.symbol ? ` · ${fiveBrains.symbol}` : ""}</p></div>
           <Badge tone="teal">{tx("cmp.virtual")}</Badge>
-        </div>
+        </button>
         <p className={`mt-1.5 flex items-center gap-1.5 truncate text-[11px] font-semibold ${fbStatus.text}`} data-testid="status-compare-five-brains">
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${fbStatus.dot}`} /><span>{fbStatusLabel}</span>
         </p>
@@ -228,6 +236,8 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
                 className={`${btn} border border-destructive/50 text-destructive`} data-testid="button-compare-five-brains-control">{tx("bsp.pause")}</button>
             : <button type="button" disabled={pending} onClick={() => onStart("FIVE_BRAINS_PAPER")}
                 className={`${btn} bg-primary text-primary-foreground`} data-testid="button-compare-five-brains-control">{tx("bsp.start")}</button>}
+          <button type="button" onClick={() => onSelect("FIVE_BRAINS_PAPER")}
+            className={`${btn} border border-border text-foreground`} data-testid="button-compare-detail-five-brains">{tx("cmp.detail")}</button>
         </div>
       </li>
       {sims.map((x) => {

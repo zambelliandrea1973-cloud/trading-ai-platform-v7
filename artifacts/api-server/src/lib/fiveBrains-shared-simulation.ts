@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
-import { db, bertoSimulationsTable as portfolios } from "@workspace/db";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { db, bertoSimulationTradesTable as ledger, bertoSimulationsTable as portfolios } from "@workspace/db";
+import type { BertoSimulationTrade } from "@workspace/api-zod";
 import { createDeviceAdapter } from "./broker/execution-device";
 import { collectFiveBrainsFeeds } from "./fiveBrainsFeeds";
 import { evaluateFiveBrainsDemo } from "./strategyDemo";
@@ -39,8 +40,12 @@ export async function getSharedFiveBrains(userId: string) {
   const [row] = await db.select().from(portfolios).where(and(eq(portfolios.userId, userId),
     eq(portfolios.strategyId, FIVE_BRAINS_PAPER_ID)));
   if (!row) return null;
+  const history = await db.select({ evidence: ledger.evidence }).from(ledger)
+    .where(and(eq(ledger.userId, userId), eq(ledger.strategyId, FIVE_BRAINS_PAPER_ID)))
+    .orderBy(desc(ledger.closedAt)).limit(100);
   const runtime = record(row.state) && record(row.state.runtime) ? row.state.runtime : {};
-  return { ...summary(row, readBook(row.state)), runtime };
+  return { ...summary(row, readBook(row.state)), runtime,
+    trades: history.map(item => item.evidence as BertoSimulationTrade) };
 }
 
 export function sharedFiveBrainsSignal(runtime: Record<string, unknown>, enabled: boolean, now: number, hasOpen = false): FiveBrainsPaperSignal {

@@ -1259,6 +1259,24 @@ export const GetBertoSimulationsResponse = zod.object({
   "riskAtStop": zod.number().nullable(),
   "lastCycleAt": zod.string().nullable(),
   "runtime": zod.record(zod.string(), zod.unknown()),
+  "trades": zod.array(zod.object({
+  "id": zod.string(),
+  "group": zod.string(),
+  "side": zod.enum(['buy', 'sell']),
+  "entry": zod.number(),
+  "exit": zod.number(),
+  "volume": zod.number(),
+  "netProfit": zod.number(),
+  "costs": zod.number(),
+  "riskAmount": zod.number(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string(),
+  "reason": zod.string(),
+  "pnlHistory": zod.array(zod.object({
+  "at": zod.string().describe('ISO 8601 timestamp of a verified P&L mark.'),
+  "netProfit": zod.number()
+})).optional()
+})),
   "position": zod.object({
   "side": zod.enum(['buy', 'sell']),
   "entry": zod.number(),
@@ -1582,6 +1600,24 @@ export const ControlBertoSimulationResponse = zod.object({
   "riskAtStop": zod.number().nullable(),
   "lastCycleAt": zod.string().nullable(),
   "runtime": zod.record(zod.string(), zod.unknown()),
+  "trades": zod.array(zod.object({
+  "id": zod.string(),
+  "group": zod.string(),
+  "side": zod.enum(['buy', 'sell']),
+  "entry": zod.number(),
+  "exit": zod.number(),
+  "volume": zod.number(),
+  "netProfit": zod.number(),
+  "costs": zod.number(),
+  "riskAmount": zod.number(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string(),
+  "reason": zod.string(),
+  "pnlHistory": zod.array(zod.object({
+  "at": zod.string().describe('ISO 8601 timestamp of a verified P&L mark.'),
+  "netProfit": zod.number()
+})).optional()
+})),
   "position": zod.object({
   "side": zod.enum(['buy', 'sell']),
   "entry": zod.number(),

@@ -936,7 +936,7 @@ components:
           items: { type: string }
     SharedFiveBrainsReport:
       type: [object, "null"]
-      required: [enabled, phase, reason, initialCapital, currency, balance, equity, openPnl, netProfit, netReturnPct, maxDrawdownPct, closedTrades, winRatePct, riskAtStop, position, lastCycleAt, runtime]
+      required: [enabled, phase, reason, initialCapital, currency, balance, equity, openPnl, netProfit, netReturnPct, maxDrawdownPct, closedTrades, winRatePct, riskAtStop, position, lastCycleAt, runtime, trades]
       properties:
         enabled: { type: boolean }
         phase: { type: string }
@@ -956,6 +956,9 @@ components:
         runtime:
           type: object
           additionalProperties: true
+        trades:
+          type: array
+          items: { $ref: "#/components/schemas/BertoSimulationTrade" }
         position:
           type: [object, "null"]
           required: [side, entry, stop, volume, riskAmount, openedAt, openPnl]

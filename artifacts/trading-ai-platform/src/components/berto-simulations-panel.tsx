@@ -2,7 +2,15 @@ import { useState } from "react";
 import { useUser } from "@clerk/react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetBertoSimulationsQueryKey, useControlBertoSimulation, useGetBertoSimulations } from "@workspace/api-client-react";
+import {
+  getGetAndrea9QueryKey,
+  getGetBertoSimulationsQueryKey,
+  getGetStrategyOperationalStatusQueryKey,
+  useControlBertoSimulation,
+  useGetAndrea9,
+  useGetBertoSimulations,
+  useGetStrategyOperationalStatus,
+} from "@workspace/api-client-react";
 import type { BertoSimulationComparison, BertoSimulationControlInput, BertoSimulationPortfolio } from "@workspace/api-client-react";
 import { Badge, Notice, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
@@ -10,7 +18,14 @@ import { useI18n } from "@/lib/i18n";
 import { BertoComparisonGrid } from "@/components/berto-comparison-grid";
 import { SimulationRefreshStatus } from "@/components/simulation-refresh-status";
 import { Andrea9Panel } from "@/components/andrea9-panel";
-import { SimulationDetail, hasHistory, needsSymbol, type ConfigInput, type Fmt, type Tx } from "@/components/berto-simulation-detail";
+import { BotDetailPanel } from "@/components/bot-detail-panel";
+import {
+  buildAndrea9Detail,
+  buildBertoSimulationDetail,
+  buildFiveBrainsDetail,
+  buildNativeBertoDetail,
+} from "@/components/bot-detail-model";
+import { SimulationDetail, needsSymbol, type ConfigInput, type Fmt, type Tx } from "@/components/berto-simulation-detail";
 import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
 
 type FiveBrainsGridData = {
@@ -76,6 +91,10 @@ export function BertoSimulationsPanel() {
   const qc = useQueryClient();
   const queryKey = [...getGetBertoSimulationsQueryKey(), user?.id];
   const q = useGetBertoSimulations({ query: { queryKey, enabled: !!user?.id, refetchInterval: 10000 } });
+  const andreaQueryKey = [...getGetAndrea9QueryKey(), user?.id];
+  const andreaQuery = useGetAndrea9({ query: {
+    queryKey: andreaQueryKey, enabled: !!user?.id, refetchInterval: 10000, retry: false,
+  } });
   const ctl = useControlBertoSimulation();
   const [sel, setSel] = useState<string>();
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -102,7 +121,13 @@ export function BertoSimulationsPanel() {
     paper: paper ? { ...paper, reason: paper.reason ?? undefined } : undefined,
   };
   const sims = [...(s?.simulations ?? [])].sort((a, b) => a.number - b.number);
-  const p = sims.find((x) => x.strategyId === sel) ?? sims[0];
+  const selectedBotId = sel ?? sims[0]?.strategyId;
+  const p = sims.find((x) => x.strategyId === selectedBotId);
+  const nativeSettingsQuery = useGetStrategyOperationalStatus({ query: {
+    queryKey: [...getGetStrategyOperationalStatusQueryKey(), user?.id],
+    enabled: !!user?.id && selectedBotId === "BERTO_GOLDEN_SETUP",
+    staleTime: 15_000, retry: false,
+  } });
   const name = (n: number) => tx(`bsp.name.${n}`, "");
   const phase = (v: string, marketStatus?: string) => v === "WAIT_SESSION"
     ? tx(bertoCardLabelKey({ phase: v, enabled: true, stale: false, marketStatus }))
@@ -145,6 +170,27 @@ export function BertoSimulationsPanel() {
     hasPending: x.positions.some(position => position.status === "PENDING"),
     marketStatus: s?.marketSessions.find((session) => session.number === x.number)?.status,
   });
+  const now = Date.now();
+  const detailModel = !selectedBotId || !s ? null
+    : selectedBotId === "BERTO_GOLDEN_SETUP" ? buildNativeBertoDetail(s, tx, f, now,
+      nativeSettingsQuery.data?.settings, nativeSettingsQuery.isLoading, nativeSettingsQuery.isError,
+      nativeSettingsQuery.data?.settingsUpdatedAt)
+      : selectedBotId === "FIVE_BRAINS_PAPER" ? buildFiveBrainsDetail(s.fiveBrains, tx, f, now)
+        : selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"
+          ? andreaQuery.data ? buildAndrea9Detail(andreaQuery.data, tx, f, now) : null
+          : p ? buildBertoSimulationDetail(p, tx, f, now, s.marketSessions.find((session) => session.number === p.number)?.status) : null;
+  const detailLoading = !!selectedBotId && (
+    (!s && q.isLoading) ||
+    (selectedBotId === "STATISTICAL_MEAN_REVERSION_V1" && !andreaQuery.data && andreaQuery.isLoading)
+  );
+  const detailUnavailable = !!selectedBotId && (
+    (!s && q.isError) ||
+    (selectedBotId === "STATISTICAL_MEAN_REVERSION_V1" && andreaQuery.isError && !andreaQuery.data)
+  );
+  const selectBot = (id: string) => {
+    setSel(id);
+    document.getElementById("bsp-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const tradeState = (x: BertoSimulationPortfolio) => tx(bertoCardLabelKey(simStatusInput(x)));
   const nativeStatusInput = s ? {
     phase: s.native.phase,
@@ -246,9 +292,9 @@ export function BertoSimulationsPanel() {
             {capMismatch && <Notice><span>{tx("bsp.capitalMismatch")}</span></Notice>}
             {confirmBox}
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
-            <BertoComparisonGrid s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={p?.strategyId} pending={ctl.isPending} now={Date.now()} startable={startable}
-              extraCards={<Andrea9Panel />}
-              onSelect={(id) => { setSel(id); document.getElementById("bsp-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
+            <BertoComparisonGrid s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId} pending={ctl.isPending} now={now} startable={startable}
+              extraCards={<Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"} onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} />}
+              onSelect={selectBot}
               onStart={(id) => id === "FIVE_BRAINS_PAPER" ? send(id, { action: "start" }) : setConfirm(id)}
               onPause={(id) => send(id, { action: "pause" })} />
             <p className="text-[10px] text-muted-foreground">{tx("cmp.footnote")}</p>
@@ -313,26 +359,19 @@ export function BertoSimulationsPanel() {
             </div>
           </details>
 
-          {p && (
+          {selectedBotId && (
             <div id="bsp-detail" className="min-w-0 scroll-mt-4 space-y-3 border-t border-border pt-4">
               <label className="sr-only" htmlFor="bsp-method">{tx("bsp.method")}</label>
-              <select id="bsp-method" value={p.strategyId} onChange={(e) => setSel(e.target.value)} className="w-full min-w-0 rounded-md border border-input bg-background px-2 py-2 text-sm font-semibold text-foreground sm:hidden" data-testid="select-sim-method">
+              <select id="bsp-method" value={selectedBotId} onChange={(e) => setSel(e.target.value)} className="w-full min-w-0 rounded-md border border-input bg-background px-2 py-2 text-sm font-semibold text-foreground sm:hidden" data-testid="select-sim-method">
+                <option value="BERTO_GOLDEN_SETUP">BERTO 1 — {name(1)}</option>
+                <option value="FIVE_BRAINS_PAPER">{tx("bsp.fiveBrainsTitle")}</option>
+                <option value="STATISTICAL_MEAN_REVERSION_V1">Andrea9</option>
                 {sims.map((x) => <option key={x.strategyId} value={x.strategyId}>BERTO {x.number} — {name(x.number) || x.label}</option>)}
               </select>
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h3 className="text-sm font-bold text-foreground"><span className="mono">BERTO {p.number}</span> <span className="font-normal text-muted-foreground">{name(p.number) || p.label}</span></h3>
-                <Badge tone="teal">{tx("bsp.paper")}</Badge>
-                <Badge tone={bertoCardStatus(simStatusInput(p)).badgeTone}>{tradeState(p)}</Badge>
-                {p.reason && <InfoButton title={tx("bsp.technical")} testId={`button-info-sim-reason-${p.number}`}><p className="mono break-words">{p.reason}</p></InfoButton>}
-                <span className="ml-auto flex flex-wrap gap-2">
-                  {!p.enabled && <button type="button" disabled={ctl.isPending || !startable(p)} onClick={() => setConfirm(p.strategyId)} className={`${btn} bg-primary text-primary-foreground`} data-testid={`button-sim-start-${p.number}`}>{tx("bsp.start")}</button>}
-                  {p.enabled && <button type="button" disabled={ctl.isPending} onClick={() => send(p.strategyId, { action: "pause" })} className={`${btn} border border-destructive/50 text-destructive`} data-testid={`button-sim-pause-${p.number}`}>{ctl.isPending ? tx("bsp.working") : tx("bsp.pause")}</button>}
-                </span>
-              </div>
-              {p.reason && <p className="text-[11px] text-muted-foreground">{tx("bsp.reason")}: {tx(`bsp.reason.${p.reason}`, phase(p.phase, simStatusInput(p).marketStatus))}</p>}
-              {p.enabled && <p className="text-[11px] text-muted-foreground">{tx("bsp.pauseNote")}</p>}
-              {hasHistory(p) && <p className="text-[11px] text-muted-foreground">{tx("bsp.paperPeriod")}: {f.date(p.startedAt)}</p>}
-              <SimulationDetail key={p.strategyId} p={p} tx={tx} f={f} pending={ctl.isPending} defaultCapital={s.capitalDefault} onConfigure={configure} />
+              <BotDetailPanel model={detailModel} tx={tx} f={f} loading={detailLoading}
+                unavailable={detailUnavailable} testIdPrefix="selected-bot-detail" />
+              {p && <SimulationDetail key={p.strategyId} p={p} tx={tx} f={f} pending={ctl.isPending}
+                defaultCapital={s.capitalDefault} onConfigure={configure} mode="configuration" />}
             </div>
           )}
         </div>

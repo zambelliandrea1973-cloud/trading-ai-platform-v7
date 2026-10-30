@@ -8,7 +8,7 @@ import { InfoButton } from "@/components/info-button";
 import { BERTO_STATUS_STALE_MS, bertoCardStatus } from "@/components/berto-card-status";
 import { ComparisonMetricCell, ComparisonStandardMetrics, comparisonMetricTone } from "@/components/comparison-standard-metrics";
 
-export function Andrea9Panel() {
+export function Andrea9Panel({ selected = false, onSelect }: { selected?: boolean; onSelect?: () => void } = {}) {
   const { user } = useUser(), { t, locale } = useI18n(), qc = useQueryClient();
   const queryKey = [...getGetAndrea9QueryKey(), user?.id];
   const q = useGetAndrea9({ query: { queryKey, enabled: !!user?.id, refetchInterval: 10000, retry: false } });
@@ -75,8 +75,8 @@ export function Andrea9Panel() {
   };
   const positionSide = text(r?.position?.side);
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
-  return <li className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${cardStatus.card}`}
-    data-session-state={cardStatus.state} data-testid="card-compare-andrea9" data-panel-testid="panel-andrea9">
+  return <li className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${cardStatus.card} ${selected ? "ring-1 ring-foreground/40" : ""}`}
+    data-session-state={cardStatus.state} data-selected={selected || undefined} data-testid="card-compare-andrea9" data-panel-testid="panel-andrea9">
     <div className="flex items-start justify-between gap-1">
       <div className="min-w-0"><h3 className="mono text-sm font-bold text-foreground">Andrea9</h3><p className="truncate text-[10px] text-muted-foreground">{t("a9.subtitle")}</p></div>
       <Badge tone="teal">{t("cmp.virtual")}</Badge>
@@ -149,6 +149,7 @@ export function Andrea9Panel() {
     <div className="mt-auto flex gap-1.5 pt-2">
       <button className={`${btn} bg-primary text-primary-foreground`} onClick={() => change("start")} disabled={ctl.isPending || !r || r.enabled} data-testid="andrea9-start">{t("a9.start")}</button>
       <button className={`${btn} border border-destructive/50 text-destructive`} onClick={() => change("pause")} disabled={ctl.isPending || !r?.enabled} data-testid="andrea9-pause">{t("a9.pause")}</button>
+      <button className={`${btn} border border-border text-foreground`} onClick={onSelect} aria-pressed={selected} data-testid="button-compare-detail-andrea9">{t("cmp.detail")}</button>
     </div>
   </li>;
 }

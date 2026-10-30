@@ -36,6 +36,14 @@ test("BERTO simulation response keeps exact stop-risk figures", () => {
   const response = GetBertoSimulationsResponse.parse({
     executionMode: "INTERNAL_SIMULATION",
     liveEnabled: false,
+    fiveBrains: {
+      enabled: false, phase: "NOT_STARTED", reason: null, initialCapital: 5000, currency: "EUR",
+      balance: 5000, equity: 5000, openPnl: 0, netProfit: 0, netReturnPct: 0,
+      maxDrawdownPct: 0, closedTrades: 1, winRatePct: 100, riskAtStop: null,
+      position: null, lastCycleAt: null, runtime: {},
+      trades: [{ id: "five-brains-trade", group: "verified", side: "buy", entry: 100, exit: 101,
+        volume: 1, netProfit: 1, costs: 0, riskAmount: 5, openedAt: at, closedAt: at, reason: "close" }],
+    },
     native: {
       enabled: false, liveEnabled: false, phase: "PAUSED", message: "Paused", error: null,
       activatedAt: null, lastCycleAt: null, currency: null, closedTrades: 0, netProfit: null, orders: [],
@@ -60,6 +68,7 @@ test("BERTO simulation response keeps exact stop-risk figures", () => {
     sourceDevice: null, sourceOnline: false, capitalDefault: 5000, currency: "EUR", warnings: [],
   });
   assert.equal(response.simulations[0].positions[0].riskAmount, 50);
+  assert.equal(response.fiveBrains.trades[0].netProfit, 1);
 });
 
 test("comparison cards explain method windows separately from market hours", async (testContext) => {
@@ -133,6 +142,11 @@ test("comparison cards explain method windows separately from market hours", asy
   }))))).document;
   const doc = render();
   assert.equal(doc.querySelectorAll("[data-session-state]").length, 9);
+  assert.ok(doc.querySelector('[data-testid="button-compare-detail-native"]'));
+  assert.ok(doc.querySelector('[data-testid="button-compare-detail-five-brains"]'));
+  for (const n of [2, 3, 4, 5, 6, 7, 8]) {
+    assert.ok(doc.querySelector(`[data-testid="button-compare-detail-${n}"]`));
+  }
   assert.match(doc.querySelector("[data-testid=card-compare-berto-1]").className, /destructive/);
   assert.match(doc.querySelector("[data-testid=status-compare-berto-1]").textContent, /Errore nativo/);
   for (const n of [2, 3, 4, 7, 8]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /orange/);

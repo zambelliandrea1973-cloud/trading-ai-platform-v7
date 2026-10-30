@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BertoSimulationTrade } from './bertoSimulationTrade';
 import type { SharedFiveBrainsReportPosition } from './sharedFiveBrainsReportPosition';
 import type { SharedFiveBrainsReportRuntime } from './sharedFiveBrainsReportRuntime';
 
@@ -32,6 +33,7 @@ export type SharedFiveBrainsReport = {
   /** @nullable */
   lastCycleAt: string | null;
   runtime: SharedFiveBrainsReportRuntime;
+  trades: BertoSimulationTrade[];
   /** @nullable */
   position: SharedFiveBrainsReportPosition;
 } | null;

@@ -14,8 +14,9 @@ export const hasHistory = (p: BertoSimulationPortfolio) => p.closedTrades > 0 ||
 
 const field = "w-full min-w-0 rounded-md border border-input bg-background px-2 py-1.5 text-xs text-foreground disabled:opacity-50";
 
-export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigure }: {
+export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigure, mode = "full" }: {
   p: BertoSimulationPortfolio; tx: Tx; f: Fmt; pending: boolean; defaultCapital: number; onConfigure: (c: ConfigInput) => void;
+  mode?: "full" | "configuration";
 }) {
   const locked = hasHistory(p) || p.initialCapital != null;
   const symLocked = !!p.brokerSymbol;
@@ -38,7 +39,7 @@ export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigur
 
   return (
     <div className="min-w-0 space-y-4" data-testid={`panel-sim-detail-${p.strategyId}`}>
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+      {mode === "full" && <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <div className="min-w-0 rounded-md border border-border bg-background/35 p-3 text-xs">
           <InfoButton label="?" title={`BERTO ${p.number} — ${tx("bsp.originalRules")}`} testId={`button-info-sim-rules-${p.number}`}>
             <p className="mono text-[11px] text-foreground">{p.riskPercent}% {risk}</p>
@@ -52,7 +53,7 @@ export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigur
             <div key={k} className="flex min-w-0 justify-between gap-3"><dt className="shrink-0 text-muted-foreground">{k}</dt><dd className="mono min-w-0 break-words text-right text-foreground">{v}</dd></div>
           ))}
         </dl>
-      </div>
+      </div>}
 
       <div className="min-w-0 rounded-md border border-primary/30 bg-primary/5 p-3 text-xs" data-testid={`form-sim-config-${p.number}`}>
         <div className="flex items-center gap-2"><h4 className="eyebrow">{tx("bsp.config")}</h4><InfoButton title={tx("bsp.config")} testId={`button-info-sim-config-${p.number}`}><p>{tx("bsp.configInfo")}</p></InfoButton></div>
@@ -81,7 +82,7 @@ export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigur
         <button type="button" disabled={!editable || !valid} onClick={save} className="mt-3 rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-40" data-testid={`button-sim-save-${p.number}`}>{pending ? tx("bsp.working") : tx("bsp.save")}</button>
       </div>
 
-      <div className="min-w-0">
+      {mode === "full" && <div className="min-w-0">
         <h4 className="eyebrow mb-2">{tx("bsp.positions")}</h4>
         <p className="mb-2 text-[10px] text-muted-foreground">{tx("bsp.pnlUpdate")}</p>
         {p.positions.length === 0 ? <p className="text-[11px] text-muted-foreground">{tx("bsp.noPositions")}</p> : (
@@ -92,9 +93,9 @@ export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigur
               {o.status === "OPEN" && <div className="basis-full"><BertoPnlTimeline history={o.pnlHistory} active f={f} tx={tx} /></div>}
             </li>))}</ul>
         )}
-      </div>
+      </div>}
 
-      <div className="min-w-0">
+      {mode === "full" && <div className="min-w-0">
         <h4 className="eyebrow mb-2">{tx("bsp.history")} <span className="text-muted-foreground">({tx("bsp.paperPeriod")})</span></h4>
         {p.trades.length === 0 ? <p className="text-[11px] text-muted-foreground">{tx("bsp.noTrades")}</p> : (
           <div className="max-w-full overflow-x-auto rounded-md border border-border">
@@ -111,7 +112,7 @@ export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigur
             </table>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
