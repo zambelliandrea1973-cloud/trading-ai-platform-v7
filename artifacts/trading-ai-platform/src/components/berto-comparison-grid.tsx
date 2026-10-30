@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import type { ReactNode } from "react";
 import type { BertoMarketSession, BertoSimulationComparison, BertoSimulationPortfolio } from "@workspace/api-client-react";
 import { Badge } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
@@ -32,6 +33,7 @@ type Props = {
     berto1Closed: number | null;
     berto2to8Closed: number | null;
     paper?: {
+      enabled: boolean;
       phase: string;
       reason?: string;
       initialCapital: number | null;
@@ -61,6 +63,7 @@ type Props = {
   selected?: string;
   pending: boolean;
   now: number;
+  extraCards?: ReactNode;
   onSelect: (id: string) => void;
   onStart: (id: string) => void;
   onPause: (id: string) => void;
@@ -73,7 +76,7 @@ function Cell({ k, v, cls = "text-foreground", testId }: { k: string; v: string;
   return <div className="min-w-0"><dt className="break-words text-[9px] uppercase tracking-wider text-muted-foreground">{k}</dt><dd className={`mono break-words text-[11px] sm:text-xs ${cls}`} data-testid={testId}>{v}</dd></div>;
 }
 
-export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pending, now, onSelect, onStart, onPause, startable }: Props) {
+export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pending, now, extraCards, onSelect, onStart, onPause, startable }: Props) {
   const nm = s.nativeMetrics;
   const account = s.nativeAccount;
   const recent = (at: string | null | undefined) => !!at &&
@@ -155,7 +158,8 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
            <Badge tone="amber">{tx("bsp.fiveBrainsPaper")}</Badge>
         </div>
         <p className="mt-1.5 truncate text-[11px] font-semibold text-primary" data-testid="status-compare-five-brains">
-          {fiveBrains.state === "EVALUATED" ? tx("bsp.fiveBrainsEvaluated") : fiveBrains.state.replace(/_/g, " ")}
+          {!fiveBrains.paper ? tx("bsp.notStarted")
+            : fiveBrains.paper.enabled ? tx("bsp.fiveBrainsActive") : tx("bsp.fiveBrainsPaused")}
         </p>
         <p className="mt-1 truncate text-[10px] font-semibold text-muted-foreground" data-testid="status-five-brains-paper">
           {paperPhase(fiveBrains.paper?.phase)} · {tx("bsp.fiveBrainsNoBrokerOrders")}
@@ -266,6 +270,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           </li>
         );
       })}
+      {extraCards}
     </ul>
   );
 }

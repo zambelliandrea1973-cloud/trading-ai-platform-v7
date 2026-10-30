@@ -679,61 +679,6 @@ export function StrategyComparisonPage() {
   const access = snapshot?.access;
   const ai = access?.FIVE_BRAINS_STRATEGY ? snapshot?.strategies.FIVE_BRAINS_STRATEGY : undefined;
   const berto = access?.BERTO_GOLDEN_SETUP ? snapshot?.strategies.BERTO_GOLDEN_SETUP : undefined;
-  const demoCycle = isRecord(demoStatus?.cycle) ? demoStatus.cycle : undefined;
-  const latestDemoCycle = isRecord(demoCycle?.latestCycle) ? demoCycle.latestCycle : undefined;
-  const cycleStrategies = Array.isArray(latestDemoCycle?.strategies)
-    ? latestDemoCycle.strategies.filter(isRecord)
-    : [];
-  const fiveBrainsCycleResult = cycleStrategies.find((item) => item.strategyId === "FIVE_BRAINS_STRATEGY");
-  const fiveBrainsResult = isRecord(fiveBrainsCycleResult?.result) ? fiveBrainsCycleResult.result : undefined;
-  const fiveBrainsProposal = isRecord(fiveBrainsResult?.proposal) ? fiveBrainsResult.proposal : undefined;
-  const fiveBrainsLearning = isRecord(fiveBrainsResult?.bertoLearning) ? fiveBrainsResult.bertoLearning : undefined;
-  const fiveBrainsPaper = isRecord(fiveBrainsResult?.paper) ? fiveBrainsResult.paper : undefined;
-  const fiveBrainsPaperPosition = isRecord(fiveBrainsPaper?.position) ? fiveBrainsPaper.position : undefined;
-  const fiveBrainsSources = isRecord(fiveBrainsLearning?.sourceSummary) ? fiveBrainsLearning.sourceSummary : undefined;
-  const fiveBrainsNativeSource = isRecord(fiveBrainsSources?.BERTO_1_DEMO) ? fiveBrainsSources.BERTO_1_DEMO : undefined;
-  const fiveBrainsPaperSource = isRecord(fiveBrainsSources?.BERTO_2_8_PAPER) ? fiveBrainsSources.BERTO_2_8_PAPER : undefined;
-  const fiveBrainsForGrid = {
-    state: typeof fiveBrainsCycleResult?.state === "string" ? fiveBrainsCycleResult.state : "WAIT_DATA",
-    reason: typeof fiveBrainsCycleResult?.reason === "string" ? fiveBrainsCycleResult.reason : undefined,
-    cycleAt: typeof latestDemoCycle?.cycleAt === "string" ? latestDemoCycle.cycleAt : undefined,
-    symbol: typeof latestDemoCycle?.symbol === "string" ? latestDemoCycle.symbol : undefined,
-    decision: typeof fiveBrainsProposal?.decision === "string" ? fiveBrainsProposal.decision : undefined,
-    score: typeof fiveBrainsProposal?.finalScore === "number" ? fiveBrainsProposal.finalScore : null,
-    baselineDecision: typeof fiveBrainsLearning?.baselineDecision === "string" ? fiveBrainsLearning.baselineDecision : undefined,
-    baselineScore: typeof fiveBrainsLearning?.baselineScore === "number" ? fiveBrainsLearning.baselineScore : null,
-    learningApplied: fiveBrainsLearning?.applied === true,
-    sampleSize: typeof fiveBrainsLearning?.sampleSize === "number" ? fiveBrainsLearning.sampleSize : null,
-    minimumSampleSize: typeof fiveBrainsLearning?.minimumSampleSize === "number" ? fiveBrainsLearning.minimumSampleSize : null,
-    winRatePct: typeof fiveBrainsLearning?.winRatePct === "number" ? fiveBrainsLearning.winRatePct : null,
-    berto1Closed: typeof fiveBrainsNativeSource?.closedTrades === "number" ? fiveBrainsNativeSource.closedTrades : null,
-    berto2to8Closed: typeof fiveBrainsPaperSource?.closedTrades === "number" ? fiveBrainsPaperSource.closedTrades : null,
-    paper: fiveBrainsPaper ? {
-      phase: typeof fiveBrainsPaper.phase === "string" ? fiveBrainsPaper.phase : "WAIT_DATA",
-      reason: typeof fiveBrainsPaper.reason === "string" ? fiveBrainsPaper.reason : undefined,
-      initialCapital: typeof fiveBrainsPaper.initialCapital === "number" ? fiveBrainsPaper.initialCapital : null,
-      currency: typeof fiveBrainsPaper.currency === "string" ? fiveBrainsPaper.currency : null,
-      balance: typeof fiveBrainsPaper.balance === "number" ? fiveBrainsPaper.balance : null,
-      equity: typeof fiveBrainsPaper.equity === "number" ? fiveBrainsPaper.equity : null,
-      openPnl: typeof fiveBrainsPaper.openPnl === "number" ? fiveBrainsPaper.openPnl : null,
-      netProfit: typeof fiveBrainsPaper.netProfit === "number" ? fiveBrainsPaper.netProfit : null,
-      netReturnPct: typeof fiveBrainsPaper.netReturnPct === "number" ? fiveBrainsPaper.netReturnPct : null,
-      maxDrawdownPct: typeof fiveBrainsPaper.maxDrawdownPct === "number" ? fiveBrainsPaper.maxDrawdownPct : null,
-      closedTrades: typeof fiveBrainsPaper.closedTrades === "number" ? fiveBrainsPaper.closedTrades : null,
-      winRatePct: typeof fiveBrainsPaper.winRatePct === "number" ? fiveBrainsPaper.winRatePct : null,
-      riskAtStop: typeof fiveBrainsPaper.riskAtStop === "number" ? fiveBrainsPaper.riskAtStop : null,
-      lastCycleAt: typeof fiveBrainsPaper.lastCycleAt === "string" ? fiveBrainsPaper.lastCycleAt : null,
-      position: fiveBrainsPaperPosition ? {
-        side: (fiveBrainsPaperPosition.side === "buy" ? fiveBrainsPaperPosition.side
-          : fiveBrainsPaperPosition.side === "sell" ? fiveBrainsPaperPosition.side : undefined) as "buy" | "sell" | undefined,
-        entry: typeof fiveBrainsPaperPosition.entry === "number" ? fiveBrainsPaperPosition.entry : null,
-        stop: typeof fiveBrainsPaperPosition.stop === "number" ? fiveBrainsPaperPosition.stop : null,
-        volume: typeof fiveBrainsPaperPosition.volume === "number" ? fiveBrainsPaperPosition.volume : null,
-        riskAmount: typeof fiveBrainsPaperPosition.riskAmount === "number" ? fiveBrainsPaperPosition.riskAmount : null,
-        openPnl: typeof fiveBrainsPaperPosition.openPnl === "number" ? fiveBrainsPaperPosition.openPnl : null,
-      } : null,
-    } : undefined,
-  };
   const aiHasEvidence = Boolean(ai && ai.closedTrades > 0);
   const bertoHasEvidence = Boolean(berto && berto.closedTrades > 0);
   const rules = access?.BERTO_GOLDEN_SETUP ? snapshot?.bertoRules : undefined;
@@ -810,7 +755,7 @@ export function StrategyComparisonPage() {
       )}
       {demoStatusError && <div className="my-4"><Notice tone="negative"><span>{demoStatusError}</span></Notice></div>}
       {entitlementsError && <div className="my-4"><Notice tone="negative"><span>{entitlementsError}</span></Notice></div>}
-      <BertoSimulationsPanel fiveBrains={fiveBrainsForGrid} />
+      <BertoSimulationsPanel />
       <details className="my-5 rounded-lg border border-border bg-card/60 px-4 py-3" data-testid="disclosure-lab-explanations">
         <summary className="cursor-pointer text-sm font-semibold text-foreground">{t("lab.more")}</summary>
         <div className="mt-3">

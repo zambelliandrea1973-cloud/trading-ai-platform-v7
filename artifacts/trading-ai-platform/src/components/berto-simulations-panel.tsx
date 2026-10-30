@@ -29,6 +29,7 @@ type FiveBrainsGridData = {
   berto1Closed: number | null;
   berto2to8Closed: number | null;
   paper?: {
+    enabled: boolean;
     phase: string;
     reason?: string;
     initialCapital: number | null;
@@ -61,7 +62,7 @@ function errText(e: unknown) {
   return [err?.status ? `HTTP ${err.status}` : null, detail ?? err?.message ?? String(e)].filter(Boolean).join(" · ");
 }
 
-export function BertoSimulationsPanel({ fiveBrains: legacyFiveBrains }: { fiveBrains: FiveBrainsGridData }) {
+export function BertoSimulationsPanel() {
   const { user } = useUser();
   const { locale, t } = useI18n();
   const raw = t as unknown as (k: string) => string | undefined;
@@ -246,6 +247,7 @@ export function BertoSimulationsPanel({ fiveBrains: legacyFiveBrains }: { fiveBr
             {confirmBox}
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
             <BertoComparisonGrid s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={p?.strategyId} pending={ctl.isPending} now={Date.now()} startable={startable}
+              extraCards={<Andrea9Panel />}
               onSelect={(id) => { setSel(id); document.getElementById("bsp-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
               onStart={(id) => id === "FIVE_BRAINS_PAPER" ? send(id, { action: "start" }) : setConfirm(id)}
               onPause={(id) => send(id, { action: "pause" })} />
@@ -335,7 +337,6 @@ export function BertoSimulationsPanel({ fiveBrains: legacyFiveBrains }: { fiveBr
           )}
         </div>
       )}
-      <Andrea9Panel />
     </section>
   );
 }

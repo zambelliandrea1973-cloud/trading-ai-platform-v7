@@ -21,6 +21,7 @@ import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
 import { assertSimulationFrames, createSharedBertoFeed } from "./berto-shared-feed";
 import { configureSharedFiveBrains, getSharedFiveBrains, runSharedFiveBrains } from "./fiveBrains-shared-simulation";
+import { FIVE_BRAINS_MANUAL_PAUSE_PREFIX } from "./fiveBrainsEnrollment";
 import { FIVE_BRAINS_PAPER_ID } from "./fiveBrains-paper-engine";
 const transport = new Mt5OutboundService(mt5OutboundStore);
 const readNativeAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
@@ -109,12 +110,19 @@ export async function controlSimulation(userId: string, id: string, input: Simul
   const ids = id === "ALL" ? [...PAPER_IDS, ...(input.action === "pause" ? [FIVE_BRAINS_PAPER_ID, "STATISTICAL_MEAN_REVERSION_V1"] : [])] : [id];
   if (id === "ALL" && input.action === "configure") throw new Error("Configura un simbolo alla volta.");
   if (input.action === "pause") {
-    for (const method of ids) await db.update(portfolios).set({ enabled: false,
+    for (const method of ids) {
+      const hasExposure = sql`jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0 OR ${portfolios.state}->'position'->>'side' IS NOT NULL`;
+      const reasonOpen = method === FIVE_BRAINS_PAPER_ID
+        ? `${FIVE_BRAINS_MANUAL_PAUSE_PREFIX}; la posizione PAPER esistente resta gestita.`
+        : "Nessun nuovo ingresso; gestione simulata delle posizioni già aperte.";
+      const reasonClosed = method === FIVE_BRAINS_PAPER_ID
+        ? `${FIVE_BRAINS_MANUAL_PAUSE_PREFIX}; storico conservato.`
+        : "Simulazione in pausa; storico conservato.";
+      await db.update(portfolios).set({ enabled: false,
       phase: sql`CASE WHEN jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0 OR ${portfolios.state}->'position'->>'side' IS NOT NULL THEN 'PAUSING' ELSE 'PAUSED' END`,
-      reason: sql`CASE WHEN jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0 OR ${portfolios.state}->'position'->>'side' IS NOT NULL
-        THEN 'Nessun nuovo ingresso; gestione simulata delle posizioni già aperte.'
-        ELSE 'Simulazione in pausa; storico conservato.' END`, leaseOwner: null, leaseUntil: null })
+      reason: sql`CASE WHEN ${hasExposure} THEN ${reasonOpen} ELSE ${reasonClosed} END`, leaseOwner: null, leaseUntil: null })
       .where(and(eq(portfolios.userId, userId), eq(portfolios.strategyId, method)));
+    }
     return;
   }
   const { device, main } = await source(userId), nativeState = main?.state as { initialBalance?: number; currency?: string } | undefined;

@@ -18,8 +18,15 @@ export function Andrea9Panel() {
     ? `${v.toLocaleString(language, { maximumFractionDigits: 2 })}${suffix}` : "—";
   const text = (v: unknown) => typeof v === "string" ? v : "—";
   const date = (v: string | null | undefined) => v ? new Date(v).toLocaleString(language, { timeZone: "Europe/Rome" }) : "—";
-  const stale = !r?.lastCycleAt || Date.now() - Date.parse(r.lastCycleAt) > 90000;
+  const stale = !!r?.enabled && (!r.lastCycleAt || Date.now() - Date.parse(r.lastCycleAt) > 90000);
   const markStale = !r?.lastMarkedAt || Date.now() - Date.parse(r.lastMarkedAt) > 90000;
+  const phaseLabel = (phase: string) => phase === "POSITION_OPEN"
+    ? t("bsp.fiveBrainsPaperOpen")
+    : phase === "WAIT_SIGNAL"
+      ? t("bsp.fiveBrainsPaperWaitSignal")
+      : phase.startsWith("WAIT_")
+        ? t("bsp.fiveBrainsPaperWaitData")
+        : phase.replace(/_/g, " ");
   const params = draft ?? r?.params ?? {};
   const change = async (action: Andrea9ControlInput["action"]) => {
     setError(undefined);
@@ -40,11 +47,12 @@ export function Andrea9Panel() {
     maxAggregateRiskPercent: t("a9.aggregate"), maxDailyLossPercent: t("a9.daily"),
     correlationLimit: t("a9.correlation"), maxHoldingBars: t("a9.holding"),
   };
-  return <section className="panel mt-6 p-5" data-testid="panel-andrea9">
+  return <li className="flex min-w-0 flex-col rounded-lg border border-primary/30 bg-primary/5 p-2.5 sm:p-3" data-testid="card-compare-andrea9" data-panel-testid="panel-andrea9">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h3 className="text-lg font-semibold">Andrea9</h3><p className="text-xs text-muted-foreground">{t("a9.subtitle")}</p></div>
       <div className="flex flex-wrap gap-2"><Badge tone="neutral">PAPER · Axi DEMO</Badge>
-        <Badge tone={stale ? "amber" : r?.phase === "POSITION_OPEN" ? "positive" : "neutral"}>{stale ? t("a9.stale") : r?.phase ?? "—"}</Badge></div>
+        <Badge tone={r?.enabled ? "positive" : "neutral"}>{!r ? "—" : r.enabled ? t("a9.active") : t("a9.paused")}</Badge>
+        <Badge tone={stale ? "amber" : r?.phase === "POSITION_OPEN" ? "positive" : "neutral"}>{stale ? t("a9.stale") : r ? phaseLabel(r.phase) : "—"}</Badge></div>
     </div>
     <details className="my-3 text-xs"><summary className="cursor-pointer text-primary">Info · {t("a9.rulesTitle")}</summary>
       <p className="mt-2 leading-relaxed text-muted-foreground">{t("a9.rules")}</p>
@@ -57,7 +65,7 @@ export function Andrea9Panel() {
           {symbol === "NASDAQ" ? "US100" : symbol}: {r.brokerSymbols[symbol] ?? t("a9.toVerify")}
         </Badge>)}
       </div>
-      <div className="my-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="my-4 grid grid-cols-2 gap-2">
         <Metric label={t("a9.balance")} value={number(r.balance, " EUR")} />
         <Metric label={t("a9.equity")} value={number(r.equity, " EUR")} detail={markStale ? t("a9.markStale") : date(r.lastMarkedAt)} />
         <Metric label={t("a9.closedPnl")} value={number(r.netProfit, " EUR")} />
@@ -80,7 +88,7 @@ export function Andrea9Panel() {
       <details className="mt-4">
         <summary className="cursor-pointer text-sm">{t("a9.parameters")}</summary>
         <p className="my-2 text-xs text-muted-foreground">{t("a9.parametersInfo")}</p>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2">
           {Object.entries(params).map(([key, value]) => <label className="text-xs" key={key}>{paramLabel[key] ?? key}
             <input type="number" step="any" className="mt-1 w-full rounded border border-border bg-background p-2"
               value={value} disabled={r.enabled || !!r.position || ctl.isPending}
@@ -102,5 +110,5 @@ export function Andrea9Panel() {
       </details>
     </>}
     {error && <p className="mt-3 text-sm text-negative" role="alert">{error}</p>}
-  </section>;
+  </li>;
 }

@@ -5,6 +5,7 @@ import { createDeviceAdapter } from "./broker/execution-device";
 import { collectFiveBrainsFeeds } from "./fiveBrainsFeeds";
 import { evaluateFiveBrainsDemo } from "./strategyDemo";
 import { loadBertoLearningContext } from "./berto-learning";
+import { shouldAutoStartFiveBrains } from "./fiveBrainsEnrollment";
 import { FIVE_BRAINS_PAPER_ID, initialFiveBrainsPaperBook, type FiveBrainsPaperSignal } from "./fiveBrains-paper-engine";
 import { readBook, summary, runFiveBrainsPaperCycle } from "./fiveBrains-paper-service";
 
@@ -21,8 +22,8 @@ export async function configureSharedFiveBrains(input: {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${input.userId}), 1191977125)`);
     const [old] = await tx.select().from(portfolios).where(and(eq(portfolios.userId, input.userId),
       eq(portfolios.strategyId, FIVE_BRAINS_PAPER_ID))).for("update");
-    // Auto-enrolment must never restart a portfolio explicitly paused by its owner.
-    if (old && input.onlyIfMissing) return;
+    // Resume older idle books after the owner's request, but preserve a new explicit pause.
+    if (input.onlyIfMissing && !shouldAutoStartFiveBrains(old)) return;
     if (old && (old.accountId !== input.accountId || old.deviceId !== input.deviceId || old.currency !== "EUR" ||
       old.initialCapital !== 5000)) throw new Error("Sorgente o capitale Five Brains cambiati; nessuna migrazione o reintegro automatico.");
     const values = { enabled: input.enabled, phase: input.enabled ? "WAIT_DATA" : "PAUSED",

@@ -90,6 +90,10 @@ test("comparison cards explain method windows separately from market hours", asy
     "bsp.waitExecution": "Ordine pendente · in attesa d’ingresso",
     "bsp.notStarted": "Non avviata",
     "bsp.paused": "In pausa",
+    "bsp.fiveBrainsActive": "Attivo",
+    "bsp.fiveBrainsPaused": "In pausa",
+    "bsp.fiveBrainsPaperWaitSignal": "In attesa di segnale",
+    "bsp.fiveBrainsNoBrokerOrders": "nessun ordine Axi",
   };
   const sims = phases.map((phase, i) => ({
     number: i + 2, strategyId: `fixture-${i}`, phase, enabled: true, positions: [],
@@ -110,19 +114,22 @@ test("comparison cards explain method windows separately from market hours", asy
       number: i + 1, marketId: "US500", status: [2, 3].includes(i + 1) ? "CLOSED" : "OPEN", checkedAt: at,
     })),
   };
-  const render = () => parseHTML(renderToStaticMarkup(React.createElement(I18nProvider, null,
+  const render = (extraCards = null) => parseHTML(renderToStaticMarkup(React.createElement(I18nProvider, null,
     React.createElement(Router, { ssrPath: "/laboratory" },
     React.createElement(BertoComparisonGrid, {
     s, sims, now: Date.parse(at), selected: sims[3].strategyId, pending: false,
-    fiveBrains: { state: "WAIT_DATA", score: null, baselineScore: null, learningApplied: false,
-      sampleSize: null, minimumSampleSize: null, winRatePct: null, berto1Closed: null, berto2to8Closed: null },
+    fiveBrains: { state: "WAIT_SIGNAL", score: null, baselineScore: null, learningApplied: false,
+      sampleSize: null, minimumSampleSize: null, winRatePct: null, berto1Closed: null, berto2to8Closed: null,
+      paper: { enabled: true, phase: "WAIT_SIGNAL", initialCapital: 5000, currency: "EUR", balance: 5000,
+        equity: 5000, openPnl: 0, netProfit: 0, netReturnPct: 0, maxDrawdownPct: 0, closedTrades: 0,
+        winRatePct: null, riskAtStop: null, lastCycleAt: at, position: null } },
     tx: (key, fallback) => labels[key] ?? fallback ?? key,
     f: {
       date: () => at,
       money: (value) => value == null ? "n/a" : `${Number(value).toFixed(2)} EUR`,
       num: (value, suffix = "") => value == null ? "n/a" : `${Number(value).toFixed(2)}${suffix ? ` ${suffix}` : ""}`,
     },
-    onSelect() {}, onStart() {}, onPause() {}, startable: () => true,
+    onSelect() {}, onStart() {}, onPause() {}, startable: () => true, extraCards,
   }))))).document;
   const doc = render();
   assert.equal(doc.querySelectorAll("[data-session-state]").length, 8);
@@ -136,6 +143,13 @@ test("comparison cards explain method windows separately from market hours", asy
   assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Attivo · posizione aperta/);
   assert.match(doc.querySelector("[data-testid=text-compare-risk-6]").textContent, /125\.00 EUR · 2\.50/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-8]").textContent, /Ciclo non aggiornato/);
+  assert.match(doc.querySelector("[data-testid=status-compare-five-brains]").textContent, /Attivo/);
+  assert.match(doc.querySelector("[data-testid=status-five-brains-paper]").textContent, /In attesa di segnale/);
+  assert.match(doc.querySelector("[data-testid=status-five-brains-paper]").textContent, /nessun ordine Axi/);
+  const withAndrea9 = render(React.createElement("li", { "data-testid": "card-compare-andrea9" }, "Andrea9"));
+  const cards = Array.from(withAndrea9.querySelector("[data-testid=grid-berto-compare]").children);
+  assert.equal(cards.indexOf(withAndrea9.querySelector('[data-testid="card-compare-andrea9"]')),
+    cards.indexOf(withAndrea9.querySelector('[data-testid="card-compare-berto-8"]')) + 1);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-3]").textContent, /In attesa della prima candela/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-4]").textContent, /In attesa dei dati/);
   assert.equal(doc.querySelector("[data-testid=text-compare-equity-1]").textContent, "5200.00 EUR");
