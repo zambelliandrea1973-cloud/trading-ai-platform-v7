@@ -104,7 +104,7 @@ test("comparison cards explain method windows separately from market hours", asy
     "cmp.stateActiveAxiData": "Attivo, in attesa dati Axi DEMO",
     "cmp.stateActiveSignal": "Attivo, in attesa del segnale per ingresso",
     "cmp.stateActivePosition": "Attivo, posizione aperta",
-    "cmp.methodWindow": "Fuori dalla finestra operativa BERTO",
+    "cmp.methodWindow": "Finestra di ingresso BERTO non attiva",
     "cmp.sessionUnverified": "Sessione non verificata",
     "cmp.cycleStale": "Ciclo non aggiornato",
     "cmp.staleOpenPosition": "Posizione aperta · ciclo non aggiornato",
@@ -169,7 +169,7 @@ test("comparison cards explain method windows separately from market hours", asy
   for (const n of [2, 3, 4, 7, 8]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /orange/);
   for (const n of [5, 6]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /emerald/);
    assert.match(doc.querySelector("[data-testid=card-compare-berto-2]").textContent, /In attesa apertura sessione/);
-  assert.match(doc.querySelector("[data-testid=card-compare-berto-7]").textContent, /Fuori dalla finestra operativa BERTO/);
+   assert.match(doc.querySelector("[data-testid=card-compare-berto-7]").textContent, /Finestra di ingresso BERTO non attiva/);
    assert.match(doc.querySelector("[data-testid=card-compare-berto-5]").textContent, /Attivo, in attesa del segnale per ingresso/);
    assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Attivo, posizione aperta/);
   assert.match(doc.querySelector("[data-testid=text-compare-risk-6]").textContent, /125\.00 EUR · 2\.50/);
