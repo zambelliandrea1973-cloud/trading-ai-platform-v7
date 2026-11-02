@@ -5,7 +5,7 @@ import { getGetAndrea9QueryKey, useGetAndrea9, useControlAndrea9, type Andrea9Co
 import { Badge, Notice } from "./common";
 import { useI18n } from "@/lib/i18n";
 import { InfoButton } from "@/components/info-button";
-import { BERTO_STATUS_STALE_MS, bertoCardStatus } from "@/components/berto-card-status";
+import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
 import { ComparisonMetricCell, ComparisonStandardMetrics, comparisonMetricTone } from "@/components/comparison-standard-metrics";
 
 export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }: {
@@ -42,24 +42,17 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
   };
   const stale = !!r?.enabled && (!r.lastCycleAt || Date.now() - Date.parse(r.lastCycleAt) > BERTO_STATUS_STALE_MS);
   const hasPosition = !!r?.position;
-  const cardStatus = bertoCardStatus({
-    phase: r?.phase ?? "NOT_STARTED", enabled: r?.enabled ?? false, stale, hasOpen: hasPosition,
-  });
+  const a9MarketStatus = aggregateMarketStatus([
+    marketSessions.find((item) => item.number === 1 && item.marketId === "US500")?.status,
+    marketSessions.find((item) => item.number === 6 && item.marketId === "NASDAQ")?.status,
+  ]);
+  const stateInput = {
+    phase: r?.phase === "WAIT_SIGNAL" ? "MONITORING" : r?.phase ?? "NOT_STARTED",
+    enabled: r?.enabled ?? false, stale, hasOpen: hasPosition, marketStatus: a9MarketStatus,
+  };
+  const cardStatus = bertoCardStatus(stateInput);
   const markStale = !r?.lastMarkedAt || Date.now() - Date.parse(r.lastMarkedAt) > 90000;
-  const phaseLabel = (phase: string) => phase === "POSITION_OPEN"
-    ? t("bsp.fiveBrainsPaperOpen")
-    : phase === "WAIT_SIGNAL"
-      ? t("bsp.fiveBrainsPaperWaitSignal")
-      : phase === "MONITORING"
-        ? t("bsp.waitSignal")
-      : phase.startsWith("WAIT_")
-        ? t("bsp.fiveBrainsPaperWaitData")
-        : phase.replace(/_/g, " ");
-  const statusLabel = !r ? "—"
-    : r.enabled
-      ? `${t("a9.active")} · ${stale ? t("a9.stale") : hasPosition ? t("bsp.tradeActive") : phaseLabel(r.phase)}`
-      : r.phase === "NOT_STARTED" ? t("bsp.notStarted")
-        : `${t("a9.paused")}${hasPosition ? ` · ${t("cmp.pausedOpenPosition")}` : ""}`;
+  const statusLabel = !r ? "—" : t(bertoCardLabelKey(stateInput) as Parameters<typeof t>[0]);
   const params = draft ?? r?.params ?? {};
   const change = async (action: Andrea9ControlInput["action"]) => {
     setError(undefined);

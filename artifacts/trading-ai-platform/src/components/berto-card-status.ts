@@ -10,6 +10,12 @@ export type BertoCardStatusInput = {
   marketStatus?: string;
 };
 
+export function aggregateMarketStatus(statuses: Array<string | null | undefined>): string {
+  if (statuses.some((status) => status === "OPEN")) return "OPEN";
+  if (statuses.length > 0 && statuses.every((status) => status === "CLOSED")) return "CLOSED";
+  return "UNKNOWN";
+}
+
 export function bertoCardStatus(input: BertoCardStatusInput) {
   const hasOpen = input.hasOpen ?? false;
   const hasPending = input.hasPending ?? false;
@@ -18,6 +24,7 @@ export function bertoCardStatus(input: BertoCardStatusInput) {
   else if (input.enabled && input.stale) state = hasOpen ? "stale-exposure" : "stale";
   else if (!input.enabled) state = hasOpen ? "paused-exposure" : "paused";
   else if (hasOpen) state = "active";
+  else if (input.marketStatus === "CLOSED") state = "waiting-session";
   else if (hasPending) state = "pending";
   else if (input.phase === "MONITORING") state = "ready";
   else state = "waiting";
@@ -51,12 +58,14 @@ export function bertoCardLabelKey(input: BertoCardStatusInput): string {
     if (hasOpen) return "cmp.pausedOpenPosition";
     return input.phase === "NOT_STARTED" ? "bsp.notStarted" : "bsp.paused";
   }
-  if (hasOpen) return "bsp.tradeActive";
+  if (hasOpen) return "cmp.stateActivePosition";
+  if (input.marketStatus === "CLOSED") return "cmp.waitSessionOpen";
   if (input.hasPending) return "bsp.waitExecution";
-  if (input.phase === "MONITORING") return "bsp.waitSignal";
+  if (input.phase === "WAIT_DATA") return "cmp.stateActiveAxiData";
+  if (input.phase === "MONITORING") return "cmp.stateActiveSignal";
   if (input.phase === "WAIT_SESSION") {
     return input.marketStatus === "OPEN" ? "cmp.methodWindow"
-      : input.marketStatus === "CLOSED" ? "cmp.waitMarketSession" : "cmp.sessionUnverified";
+      : "cmp.sessionUnverified";
   }
   return `bvp.phase.${input.phase}`;
 }

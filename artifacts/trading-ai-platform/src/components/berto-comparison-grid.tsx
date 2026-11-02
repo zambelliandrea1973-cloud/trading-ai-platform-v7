@@ -124,16 +124,17 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   const fbHasOpen = !!fbPaper?.position;
   const fbStale = !!fbPaper?.enabled && (!fbPaper.lastCycleAt ||
     now - Date.parse(fbPaper.lastCycleAt) > BERTO_STATUS_STALE_MS);
-  const fbStatus = bertoCardStatus({
-    phase: fbPaper?.phase ?? "NOT_STARTED", enabled: fbPaper?.enabled === true,
-    stale: fbStale, hasOpen: fbHasOpen,
-  });
+  const fbMarketStatus = marketSessions.get(1)?.status;
+  const fbStateInput = {
+    phase: fbPaper?.phase === "WAIT_SIGNAL" ? "MONITORING" : fbPaper?.phase ?? "NOT_STARTED",
+    enabled: fbPaper?.enabled === true, stale: fbStale, hasOpen: fbHasOpen,
+    marketStatus: fbMarketStatus,
+  };
+  const fbStatus = bertoCardStatus(fbStateInput);
   const fbStatusLabel = !fbPaper ? tx("bsp.notStarted")
-    : fbPaper.enabled
-      ? `${tx("bsp.fiveBrainsActive")} · ${fbStale
-        ? tx(fbHasOpen ? "cmp.staleOpenPosition" : "cmp.cycleStale")
-        : fbHasOpen ? tx("bsp.tradeActive") : paperPhase(fbPaper.phase)}`
-      : fbHasOpen ? tx("cmp.pausedOpenPosition") : tx("bsp.fiveBrainsPaused");
+    : fbPaper.phase === "WAIT_RISK" && fbPaper.enabled && !fbStale && !fbHasOpen && fbMarketStatus !== "CLOSED"
+      ? paperPhase(fbPaper.phase)
+      : tx(bertoCardLabelKey(fbStateInput));
   const fbTotalPnl = fbPaper?.equity != null && fbPaper.initialCapital != null
     ? fbPaper.equity - fbPaper.initialCapital : null;
   const fbTotalPct = fbTotalPnl != null && fbPaper?.initialCapital

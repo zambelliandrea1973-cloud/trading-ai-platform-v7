@@ -9,7 +9,7 @@ import type {
 } from "@workspace/api-client-react";
 import type { BotDetailField, BotDetailModel, BotDetailPoint, BotDetailTrade } from "@/components/bot-detail-panel";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
-import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
+import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -270,7 +270,11 @@ export function buildFiveBrainsDetail(
   const phase = report?.phase ?? "NOT_STARTED";
   const hasOpen = !!report?.position;
   const stale = enabled && (!report?.lastCycleAt || now - Date.parse(report.lastCycleAt) > BERTO_STATUS_STALE_MS);
-  const stateInput = { phase, enabled, stale, hasOpen };
+  const marketStatus = marketSessions.find((session) => session.number === 1)?.status;
+  const stateInput = {
+    phase: phase === "WAIT_SIGNAL" ? "MONITORING" : phase,
+    enabled, stale, hasOpen, marketStatus,
+  };
   const status = bertoCardStatus(stateInput);
   const currency = report?.currency ?? "EUR";
   const closedTrades = (report?.trades ?? []).map((trade) => simulationTrade(trade, currency));
@@ -302,11 +306,9 @@ export function buildFiveBrainsDetail(
     id: "FIVE_BRAINS_PAPER", title: tx("bsp.fiveBrainsTitle"),
     execution: `${tx("bsp.fiveBrainsPaper")} · ${tx("bsp.fiveBrainsNoBrokerOrders")}`,
     state: !report ? tx("bsp.notStarted")
-      : enabled
-        ? `${tx("bsp.fiveBrainsActive")} · ${stale
-          ? tx(hasOpen ? "cmp.staleOpenPosition" : "cmp.cycleStale")
-          : hasOpen ? tx("bsp.tradeActive") : paperPhase(phase, tx)}`
-        : hasOpen ? tx("cmp.pausedOpenPosition") : tx("bsp.fiveBrainsPaused"),
+      : phase === "WAIT_RISK" && enabled && !stale && !hasOpen && marketStatus !== "CLOSED"
+        ? paperPhase(phase, tx)
+        : tx(bertoCardLabelKey(stateInput)),
     stateTone: statusTone(status.badgeTone),
     reason: text(runtime.reason) ?? report?.reason ?? null, lastCycleAt: report?.lastCycleAt ?? null, currency,
     marketStatuses: [marketStatusField("US500", marketSessions.find((session) => session.number === 1), tx, f)],
@@ -349,7 +351,15 @@ export function buildAndrea9Detail(
 ): BotDetailModel {
   const hasOpen = !!report.position;
   const stale = report.enabled && (!report.lastCycleAt || now - Date.parse(report.lastCycleAt) > BERTO_STATUS_STALE_MS);
-  const status = bertoCardStatus({ phase: report.phase, enabled: report.enabled, stale, hasOpen });
+  const marketStatus = aggregateMarketStatus([
+    marketSessions.find((session) => session.number === 1 && session.marketId === "US500")?.status,
+    marketSessions.find((session) => session.number === 6 && session.marketId === "NASDAQ")?.status,
+  ]);
+  const stateInput = {
+    phase: report.phase === "WAIT_SIGNAL" ? "MONITORING" : report.phase,
+    enabled: report.enabled, stale, hasOpen, marketStatus,
+  };
+  const status = bertoCardStatus(stateInput);
   const position = record(report.position) ? report.position : null;
   const getNumber = (source: Record<string, unknown> | null, key: string) => number(source?.[key]);
   const getText = (source: Record<string, unknown> | null, key: string) => text(source?.[key]);
@@ -382,15 +392,7 @@ export function buildAndrea9Detail(
   ];
   const total = report.equity == null ? null : report.equity - report.initialCapital;
   const totalPct = total == null || report.initialCapital <= 0 ? null : total / report.initialCapital * 100;
-  const phaseLabel = report.phase === "POSITION_OPEN" ? tx("bsp.fiveBrainsPaperOpen")
-    : report.phase === "WAIT_SIGNAL" ? tx("bsp.fiveBrainsPaperWaitSignal")
-      : report.phase === "MONITORING" ? tx("bsp.waitSignal")
-        : report.phase.startsWith("WAIT_") ? tx("bsp.fiveBrainsPaperWaitData")
-          : tx(`bvp.phase.${report.phase}`, report.phase.replace(/_/g, " "));
-  const state = report.enabled
-    ? `${tx("a9.active")} · ${stale ? tx("a9.stale") : hasOpen ? tx("bsp.tradeActive") : phaseLabel}`
-    : report.phase === "NOT_STARTED" ? tx("bsp.notStarted")
-      : `${tx("a9.paused")}${hasOpen ? ` · ${tx("cmp.pausedOpenPosition")}` : ""}`;
+  const state = tx(bertoCardLabelKey(stateInput));
   return {
     id: report.strategyId, title: "Andrea9", execution: tx("a9.executionInfo"),
     state, stateTone: statusTone(status.badgeTone), reason: report.reason,

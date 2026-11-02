@@ -48,8 +48,14 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
   assert.equal(berto.pendingTrades.length, 1);
   assert.equal(berto.closedTrades[0].id, "berto-close");
   assert.equal(berto.closedCurve[0].netProfit, 10);
-  assert.equal(berto.state, "bsp.tradeActive");
+  assert.equal(berto.state, "cmp.stateActivePosition");
   assert.match(berto.marketStatuses[0].value, /cmp.marketStatus.CLOSED/);
+  const bertoWaitingSession = buildBertoSimulationDetail({
+    ...portfolio, positions: [], phase: "MONITORING",
+  }, tx, f, Date.parse(at), {
+    number: 2, marketId: "US500", status: "CLOSED", timeZone: "America/New_York", checkedAt: at,
+  });
+  assert.equal(bertoWaitingSession.state, "cmp.waitSessionOpen");
 
   const fiveBrains = buildFiveBrainsDetail({
     enabled: true, phase: "POSITION_OPEN", reason: null, initialCapital: 5000, currency: "EUR",
@@ -64,7 +70,7 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
   assert.equal(fiveBrains.openTrades[0].netProfit, 5);
   assert.equal(fiveBrains.closedTrades[0].id, "five-brains-close");
   assert.equal(fiveBrains.closedCurve[0].netProfit, 10);
-  assert.match(fiveBrains.state, /bsp.tradeActive/);
+  assert.equal(fiveBrains.state, "cmp.stateActivePosition");
   assert.match(fiveBrains.marketStatuses[0].value, /cmp.marketStatus.CLOSED/);
 
   const andrea9 = buildAndrea9Detail({
@@ -82,6 +88,7 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
     { number: 6, marketId: "NASDAQ", status: "CLOSED", timeZone: "America/New_York", checkedAt: at },
   ]);
   assert.equal(andrea9.openTrades[0].netProfit, 2);
+  assert.equal(andrea9.state, "cmp.stateActivePosition");
   assert.equal(andrea9.closedTrades[0].id, "a9-close");
   assert.equal(andrea9.closedCurve[0].netProfit, 4);
   assert.ok(andrea9.marketStatuses.some((item) => item.label.endsWith("US500") && item.value.includes("cmp.marketStatus.OPEN")));
@@ -128,7 +135,7 @@ test("native BERTO keeps whole-account values separate and omits unverified P&L 
   assert.equal(native.closedTrades.length, 2);
   assert.equal(native.closedCurve.length, 1);
   assert.equal(native.closedCurve[0].netProfit, 10);
-  assert.equal(native.state, "bsp.tradeActive");
+  assert.equal(native.state, "cmp.stateActivePosition");
   assert.match(native.marketStatuses[0].value, /cmp.marketStatus.CLOSED/);
   assert.ok(native.metrics.some((item) => item.value === "6.00 EUR"));
   assert.ok(native.metrics.some((item) => item.value === "20100.00 EUR"));
