@@ -265,8 +265,8 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
               <span className="min-w-0"><span className="mono block text-sm font-bold text-foreground">BERTO {x.number}</span><span className="block truncate text-[10px] text-muted-foreground">{name(x.number) || x.label}</span></span>
               <Badge tone="teal">{tx("cmp.virtual")}</Badge>
             </button>
-            <p className={`mt-1.5 flex items-center gap-1.5 truncate text-[11px] font-semibold ${status.text}`}>
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} /><span>{state}</span>
+            <p className={`mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${status.text}`}>
+              <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} /><span>{state}</span>
             </p>
             <InfoButton title={`${tx("bsp.rules")} — BERTO ${x.number}`} label={tx("bsp.rules")}
               testId={`button-info-compare-rules-${x.number}`}>

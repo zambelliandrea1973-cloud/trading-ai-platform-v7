@@ -19,7 +19,7 @@ Nelle schede BERTO distinguere lo stato operativo del metodo dall'orario standar
 
 **Why:** L'utente ha segnalato che “In attesa della sessione” con mercato aperto è contraddittorio e ha chiesto una legenda con diciture e colori coerenti.
 
-**How to apply:** Verde = ciclo recente con dati verificati, in monitoraggio o con posizione aperta; arancione = attesa di dati/sessione/finestra, ordine pendente, ciclo scaduto o esposizione in pausa; rosso = errore nativo; grigio = non avviato o in pausa senza posizioni. Con mercato aperto ma metodo fuori orario, mostrare “Fuori dalla finestra operativa BERTO”; con mercato chiuso, mostrare l'attesa della prossima sessione. Non mostrare verde per dati vecchi o errori; spiegare i colori in Info.
+**How to apply:** Verde = ciclo recente con dati verificati, in monitoraggio o con posizione aperta; arancione = attesa di dati/sessione/finestra, ordine pendente, ciclo scaduto o esposizione in pausa; rosso = errore nativo; grigio = non avviato o in pausa senza posizioni. Con mercato aperto ma fascia oraria d’ingresso impostata non attiva, mostrare «Finestra di ingresso orario impostato BOT non attiva»; con mercato chiuso, mostrare l'attesa della prossima sessione. Non mostrare verde per dati vecchi o errori; spiegare i colori in Info.
 
 Nel riepilogo attività, non aggiungere l’etichetta di simulazione all’attività del bot. Mostrare sempre lo stato del mercato separatamente dallo stato della posizione: una posizione aperta resta “Posizione aperta” anche a mercato chiuso.
 
