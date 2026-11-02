@@ -27,6 +27,12 @@ Nel riepilogo attività, non aggiungere l’etichetta di simulazione all’attiv
 
 **How to apply:** Non appesantire le etichette di stato con PAPER/simulazione; tenere il badge di mercato distinto e non sostituire lo stato della posizione con “In attesa della sessione”.
 
+Le diciture di riferimento fornite dall’utente sono canoniche: «Attivo, in attesa dati Axi DEMO», «Attivo, in attesa del segnale per ingresso», «Attivo, posizione aperta» e «In attesa apertura sessione». Non riformularle né sostituirle; aggiungere una nuova dicitura solo per uno stato che non è già coperto.
+
+**Why:** L’utente ha precisato che aveva già dato frasi chiare e che eventuali nuovi stati andavano aggiunti, non usati per rimpiazzarle.
+
+**How to apply:** Prima di cambiare testi di stato, confrontarli con queste diciture e con il suo schema. A mercato chiuso, mantenere «Posizione aperta» se c’è un trade e mostrare il mercato chiuso separatamente.
+
 «Le regole devono essere accessibili su richiesta clikkando su un pulsante...averle tutte a vista sono solo distrazione».
 
 **Why:** L'utente ha ribadito che le regole a vista distraggono dal confronto e dai controlli.
