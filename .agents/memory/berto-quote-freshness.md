@@ -24,3 +24,14 @@ Usare lo stesso limite per trasporto e tick produce falsi problemi di connession
 sui timestamp originali dei prezzi. Distinguere con errori tipizzati i timeout di
 sola lettura dagli invii di ordini incerti; consentire solo recuperi rapidi limitati
 delle letture, mantenendo il normale backoff dopo l'esaurimento dei tentativi.
+
+Nella diagnosi dei timeout, separare sempre il PC selezionato dagli altri PC
+associati e distinguere richieste mai prese in carico da risposte lente.
+
+**Why:** Un vecchio PC non più in contatto può accumulare richieste scadute e
+falsare le statistiche aggregate; anche sul PC attivo un timeout prima della
+presa in carico non dimostra una perdita della connessione Internet.
+
+**How to apply:** Confrontare contatto recente, attesa in coda e tempo successivo
+alla presa in carico sul dispositivo interessato prima di attribuire la causa
+alla rete, al terminale o all'elaborazione MT5.
