@@ -39,6 +39,7 @@ export type BotDetailModel = {
   reason: string | null;
   lastCycleAt: string | null;
   currency?: string | null;
+  marketStatuses?: BotDetailField[];
   metrics: BotDetailField[];
   parameters: BotDetailField[];
   openTrades: BotDetailTrade[];
@@ -194,6 +195,15 @@ export function BotDetailPanel({
           <span className={`inline-flex rounded-md border border-border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide ${statusTone}`} data-testid={`${testIdPrefix}-status`}>
             {model.state}
           </span>
+          {!!model.marketStatuses?.length && (
+            <div className="mt-2 flex flex-wrap justify-start gap-1.5 sm:justify-end" data-testid={`${testIdPrefix}-market-statuses`}>
+              {model.marketStatuses.map((market, index) => (
+                <span key={`${market.label}-${index}`} className={`rounded border border-border px-1.5 py-0.5 text-[9px] ${toneClass(market.tone)}`}>
+                  {market.label}: {market.value}
+                </span>
+              ))}
+            </div>
+          )}
           {model.reason && <p className="mt-2 max-w-xl break-words text-[11px] text-muted-foreground">{model.reason}</p>}
           {model.lastCycleAt && <p className="mt-1 text-[10px] text-muted-foreground">{label("lastCycle", "Last cycle")}: {f.date(model.lastCycleAt)}</p>}
         </div>

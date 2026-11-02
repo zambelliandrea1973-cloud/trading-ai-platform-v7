@@ -21,6 +21,12 @@ Nelle schede BERTO distinguere lo stato operativo del metodo dall'orario standar
 
 **How to apply:** Verde = ciclo recente con dati verificati, in monitoraggio o con posizione aperta; arancione = attesa di dati/sessione/finestra, ordine pendente, ciclo scaduto o esposizione in pausa; rosso = errore nativo; grigio = non avviato o in pausa senza posizioni. Con mercato aperto ma metodo fuori orario, mostrare “Fuori dalla finestra operativa BERTO”; con mercato chiuso, mostrare l'attesa della prossima sessione. Non mostrare verde per dati vecchi o errori; spiegare i colori in Info.
 
+Nel riepilogo attività, non aggiungere l’etichetta di simulazione all’attività del bot. Mostrare sempre lo stato del mercato separatamente dallo stato della posizione: una posizione aperta resta “Posizione aperta” anche a mercato chiuso.
+
+**Why:** L’utente ha precisato che in questa vista i bot sono già tutti in simulazione e ha approvato la distinzione tra mercato chiuso e posizione aperta.
+
+**How to apply:** Non appesantire le etichette di stato con PAPER/simulazione; tenere il badge di mercato distinto e non sostituire lo stato della posizione con “In attesa della sessione”.
+
 «Le regole devono essere accessibili su richiesta clikkando su un pulsante...averle tutte a vista sono solo distrazione».
 
 **Why:** L'utente ha ribadito che le regole a vista distraggono dal confronto e dai controlli.

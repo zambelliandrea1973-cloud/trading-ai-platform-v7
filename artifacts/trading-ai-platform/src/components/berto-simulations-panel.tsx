@@ -175,10 +175,10 @@ export function BertoSimulationsPanel() {
     : selectedBotId === "BERTO_GOLDEN_SETUP" ? buildNativeBertoDetail(s, tx, f, now,
       nativeSettingsQuery.data?.settings, nativeSettingsQuery.isLoading, nativeSettingsQuery.isError,
       nativeSettingsQuery.data?.settingsUpdatedAt)
-      : selectedBotId === "FIVE_BRAINS_PAPER" ? buildFiveBrainsDetail(s.fiveBrains, tx, f, now)
+          : selectedBotId === "FIVE_BRAINS_PAPER" ? buildFiveBrainsDetail(s.fiveBrains, tx, f, now, s.marketSessions)
         : selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"
         ? andreaQuery.data ? buildAndrea9Detail(andreaQuery.data, tx, f, now, s.marketSessions) : null
-          : p ? buildBertoSimulationDetail(p, tx, f, now, s.marketSessions.find((session) => session.number === p.number)?.status) : null;
+          : p ? buildBertoSimulationDetail(p, tx, f, now, s.marketSessions.find((session) => session.number === p.number)) : null;
   const detailLoading = !!selectedBotId && (
     (!s && q.isLoading) ||
     (selectedBotId === "STATISTICAL_MEAN_REVERSION_V1" && !andreaQuery.data && andreaQuery.isLoading)

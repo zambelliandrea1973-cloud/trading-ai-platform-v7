@@ -83,6 +83,10 @@ test("comparison cards explain method windows separately from market hours", asy
   const phases = ["WAIT_SESSION", "WAIT_FIRST_CANDLE", "WAIT_DATA", "MONITORING", "MONITORING", "WAIT_SESSION", "MONITORING"];
   const labels = {
     "cmp.nativeError": "Errore nativo",
+    "cmp.marketStatus.OPEN": "Aperto",
+    "cmp.marketStatus.CLOSED": "Chiuso",
+    "cmp.marketStatus.UNKNOWN": "Non verificato",
+    "cmp.marketAsOf": "calcolato alle",
     "cmp.waitMarketSession": "In attesa della prossima sessione",
     "cmp.methodWindow": "Fuori dalla finestra operativa BERTO",
     "cmp.sessionUnverified": "Sessione non verificata",
@@ -120,7 +124,7 @@ test("comparison cards explain method windows separately from market hours", asy
       strategyOpenPnl: 7, strategyObservedAt: at,
     },
     marketSessions: Array.from({ length: 8 }, (_, i) => ({
-      number: i + 1, marketId: "US500", status: [2, 3].includes(i + 1) ? "CLOSED" : "OPEN", checkedAt: at,
+      number: i + 1, marketId: "US500", status: [2, 3, 6].includes(i + 1) ? "CLOSED" : "OPEN", checkedAt: at,
     })),
   };
   const render = (extraCards = null) => parseHTML(renderToStaticMarkup(React.createElement(I18nProvider, null,
@@ -160,6 +164,10 @@ test("comparison cards explain method windows separately from market hours", asy
   const fiveBrainsStatus = doc.querySelector("[data-testid=status-compare-five-brains]").textContent;
   assert.match(fiveBrainsStatus, /Attivo/);
   assert.match(fiveBrainsStatus, /In attesa di segnale/);
+  assert.match(doc.querySelector("[data-testid=card-compare-five-brains]").textContent, /Aperto/);
+  assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Attivo · posizione aperta/);
+  assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Chiuso/);
+  assert.ok(doc.querySelector('[data-testid="status-market-five-brains"]'));
   const firstMetricList = (card) => Array.from(card.children).find((el) => el.tagName === "DL");
   const metricLabels = (card) => Array.from(firstMetricList(card).querySelectorAll("dt"), (el) => el.textContent);
   assert.deepEqual(

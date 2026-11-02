@@ -20,6 +20,18 @@ const sign = (value: number | null): BotDetailField["tone"] =>
   value == null ? "neutral" : value >= 0 ? "positive" : "negative";
 const metric = (label: string, value: string, tone?: BotDetailField["tone"]): BotDetailField =>
   ({ label, value, ...(tone ? { tone } : {}) });
+function marketStatusField(
+  symbol: string,
+  market: BertoSimulationComparison["marketSessions"][number] | undefined,
+  tx: Tx,
+  f: Fmt,
+): BotDetailField {
+  const state = market?.status ?? "UNKNOWN";
+  const checkedAt = market?.checkedAt ? ` · ${tx("cmp.marketAsOf")} ${f.date(market.checkedAt)}` : "";
+  return metric(`${tx("cmp.market")} · ${symbol}`,
+    `${tx(`cmp.marketStatus.${state}`)}${checkedAt}`,
+    state === "OPEN" ? "positive" : state === "CLOSED" ? "warning" : "neutral");
+}
 const fresh = (at: string | null | undefined, now: number, maxAge = 30_000) =>
   !!at && Number.isFinite(Date.parse(at)) && now - Date.parse(at) >= -1_000 && now - Date.parse(at) <= maxAge;
 
@@ -86,14 +98,14 @@ export function buildBertoSimulationDetail(
   tx: Tx,
   f: Fmt,
   now: number,
-  marketStatus?: string,
+  market?: BertoSimulationComparison["marketSessions"][number],
 ): BotDetailModel {
   const hasOpen = portfolio.positions.some((position) => position.status === "OPEN");
   const hasPending = portfolio.positions.some((position) => position.status === "PENDING");
   const stateInput = {
     phase: portfolio.phase, enabled: portfolio.enabled,
     stale: portfolio.enabled && (!portfolio.lastCycleAt || now - Date.parse(portfolio.lastCycleAt) > BERTO_STATUS_STALE_MS),
-    hasOpen, hasPending, marketStatus,
+    hasOpen, hasPending, marketStatus: market?.status,
   };
   const status = bertoCardStatus(stateInput);
   const notStarted = !portfolio.startedAt && portfolio.phase === "NOT_STARTED";
@@ -150,6 +162,7 @@ export function buildBertoSimulationDetail(
       metric(tx("bsp.costs"), f.money(portfolio.totalCosts, currency)),
       metric(tx("a9.profitFactor"), f.num(portfolio.profitFactor)),
     ],
+    marketStatuses: [marketStatusField(portfolio.symbol, market, tx, f)],
     parameters: params, openTrades, pendingTrades, closedTrades,
     closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyRecentTrades"),
   };
@@ -170,6 +183,7 @@ export function buildNativeBertoDetail(
   const accountFresh = account?.status === "READY" && fresh(account.observedAt, now);
   const strategyOpenFresh = fresh(account?.strategyObservedAt, now);
   const marketStatus = comparison.marketSessions.find((session) => session.number === 1)?.status;
+  const market = comparison.marketSessions.find((session) => session.number === 1);
   const hasOpen = native.orders.some((order) => order.status.toUpperCase() === "OPEN");
   const stateInput = {
     phase: native.phase, enabled: native.enabled,
@@ -220,6 +234,7 @@ export function buildNativeBertoDetail(
     stateTone: statusTone(status.badgeTone),
     reason: native.error ?? native.message ?? null, lastCycleAt: native.lastCycleAt,
     currency: native.currency,
+    marketStatuses: [marketStatusField("US500", market, tx, f)],
     metrics: [
       metric(tx("bsp.nativeRealizedPnl"), f.money(native.netProfit, native.currency), sign(native.netProfit)),
       metric(tx("cmp.openPnl"), f.money(strategyOpenFresh ? account?.strategyOpenPnl ?? null : null, accountCurrency),
@@ -246,6 +261,7 @@ export function buildFiveBrainsDetail(
   tx: Tx,
   f: Fmt,
   now: number,
+  marketSessions: BertoSimulationComparison["marketSessions"] = [],
 ): BotDetailModel {
   const runtime = report?.runtime ?? {};
   const proposal = record(runtime.proposal) ? runtime.proposal : {};
@@ -285,11 +301,15 @@ export function buildFiveBrainsDetail(
   return {
     id: "FIVE_BRAINS_PAPER", title: tx("bsp.fiveBrainsTitle"),
     execution: `${tx("bsp.fiveBrainsPaper")} · ${tx("bsp.fiveBrainsNoBrokerOrders")}`,
-    state: report ? `${enabled ? tx("bsp.fiveBrainsActive") : tx("bsp.fiveBrainsPaused")} · ${stale
-      ? tx(hasOpen ? "cmp.staleOpenPosition" : "cmp.cycleStale") : hasOpen ? tx("bsp.tradeActive") : paperPhase(phase, tx)}`
-      : tx("bsp.notStarted"),
+    state: !report ? tx("bsp.notStarted")
+      : enabled
+        ? `${tx("bsp.fiveBrainsActive")} · ${stale
+          ? tx(hasOpen ? "cmp.staleOpenPosition" : "cmp.cycleStale")
+          : hasOpen ? tx("bsp.tradeActive") : paperPhase(phase, tx)}`
+        : hasOpen ? tx("cmp.pausedOpenPosition") : tx("bsp.fiveBrainsPaused"),
     stateTone: statusTone(status.badgeTone),
     reason: text(runtime.reason) ?? report?.reason ?? null, lastCycleAt: report?.lastCycleAt ?? null, currency,
+    marketStatuses: [marketStatusField("US500", marketSessions.find((session) => session.number === 1), tx, f)],
     metrics: [
       metric(tx("cmp.realizedPnl"), f.money(report?.netProfit ?? null, currency), sign(report?.netProfit ?? null)),
       metric(tx("cmp.openPnl"), f.money(report?.openPnl ?? null, currency), sign(report?.openPnl ?? null)),
@@ -354,17 +374,6 @@ export function buildAndrea9Detail(
   });
   const params: BotDetailField[] = [
     metric(tx("bsp.capital"), f.money(report.initialCapital, report.currency)),
-    ...[
-      { number: 1, marketId: "US500", symbol: "US500" },
-      { number: 6, marketId: "NASDAQ", symbol: "US100" },
-    ].map(({ number: marketNumber, marketId, symbol }) => {
-      const market = marketSessions.find((session) =>
-        session.number === marketNumber && session.marketId === marketId);
-      const state = market?.status ?? "UNKNOWN";
-      const tone = state === "OPEN" ? "positive" : state === "CLOSED" ? "warning" : "neutral";
-      const checkedAt = market ? ` · ${tx("cmp.marketAsOf")} ${f.date(market.checkedAt)}` : "";
-      return metric(`${tx("cmp.market")} · ${symbol}`, `${tx(`cmp.marketStatus.${state}`)}${checkedAt}`, tone);
-    }),
     ...Object.entries(report.params).sort(([a], [b]) => a.localeCompare(b))
       .map(([key, value]) => metric(A9_PARAMETER_LABELS[key]?.(tx) ?? key, f.num(value))),
     ...Object.entries(report.brokerSymbols).sort(([a], [b]) => a.localeCompare(b))
@@ -386,6 +395,10 @@ export function buildAndrea9Detail(
     id: report.strategyId, title: "Andrea9", execution: tx("a9.executionInfo"),
     state, stateTone: statusTone(status.badgeTone), reason: report.reason,
     lastCycleAt: report.lastCycleAt, currency: report.currency,
+    marketStatuses: [
+      marketStatusField("US500", marketSessions.find((session) => session.number === 1 && session.marketId === "US500"), tx, f),
+      marketStatusField("US100", marketSessions.find((session) => session.number === 6 && session.marketId === "NASDAQ"), tx, f),
+    ],
     metrics: [
       metric(tx("a9.closedPnl"), f.money(report.netProfit, report.currency), sign(report.netProfit)),
       metric(tx("cmp.openPnl"), f.money(report.openPnl, report.currency), sign(report.openPnl)),

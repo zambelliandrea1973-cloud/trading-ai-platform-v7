@@ -41,11 +41,15 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
     ],
     trades: [trade("berto-close", 10)],
   };
-  const berto = buildBertoSimulationDetail(portfolio, tx, f, Date.parse(at));
+  const berto = buildBertoSimulationDetail(portfolio, tx, f, Date.parse(at), {
+    number: 2, marketId: "US500", status: "CLOSED", timeZone: "America/New_York", checkedAt: at,
+  });
   assert.equal(berto.openTrades.length, 1);
   assert.equal(berto.pendingTrades.length, 1);
   assert.equal(berto.closedTrades[0].id, "berto-close");
   assert.equal(berto.closedCurve[0].netProfit, 10);
+  assert.equal(berto.state, "bsp.tradeActive");
+  assert.match(berto.marketStatuses[0].value, /cmp.marketStatus.CLOSED/);
 
   const fiveBrains = buildFiveBrainsDetail({
     enabled: true, phase: "POSITION_OPEN", reason: null, initialCapital: 5000, currency: "EUR",
@@ -54,10 +58,14 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
     runtime: { ready: true, proposal: { decision: "BUY", finalScore: 0.8, sizeMultiplier: 1, hardVeto: false }, evidence: {} },
     position: { side: "buy", entry: 100, stop: 95, volume: 1, riskAmount: 10, openedAt: at, openPnl: 5 },
     trades: [trade("five-brains-close", 10)],
-  }, tx, f, Date.parse(at));
+  }, tx, f, Date.parse(at), [
+    { number: 1, marketId: "US500", status: "CLOSED", timeZone: "America/New_York", checkedAt: at },
+  ]);
   assert.equal(fiveBrains.openTrades[0].netProfit, 5);
   assert.equal(fiveBrains.closedTrades[0].id, "five-brains-close");
   assert.equal(fiveBrains.closedCurve[0].netProfit, 10);
+  assert.match(fiveBrains.state, /bsp.tradeActive/);
+  assert.match(fiveBrains.marketStatuses[0].value, /cmp.marketStatus.CLOSED/);
 
   const andrea9 = buildAndrea9Detail({
     strategyId: "STATISTICAL_MEAN_REVERSION_V1", label: "Andrea9", executionMode: "INTERNAL_SIMULATION",
@@ -76,8 +84,8 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
   assert.equal(andrea9.openTrades[0].netProfit, 2);
   assert.equal(andrea9.closedTrades[0].id, "a9-close");
   assert.equal(andrea9.closedCurve[0].netProfit, 4);
-  assert.ok(andrea9.parameters.some((item) => item.label.endsWith("US500") && item.value.includes("cmp.marketStatus.OPEN")));
-  assert.ok(andrea9.parameters.some((item) => item.label.endsWith("US100") && item.value.includes("cmp.marketStatus.CLOSED")));
+  assert.ok(andrea9.marketStatuses.some((item) => item.label.endsWith("US500") && item.value.includes("cmp.marketStatus.OPEN")));
+  assert.ok(andrea9.marketStatuses.some((item) => item.label.endsWith("US100") && item.value.includes("cmp.marketStatus.CLOSED")));
 });
 
 test("native BERTO keeps whole-account values separate and omits unverified P&L points", () => {
@@ -88,7 +96,7 @@ test("native BERTO keeps whole-account values separate and omits unverified P&L 
   const comparison = {
     executionMode: "INTERNAL_SIMULATION", liveEnabled: false,
     native: {
-      enabled: false, liveEnabled: false, phase: "PAUSED", message: "Native report",
+      enabled: true, liveEnabled: false, phase: "MONITORING", message: "Native report",
       error: null, activatedAt: at, lastCycleAt: at, currency: "EUR", closedTrades: 1,
       netProfit: 10, orders: [
         { id: "verified", status: "CLOSED", level: "L1", brokerOrderId: "b1", positionId: "p1",
@@ -108,7 +116,7 @@ test("native BERTO keeps whole-account values separate and omits unverified P&L 
       status: "READY", reason: null, currency: "EUR", observedAt: at, balance: 20000, equity: 20100,
       margin: 100, freeMargin: 20000, strategyOpenPnl: 6, strategyObservedAt: at,
     },
-    simulations: [], marketSessions: [{ number: 1, marketId: "US500", status: "OPEN", checkedAt: at }],
+    simulations: [], marketSessions: [{ number: 1, marketId: "US500", status: "CLOSED", checkedAt: at }],
     sourceDevice: null, sourceOnline: false, capitalDefault: 1000, currency: "EUR", warnings: [],
   };
   const native = buildNativeBertoDetail(comparison, tx, f, Date.parse(at), {
@@ -120,6 +128,8 @@ test("native BERTO keeps whole-account values separate and omits unverified P&L 
   assert.equal(native.closedTrades.length, 2);
   assert.equal(native.closedCurve.length, 1);
   assert.equal(native.closedCurve[0].netProfit, 10);
+  assert.equal(native.state, "bsp.tradeActive");
+  assert.match(native.marketStatuses[0].value, /cmp.marketStatus.CLOSED/);
   assert.ok(native.metrics.some((item) => item.value === "6.00 EUR"));
   assert.ok(native.metrics.some((item) => item.value === "20100.00 EUR"));
   assert.ok(native.parameters.some((item) => item.value === "1.00%"));
@@ -135,12 +145,15 @@ test("the shared detail panel renders the common sections and recorded P&L chart
     winRate: 50, profitFactor: 1, averageR: 0, totalCosts: 0, startedAt: at,
     lastCycleAt: at, commissionPerLot: 0, slippagePoints: 0, positions: [],
     trades: [trade("first", 2, "2026-10-28T12:00:00.000Z"), trade("second", -1, "2026-10-28T13:00:00.000Z")],
-  }, tx, f, Date.parse(at));
+  }, tx, f, Date.parse(at), {
+    number: 2, marketId: "US500", status: "CLOSED", timeZone: "America/New_York", checkedAt: at,
+  });
   const html = renderToStaticMarkup(React.createElement(BotDetailPanel, { model, tx, f }));
   assert.match(html, /Selected bot/);
   assert.match(html, /Parameters/);
   assert.match(html, /Open trades/);
   assert.match(html, /Closed trades/);
   assert.match(html, /chart-berto-position-pnl/);
+  assert.match(html, /US500: cmp\.marketStatus\.CLOSED/);
   assert.match(html, /1\.00 EUR/);
 });

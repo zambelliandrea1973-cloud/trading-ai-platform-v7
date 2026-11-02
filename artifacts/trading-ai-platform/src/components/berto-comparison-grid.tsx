@@ -94,7 +94,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
       (!!s.native.error && s.native.failureKind !== "READ_TIMEOUT"), hasOpen: nativeHasOpen, marketStatus: marketSessions.get(1)?.status,
   };
   const nativeStatus = bertoCardStatus(nativeStateInput);
-  const marketLine = (number: number) => {
+  const marketLine = (number: number, testId = String(number)) => {
     const market = marketSessions.get(number);
     const state = market?.status ?? "UNKNOWN";
     const badgeTone = state === "OPEN" ? "positive" : state === "CLOSED" ? "amber" : "neutral";
@@ -103,7 +103,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
       hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome",
     }).format(new Date(market.checkedAt)) : null;
     return (
-      <p className="mt-1 flex flex-wrap items-center gap-1 text-[10px]" data-testid={`status-market-${number}`}>
+      <p className="mt-1 flex flex-wrap items-center gap-1 text-[10px]" data-testid={`status-market-${testId}`}>
         <span className="text-muted-foreground">{tx("cmp.market")}:</span>
         <span className="text-foreground">{tx(labelKey)}</span>
         <Badge tone={badgeTone}>{tx(`cmp.marketStatus.${state}`)}</Badge>
@@ -129,9 +129,11 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
     stale: fbStale, hasOpen: fbHasOpen,
   });
   const fbStatusLabel = !fbPaper ? tx("bsp.notStarted")
-    : `${fbPaper.enabled ? tx("bsp.fiveBrainsActive") : tx("bsp.fiveBrainsPaused")} · ${
-      fbStale ? tx(fbHasOpen ? "cmp.staleOpenPosition" : "cmp.cycleStale")
-        : fbHasOpen ? tx("bsp.tradeActive") : paperPhase(fbPaper.phase)}`;
+    : fbPaper.enabled
+      ? `${tx("bsp.fiveBrainsActive")} · ${fbStale
+        ? tx(fbHasOpen ? "cmp.staleOpenPosition" : "cmp.cycleStale")
+        : fbHasOpen ? tx("bsp.tradeActive") : paperPhase(fbPaper.phase)}`
+      : fbHasOpen ? tx("cmp.pausedOpenPosition") : tx("bsp.fiveBrainsPaused");
   const fbTotalPnl = fbPaper?.equity != null && fbPaper.initialCapital != null
     ? fbPaper.equity - fbPaper.initialCapital : null;
   const fbTotalPct = fbTotalPnl != null && fbPaper?.initialCapital
@@ -191,7 +193,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           <p>{tx("bsp.fiveBrainsRiskRule")}</p>
           <p className="mt-2">{tx("bsp.fiveBrainsPaper")} · {tx("bsp.fiveBrainsNoBrokerOrders")}</p>
         </InfoButton>
-        <p className="mt-1 text-[10px] text-muted-foreground">{tx("cmp.market")}: US500 · {tx("bsp.fiveBrainsPaper")}</p>
+        {marketLine(1, "five-brains")}
         <ComparisonStandardMetrics
           totalPnl={fbTotalPnl} totalPct={fbTotalPct} openPnl={fbOpenPnl} riskAtStop={fbRiskAtStop}
           equity={fbPaper?.equity ?? null} capital={fbPaper?.initialCapital ?? null}
