@@ -1,14 +1,18 @@
 import { useState } from "react";
 import { useUser } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetAndrea9QueryKey, useGetAndrea9, useControlAndrea9, type Andrea9ControlInput } from "@workspace/api-client-react";
+import { getGetAndrea9QueryKey, useGetAndrea9, useControlAndrea9, type Andrea9ControlInput, type BertoSimulationComparison } from "@workspace/api-client-react";
 import { Badge, Notice } from "./common";
 import { useI18n } from "@/lib/i18n";
 import { InfoButton } from "@/components/info-button";
 import { BERTO_STATUS_STALE_MS, bertoCardStatus } from "@/components/berto-card-status";
 import { ComparisonMetricCell, ComparisonStandardMetrics, comparisonMetricTone } from "@/components/comparison-standard-metrics";
 
-export function Andrea9Panel({ selected = false, onSelect }: { selected?: boolean; onSelect?: () => void } = {}) {
+export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }: {
+  selected?: boolean;
+  onSelect?: () => void;
+  marketSessions?: BertoSimulationComparison["marketSessions"];
+} = {}) {
   const { user } = useUser(), { t, locale } = useI18n(), qc = useQueryClient();
   const queryKey = [...getGetAndrea9QueryKey(), user?.id];
   const q = useGetAndrea9({ query: { queryKey, enabled: !!user?.id, refetchInterval: 10000, retry: false } });
@@ -21,6 +25,21 @@ export function Andrea9Panel({ selected = false, onSelect }: { selected?: boolea
     ? `${v.toLocaleString(language, { maximumFractionDigits: 2 })}${suffix}` : "—";
   const text = (v: unknown) => typeof v === "string" ? v : "—";
   const date = (v: string | null | undefined) => v ? new Date(v).toLocaleString(language, { timeZone: "Europe/Rome" }) : "—";
+  const marketLine = (symbol: "US500" | "US100", number: 1 | 6, marketId: "US500" | "NASDAQ") => {
+    const market = marketSessions.find((item) => item.number === number && item.marketId === marketId);
+    const state = market?.status ?? "UNKNOWN";
+    const badgeTone = state === "OPEN" ? "positive" : state === "CLOSED" ? "amber" : "neutral";
+    const checkedAt = market?.checkedAt ? new Intl.DateTimeFormat(language, {
+      hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome",
+    }).format(new Date(market.checkedAt)) : null;
+    return <p key={symbol} className="mt-1 flex flex-wrap items-center gap-1 text-[10px]"
+      data-testid={`status-market-andrea9-${symbol}`}>
+      <span className="text-muted-foreground">{t("cmp.market")}:</span>
+      <span className="text-foreground">{symbol}</span>
+      <Badge tone={badgeTone}>{t(`cmp.marketStatus.${state}`)}</Badge>
+      {checkedAt && <span className="text-muted-foreground">{t("cmp.marketAsOf")} {checkedAt}</span>}
+    </p>;
+  };
   const stale = !!r?.enabled && (!r.lastCycleAt || Date.now() - Date.parse(r.lastCycleAt) > BERTO_STATUS_STALE_MS);
   const hasPosition = !!r?.position;
   const cardStatus = bertoCardStatus({
@@ -89,7 +108,7 @@ export function Andrea9Panel({ selected = false, onSelect }: { selected?: boolea
       <p className="mt-2 text-amber">{t("a9.research")}</p>
       <p className="mt-2">{t("a9.executionInfo")}</p>
     </InfoButton>
-    <p className="mt-1 text-[10px] text-muted-foreground">{t("cmp.market")}: US500 · US100</p>
+    <div className="mt-1">{marketLine("US500", 1, "US500")}{marketLine("US100", 6, "NASDAQ")}</div>
     {q.isError && <Notice tone="negative">{t("a9.error")}</Notice>}
     {q.isLoading && !r && <p className="mt-1 text-[10px] text-muted-foreground">{t("a9.loading")}</p>}
     <ComparisonStandardMetrics totalPnl={totalPnl} totalPct={totalPct} openPnl={openPnl}

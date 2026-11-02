@@ -177,7 +177,7 @@ export function BertoSimulationsPanel() {
       nativeSettingsQuery.data?.settingsUpdatedAt)
       : selectedBotId === "FIVE_BRAINS_PAPER" ? buildFiveBrainsDetail(s.fiveBrains, tx, f, now)
         : selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"
-          ? andreaQuery.data ? buildAndrea9Detail(andreaQuery.data, tx, f, now) : null
+        ? andreaQuery.data ? buildAndrea9Detail(andreaQuery.data, tx, f, now, s.marketSessions) : null
           : p ? buildBertoSimulationDetail(p, tx, f, now, s.marketSessions.find((session) => session.number === p.number)?.status) : null;
   const detailLoading = !!selectedBotId && (
     (!s && q.isLoading) ||
@@ -293,7 +293,9 @@ export function BertoSimulationsPanel() {
             {confirmBox}
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
             <BertoComparisonGrid s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId} pending={ctl.isPending} now={now} startable={startable}
-              extraCards={<Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"} onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} />}
+              extraCards={<Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
+                marketSessions={s.marketSessions}
+                onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} />}
               onSelect={selectBot}
               onStart={(id) => id === "FIVE_BRAINS_PAPER" ? send(id, { action: "start" }) : setConfirm(id)}
               onPause={(id) => send(id, { action: "pause" })} />

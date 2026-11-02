@@ -320,7 +320,13 @@ const A9_PARAMETER_LABELS: Record<string, (tx: Tx) => string> = {
   maxHoldingBars: (tx) => tx("a9.holding"),
 };
 
-export function buildAndrea9Detail(report: Andrea9Report, tx: Tx, f: Fmt, now: number): BotDetailModel {
+export function buildAndrea9Detail(
+  report: Andrea9Report,
+  tx: Tx,
+  f: Fmt,
+  now: number,
+  marketSessions: BertoSimulationComparison["marketSessions"] = [],
+): BotDetailModel {
   const hasOpen = !!report.position;
   const stale = report.enabled && (!report.lastCycleAt || now - Date.parse(report.lastCycleAt) > BERTO_STATUS_STALE_MS);
   const status = bertoCardStatus({ phase: report.phase, enabled: report.enabled, stale, hasOpen });
@@ -348,6 +354,17 @@ export function buildAndrea9Detail(report: Andrea9Report, tx: Tx, f: Fmt, now: n
   });
   const params: BotDetailField[] = [
     metric(tx("bsp.capital"), f.money(report.initialCapital, report.currency)),
+    ...[
+      { number: 1, marketId: "US500", symbol: "US500" },
+      { number: 6, marketId: "NASDAQ", symbol: "US100" },
+    ].map(({ number: marketNumber, marketId, symbol }) => {
+      const market = marketSessions.find((session) =>
+        session.number === marketNumber && session.marketId === marketId);
+      const state = market?.status ?? "UNKNOWN";
+      const tone = state === "OPEN" ? "positive" : state === "CLOSED" ? "warning" : "neutral";
+      const checkedAt = market ? ` · ${tx("cmp.marketAsOf")} ${f.date(market.checkedAt)}` : "";
+      return metric(`${tx("cmp.market")} · ${symbol}`, `${tx(`cmp.marketStatus.${state}`)}${checkedAt}`, tone);
+    }),
     ...Object.entries(report.params).sort(([a], [b]) => a.localeCompare(b))
       .map(([key, value]) => metric(A9_PARAMETER_LABELS[key]?.(tx) ?? key, f.num(value))),
     ...Object.entries(report.brokerSymbols).sort(([a], [b]) => a.localeCompare(b))

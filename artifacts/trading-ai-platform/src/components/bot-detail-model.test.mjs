@@ -69,10 +69,15 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
     closedTrades: 1, winRate: 100, profitFactor: 2, expectancy: 4, validation: "PAPER",
     warnings: [], events: [{ id: "a9-close", at, type: "CLOSE", symbol: "US500",
       detail: { entry: 100, exit: 110, volume: 1, netProfit: 4, costs: 0, reason: "verified close" } }],
-  }, tx, f, Date.parse(at));
+  }, tx, f, Date.parse(at), [
+    { number: 1, marketId: "US500", status: "OPEN", timeZone: "America/New_York", checkedAt: at },
+    { number: 6, marketId: "NASDAQ", status: "CLOSED", timeZone: "America/New_York", checkedAt: at },
+  ]);
   assert.equal(andrea9.openTrades[0].netProfit, 2);
   assert.equal(andrea9.closedTrades[0].id, "a9-close");
   assert.equal(andrea9.closedCurve[0].netProfit, 4);
+  assert.ok(andrea9.parameters.some((item) => item.label.endsWith("US500") && item.value.includes("cmp.marketStatus.OPEN")));
+  assert.ok(andrea9.parameters.some((item) => item.label.endsWith("US100") && item.value.includes("cmp.marketStatus.CLOSED")));
 });
 
 test("native BERTO keeps whole-account values separate and omits unverified P&L points", () => {
