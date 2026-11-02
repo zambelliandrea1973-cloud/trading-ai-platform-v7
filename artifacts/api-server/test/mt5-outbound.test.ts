@@ -15,6 +15,7 @@ import type {
   OutboundDeviceRecord,
 } from "../src/lib/broker/outbound-store";
 import { Mt5BridgeAdapter } from "../src/lib/broker/mt5-bridge-adapter";
+import { encodeBertoCommand } from "../src/lib/broker/berto-command";
 import {
   BrokerUnavailableError,
   type BrokerAuditEvent,
@@ -170,6 +171,143 @@ class MemoryOutboundStore implements Mt5OutboundStore {
 function fixedTimeService(store: MemoryOutboundStore, now: () => Date) {
   return new Mt5OutboundService(store, now, async () => {});
 }
+
+const flushReads = () => new Promise<void>(resolve => setImmediate(resolve));
+
+async function queuedReadFixture() {
+  const store = new MemoryOutboundStore();
+  const service = new Mt5OutboundService(store, () => new Date(), flushReads);
+  const secondService = new Mt5OutboundService(store, () => new Date(), flushReads);
+  const pairing = await service.createPairing("queue-owner");
+  const device = await service.enroll(pairing.pairingCode);
+  const reply = async (body: unknown = { heartbeatAt: initialTime.toISOString() }, statusCode = 200) => {
+    const command = (await service.poll(device.deviceId)).commands[0];
+    assert.ok(command);
+    await service.acceptResult({ deviceId: device.deviceId, commandId: command.id, statusCode, body });
+    return command;
+  };
+  return { store, service, secondService, device, reply };
+}
+
+test("twenty concurrent identical queued reads across adapters dispatch once, without refreshing timestamps", async () => {
+  const { store, service, secondService, device, reply } = await queuedReadFixture();
+  const results = Array.from({ length: 20 }, (_, i) =>
+    (i % 2 ? service : secondService).request(device.deviceId, "health", 2000));
+  await flushReads();
+  assert.equal(store.commands.size, 1);
+  await reply({ heartbeatAt: initialTime.toISOString(), nested: { value: 1 } });
+  const bodies = await Promise.all(results) as Array<{ heartbeatAt: string; nested: { value: number } }>;
+  assert.ok(bodies.every(body => body.heartbeatAt === initialTime.toISOString()));
+  bodies[0]!.nested.value = 99;
+  assert.equal(bodies[1]!.nested.value, 1);
+  // A completed response is never a cache hit, even on the next immediate read.
+  const next = service.request(device.deviceId, "health", 2000);
+  await flushReads();
+  assert.equal(store.commands.size, 2);
+  await reply({ heartbeatAt: "new-sample" });
+  assert.deepEqual(await next, { heartbeatAt: "new-sample" });
+});
+
+test("a read after dispatch gets a fresh sample and older completion cannot remove its successor", async () => {
+  const { store, service, secondService, device, reply } = await queuedReadFixture();
+  const first = service.request(device.deviceId, "berto/state", 2000);
+  await flushReads();
+  const claimed = (await service.poll(device.deviceId)).commands[0]!;
+  const second = secondService.request(device.deviceId, "berto/state", 2000);
+  await flushReads();
+  assert.equal(store.commands.size, 2);
+  await service.acceptResult({
+    deviceId: device.deviceId, commandId: claimed.id, statusCode: 200, body: { positions: ["old"] },
+  });
+  assert.deepEqual(await first, { positions: ["old"] });
+  const third = service.request(device.deviceId, "berto/state", 2000);
+  await flushReads();
+  assert.equal(store.commands.size, 2);
+  await reply({ positions: ["fresh"] });
+  assert.deepEqual(await Promise.all([second, third]), [
+    { positions: ["fresh"] }, { positions: ["fresh"] },
+  ]);
+});
+
+test("queued reads isolate devices, query parameters and timeout budgets", async () => {
+  const { store, service, device, reply } = await queuedReadFixture();
+  const pairing = await service.createPairing("other-owner");
+  const other = await service.enroll(pairing.pairingCode);
+  const requests = [
+    service.request(device.deviceId, "rates?symbol=US500", 2000),
+    service.request(device.deviceId, "rates?symbol=US100", 2000),
+    service.request(device.deviceId, "rates?symbol=US500", 1500),
+    service.request(other.deviceId, "rates?symbol=US500", 2000),
+  ];
+  await flushReads();
+  assert.equal(store.commands.size, 4);
+  for (let i = 0; i < 3; i++) await reply({ sample: i });
+  const foreign = (await service.poll(other.deviceId)).commands[0]!;
+  await service.acceptResult({
+    deviceId: other.deviceId, commandId: foreign.id, statusCode: 200, body: { sample: "foreign" },
+  });
+  assert.deepEqual(await Promise.all(requests), [
+    { sample: 0 }, { sample: 1 }, { sample: 2 }, { sample: "foreign" },
+  ]);
+});
+
+test("failed shared reads are not cached and a later retry enqueues a new command", async () => {
+  const { store, service, secondService, device, reply } = await queuedReadFixture();
+  const failed = Promise.allSettled([
+    service.request(device.deviceId, "account", 2000),
+    secondService.request(device.deviceId, "account", 2000),
+  ]);
+  await flushReads();
+  assert.equal(store.commands.size, 1);
+  await reply({ error: "unavailable" }, 503);
+  assert.ok((await failed).every(result => result.status === "rejected"));
+  const retry = service.request(device.deviceId, "account", 2000);
+  await flushReads();
+  assert.equal(store.commands.size, 2);
+  await reply({ account: { balance: 10 } });
+  assert.deepEqual(await retry, { account: { balance: 10 } });
+});
+
+test("joining queued reads never extends the original deadline or hides timeout errors", async () => {
+  const { store, device } = await queuedReadFixture();
+  let now = initialTime;
+  const service = new Mt5OutboundService(store, () => now, flushReads);
+  const first = service.request(device.deviceId, "health", 1000);
+  const settled = Promise.allSettled([first]);
+  await flushReads();
+  now = new Date(initialTime.getTime() + 900);
+  const second = service.request(device.deviceId, "health", 1000);
+  const joined = Promise.allSettled([second]);
+  await flushReads();
+  assert.equal(store.commands.size, 1);
+  now = new Date(initialTime.getTime() + 1001);
+  for (const results of [await settled, await joined]) {
+    assert.equal(results[0]!.status, "rejected");
+    const error = (results[0] as PromiseRejectedResult).reason;
+    assert.equal(error.name, "OutboundReadTimeoutError");
+    assert.equal(error.endpoint, "health");
+  }
+  assert.equal([...store.commands.values()][0]!.status, "expired");
+});
+
+test("execution commands never share a queued read or another execution command", async () => {
+  const { store, service, device, reply } = await queuedReadFixture();
+  const path = encodeBertoCommand({
+    action: "close", requestId: "a".repeat(64), accountId: "12345678",
+    brokerSymbol: "US500", settingsHash: "b".repeat(64),
+    expiresAt: new Date(Date.now() + 10000).toISOString(), ticket: "1",
+  });
+  const requests = [
+    service.request(device.deviceId, path, 2000, true),
+    service.request(device.deviceId, path, 2000, true),
+  ];
+  await flushReads();
+  assert.equal(store.commands.size, 2);
+  await reply({ result: "first" });
+  await reply({ result: "second" });
+  assert.deepEqual(await Promise.all(requests), [{ result: "first" }, { result: "second" }]);
+  await assert.rejects(service.request(device.deviceId, path, 2000), /not an allowed read endpoint/);
+});
 
 test("a recognizable name belongs to its pairing and survives device enrollment and listing", async () => {
   const store = new MemoryOutboundStore();

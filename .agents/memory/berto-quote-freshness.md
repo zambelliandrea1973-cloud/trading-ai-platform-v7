@@ -35,3 +35,15 @@ presa in carico non dimostra una perdita della connessione Internet.
 **How to apply:** Confrontare contatto recente, attesa in coda e tempo successivo
 alla presa in carico sul dispositivo interessato prima di attribuire la causa
 alla rete, al terminale o all'elaborazione MT5.
+
+Accorpare letture identiche solo finché attendono la presa in carico del PC,
+non dopo l'inizio della lettura e mai per comandi di esecuzione. Non conservare
+risposte completate come cache dei prezzi.
+
+**Why:** Una nuova richiesta successiva a un ordine o a una riconciliazione deve
+ricevere un nuovo campione, non la risposta di una lettura iniziata prima.
+
+**How to apply:** Conservare separati dispositivo, percorso completo e budget
+di timeout, senza estendere la scadenza originale né riscrivere i timestamp.
+L'accorpamento locale al processo non garantisce deduplicazione fra più processi:
+tenerne conto quando si valutano i risultati sul pubblicato.

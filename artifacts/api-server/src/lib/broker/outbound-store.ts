@@ -15,6 +15,7 @@ import {
   type OutboundDeviceStatus,
 } from "./outbound-contract";
 import { isBertoCommandPath } from "./berto-command";
+import { coalesceQueuedRead, type PendingOutboundRead } from "./queued-read-coalescer";
 
 export interface OutboundPairingRecord {
   clerkUserId: string;
@@ -228,14 +229,50 @@ export class Mt5OutboundService {
       Math.max(1, Math.floor(timeoutMs)),
       MAX_COMMAND_WAIT_MS,
     );
+    if (!bertoExecution) {
+      // Exact device/path/budget isolation: never merge symbols, strategies,
+      // owners, or callers with different transport deadlines.
+      return coalesceQueuedRead(
+        this.store,
+        JSON.stringify([deviceId, path, boundedTimeout]),
+        this.now,
+        () => this.startRequest(deviceId, path, boundedTimeout, false),
+      );
+    }
+    // Orders/protection/close/cancel remain independent and are never retried
+    // or coalesced by this transport optimization.
+    return this.startRequest(deviceId, path, boundedTimeout, true).result;
+  }
+
+  private startRequest(
+    deviceId: string,
+    path: string,
+    boundedTimeout: number,
+    bertoExecution: boolean,
+  ): PendingOutboundRead {
     const createdAt = this.now();
-    const command = await this.store.enqueue(
+    const command = this.store.enqueue(
       deviceId,
       path,
       new Date(createdAt.getTime() + COMMAND_TTL_MS),
       createdAt,
     );
     const deadline = createdAt.getTime() + boundedTimeout;
+    return {
+      command,
+      deadline,
+      result: this.waitForResult(command, deviceId, path, deadline, bertoExecution),
+    };
+  }
+
+  private async waitForResult(
+    queued: Promise<OutboundCommand>,
+    deviceId: string,
+    path: string,
+    deadline: number,
+    bertoExecution: boolean,
+  ): Promise<unknown> {
+    const command = await queued;
     while (this.now().getTime() < deadline) {
       const result = await this.store.getCommand(command.id);
       if (result?.status === "completed") {
