@@ -28,7 +28,7 @@
 - [API contract publication](api-contract-publication.md) — persisted proof can be correct while stale response schemas silently strip it; verify the owner-facing HTTP response.
 - [MT5 Market Watch readiness](mt5-market-watch-readiness.md) — an inventoried symbol may provide no ticks until enabled in Market Watch; missing quotes are not proof of broken pairing.
 - [Comunicazione dell’interfaccia](interface-communication.md) — spiegazioni dietro pulsanti Info cliccabili e messaggi coerenti, distinguendo simulazione ed esecuzione DEMO Axi.
-- [BERTO quote freshness](berto-quote-freshness.md) — migliorare il recupero dei prezzi senza alzare il limite di cinque secondi né ripetere invii dall'esito incerto.
+- [BERTO quote freshness](berto-quote-freshness.md) — limite approvato: dieci secondi di attesa e dieci sul prezzo; mai ripetere invii incerti né nascondere nuovi campioni dietro vecchi errori.
 - [MT5 minute closure](mt5-candle-closure.md) — a fresh previous-minute tick may leave the last candle forming on MT5; wall-clock closure alone is insufficient.
 - [Clock reply validation](clock-reply-validation.md) — validate heartbeats at response receipt; a slow reply must not be mistaken for a future-dated clock.
 - [BERTO cycle recovery](berto-cycle-recovery.md) — levels and candle progress form one checkpoint; broker effects survive failures and must be reconciled separately.

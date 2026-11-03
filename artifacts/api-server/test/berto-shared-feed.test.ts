@@ -173,7 +173,7 @@ for (const waitingEndpoint of ["simulation/inventory", "simulation/market-data"]
     ]);
     assert.deepEqual(recovered, [fresh, fresh]);
     assert.equal(marketReads, 1, "concurrent consumers still share the pending read");
-    assert.equal(clock - now, 100, "recovery must not wait out the five-second tick lifetime");
+    assert.equal(clock - now, 100, "recovery must not wait out a fresh tick's lifetime");
   });
 }
 test("paper readers copy native quotes already received, without another native request", async () => {

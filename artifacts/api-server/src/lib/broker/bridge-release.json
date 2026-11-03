@@ -1,6 +1,6 @@
 {
   "release": "1.5.2",
-  "buildId": "sha256:3ba3a07f3ad58b04638d214004275f4dc5d8007d9a92de6677890908a842a189",
+  "buildId": "sha256:d4eefce63a4248f6bd9398101406d293529ceb2d26f8d677eb22bed4925cfdd3",
   "protocol": 1,
   "capabilities": [
     "statistical-h1-h4-risk-readonly-v1",

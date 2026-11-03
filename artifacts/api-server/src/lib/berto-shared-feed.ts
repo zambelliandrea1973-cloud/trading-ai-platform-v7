@@ -48,9 +48,16 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now(),
     if (old && (old.pending || old.expires > now())) return old.value;
     const entry = { expires: now() + ttl, pending: true, value: Promise.resolve().then(load) };
     cache.set(key, entry);
-    // Retain the rejection for a short time, never replace it with fake data.
+    // A common-feed wait describes the old broadcast, not a terminal capability
+    // failure. Caching it hides a fresh sample behind an obsolete error.
+    // Keep single-flight, but allow immediate recovery.
     void entry.value.then(() => { entry.pending = false; entry.expires = now() + ttl; },
-      () => { entry.pending = false; entry.expires = now() + 5000; });
+      error => {
+        entry.pending = false;
+        if (error instanceof Error && error.message.startsWith("WAIT_SHARED_FEED")) {
+          if (cache.get(key) === entry) cache.delete(key);
+        } else entry.expires = now() + 5000;
+      });
     if (cache.size > 200) for (const [k, v] of cache) if (!v.pending && v.expires <= now()) cache.delete(k);
     return entry.value;
   }
@@ -167,7 +174,7 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now(),
       });
     }
     // Read the executable quote AFTER history, not before a potentially slow
-    // candle request. Sharing never extends the five-second quote limit.
+    // candle request. Sharing never extends the approved quote age limit.
     const state = record(await nativeState(ctx));
     const quote = record(state.quote), contract = record(state.contract);
     if (state.accountId !== ctx.accountId || state.environment !== "DEMO" || state.currency !== ctx.currency ||

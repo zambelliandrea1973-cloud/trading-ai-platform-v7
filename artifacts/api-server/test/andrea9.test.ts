@@ -4,6 +4,7 @@ import { assessAndrea9, DEFAULT_ANDREA9, initialAndrea9, Andrea9Parameters, corr
   type Position } from "../src/lib/andrea9-engine";
 import { validateAndrea9Snapshot, exposureVeto, Andrea9Control } from "../src/lib/andrea9-service";
 import { GetAndrea9Response } from "@workspace/api-zod";
+import { axiServerTimestampToUtc } from "../src/lib/broker/axi-time";
 import { at, reentry, bars, nativeSnapshot } from "./andrea9-fixtures";
 
 test("Andrea9 waits for re-entry, produces symmetric BUY/SELL and uses closed H1/H4 only", () => {
@@ -39,8 +40,13 @@ test("Andrea9 limits reject LIVE fields, excess risk, invalid periods, and unsaf
 test("Native statistical reads reject wrong contracts, missing history, LIVE and stale quotes", () => {
   const scope = { accountId: "test-account", brokerSymbol: "US500" }, raw = nativeSnapshot();
   assert.equal(validateAndrea9Snapshot(raw, scope, at).h1.length, 500);
+  // Advance receipt time, not the tick: moving it backwards can legitimately
+  // make the fixture's last native candle still forming on the terminal.
+  const boundary = Date.parse(axiServerTimestampToUtc(new Date(raw.quoteTime * 1000).toISOString())) + 10000;
+  assert.doesNotThrow(() => validateAndrea9Snapshot(raw, scope, boundary));
+  assert.throws(() => validateAndrea9Snapshot(raw, scope, boundary + 1), /10 secondi/);
   for (const patch of [{ accountId: "other" }, { brokerSymbol: "NAS100.fs" }, { environment: "LIVE" }, { readOnly: false },
-    { observedAt: "not-a-clock" }, { quoteTime: raw.quoteTime - 6 }, { quoteTime: raw.quoteTime + 3 },
+    { observedAt: "not-a-clock" }, { quoteTime: raw.quoteTime - 11 }, { quoteTime: raw.quoteTime + 3 },
     { bars: { ...raw.bars, h4: [] } }]) {
     assert.throws(() => validateAndrea9Snapshot({ ...raw, ...patch }, scope, at));
   }

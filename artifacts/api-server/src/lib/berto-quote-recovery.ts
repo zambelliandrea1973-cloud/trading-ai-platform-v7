@@ -1,7 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
+import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 
-export const BERTO_MAX_QUOTE_AGE_MS = 5_000;
+export const BERTO_MAX_QUOTE_AGE_MS = AXI_MAX_QUOTE_AGE_MS;
 export const BERTO_QUOTE_RETRY_SECONDS = 15;
 const MAX_REFRESH_READS = 2;
 const REFRESH_DELAY_MS = 500;
@@ -10,7 +11,7 @@ export type NativeExecutableQuote = { bid: number; ask: number; time: number; ti
 
 export class BertoStaleQuoteError extends Error {
   constructor(public readonly ageMs: number, public readonly refreshReads: number) {
-    super(`Quotazione eseguibile nativa non recente. Età ${(ageMs / 1000).toFixed(3)} s, limite 5 s; ${refreshReads} riletture senza prezzo fresco.`);
+    super(`Quotazione eseguibile nativa non recente. Età ${(ageMs / 1000).toFixed(3)} s, limite ${BERTO_MAX_QUOTE_AGE_MS / 1000} s; ${refreshReads} riletture senza prezzo fresco.`);
   }
 }
 

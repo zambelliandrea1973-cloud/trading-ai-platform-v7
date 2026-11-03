@@ -13,7 +13,9 @@ import { createDeviceAdapter, resolveOwnerExecutionDevice } from "./broker/execu
 import { createBertoAccountReader } from "./berto-native-account";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { sharedMarketFeed, startSharedMarketFeed } from "./shared-market-feed-service";
+import { createSampleDrivenRunner, paperConsumerRetryAt } from "./sample-driven-runner";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
+import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
 import { resolveNyseSessions } from "./nyseCalendar";
 import { getBertoMarketSessions } from "./berto-market-hours";
@@ -190,7 +192,9 @@ export function validatePaperSnapshot(raw: unknown, accountId: string, currency:
     throw new Error("Sorgente Axi DEMO non verificata: nessun dato sintetico sostitutivo.");
   }
   const quote = Date.parse(axiServerTimestampToUtc(new Date(s.quoteTime * 1000).toISOString()));
-  if (now.getTime() - quote > 5000 || quote > now.getTime() + 1000) throw new Error("WAIT_QUOTE: prezzo oltre il limite di 5 secondi.");
+  if (now.getTime() - quote > AXI_MAX_QUOTE_AGE_MS || quote > now.getTime() + 1000) {
+    throw new Error(`WAIT_QUOTE: prezzo oltre il limite di ${AXI_MAX_QUOTE_AGE_MS / 1000} secondi.`);
+  }
   const bars = {} as Record<"m1" | "m5" | "m15" | "d1", GuideBar[]>;
   for (const frame of ["m1", "m5", "m15", "d1"] as const) {
     if (!Array.isArray(s.bars?.[frame])) throw new Error("Storico nativo mancante.");
@@ -251,10 +255,9 @@ export function startSimulationScheduler() {
   // Independent PAPER worker: slow H1/H4 reads must never hold up the BERTO cycle.
   void import("./andrea9-service").then(({ startAndrea9Scheduler }) => startAndrea9Scheduler())
     .catch(err => logger.error({ err }, "Andrea9 scheduler could not start"));
-  let busy = false;
+  let sampleEpoch = 0;
   let nextEnrollment = 0;
   const tick = async () => {
-    if (busy) return; busy = true;
     try {
       // Owner-authorized shared infrastructure: existing BERTO PAPER users get
       // Five Brains on the same source. Never restart a paused existing book.
@@ -306,6 +309,7 @@ export function startSimulationScheduler() {
           return pending.then(value => structuredClone(value));
         };
         void Promise.all(group.map(async c => {
+        const epoch = sampleEpoch;
         const lease = randomUUID();
         const [row] = await db.update(portfolios).set({ leaseOwner: lease, leaseUntil: new Date(Date.now() + 60000) })
           .where(and(eq(portfolios.id, c.id), or(isNull(portfolios.leaseUntil), lt(portfolios.leaseUntil, new Date())))).returning();
@@ -325,14 +329,20 @@ export function startSimulationScheduler() {
           await db.update(portfolios).set({ phase: message.startsWith("WAIT_MAPPING") ? "WAIT_MAPPING" :
             message.startsWith("WAIT_QUOTE") ? "WAIT_QUOTE" : "WAIT_DATA",
             reason: message, lastCycleAt: new Date(), leaseOwner: null,
-            leaseUntil: new Date(Date.now() + (message.startsWith("WAIT_SHARED_FEED") ? 1000 : 15000)) })
+            leaseUntil: paperConsumerRetryAt(message, Date.now()) })
             .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease)));
+        }
+        finally {
+          // Discovery may have seen this strategy's active lease when the new
+          // sample arrived. Retry after release, with a new market-read group.
+          if (epoch !== sampleEpoch) void wake();
         }
         })).catch(error => logger.error({ err: error }, "Shared market consumers could not acquire their strategy leases"));
       }
     } catch (error) { logger.error({ err: error }, "Internal paper scheduler unavailable; no broker execution exists in this path"); }
-    finally { busy = false; }
   };
-  sharedMarketFeed.onSample(() => { void tick(); });
-  const interval = setInterval(() => { void tick(); }, 3000); interval.unref(); void tick();
+  const wake = createSampleDrivenRunner(tick,
+    err => logger.error({ err }, "PAPER sample wake failed"));
+  sharedMarketFeed.onSample(() => { sampleEpoch++; void wake(); });
+  const interval = setInterval(() => { void wake(); }, 3000); interval.unref(); void wake();
 }

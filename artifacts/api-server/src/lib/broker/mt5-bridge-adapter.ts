@@ -138,7 +138,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
         deviceId,
         timeoutMs: Math.min(
           // Outbound reads also wait for the PC's polling turn. This transport
-          // budget is separate from the five-second executable-quote gate.
+          // budget is separate from the executable-quote age gate.
           parsePositiveInteger(env["MT5_BRIDGE_TIMEOUT_MS"], 10_000),
           10_000,
         ),

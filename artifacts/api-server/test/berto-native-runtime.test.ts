@@ -142,7 +142,7 @@ function fixture(t: TestContext, strategyId: BertoProfileId = BERTO_MAIN_ID) {
   t.mock.method(Mt5BridgeAdapter.prototype, "getNativeCandles", async (input: { from: string; to: string }) => {
     historyReads.push(input);
     if (loseLeaseOnHistory) storedRun.leaseOwner = "another-worker";
-    if (delayHistory) t.mock.timers.tick(6_000);
+    if (delayHistory) t.mock.timers.tick(11_000);
     return structuredClone(bars);
   });
   t.mock.method(Mt5OutboundService.prototype, "request", async (_device: string, path: string) => {
@@ -223,7 +223,7 @@ test("native account proof is durable even when a later quote read fails, withou
     cycleStatePatch(f.run.state as Record<string, unknown>));
 });
 
-test("exhausted five-second quote gate never commits partial levels or advances the candle cursor", async t => {
+test("exhausted ten-second quote gate never commits partial levels or advances the candle cursor", async t => {
   const f = fixture(t);
   const initial = structuredClone(f.run.state);
   f.delayHistory();

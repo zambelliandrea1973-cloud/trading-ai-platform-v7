@@ -31,8 +31,8 @@ test("broadcast validation preserves source clocks and rejects stale, future or 
   const raw = sample(), original = structuredClone(raw);
   validateSharedMarketSample(scope, path, raw, now);
   assert.deepEqual(raw, original);
-  validateSharedMarketSample(scope, path, raw, new Date(now.getTime() + 5000));
-  assert.throws(() => validateSharedMarketSample(scope, path, raw, new Date(now.getTime() + 5001)), /5 secondi/);
+  validateSharedMarketSample(scope, path, raw, new Date(now.getTime() + 10000));
+  assert.throws(() => validateSharedMarketSample(scope, path, raw, new Date(now.getTime() + 10001)), /10 secondi/);
   for (const change of [{ accountId: "other" }, { currency: "USD" }, { brokerSymbol: "other" },
     { environment: "LIVE" }, { readOnly: false }, { bid: NaN }, { ask: 6990 },
     { quoteTime: nativeTime(now.getTime() + 1001) }, { observedAt: new Date(now.getTime() - 15001).toISOString() }]) {

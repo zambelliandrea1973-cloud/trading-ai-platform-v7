@@ -9,6 +9,8 @@ import { Mt5OutboundService } from "../../src/lib/broker/outbound-store";
 import { SharedMarketFeedStore } from "../../src/lib/shared-market-feed-store";
 import { acquireSharedMarketSample, sharedMarketFeed } from "../../src/lib/shared-market-feed-service";
 import { DEVICE_FEED_LEASE_MS, type MarketFeedScope } from "../../src/lib/shared-market-feed-contract";
+import { createSharedBertoFeed } from "../../src/lib/berto-shared-feed";
+import { createSampleDrivenRunner } from "../../src/lib/sample-driven-runner";
 
 const database = new URL(process.env.DATABASE_URL!);
 assert.equal(database.hostname, "127.0.0.1");
@@ -70,6 +72,45 @@ try {
   assert.equal(requests, 1);
   console.log("Shared market broadcast, restart, ownership and native-pause checks passed");
 
+  // End-to-end regression: the real common store publishes immediately after
+  // readers entered WAIT_SHARED_FEED, well inside the former error-cache TTL.
+  const recoveredScope = await fixture();
+  const [beforeRecovery] = await db.select().from(native).where(eq(native.userId, recoveredScope.userId));
+  let terminalReads = 0, notify = () => {};
+  const acquisition = {
+    store, scope: async () => recoveredScope, now: () => new Date(),
+    request: async (_device: string, requested: string) => {
+      terminalReads++;
+      return requested === "simulation/inventory"
+        ? { accountId: recoveredScope.accountId, environment: "DEMO", symbols: [{ brokerSymbol: "US500" }] }
+        : sample(recoveredScope, new Date());
+    },
+    notify: () => notify(),
+  };
+  await store.subscribe(recoveredScope, "simulation/inventory", new Date());
+  await acquireSharedMarketSample(recoveredScope.deviceId, acquisition);
+  const reader = createSharedBertoFeed((device, requested) => sharedMarketFeed.read(device, requested));
+  const recoveredContext = { ...recoveredScope, strategyId: "BERTO_VARIANT_2", symbol: "US500", brokerSymbol: "US500" };
+  const delivered: any[] = [], waits: unknown[] = [];
+  const wake = createSampleDrivenRunner(async () => {
+    try { delivered.push(await reader.snapshot(recoveredContext)); }
+    catch (error) { waits.push(error); }
+  }, error => { throw error; });
+  await wake();
+  assert.equal(waits.length, 1);
+  assert.match(String(waits[0]), /WAIT_SHARED_FEED/);
+  assert.equal(terminalReads, 1, "a waiting consumer must not dispatch a request itself");
+  let delivery: Promise<void> | undefined;
+  notify = () => { delivery = wake(); };
+  await acquireSharedMarketSample(recoveredScope.deviceId, acquisition);
+  await delivery;
+  assert.equal(delivered.length, 1, "the newly published sample must reach the waiting reader immediately");
+  assert.equal(waits.length, 1, "an old cached wait must not hide the new broadcast");
+  assert.ok(delivered[0].sharedMarketFeed.sampleId);
+  assert.equal(terminalReads, 2, "inventory plus one shared market read, not one request per bot");
+  assert.deepEqual((await db.select().from(native).where(eq(native.userId, recoveredScope.userId)))[0], beforeRecovery);
+  console.log("Shared market fresh-broadcast wake and obsolete-error recovery checks passed");
+
   const concurrent = await fixture();
   const stream = await store.subscribe(concurrent, path, now);
   const burst = await Promise.all(Array.from({ length: 20 }, () => new SharedMarketFeedStore().claim(concurrent.deviceId, now)));
@@ -77,7 +118,7 @@ try {
   assert.equal(winners.length, 1, "Only one process may acquire this terminal.");
   const winner = winners[0]!;
   assert.equal(await store.publish(winner, { payload: sample(concurrent) }, now), true);
-  assert.throws(() => store.sample({ ...stream, payload: sample(concurrent), receivedAt: now }, at(5001)), /5 secondi/);
+  assert.throws(() => store.sample({ ...stream, payload: sample(concurrent), receivedAt: now }, at(10001)), /10 secondi/);
   const failure = await store.claim(concurrent.deviceId, at(1000));
   assert.ok(failure);
   await store.publish(failure, { error: "terminal unavailable" }, at(1000));

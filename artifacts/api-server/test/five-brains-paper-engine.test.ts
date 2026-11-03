@@ -39,6 +39,22 @@ function signal(decision: FiveBrainsPaperSignal["decision"], overrides: Partial<
   return { ready: true, decision, hardVeto: false, sizeMultiplier: 1, ...overrides };
 }
 
+test("Five Brains accepts a ten-second quote but rejects 10001ms without changing its book", t => {
+  const now = Date.parse("2026-11-03T16:43:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const book = initialFiveBrainsPaperBook();
+  const original = structuredClone(book);
+  const input = {
+    book, signal: signal("WAIT"), cycleAt: new Date(now).toISOString(),
+    market: { ...market(now), quoteAt: new Date(now - 10000).toISOString() },
+  };
+  assert.doesNotThrow(() => advanceFiveBrainsPaper(input));
+  assert.throws(() => advanceFiveBrainsPaper({
+    ...input, market: { ...input.market, quoteAt: new Date(now - 10001).toISOString() },
+  }), /WAIT_DATA/);
+  assert.deepEqual(book, original);
+});
+
 test("Five Brains PAPER opens only inside the 2% risk budget with an ATR14 M5 stop", () => {
   const now = Date.now();
   const current = market(now);

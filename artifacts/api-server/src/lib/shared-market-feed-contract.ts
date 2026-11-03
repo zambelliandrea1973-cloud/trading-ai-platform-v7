@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { isWhitelistedReadPath } from "./broker/outbound-contract";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
+import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 
 export type MarketFeedScope = { userId: string; deviceId: string; accountId: string; currency: string };
 export const SHARED_FEED_WAIT = "WAIT_SHARED_FEED";
@@ -65,7 +66,7 @@ export function validateSharedMarketSample(scope: MarketFeedScope, path: string,
   const quoteAt = typeof data.quoteTime === "number" && Number.isFinite(data.quoteTime) && data.quoteTime > 0
     ? Date.parse(axiServerTimestampToUtc(new Date(data.quoteTime * 1000).toISOString())) : NaN;
   if (![observedAt, quoteAt].every(Number.isFinite) || now.getTime() - observedAt > 15000 ||
-    observedAt - now.getTime() > 1000 || now.getTime() - quoteAt > 5000 || quoteAt - now.getTime() > 1000) {
-    throw new Error(`${SHARED_FEED_WAIT}: campione scaduto; tick Axi richiesto entro 5 secondi.`);
+    observedAt - now.getTime() > 1000 || now.getTime() - quoteAt > AXI_MAX_QUOTE_AGE_MS || quoteAt - now.getTime() > 1000) {
+    throw new Error(`${SHARED_FEED_WAIT}: campione scaduto; tick Axi richiesto entro ${AXI_MAX_QUOTE_AGE_MS / 1000} secondi.`);
   }
 }

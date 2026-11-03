@@ -15,6 +15,7 @@ from account_cash_flows import read_account_cash_flows
 MAGIC = 868450
 PREFIX = "BERTO_"
 MAIN_ID = "BERTO_GOLDEN_SETUP"
+MAX_QUOTE_AGE_SECONDS = 10
 PROFILES = {MAIN_ID: (MAGIC, PREFIX), "BERTO_VARIANT_2": (868452, "BERTOV2_")}
 ALLOWED_KEYS = {"strategyId", "action", "requestId", "accountId", "brokerSymbol", "settingsHash",
                 "expiresAt", "side", "volume", "entry", "stopLoss", "takeProfit",
@@ -52,7 +53,7 @@ def verify_quote(tick):
     now = datetime.now(timezone.utc)
     age = (now - native_utc(field(tick, "time"))).total_seconds()
     bid, ask = field(tick, "bid"), field(tick, "ask")
-    if not positive(bid) or not positive(ask) or ask < bid or not -1 <= age <= 5:
+    if not positive(bid) or not positive(ask) or ask < bid or not -1 <= age <= MAX_QUOTE_AGE_SECONDS:
         raise BridgeError("Native executable quote is stale or invalid.", 409)
 
 

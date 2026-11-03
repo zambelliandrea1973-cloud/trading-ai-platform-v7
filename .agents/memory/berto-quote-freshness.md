@@ -3,15 +3,21 @@ name: BERTO quote freshness
 description: User-required safety boundary when improving recovery from delayed native quotes.
 ---
 
-L'utente ha chiesto: “Migliora quello che è possibile senza alzare il limite dei 5 sec”.
-Non risolvere i ritardi di BERTO accettando prezzi più vecchi di cinque secondi.
+L'utente ha sostituito il precedente limite di cinque secondi con:
+“Dieci secondi di attesa e dieci sul prezzo”.
+Il limite approvato è quindi dieci secondi per la risposta del bridge e dieci
+secondi per l'età originale del tick, sia per i lettori PAPER sia per BERTO DEMO.
 
-**Why:** Il recupero dei ritardi deve migliorare senza ridurre la protezione sugli
-ordini Axi DEMO; l'utente ha esplicitamente escluso l'aumento del limite.
+**Why:** L'utente ha esplicitamente autorizzato questa modifica dopo aver distinto
+attesa del trasporto ed età della quotazione. La precedente istruzione di mantenere
+cinque secondi non è più attuale.
 
 **How to apply:** Ottimizzare acquisizione e recupero dei prezzi. Riprovare le
 letture con limiti espliciti, non gli invii di ordini dal risultato incerto.
-Se non arriva un tick verificabile entro il limite, non autorizzare nuovi ordini.
+Se non arriva un tick verificabile entro dieci secondi di età, non autorizzare
+nuovi ordini. Non estendere ulteriormente le soglie senza approvazione.
+Il controllo locale del bridge Windows è indipendente: una modifica server non
+aggiorna automaticamente la copia in esecuzione sul PC.
 
 Tenere separati l'età del tick e il tempo concesso al trasporto outbound.
 L'attesa della richiesta in coda al PC non è l'età della quotazione restituita.
@@ -72,4 +78,17 @@ e serializzazione del produttore non elimina questa forma di attesa.
 secondi promuovere le sole letture comuni davanti alle letture ordinarie.
 Preservare FIFO nella classe, isolamento del PC, autenticazione e scadenza originale.
 La promozione non garantisce un turno davanti a lavoro critico continuo e non
-autorizza mai tick più vecchi di cinque secondi.
+autorizza mai tick più vecchi del limite approvato.
+
+Un errore transitorio del flusso comune non deve nascondere il successivo campione
+verificato; un evento arrivato durante una valutazione deve provocare un nuovo
+passaggio, non essere considerato consumato soltanto dal momento di fine ciclo.
+
+**Why:** Sul collegamento reale arrivavano campioni verificati mentre tutti i
+simulati restavano in attesa. Una cache di errori e un risveglio perso possono
+consumare la finestra utile anche dopo aver corretto l'attesa nella coda.
+
+**How to apply:** Verificare il recupero dall'attesa alla pubblicazione successiva,
+oltre alla sola validazione del campione. I controlli periodici devono funzionare
+anche se il campione è stato acquisito da un'altra replica e non genera un evento
+nel processo che esegue il bot.

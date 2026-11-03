@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { paperId, type PaperId } from "./berto-paper-engine";
 import { resolveSharedSymbol } from "./berto-shared-feed";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
+import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 
 export type Instrument = { symbol: string; name: string; assetClass: string; brokerSymbol?: string | null };
 type Source = { deviceId: string; accountId: string; currency: string; name: string | null; instruments: Instrument[] };
@@ -52,7 +53,7 @@ export function projectAxiMarket(item: Instrument, raw: unknown, scope: Source, 
   const daily = candles(bars.d1, 86_400_000, now).at(-1);
   const reference = daily && now - Date.parse(daily.timestamp) <= 7 * 86_400_000 ? daily.close : null;
   const change = reference !== null ? raw.bid - reference : null;
-  const stale = quoteAge > 5000 || observedAge > 15000;
+  const stale = quoteAge > AXI_MAX_QUOTE_AGE_MS || observedAge > 15000;
   return { ...item, price: raw.bid, bid: raw.bid, ask: raw.ask, brokerSymbol: raw.brokerSymbol,
     change, changePercent: change !== null && reference !== null ? change / reference * 100 : null,
     quoteAt, observedAt: raw.observedAt, historyAt: history.at(-1)?.timestamp ?? null,

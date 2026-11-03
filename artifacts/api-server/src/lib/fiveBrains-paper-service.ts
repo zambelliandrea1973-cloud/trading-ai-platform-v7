@@ -11,6 +11,7 @@ import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { Mt5OutboundService } from "./broker/outbound-store";
 import { createSharedBertoFeed } from "./berto-shared-feed";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
+import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 import {
   advanceFiveBrainsPaper,
   FIVE_BRAINS_INITIAL_CAPITAL_EUR,
@@ -162,7 +163,7 @@ function parseMarket(
   const observedMs = Date.parse(raw.observedAt);
   const quoteAt = new Date(axiServerTimestampToUtc(new Date(raw.quoteTime * 1000).toISOString()));
   if (!Number.isFinite(quoteAt.getTime()) || Math.abs(cycleNow.getTime() - observedMs) > 15_000 ||
-    Math.abs(cycleNow.getTime() - quoteAt.getTime()) > 5_000 || quoteAt.getTime() > cycleNow.getTime() + 1_000) {
+    Math.abs(cycleNow.getTime() - quoteAt.getTime()) > AXI_MAX_QUOTE_AGE_MS || quoteAt.getTime() > cycleNow.getTime() + 1_000) {
     throw new Error("WAIT_DATA: quotazione o stato MT5 non aggiornato; nessun fill PAPER creato.");
   }
   const bars = isRecord(raw.bars) ? raw.bars : {};

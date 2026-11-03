@@ -482,7 +482,7 @@ export function startBertoDemoScheduler() {
           const patch = cycleStatePatch({ ...(run.state as Book),
             phase: waiting ? error.phase : staleQuote ? "WAIT_QUOTE" : "WAIT_DATA",
             message: waiting ? error.message : staleQuote
-              ? "Nessun nuovo ordine autorizzato: attendo una quotazione entro 5 secondi. Recupero automatico dopo una breve attesa."
+              ? "Nessun nuovo ordine autorizzato: attendo una quotazione entro 10 secondi. Recupero automatico dopo una breve attesa."
               : "Nessun nuovo ordine autorizzato: la verifica dei dati o del broker non è riuscita.",
           });
           await db.update(runs).set({ error: waiting ? null : error instanceof Error ? error.message : "Verifica broker non riuscita.",

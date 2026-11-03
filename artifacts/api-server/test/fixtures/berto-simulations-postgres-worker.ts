@@ -127,8 +127,8 @@ try {
   assert.equal(JSON.stringify((await db.select().from(mainRuns).where(eq(mainRuns.userId, user)))[0]), nativeBefore);
   environment = "LIVE";
   assert.throws(() => validatePaperSnapshot(snapshot(), account, "EUR", new Date()), /DEMO/);
-  const late = snapshot(); environment = "DEMO"; late.environment = "DEMO"; late.quoteTime -= 6;
-  assert.throws(() => validatePaperSnapshot(late, account, "EUR", new Date()), /5 secondi/);
+  const late = snapshot(); environment = "DEMO"; late.environment = "DEMO"; late.quoteTime -= 11;
+  assert.throws(() => validatePaperSnapshot(late, account, "EUR", new Date()), /10 secondi/);
   assert.equal((await getSimulations("other-owner-no-data")).simulations.every(r => !r.startedAt), true);
   console.log("BERTO internal simulation PostgreSQL checks passed");
 } finally { mock.restoreAll(); await pool.end(); }

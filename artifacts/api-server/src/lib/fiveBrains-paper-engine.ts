@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { BertoSimulationTrade } from "@workspace/api-zod";
+import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 
 export const FIVE_BRAINS_PAPER_ID = "FIVE_BRAINS_PAPER";
 export const FIVE_BRAINS_INITIAL_CAPITAL_EUR = 5000;
@@ -124,7 +125,7 @@ export function advanceFiveBrainsPaper(input: {
   const observedMs = Date.parse(market.observedAt);
   if (!Number.isFinite(cycleMs) || !Number.isFinite(quoteMs) || !Number.isFinite(observedMs) ||
     Math.abs(Date.now() - observedMs) > 15_000 ||
-    Math.abs(Date.now() - quoteMs) > 5_000 || quoteMs > Date.now() + 1_000 ||
+    Math.abs(Date.now() - quoteMs) > AXI_MAX_QUOTE_AGE_MS || quoteMs > Date.now() + 1_000 ||
     ![market.bid, market.ask, market.pointValuePerLot, market.minimumLot, market.maximumLot, market.lotStep]
       .every(value => Number.isFinite(value) && value > 0) ||
     market.ask < market.bid || market.maximumLot < market.minimumLot) {

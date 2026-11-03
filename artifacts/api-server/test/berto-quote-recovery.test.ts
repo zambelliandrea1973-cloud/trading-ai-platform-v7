@@ -14,23 +14,23 @@ function snapshot(now: number, age: number, milliseconds = true) {
   } };
 }
 
-test("five-second limit remains exact: 5000ms passes; 5001ms never passes", async () => {
-  assert.equal(BERTO_MAX_QUOTE_AGE_MS, 5000);
+test("owner-approved ten-second limit remains exact: 10000ms passes; 10001ms never passes", async () => {
+  assert.equal(BERTO_MAX_QUOTE_AGE_MS, 10000);
   let reads = 0;
   const gate = createBertoQuoteRecovery({
-    now: () => start, sleep: async () => {}, read: async () => { reads++; return snapshot(start, 5001); },
+    now: () => start, sleep: async () => {}, read: async () => { reads++; return snapshot(start, 10001); },
   });
-  const exact = snapshot(start, 5000);
+  const exact = snapshot(start, 10000);
   assert.equal(await gate(exact), exact);
-  await assert.rejects(gate(snapshot(start, 5001)), BertoStaleQuoteError);
+  await assert.rejects(gate(snapshot(start, 10001)), BertoStaleQuoteError);
   assert.equal(reads, 2);
 });
 
 test("millisecond tick precision prevents false rejection without extending the limit", () => {
-  const native = snapshot(start, 4900);
-  assert.equal(bertoQuoteAgeMs(native.quote, start), 4900);
-  assert.ok(bertoQuoteAgeMs(snapshot(start, 4900, false).quote, start) > 5000);
-  assert.equal(bertoQuoteAgeMs(snapshot(start, 5001).quote, start), 5001);
+  const native = snapshot(start, 9900);
+  assert.equal(bertoQuoteAgeMs(native.quote, start), 9900);
+  assert.ok(bertoQuoteAgeMs(snapshot(start, 9900, false).quote, start) > 10000);
+  assert.equal(bertoQuoteAgeMs(snapshot(start, 10001).quote, start), 10001);
 });
 
 test("legacy ticks remain supported with conservative second precision in both Axi offsets", () => {
@@ -50,7 +50,7 @@ test("minute rollover waits for a verified tick to close the MT5 forming candle"
 });
 
 test("closed-candle clock still refuses stale ticks and cannot advance on future-clock tolerance", () => {
-  assert.throws(() => bertoLastClosedCandleAt(snapshot(start, 5001).quote, start), BertoStaleQuoteError);
+  assert.throws(() => bertoLastClosedCandleAt(snapshot(start, 10001).quote, start), BertoStaleQuoteError);
   const now = Date.parse("2026-10-13T16:59:59.500Z");
   assert.equal(bertoLastClosedCandleAt(snapshot(now, -900).quote, now), "2026-10-13T16:58:00.000Z");
 });
@@ -70,14 +70,14 @@ test("one bounded refresh recovers an old tick using a genuinely new quote", asy
     now: () => now, sleep: async ms => { assert.equal(ms, 500); now += ms; },
     read: async () => { reads++; return snapshot(now, 250); },
   });
-  const fresh = await gate(snapshot(start, 8000));
+  const fresh = await gate(snapshot(start, 12000));
   assert.equal(reads, 1);
   assert.equal(bertoQuoteAgeMs(fresh.quote, now), 250);
 });
 
 test("repeated old ticks exhaust two reads without relabelling the old tick as fresh", async () => {
   let now = start, reads = 0;
-  const old = { ...snapshot(start, 8000), observedAt: new Date(start).toISOString() };
+  const old = { ...snapshot(start, 12000), observedAt: new Date(start).toISOString() };
   const gate = createBertoQuoteRecovery({
     now: () => now, sleep: async ms => { now += ms; },
     read: async () => { reads++; return { ...old, observedAt: new Date(now).toISOString() }; },
@@ -85,7 +85,7 @@ test("repeated old ticks exhaust two reads without relabelling the old tick as f
   await assert.rejects(gate(old), (error: unknown) => {
     assert.ok(error instanceof BertoStaleQuoteError);
     assert.equal(error.refreshReads, 2);
-    assert.equal(error.ageMs, 9000);
+    assert.equal(error.ageMs, 13000);
     return true;
   });
   await assert.rejects(gate(old), BertoStaleQuoteError);
@@ -99,12 +99,12 @@ test("final pre-entry refresh shares the same budget as initial recovery", async
     now: () => now, sleep: async ms => { now += ms; },
     read: async () => { reads++; return snapshot(now, 500); },
   });
-  const initial = await gate(snapshot(start, 8000));
-  now += 8000; // History/QQQ processing has aged the first refreshed quote.
+  const initial = await gate(snapshot(start, 12000));
+  now += 12000; // History/QQQ processing has aged the first refreshed quote.
   const final = await gate(initial);
   assert.equal(reads, 2);
   assert.equal(bertoQuoteAgeMs(final.quote, now), 500);
-  now += 8000;
+  now += 12000;
   await assert.rejects(gate(final), BertoStaleQuoteError);
   assert.equal(reads, 2);
 });
@@ -116,7 +116,7 @@ test("wrong-account, disconnection and protocol failures do not become price ret
     now: () => start, sleep: async () => {},
     read: async () => { reads++; throw failure; },
   });
-  await assert.rejects(gate(snapshot(start, 8000)), error => error === failure);
+  await assert.rejects(gate(snapshot(start, 12000)), error => error === failure);
   assert.equal(reads, 1);
 });
 

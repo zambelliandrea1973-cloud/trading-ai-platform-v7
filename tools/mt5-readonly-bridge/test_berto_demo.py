@@ -7,9 +7,30 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace as Obj
+from unittest.mock import patch
 
 from bridge import BridgeError
-from berto_demo import execute, native_state, axi_offset, native_utc, enforce_session_exit, MAGIC, PROFILES, MAIN_ID
+from berto_demo import execute, native_state, axi_offset, native_utc, enforce_session_exit, MAGIC, PROFILES, MAIN_ID, verify_quote, MAX_QUOTE_AGE_SECONDS
+
+
+class QuoteAgePolicyTests(unittest.TestCase):
+    def test_owner_approved_ten_second_boundary_and_future_clock_guard(self):
+        now = datetime(2026, 11, 3, 16, 43, tzinfo=timezone.utc)
+
+        class FrozenDateTime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now
+
+        self.assertEqual(MAX_QUOTE_AGE_SECONDS, 10)
+        with patch("berto_demo.datetime", FrozenDateTime):
+            for age in (6, 10, -1):
+                tick = Obj(bid=6000, ask=6000.5, time=(now + axi_offset(now) - timedelta(seconds=age)).timestamp())
+                verify_quote(tick)
+            for age in (10.001, -1.001):
+                tick = Obj(bid=6000, ask=6000.5, time=(now + axi_offset(now) - timedelta(seconds=age)).timestamp())
+                with self.assertRaises(BridgeError):
+                    verify_quote(tick)
 
 
 class FakeMt5:
