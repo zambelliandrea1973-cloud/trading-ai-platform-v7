@@ -4,15 +4,13 @@ import { z } from "zod";
 import { db, bertoSimulationsTable as portfolios, andrea9EventsTable as journal } from "@workspace/db";
 import { source, sharedFeed } from "./berto-simulation-service";
 import { resolveSharedSymbol } from "./berto-shared-feed";
-import { mt5OutboundStore } from "./broker/outbound-postgres-store";
-import { Mt5OutboundService } from "./broker/outbound-store";
+import { sharedMarketFeed } from "./shared-market-feed-service";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
 import { ANDREA9_ID, Andrea9Parameters, DEFAULT_ANDREA9, initialAndrea9, assessAndrea9, assertBars, correlation,
   manageAndrea9, markAndrea9, event, digest, round, type Book, type Bar, type Event } from "./andrea9-engine";
 
-const transport = new Mt5OutboundService(mt5OutboundStore);
 const identity = (user: string) => digest([user, ANDREA9_ID]);
 const positive = z.number().positive().finite();
 const rawBar = z.object({ time: positive, open: positive, high: positive, low: positive, close: positive });
@@ -142,7 +140,7 @@ export function exposureVeto(input: { market: Market; symbol: string; other?: Ma
 }
 
 export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
-  source, inventory: sharedFeed.inventory, read: (deviceId: string, path: string) => transport.request(deviceId, path, 10000),
+  source, inventory: sharedFeed.inventory, read: (deviceId: string, path: string) => sharedMarketFeed.read(deviceId, path, "ANDREA9"),
   entitled: hasStrategyEntitlement, now: () => new Date(),
 }) {
   const book = structuredClone(row.state as Book), events: Event[] = [];
@@ -258,7 +256,7 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
 }
 
 export function startAndrea9Scheduler() {
-  let busy = false, nextEnrollment = 0;
+  let busy = false, nextEnrollment = 0, latestSharedSample = Date.now();
   const unsupportedUntil = new Map<string, number>();
   const tick = async () => {
     if (busy) return; busy = true;
@@ -274,7 +272,9 @@ export function startAndrea9Scheduler() {
       const rows = await db.select().from(portfolios).where(and(eq(portfolios.strategyId, ANDREA9_ID),
         or(eq(portfolios.enabled, true), sql`${portfolios.state}->'position'->>'side' IS NOT NULL`))).limit(100);
       for (const candidate of rows) {
-        if (!(candidate.state as Book).position && candidate.lastCycleAt && Date.now() - candidate.lastCycleAt.getTime() < 60000) continue;
+        if (!(candidate.state as Book).position && candidate.lastCycleAt &&
+          candidate.lastCycleAt.getTime() >= latestSharedSample &&
+          Date.now() - candidate.lastCycleAt.getTime() < 60000) continue;
         if ((unsupportedUntil.get(candidate.deviceId) ?? 0) > Date.now()) continue;
         const lease = randomUUID();
         const [row] = await db.update(portfolios).set({ leaseOwner: lease, leaseUntil: new Date(Date.now() + 60000) })
@@ -287,12 +287,14 @@ export function startAndrea9Scheduler() {
         } catch (error) {
           const reason = error instanceof Error ? error.message : "Dati Andrea9 indisponibili.";
           await db.update(portfolios).set({ phase: reason.startsWith("WAIT_RECONCILIATION") ? "WAIT_RECONCILIATION" : "WAIT_DATA",
-            reason, lastCycleAt: new Date(), leaseOwner: null, leaseUntil: new Date(Date.now() + 15000) })
+            reason, lastCycleAt: new Date(), leaseOwner: null,
+            leaseUntil: new Date(Date.now() + (reason.startsWith("WAIT_SHARED_FEED") ? 1000 : 15000)) })
             .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease)));
         }
       }
     } catch (error) { logger.error({ err: error }, "Andrea9 PAPER worker unavailable; no broker execution path"); }
     finally { busy = false; }
   };
-  const timer = setInterval(() => { void tick(); }, 10000); timer.unref(); void tick();
+  sharedMarketFeed.onSample(() => { latestSharedSample = Date.now(); void tick(); });
+  const timer = setInterval(() => { void tick(); }, 3000); timer.unref(); void tick();
 }

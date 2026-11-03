@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { axiOffsetMs } from "../src/lib/broker/axi-time";
+import { marketFeedId, marketFeedPath, validateSharedMarketSample } from "../src/lib/shared-market-feed-contract";
+import { sharedMarketBrokerReader } from "../src/lib/shared-market-broker-reader";
+
+const now = new Date("2026-11-03T13:40:03Z");
+const scope = { userId: "owner", deviceId: "pc", accountId: "demo", currency: "EUR" };
+const path = "simulation/market-data?symbol=US500&brokerSymbol=US500";
+const nativeTime = (at: number) => (at + axiOffsetMs(at)) / 1000;
+const sample = () => ({ accountId: "demo", environment: "DEMO", currency: "EUR", readOnly: true,
+  brokerSymbol: "US500", bid: 7000, ask: 7001, observedAt: now.toISOString(),
+  quoteTime: nativeTime(now.getTime()), bars: { m1: [
+    { time: nativeTime(Date.parse("2026-11-03T13:39:00Z")), open: 7000, high: 7002, low: 6999, close: 7001 },
+    { time: nativeTime(Date.parse("2026-11-03T13:40:00Z")), open: 7001, high: 7002, low: 7000, close: 7001 },
+  ] } });
+
+test("shared channel keys isolate owner, terminal, account, currency, symbol and risk parameters", () => {
+  const id = marketFeedId(scope, path);
+  assert.equal(id, marketFeedId(scope, "simulation/market-data?brokerSymbol=US500&symbol=US500"));
+  for (const other of [{ ...scope, userId: "other" }, { ...scope, deviceId: "other" },
+    { ...scope, accountId: "other" }, { ...scope, currency: "USD" }]) assert.notEqual(id, marketFeedId(other, path));
+  assert.notEqual(id, marketFeedId(scope, path.replaceAll("US500", "NASDAQ")));
+  const statistical = "simulation/statistical-data?symbol=US500&brokerSymbol=US500&riskBudget=25&atrPeriod=14&stopAtr=1.5&slippageAtr=0.02&commissionPerLot=1";
+  assert.notEqual(marketFeedId(scope, statistical), marketFeedId(scope, statistical.replace("riskBudget=25", "riskBudget=50")));
+  for (const invalid of ["berto/execute?intent=test", "account", `${path}&symbol=DAX`, `${path}&extra=1`,
+    statistical.replace("riskBudget=25", "riskBudget=NaN")]) assert.throws(() => marketFeedPath(invalid), /WAIT_SHARED_FEED/);
+});
+
+test("broadcast validation preserves source clocks and rejects stale, future or wrong-account quotes", () => {
+  const raw = sample(), original = structuredClone(raw);
+  validateSharedMarketSample(scope, path, raw, now);
+  assert.deepEqual(raw, original);
+  validateSharedMarketSample(scope, path, raw, new Date(now.getTime() + 5000));
+  assert.throws(() => validateSharedMarketSample(scope, path, raw, new Date(now.getTime() + 5001)), /5 secondi/);
+  for (const change of [{ accountId: "other" }, { currency: "USD" }, { brokerSymbol: "other" },
+    { environment: "LIVE" }, { readOnly: false }, { bid: NaN }, { ask: 6990 },
+    { quoteTime: nativeTime(now.getTime() + 1001) }, { observedAt: new Date(now.getTime() - 15001).toISOString() }]) {
+    assert.throws(() => validateSharedMarketSample(scope, path, { ...raw, ...change }, now), /WAIT_SHARED_FEED/);
+  }
+});
+
+test("Five Brains uses common quotes/native closed M1 while account and risk reads remain independent", async () => {
+  let primaryReads = 0, nativeMarketReads = 0, riskReads = 0;
+  const base = {
+    getM1Candles: async () => { nativeMarketReads++; return []; },
+    getQuotes: async () => { nativeMarketReads++; return []; },
+    getAccountSnapshot: async () => { riskReads++; return { balance: 1, equity: 1, currency: "EUR" }; },
+    getPositions: async () => { riskReads++; return []; },
+    getHistory: async () => { riskReads++; return []; },
+    getStatus: async () => { riskReads++; return {}; },
+  } as unknown as Parameters<typeof sharedMarketBrokerReader>[0];
+  const reader = sharedMarketBrokerReader(base, scope, async () => { primaryReads++; return sample(); },
+    async () => { throw new Error("Unexpected channel"); }, () => now);
+  const [quotes, candles] = await Promise.all([reader.getQuotes(["US500"]),
+    reader.getM1Candles({ accountId: "demo", symbol: "US500", from: "2026-11-03T13:00:00Z",
+      to: "2026-11-03T13:40:00Z", limit: 1500 })]);
+  assert.equal(primaryReads, 1);
+  assert.equal(nativeMarketReads, 0);
+  assert.equal(quotes[0]!.timestamp, now.toISOString());
+  assert.equal(candles.length, 1, "forming M1 is never manufactured as closed");
+  assert.equal(candles[0]!.timestamp, "2026-11-03T13:39:00.000Z");
+  await Promise.all([reader.getAccountSnapshot(), reader.getPositions(), reader.getHistory("", ""), reader.getStatus()]);
+  assert.equal(riskReads, 4);
+  await assert.rejects(reader.getM1Candles({ accountId: "other", symbol: "US500", from: "", to: "", limit: 1 }), /conto/);
+});
+
+test("Five Brains comparison reuses the exact owner-selected Nasdaq contract on the same common channel", async () => {
+  const paths: string[] = [];
+  const base = {} as Parameters<typeof sharedMarketBrokerReader>[0];
+  const reader = sharedMarketBrokerReader(base, scope, async () => sample(), async (_device, requested) => {
+    paths.push(requested);
+    if (requested === "simulation/inventory") return { accountId: "demo", environment: "DEMO",
+      symbols: [{ brokerSymbol: "USTECH", description: "cash" }, { brokerSymbol: "NAS100", description: "other" }] };
+    return { ...sample(), brokerSymbol: "USTECH" };
+  }, () => now, "USTECH");
+  const bars = await reader.getM1Candles({ accountId: "demo", symbol: "NAS100",
+    from: "2026-11-03T13:00:00Z", to: "2026-11-03T13:40:00Z", limit: 1500 });
+  assert.equal(bars[0]!.brokerSymbol, "USTECH");
+  assert.deepEqual(paths, ["simulation/inventory", "simulation/market-data?symbol=NASDAQ&brokerSymbol=USTECH"]);
+});

@@ -9,6 +9,8 @@ import { loadBertoLearningContext } from "./berto-learning";
 import { shouldAutoStartFiveBrains } from "./fiveBrainsEnrollment";
 import { FIVE_BRAINS_PAPER_ID, initialFiveBrainsPaperBook, type FiveBrainsPaperSignal } from "./fiveBrains-paper-engine";
 import { readBook, summary, runFiveBrainsPaperCycle } from "./fiveBrains-paper-service";
+import { sharedMarketFeed } from "./shared-market-feed-service";
+import { sharedMarketBrokerReader } from "./shared-market-broker-reader";
 
 type Portfolio = typeof portfolios.$inferSelect;
 const identity = (user: string) => createHash("sha256").update(JSON.stringify([user, FIVE_BRAINS_PAPER_ID])).digest("hex");
@@ -68,7 +70,12 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
   if (!Number.isFinite(checked) || Date.now() - checked >= 60_000) {
     const attemptedAt = new Date().toISOString();
     try {
-      const adapter = createDeviceAdapter(row.deviceId);
+      const [comparison] = await db.select({ brokerSymbol: portfolios.brokerSymbol }).from(portfolios)
+        .where(and(eq(portfolios.userId, row.userId), eq(portfolios.deviceId, row.deviceId),
+          eq(portfolios.accountId, row.accountId), eq(portfolios.strategyId, "BERTO_NASDAQ_ASIA")));
+      const adapter = sharedMarketBrokerReader(createDeviceAdapter(row.deviceId),
+        { userId: row.userId, deviceId: row.deviceId, accountId: row.accountId, currency: row.currency },
+        readMarket, sharedMarketFeed.read, () => new Date(), comparison?.brokerSymbol);
       const feeds = await collectFiveBrainsFeeds({ accountId: row.accountId, symbol: "US500",
         comparisonSymbol: "NAS100", horizon: "intraday" }, adapter, Date.now());
       const learning = await loadBertoLearningContext(row.userId, "US500", new Date().toISOString());

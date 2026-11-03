@@ -6,12 +6,20 @@ import { db, pool, bertoDemoRunsTable as mainRuns, mt5OutboundDevicesTable as de
   strategyEntitlementsTable as grants, bertoSimulationsTable as runs, bertoSimulationTradesTable as trades } from "@workspace/db";
 import { GetBertoSimulationsResponse } from "@workspace/api-zod";
 import { Mt5OutboundService } from "../../src/lib/broker/outbound-store";
-import { controlSimulation, getSimulations, runSimulation, validatePaperSnapshot } from "../../src/lib/berto-simulation-service";
+import { mt5OutboundStore } from "../../src/lib/broker/outbound-postgres-store";
+import { controlSimulation, getSimulations, runSimulation as runSimulationCycle, validatePaperSnapshot } from "../../src/lib/berto-simulation-service";
+import { createSharedBertoFeed } from "../../src/lib/berto-shared-feed";
 import { initialPaperBook, PAPER_IDS, type PaperBook, type PaperPosition } from "../../src/lib/berto-paper-engine";
 import { axiOffsetMs } from "../../src/lib/broker/axi-time";
 const database = new URL(process.env.DATABASE_URL!);
 assert.equal(database.hostname, "127.0.0.1"); assert.equal(database.pathname, "/berto_variant_test");
 const user = `paper-fixture-${randomUUID()}`, device = randomUUID(), account = "900001";
+// Exercise the explicit legacy reader as an injected compatibility dependency.
+// The default autonomous broadcast path has its own PostgreSQL scenario.
+const compatibility = createSharedBertoFeed((pc, path, timeout) => new Mt5OutboundService(mt5OutboundStore).request(pc, path, timeout));
+const runSimulation: typeof runSimulationCycle = (row, lease) => runSimulationCycle(row, lease, () =>
+  compatibility.snapshot({ deviceId: row.deviceId, accountId: row.accountId, currency: row.currency,
+    strategyId: row.strategyId, symbol: "US500", brokerSymbol: row.brokerSymbol }));
 let remoteReads = 0, environment = "DEMO", legacy = false;
 const scope = (method: string) => and(eq(runs.userId, user), eq(runs.strategyId, method));
 function brokerEpoch(now: Date) {

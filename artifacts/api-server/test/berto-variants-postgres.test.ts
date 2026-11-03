@@ -52,6 +52,9 @@ test("isolated PostgreSQL preserves main BERTO while verifying, starting and pau
       FROM berto_demo_runs WHERE user_id = 'legacy-owner';
     `]);
     assert.equal(preserved.stdout.trim(), "BERTO_GOLDEN_SETUP|true|MONITORING");
+    const common = await exec("pnpm", ["--filter", "@workspace/api-server", "exec", "tsx",
+      "test/fixtures/shared-market-feed-postgres-worker.ts"], { cwd: root, env, timeout: 60000 });
+    assert.match(common.stdout, /Shared market PostgreSQL checks passed/);
     const result = await exec("pnpm", ["--filter", "@workspace/api-server", "exec", "tsx",
       "test/fixtures/berto-variants-postgres-worker.ts"], { cwd: root, env, timeout: 60000 });
     assert.match(result.stdout, /BERTO variant PostgreSQL checks passed/);

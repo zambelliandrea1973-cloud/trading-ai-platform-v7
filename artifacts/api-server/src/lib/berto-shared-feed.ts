@@ -58,6 +58,9 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now(),
     if ((unsupported.get(deviceId) ?? 0) > now()) return undefined;
     try { return await read(deviceId, path, 10000); }
     catch (error) {
+      // A collector wait/failure must never bypass the common source by
+      // falling back to new per-bot terminal reads.
+      if (error instanceof Error && error.message.startsWith("WAIT_SHARED_FEED")) throw error;
       // Only explicit protocol rejection selects the legacy read path.
       // Timeouts and terminal/data failures must not be reinterpreted as it.
       const unsupportedQuery = path.startsWith("simulation/market-data?symbol=") && error instanceof Error && /HTTP 400\b/.test(error.message);

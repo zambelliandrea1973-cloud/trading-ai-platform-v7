@@ -26,6 +26,29 @@ contemporanee, non una nuova lettura del bridge per ogni bot.
 strategie. Non presentare la sola riduzione dei timeout o un recupero periodico
 dei dati come un flusso continuo in tempo reale già realizzato.
 
+Il flusso comune PAPER può distribuire lo stesso campione nativo già acquisito
+a più bot, conservandone sempre gli orari originali. Questo non autorizza una
+cache generale delle risposte operative del broker, degli ordini o della riconciliazione.
+
+**Why:** L'utente ha autorizzato esplicitamente «Sì, realizza il flusso comune»:
+condividere osservazioni di mercato è distinto dal riutilizzare esiti operativi.
+
+**How to apply:** Mantenere separati acquisizione e consumatori, isolare proprietario,
+PC, conto, valuta, contratto e parametri; bloccare nuovi ingressi su tick oltre
+cinque secondi. Con il bridge request/response descrivere aggiornamenti a cicli,
+non uno streaming di ogni tick. Non riattivare BERTO 1 né richiedere pubblicazione
+o aggiornamenti Windows come se fossero già autorizzati.
+
+Una variazione dei parametri di rischio deve sostituire la richiesta precedente
+di quel consumatore, senza interrompere altri consumatori che la richiedono ancora.
+
+**Why:** Il rischio può cambiare con l'equity anche durante una posizione aperta;
+tenere attivi tutti i vecchi calcoli può congestionare la stessa fonte comune.
+
+**How to apply:** Distinguere l'identità stabile del consumatore dall'identità
+del campione parametrico; condividere acquisizioni identiche, non risultati
+calcolati per budget diversi.
+
 «I permessi le istruzioni e i collegamenti che utilizza ad esempio berto 7 per fare le sue simulazioni deve poterle avere anche 5 cervelli». Le differenze sono le regole d'ingaggio proprie di Five Brains e la possibilità di imparare dalle regole e dalle performance degli altri BERTO.
 
 **Why:** L'utente ha corretto la richiesta di configurare permessi e collegamenti separati per Five Brains; vuole lo stesso percorso delle simulazioni BERTO già in uso.

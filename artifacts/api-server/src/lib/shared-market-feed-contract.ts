@@ -1,0 +1,71 @@
+import { createHash } from "node:crypto";
+import { isWhitelistedReadPath } from "./broker/outbound-contract";
+import { axiServerTimestampToUtc } from "./broker/axi-time";
+
+export type MarketFeedScope = { userId: string; deviceId: string; accountId: string; currency: string };
+export const SHARED_FEED_WAIT = "WAIT_SHARED_FEED";
+export const FEED_DEMAND_MS = 120000;
+export const DEVICE_FEED_LEASE_MS = 30000;
+const requiredParameters: Record<string, string[]> = {
+  "simulation/inventory": [],
+  "simulation/market-data": ["symbol", "brokerSymbol"],
+  "simulation/statistical-data": ["symbol", "brokerSymbol", "riskBudget", "atrPeriod", "stopAtr", "slippageAtr", "commissionPerLot"],
+};
+export function marketFeedPath(path: string): string {
+  if (!isWhitelistedReadPath(path)) throw new Error(`${SHARED_FEED_WAIT}: percorso non ammesso.`);
+  const [endpoint] = path.split("?");
+  const required = requiredParameters[endpoint!];
+  if (!required) throw new Error(`${SHARED_FEED_WAIT}: solo acquisizione di mercato in sola lettura.`);
+  const params = new URLSearchParams(path.includes("?") ? path.slice(path.indexOf("?") + 1) : "");
+  const keys = [...params.keys()];
+  if (keys.length !== required.length || new Set(keys).size !== keys.length ||
+    required.some(key => !params.has(key) || !params.get(key))) {
+    throw new Error(`${SHARED_FEED_WAIT}: parametri del canale non verificati.`);
+  }
+  if (keys.length && (!["US500", "NASDAQ", "DAX", "GBPUSD", "USDJPY"].includes(params.get("symbol")!) ||
+    params.get("brokerSymbol")!.length > 64)) throw new Error(`${SHARED_FEED_WAIT}: strumento non verificato.`);
+  if (endpoint === "simulation/statistical-data" && required.slice(2).some(key => {
+    const value = Number(params.get(key));
+    return !Number.isFinite(value) || value < 0 ||
+      (["riskBudget", "atrPeriod", "stopAtr"].includes(key) && value <= 0) ||
+      (key === "atrPeriod" && !Number.isInteger(value));
+  })) throw new Error(`${SHARED_FEED_WAIT}: parametri di rischio non verificati.`);
+  params.sort();
+  return `${endpoint}${keys.length ? `?${params}` : ""}`;
+}
+export function marketFeedId(scope: MarketFeedScope, path: string) {
+  return createHash("sha256").update(JSON.stringify([
+    scope.userId, scope.deviceId, scope.accountId, scope.currency, marketFeedPath(path),
+  ])).digest("hex");
+}
+export function marketFeedSubscriptionId(scope: MarketFeedScope, path: string, consumer: string) {
+  const [endpoint, query] = marketFeedPath(path).split("?");
+  const params = new URLSearchParams(query);
+  return createHash("sha256").update(JSON.stringify([scope.userId, scope.deviceId, scope.accountId,
+    scope.currency, consumer, endpoint, params.get("symbol"), params.get("brokerSymbol")])).digest("hex");
+}
+export function validateSharedMarketSample(scope: MarketFeedScope, path: string, raw: unknown, now: Date) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(`${SHARED_FEED_WAIT}: campione MT5 mancante.`);
+  const data = raw as Record<string, unknown>;
+  if (data.accountId !== scope.accountId || data.environment !== "DEMO") {
+    throw new Error(`${SHARED_FEED_WAIT}: conto Axi DEMO diverso dal canale.`);
+  }
+  if (path === "simulation/inventory") {
+    if (!Array.isArray(data.symbols)) throw new Error(`${SHARED_FEED_WAIT}: inventario non verificato.`);
+    return;
+  }
+  const params = new URLSearchParams(path.slice(path.indexOf("?") + 1));
+  if (data.currency !== scope.currency || data.readOnly !== true ||
+    data.brokerSymbol !== params.get("brokerSymbol") ||
+    ![data.bid, data.ask].every(value => typeof value === "number" && Number.isFinite(value) && value > 0) ||
+    (data.ask as number) < (data.bid as number)) {
+    throw new Error(`${SHARED_FEED_WAIT}: contratto o valuta diversi dal canale.`);
+  }
+  const observedAt = typeof data.observedAt === "string" ? Date.parse(data.observedAt) : NaN;
+  const quoteAt = typeof data.quoteTime === "number" && Number.isFinite(data.quoteTime) && data.quoteTime > 0
+    ? Date.parse(axiServerTimestampToUtc(new Date(data.quoteTime * 1000).toISOString())) : NaN;
+  if (![observedAt, quoteAt].every(Number.isFinite) || now.getTime() - observedAt > 15000 ||
+    observedAt - now.getTime() > 1000 || now.getTime() - quoteAt > 5000 || quoteAt - now.getTime() > 1000) {
+    throw new Error(`${SHARED_FEED_WAIT}: campione scaduto; tick Axi richiesto entro 5 secondi.`);
+  }
+}

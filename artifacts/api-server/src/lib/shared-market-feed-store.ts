@@ -1,0 +1,104 @@
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, gt, lt, lte, sql } from "drizzle-orm";
+import { db, mt5SharedMarketFeedsTable as feeds, mt5SharedMarketLeasesTable as leases,
+  mt5SharedMarketSubscriptionsTable as subscriptions,
+  type Mt5SharedMarketFeed } from "@workspace/db";
+import { DEVICE_FEED_LEASE_MS, FEED_DEMAND_MS, SHARED_FEED_WAIT, marketFeedId,
+  marketFeedPath, validateSharedMarketSample, type MarketFeedScope } from "./shared-market-feed-contract";
+import { marketFeedSubscriptionId } from "./shared-market-feed-contract";
+
+export type MarketFeedClaim = { stream: Mt5SharedMarketFeed; owner: string };
+export class SharedMarketFeedStore {
+  async subscribe(scope: MarketFeedScope, path: string, now: Date, consumer?: string) {
+    path = marketFeedPath(path);
+    const id = marketFeedId(scope, path), demandUntil = new Date(now.getTime() + FEED_DEMAND_MS);
+    const subscriptionId = marketFeedSubscriptionId(scope, path, consumer ?? path);
+    return db.transaction(async tx => {
+      // Serialize subscription switches for this contract, not only this reader:
+      // two consumers may exchange parameter sets concurrently.
+      const family = marketFeedSubscriptionId(scope, path, "shared-channel-write");
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${scope.deviceId}), hashtext(${family}))`);
+      const [old] = await tx.select().from(subscriptions).where(eq(subscriptions.id, subscriptionId));
+      const [row] = await tx.insert(feeds).values({ id, ...scope, path, demandUntil, nextAttemptAt: now })
+        .onConflictDoUpdate({ target: feeds.id, set: {
+          demandUntil: sql`GREATEST(${feeds.demandUntil}, ${demandUntil})`,
+        } }).returning();
+      await tx.insert(subscriptions).values({ id: subscriptionId, streamId: id, demandUntil })
+        .onConflictDoUpdate({ target: subscriptions.id, set: { streamId: id, demandUntil } });
+      if (old && old.streamId !== id) {
+        // Retire superseded risk calculations immediately, but preserve demand
+        // from any other strategy still subscribed to those exact parameters.
+        await tx.update(feeds).set({
+          demandUntil: sql`COALESCE((SELECT MAX(${subscriptions.demandUntil}) FROM ${subscriptions}
+            WHERE ${subscriptions.streamId} = ${old.streamId}), ${now})`,
+        }).where(eq(feeds.id, old.streamId));
+      }
+      return row!;
+    });
+  }
+
+  /** Consumers only read the broadcast sample. They never call the terminal. */
+  sample(stream: Mt5SharedMarketFeed, now: Date): unknown {
+    if (stream.lastError) throw new Error(`${SHARED_FEED_WAIT}: ultima acquisizione non riuscita: ${stream.lastError}`);
+    if (!stream.receivedAt || !stream.payload || stream.receivedAt > now ||
+      (stream.path === "simulation/inventory" && now.getTime() - stream.receivedAt.getTime() > 120000)) {
+      throw new Error(`${SHARED_FEED_WAIT}: attendo il primo aggiornamento comune verificato.`);
+    }
+    validateSharedMarketSample(stream, stream.path, stream.payload, now);
+    return { ...structuredClone(stream.payload as Record<string, unknown>),
+      sharedMarketFeed: { sampleId: `${stream.id}:${stream.revision}`, receivedAt: stream.receivedAt.toISOString() } };
+  }
+
+  async dueDevices(now: Date) {
+    return db.select({ deviceId: feeds.deviceId }).from(feeds)
+      .where(and(gt(feeds.demandUntil, now), lte(feeds.nextAttemptAt, now)))
+      .groupBy(feeds.deviceId).orderBy(asc(feeds.deviceId)).limit(100);
+  }
+
+  async claim(deviceId: string, now: Date): Promise<MarketFeedClaim | undefined> {
+    return db.transaction(async tx => {
+      await tx.insert(leases).values({ deviceId }).onConflictDoNothing();
+      const [lock] = await tx.select().from(leases).where(eq(leases.deviceId, deviceId))
+        .for("update", { skipLocked: true });
+      if (!lock || (lock.until && lock.until > now)) return undefined;
+      const [stream] = await tx.select().from(feeds).where(and(eq(feeds.deviceId, deviceId),
+        gt(feeds.demandUntil, now), lte(feeds.nextAttemptAt, now)))
+        .orderBy(asc(feeds.nextAttemptAt), asc(feeds.id)).limit(1).for("update", { skipLocked: true });
+      if (!stream) return undefined;
+      const owner = randomUUID();
+      await tx.update(leases).set({ owner, until: new Date(now.getTime() + DEVICE_FEED_LEASE_MS) })
+        .where(eq(leases.deviceId, deviceId));
+      await tx.update(feeds).set({ lastAttemptAt: now }).where(eq(feeds.id, stream.id));
+      return { stream, owner };
+    });
+  }
+
+  async publish(claim: MarketFeedClaim, outcome: { payload: unknown } | { error: string }, now: Date) {
+    // Validate at receipt as well as at consumption; neither clock is refreshed.
+    if ("payload" in outcome) {
+      try { validateSharedMarketSample(claim.stream, claim.stream.path, outcome.payload, now); }
+      catch (error) { outcome = { error: error instanceof Error ? error.message : "Campione MT5 non verificato." }; }
+    }
+    const error = "error" in outcome ? outcome.error : null;
+    const payload = "payload" in outcome ? outcome.payload : null;
+    const failure = error !== null;
+    const delay = failure ? (/HTTP (400|403|404)/.test(error) ? 300000 : 5000)
+      : claim.stream.path === "simulation/inventory" ? 60000 : 1000;
+    return db.transaction(async tx => {
+      const [lock] = await tx.select().from(leases).where(eq(leases.deviceId, claim.stream.deviceId)).for("update");
+      if (!lock || lock.owner !== claim.owner || !lock.until || lock.until <= now) return false;
+      await tx.update(feeds).set({
+        nextAttemptAt: new Date(now.getTime() + delay),
+        ...(failure ? { lastError: error.slice(0, 1000) } : {
+          payload, receivedAt: now, revision: sql`${feeds.revision} + 1`, lastError: null,
+        }),
+      }).where(eq(feeds.id, claim.stream.id));
+      await tx.update(leases).set({ owner: null, until: null }).where(eq(leases.deviceId, claim.stream.deviceId));
+      return !failure;
+    });
+  }
+
+  async prune(now: Date) {
+    await db.delete(feeds).where(lt(feeds.demandUntil, new Date(now.getTime() - 600000)));
+  }
+}

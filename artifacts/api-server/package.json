@@ -21,6 +21,7 @@
     "test:macro-news": "tsx --test test/five-brains-calendar-revalidation.test.ts test/licensed-news-provider.test.ts",
     "test:mt5-outbound": "tsx --test test/mt5-outbound.test.ts test/mt5-read-verification.test.ts test/outbound-diagnostics.test.ts test/bridge-installation.test.ts",
     "test:mt5-outbound-postgres": "MT5_OUTBOUND_POSTGRES_TEST=true tsx --test test/mt5-outbound-postgres.test.ts",
+    "test:shared-market-feed": "tsx --test test/shared-market-feed.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

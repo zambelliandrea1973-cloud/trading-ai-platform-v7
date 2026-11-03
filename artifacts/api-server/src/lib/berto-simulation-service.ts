@@ -12,7 +12,7 @@ import { bertoVariantMetrics } from "./berto-variant-metrics";
 import { createDeviceAdapter, resolveOwnerExecutionDevice } from "./broker/execution-device";
 import { createBertoAccountReader } from "./berto-native-account";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
-import { Mt5OutboundService } from "./broker/outbound-store";
+import { sharedMarketFeed, startSharedMarketFeed } from "./shared-market-feed-service";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
 import { resolveNyseSessions } from "./nyseCalendar";
@@ -23,9 +23,8 @@ import { assertSimulationFrames, createSharedBertoFeed } from "./berto-shared-fe
 import { configureSharedFiveBrains, getSharedFiveBrains, runSharedFiveBrains } from "./fiveBrains-shared-simulation";
 import { FIVE_BRAINS_MANUAL_PAUSE_PREFIX } from "./fiveBrainsEnrollment";
 import { FIVE_BRAINS_PAPER_ID } from "./fiveBrains-paper-engine";
-const transport = new Mt5OutboundService(mt5OutboundStore);
 const readNativeAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
-export const sharedFeed = createSharedBertoFeed((deviceId, path, timeout) => transport.request(deviceId, path, timeout));
+export const sharedFeed = createSharedBertoFeed((deviceId, path) => sharedMarketFeed.read(deviceId, path));
 const identity = (user: string, strategy: string) => createHash("sha256").update(JSON.stringify([user, strategy])).digest("hex");
 const qqqSource = createConfiguredGuideQqqSource(async url => {
   const r = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: "error" });
@@ -248,6 +247,7 @@ export async function runSimulation(row: Portfolio, lease: string, readMarket?: 
   });
 }
 export function startSimulationScheduler() {
+  startSharedMarketFeed();
   // Independent PAPER worker: slow H1/H4 reads must never hold up the BERTO cycle.
   void import("./andrea9-service").then(({ startAndrea9Scheduler }) => startAndrea9Scheduler())
     .catch(err => logger.error({ err }, "Andrea9 scheduler could not start"));
@@ -288,9 +288,8 @@ export function startSimulationScheduler() {
         groups.set(key, [...(groups.get(key) ?? []), candidate]);
       }
       const batches = [...groups.values()];
-      // The terminal serves one command at a time. Do not spend the transport
-      // budget queuing three different assets behind each other. Native safety
-      // reads still take priority in the outbound queue.
+      // Acquisition is autonomous. Each group consumes the common sample;
+      // slow strategy/news evaluation must not serialize the other bots.
       for (const group of batches) {
         const selected = [...new Set(group.map(c => c.brokerSymbol).filter((v): v is string => !!v))];
         const marketReads = new Map<string, Promise<unknown>>();
@@ -306,7 +305,7 @@ export function startSimulationScheduler() {
           // No strategy may mutate another strategy's market snapshot.
           return pending.then(value => structuredClone(value));
         };
-        await Promise.all(group.map(async c => {
+        void Promise.all(group.map(async c => {
         const lease = randomUUID();
         const [row] = await db.update(portfolios).set({ leaseOwner: lease, leaseUntil: new Date(Date.now() + 60000) })
           .where(and(eq(portfolios.id, c.id), or(isNull(portfolios.leaseUntil), lt(portfolios.leaseUntil, new Date())))).returning();
@@ -325,13 +324,15 @@ export function startSimulationScheduler() {
           const message = error instanceof Error ? error.message : "Dati non disponibili.";
           await db.update(portfolios).set({ phase: message.startsWith("WAIT_MAPPING") ? "WAIT_MAPPING" :
             message.startsWith("WAIT_QUOTE") ? "WAIT_QUOTE" : "WAIT_DATA",
-            reason: message, lastCycleAt: new Date(), leaseOwner: null, leaseUntil: new Date(Date.now() + 15000) })
+            reason: message, lastCycleAt: new Date(), leaseOwner: null,
+            leaseUntil: new Date(Date.now() + (message.startsWith("WAIT_SHARED_FEED") ? 1000 : 15000)) })
             .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease)));
         }
-        }));
+        })).catch(error => logger.error({ err: error }, "Shared market consumers could not acquire their strategy leases"));
       }
     } catch (error) { logger.error({ err: error }, "Internal paper scheduler unavailable; no broker execution exists in this path"); }
     finally { busy = false; }
   };
+  sharedMarketFeed.onSample(() => { void tick(); });
   const interval = setInterval(() => { void tick(); }, 3000); interval.unref(); void tick();
 }
