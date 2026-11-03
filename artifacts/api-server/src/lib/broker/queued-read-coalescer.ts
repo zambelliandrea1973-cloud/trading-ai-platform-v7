@@ -35,7 +35,8 @@ export async function coalesceQueuedRead(
       // Another caller may have installed the next queued sample while the
       // database lookup was pending. Recheck rather than enqueueing duplicates.
       if (pool.get(key) !== pending) continue;
-      if (state?.status === "queued" && now().getTime() < pending.deadline) {
+      if (state?.status === "queued" &&
+        now().getTime() < Math.min(pending.deadline, command.expiresAt.getTime())) {
         // Keep the original deadline and original timestamps. Each caller owns
         // its JSON result so downstream mutations cannot affect another bot.
         return structuredClone(await pending.result);

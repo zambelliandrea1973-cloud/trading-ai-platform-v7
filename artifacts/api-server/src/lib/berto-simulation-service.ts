@@ -288,7 +288,10 @@ export function startSimulationScheduler() {
         groups.set(key, [...(groups.get(key) ?? []), candidate]);
       }
       const batches = [...groups.values()];
-      for (let offset = 0; offset < batches.length; offset += 3) await Promise.all(batches.slice(offset, offset + 3).map(async group => {
+      // The terminal serves one command at a time. Do not spend the transport
+      // budget queuing three different assets behind each other. Native safety
+      // reads still take priority in the outbound queue.
+      for (const group of batches) {
         const selected = [...new Set(group.map(c => c.brokerSymbol).filter((v): v is string => !!v))];
         const marketReads = new Map<string, Promise<unknown>>();
         const readMarket = (c: Portfolio) => {
@@ -326,7 +329,7 @@ export function startSimulationScheduler() {
             .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease)));
         }
         }));
-      }));
+      }
     } catch (error) { logger.error({ err: error }, "Internal paper scheduler unavailable; no broker execution exists in this path"); }
     finally { busy = false; }
   };

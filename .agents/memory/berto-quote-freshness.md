@@ -47,3 +47,15 @@ ricevere un nuovo campione, non la risposta di una lettura iniziata prima.
 di timeout, senza estendere la scadenza originale né riscrivere i timestamp.
 L'accorpamento locale al processo non garantisce deduplicazione fra più processi:
 tenerne conto quando si valutano i risultati sul pubblicato.
+
+Limitare anche le letture di strumenti diversi lanciate insieme sul PC comune,
+non soltanto i duplicati identici.
+
+**Why:** Durante la diagnosi il bridge restava in contatto, ma molte letture
+scadevano prima della presa in carico: le richieste concorrenti consumavano il
+budget di trasporto aspettando altre letture, non dati di mercato nuovi.
+
+**How to apply:** Ridurre la concorrenza del lavoro PAPER prima di aumentare i
+timeout. Conservare la priorità dei controlli nativi e misurare il risultato sul
+PC selezionato dopo la pubblicazione; i test locali non dimostrano la riduzione
+dei timeout sul collegamento Windows reale.

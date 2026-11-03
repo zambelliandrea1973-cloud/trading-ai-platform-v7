@@ -57,6 +57,7 @@ export interface Mt5OutboundStore {
     path: string,
     expiresAt: Date,
     now: Date,
+    readBudgetMs?: number,
   ): Promise<OutboundCommand>;
   claimNext(deviceId: string, now: Date, identity?: OutboundClientIdentity): Promise<OutboundCommand | undefined>;
   complete(
@@ -251,13 +252,14 @@ export class Mt5OutboundService {
     bertoExecution: boolean,
   ): PendingOutboundRead {
     const createdAt = this.now();
+    const deadline = createdAt.getTime() + boundedTimeout;
     const command = this.store.enqueue(
       deviceId,
       path,
-      new Date(createdAt.getTime() + COMMAND_TTL_MS),
+      new Date(bertoExecution ? createdAt.getTime() + COMMAND_TTL_MS : deadline),
       createdAt,
+      bertoExecution ? undefined : boundedTimeout,
     );
-    const deadline = createdAt.getTime() + boundedTimeout;
     return {
       command,
       deadline,
@@ -273,7 +275,9 @@ export class Mt5OutboundService {
     bertoExecution: boolean,
   ): Promise<unknown> {
     const command = await queued;
-    while (this.now().getTime() < deadline) {
+    // A queued read shared by another API process retains its FIRST deadline.
+    const effectiveDeadline = Math.min(deadline, command.expiresAt.getTime());
+    while (this.now().getTime() < effectiveDeadline) {
       const result = await this.store.getCommand(command.id);
       if (result?.status === "completed") {
         if (result.statusCode === undefined || result.body === undefined) {

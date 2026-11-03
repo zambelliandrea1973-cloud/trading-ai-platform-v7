@@ -9,6 +9,7 @@ import {
   mt5ExecutionSelectionsTable,
   mt5ReadVerificationsTable,
 } from "@workspace/db";
+import { isWhitelistedReadPath } from "./outbound-contract";
 import type {
   OutboundCommand,
   OutboundClientIdentity,
@@ -143,8 +144,20 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
     path: string,
     expiresAt: Date,
     now: Date,
+    readBudgetMs?: number,
   ): Promise<OutboundCommand> {
-    await db
+    return db.transaction(async (tx) => {
+    if (readBudgetMs !== undefined) {
+      if (!isWhitelistedReadPath(path) || !Number.isInteger(readBudgetMs) ||
+        readBudgetMs < 1 || expiresAt.getTime() - now.getTime() !== readBudgetMs) {
+        throw new Error("Invalid queued-read budget.");
+      }
+      // Serialize enqueue decisions across API replicas, not just adapters in
+      // one process. Hash collisions only serialize unrelated reads.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(
+        hashtext(${deviceId}), hashtext(${JSON.stringify([path, readBudgetMs])}))`);
+    }
+    await tx
       .update(mt5OutboundCommandsTable)
       .set({ status: "expired" })
       .where(
@@ -157,7 +170,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         ),
       );
     const retentionCutoff = new Date(now.getTime() - 60 * 60 * 1_000);
-    await db
+    await tx
       .delete(mt5OutboundCommandsTable)
       .where(
         and(
@@ -168,7 +181,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
           ),
         ),
       );
-    const [device] = await db
+    const [device] = await tx
       .select({ id: mt5OutboundDevicesTable.id })
       .from(mt5OutboundDevicesTable)
       .where(
@@ -178,7 +191,23 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         ),
       );
     if (!device) throw new Error("Configured outbound MT5 device is not paired.");
-    const [command] = await db
+    if (readBudgetMs !== undefined) {
+      const [existing] = await tx.select().from(mt5OutboundCommandsTable)
+        .where(and(
+          eq(mt5OutboundCommandsTable.deviceId, deviceId),
+          eq(mt5OutboundCommandsTable.path, path),
+          eq(mt5OutboundCommandsTable.status, "queued"),
+          gt(mt5OutboundCommandsTable.expiresAt, now),
+          sql`${mt5OutboundCommandsTable.expiresAt} = ${mt5OutboundCommandsTable.createdAt}
+            + ${readBudgetMs} * interval '1 millisecond'`,
+        ))
+        .orderBy(asc(mt5OutboundCommandsTable.createdAt), asc(mt5OutboundCommandsTable.id))
+        .limit(1).for("update", { skipLocked: true });
+      // Never join a claimed/completed read, change its expiry, or reuse its
+      // result as a cache. A post-dispatch request needs a new sample.
+      if (existing) return { id: existing.id, path: existing.path, expiresAt: existing.expiresAt };
+    }
+    const [command] = await tx
       .insert(mt5OutboundCommandsTable)
       .values({
         id: crypto.randomUUID(),
@@ -190,6 +219,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
       })
       .returning();
     return { id: command.id, path: command.path, expiresAt: command.expiresAt };
+    });
   }
 
   async claimNext(deviceId: string, now: Date, identity?: OutboundClientIdentity): Promise<OutboundCommand | undefined> {

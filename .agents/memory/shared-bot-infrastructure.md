@@ -15,6 +15,17 @@ The user stated: “l'infrastruttura per il collegamento dei bot e cinque cervel
 
 **How to apply:** Riutilizzare lo stesso conto, PC e bridge in sola lettura. Condividere dati di mercato, non segnali, decisioni o trade di BERTO 1. Ogni strategia mantiene le proprie regole; uno strumento o timeframe non disponibile non può essere sostituito con US500 o dati sintetici.
 
+L'utente descrive il funzionamento desiderato come «uno schermo dove passano i
+dati in tempo reale e 10 bot che guardano contemporaneamente lo stesso schermo
+e se vedono la finestra giusta per comprare eseguono l'acquisto simulato».
+
+**Why:** L'utente vuole acquisizione comune e decisioni indipendenti
+contemporanee, non una nuova lettura del bridge per ogni bot.
+
+**How to apply:** Separare l'acquisizione per strumento dalla valutazione delle
+strategie. Non presentare la sola riduzione dei timeout o un recupero periodico
+dei dati come un flusso continuo in tempo reale già realizzato.
+
 «I permessi le istruzioni e i collegamenti che utilizza ad esempio berto 7 per fare le sue simulazioni deve poterle avere anche 5 cervelli». Le differenze sono le regole d'ingaggio proprie di Five Brains e la possibilità di imparare dalle regole e dalle performance degli altri BERTO.
 
 **Why:** L'utente ha corretto la richiesta di configurare permessi e collegamenti separati per Five Brains; vuole lo stesso percorso delle simulazioni BERTO già in uso.

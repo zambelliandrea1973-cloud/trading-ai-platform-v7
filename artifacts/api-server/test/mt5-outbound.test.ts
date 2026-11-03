@@ -290,6 +290,23 @@ test("joining queued reads never extends the original deadline or hides timeout 
   assert.equal([...store.commands.values()][0]!.status, "expired");
 });
 
+test("a read joined through persistence cannot extend the stored command deadline", async () => {
+  const { store, device } = await queuedReadFixture();
+  const original = await store.enqueue(device.deviceId, "health",
+    new Date(initialTime.getTime() + 1000), initialTime);
+  // Models another API process joining an older command in PostgreSQL.
+  store.enqueue = async () => original;
+  let now = new Date(initialTime.getTime() + 900);
+  const service = new Mt5OutboundService(store, () => now, flushReads);
+  const result = Promise.allSettled([service.request(device.deviceId, "health", 1000)]);
+  await flushReads();
+  now = new Date(initialTime.getTime() + 1001);
+  const [settled] = await result;
+  assert.equal(settled!.status, "rejected");
+  assert.equal((settled as PromiseRejectedResult).reason.name, "OutboundReadTimeoutError");
+  assert.equal(store.commands.size, 1);
+});
+
 test("execution commands never share a queued read or another execution command", async () => {
   const { store, service, device, reply } = await queuedReadFixture();
   const path = encodeBertoCommand({

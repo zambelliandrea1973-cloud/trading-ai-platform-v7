@@ -12,6 +12,51 @@ import expectedRelease from "../src/lib/broker/bridge-release.json";
 import { createMt5OutboundRouter, createMt5OutboundMachineRouter } from "../src/routes/mt5-outbound";
 import { GetMt5OutboundDeviceStatusResponse } from "@workspace/api-zod";
 
+test("independent API stores atomically share only identical queued reads with the original deadline", {
+  skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
+}, async () => {
+  const stores = [new PostgresMt5OutboundStore(), new PostgresMt5OutboundStore()];
+  const now = new Date();
+  const ids = [randomUUID(), randomUUID()];
+  const path = "simulation/market-data?symbol=US500&brokerSymbol=US500";
+  const enqueue = (store: PostgresMt5OutboundStore, device = ids[0]!, p = path,
+    budget = 10000, at = now) =>
+    store.enqueue(device, p, new Date(at.getTime() + budget), at, budget);
+  try {
+    await db.insert(mt5OutboundDevicesTable).values(ids.map(id => ({
+      id, clerkUserId: `dedupe-fixture-${id}`, tokenHash: "isolated-no-real-client", status: "paired",
+    })));
+    const burst = await Promise.all(Array.from({ length: 20 }, (_, i) => enqueue(stores[i % 2]!)));
+    assert.equal(new Set(burst.map(command => command.id)).size, 1);
+    const first = burst[0]!;
+    const later = await enqueue(stores[1]!, ids[0], path, 10000, new Date(now.getTime() + 900));
+    assert.equal(later.id, first.id);
+    assert.equal(later.expiresAt.getTime(), now.getTime() + 10000);
+    const isolated = await Promise.all([
+      enqueue(stores[0]!, ids[1]),
+      enqueue(stores[0]!, ids[0], `${path}&extra=1`),
+      enqueue(stores[0]!, ids[0], path, 9000),
+    ]);
+    assert.equal(new Set([first.id, ...isolated.map(command => command.id)]).size, 4);
+    await db.update(mt5OutboundCommandsTable).set({ status: "claimed", claimedAt: now })
+      .where(eq(mt5OutboundCommandsTable.id, first.id));
+    const afterDispatch = await enqueue(stores[1]!);
+    assert.notEqual(afterDispatch.id, first.id);
+    await db.update(mt5OutboundCommandsTable).set({ status: "completed", completedAt: now,
+      responseStatusCode: 200, responseBody: { sample: "must-not-be-cached" } })
+      .where(eq(mt5OutboundCommandsTable.id, afterDispatch.id));
+    const afterCompletion = await enqueue(stores[0]!);
+    assert.notEqual(afterCompletion.id, afterDispatch.id);
+    const afterExpiry = await enqueue(stores[1]!, ids[0], path, 10000,
+      new Date(now.getTime() + 10001));
+    assert.notEqual(afterExpiry.id, afterCompletion.id);
+    await assert.rejects(enqueue(stores[0]!, ids[0], "berto/execute?intent=test"), /Invalid queued-read/);
+  } finally {
+    await db.delete(mt5OutboundCommandsTable).where(inArray(mt5OutboundCommandsTable.deviceId, ids));
+    await db.delete(mt5OutboundDevicesTable).where(inArray(mt5OutboundDevicesTable.id, ids));
+  }
+});
+
 test("operational commands precede simulation backlog without changing expiry, ownership or FIFO within a class", {
   skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
 }, async () => {
