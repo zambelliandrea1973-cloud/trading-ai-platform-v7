@@ -57,7 +57,7 @@ test("independent API stores atomically share only identical queued reads with t
   }
 });
 
-test("operational commands precede simulation backlog without changing expiry, ownership or FIFO within a class", {
+test("execution and safety precede young simulation reads without changing expiry, ownership or FIFO within a class", {
   skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
 }, async () => {
   const store = new PostgresMt5OutboundStore();
@@ -76,15 +76,15 @@ test("operational commands precede simulation backlog without changing expiry, o
       id, clerkUserId: `queue-fixture-${id}`, tokenHash: "isolated-fixture-no-client",
       status: "paired", pairedAt: now,
     })));
-    const background1 = await seed(deviceIds[0]!, "simulation/market-data?symbol=US500", 5000);
-    const background2 = await seed(deviceIds[0]!, "simulation/inventory", 4000);
+    const background1 = await seed(deviceIds[0]!, "simulation/market-data?symbol=US500", 500);
+    const background2 = await seed(deviceIds[0]!, "simulation/inventory", 400);
     const health = await seed(deviceIds[0]!, "health", 3000);
     const rates = await seed(deviceIds[0]!, "rates?symbol=US500", 2000);
     // Never dispatched to a real client: the fixture only tests queue ordering.
     const execution = await seed(deviceIds[0]!, "berto/execute?intent=isolated-fixture", 1000);
     const expired = await seed(deviceIds[0]!, "health", 6000, true);
     const foreign = await seed(deviceIds[1]!, "health", 7000);
-    for (const expected of [health, rates, execution, background1, background2]) {
+    for (const expected of [execution, health, rates, background1, background2]) {
       const claimed = await store.claimNext(deviceIds[0]!, now);
       assert.equal(claimed?.id, expected);
       assert.equal(claimed?.expiresAt.getTime(), now.getTime() + 10_000);
@@ -100,6 +100,59 @@ test("operational commands precede simulation backlog without changing expiry, o
   } finally {
     await db.delete(mt5OutboundCommandsTable).where(inArray(mt5OutboundCommandsTable.deviceId, deviceIds));
     await db.delete(mt5OutboundDevicesTable).where(inArray(mt5OutboundDevicesTable.id, deviceIds));
+  }
+});
+
+test("aged common reads get a turn under ordinary polling while execution and native safety keep priority", {
+  skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
+}, async () => {
+  const store = new PostgresMt5OutboundStore();
+  const device = randomUUID(), now = new Date(), deadline = new Date(now.getTime() + 10000);
+  const seed = async (path: string, age: number) => {
+    const id = randomUUID();
+    await db.insert(mt5OutboundCommandsTable).values({ id, deviceId: device, path,
+      status: "queued", createdAt: new Date(now.getTime() - age), expiresAt: deadline });
+    return id;
+  };
+  try {
+    await db.insert(mt5OutboundDevicesTable).values({ id: device, clerkUserId: `fair-queue-${device}`,
+      tokenHash: "fixture-no-client", status: "paired" });
+    const common = await seed("simulation/market-data?symbol=US500&brokerSymbol=US500", 3000);
+    const stats = await seed("simulation/statistical-data?symbol=NASDAQ&brokerSymbol=USTECH", 3000);
+    const young = await seed("simulation/inventory", 2999);
+    const ordinary = await seed("health", 6000);
+    const rates = await seed("rates?symbol=US500", 5000);
+    const state = await seed("berto/state", 1000);
+    const positions = await seed("positions", 900);
+    const execution = await seed("berto/execute?intent=isolated-priority-fixture", 100);
+    // Completed common samples are NOT a transport cache and are never claimed again.
+    const completed = await seed("simulation/market-data?symbol=DAX", 9000);
+    await db.update(mt5OutboundCommandsTable).set({ status: "completed", completedAt: now })
+      .where(eq(mt5OutboundCommandsTable.id, completed));
+    const aged = [common, stats].sort();
+    for (const expected of [execution, state, positions, ...aged, ordinary, rates, young]) {
+      const claimed = await store.claimNext(device, now);
+      assert.equal(claimed?.id, expected);
+      assert.equal(claimed?.expiresAt.getTime(), deadline.getTime(), "Promotion never extends the stored deadline.");
+    }
+    // Simulate continuous ordinary arrivals while one common read ages.
+    const start = new Date(now.getTime() + 20000);
+    const persistent = await seed("simulation/market-data?symbol=GBPUSD", 0);
+    await db.update(mt5OutboundCommandsTable).set({ createdAt: start,
+      expiresAt: new Date(start.getTime() + 10000) }).where(eq(mt5OutboundCommandsTable.id, persistent));
+    for (let second = 0; second <= 3; second++) {
+      const native = await seed("quotes?symbols=US500", 0);
+      const at = new Date(start.getTime() + second * 1000);
+      await db.update(mt5OutboundCommandsTable).set({ createdAt: at, expiresAt: new Date(at.getTime() + 10000) })
+        .where(eq(mt5OutboundCommandsTable.id, native));
+      const claimed = await store.claimNext(device, at);
+      assert.equal(claimed?.id, second === 3 ? persistent : native);
+    }
+    const saved = await store.getCommand(persistent);
+    assert.equal(saved?.expiresAt.getTime(), start.getTime() + 10000);
+  } finally {
+    await db.delete(mt5OutboundCommandsTable).where(eq(mt5OutboundCommandsTable.deviceId, device));
+    await db.delete(mt5OutboundDevicesTable).where(eq(mt5OutboundDevicesTable.id, device));
   }
 });
 

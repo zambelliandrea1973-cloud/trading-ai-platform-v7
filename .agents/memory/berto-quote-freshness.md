@@ -59,3 +59,17 @@ budget di trasporto aspettando altre letture, non dati di mercato nuovi.
 timeout. Conservare la priorità dei controlli nativi e misurare il risultato sul
 PC selezionato dopo la pubblicazione; i test locali non dimostrano la riduzione
 dei timeout sul collegamento Windows reale.
+
+La precedenza assoluta di tutte le letture native può impedire al flusso comune
+PAPER di ottenere un turno, anche con una sola sua acquisizione in coda.
+
+**Why:** La diagnosi sul pubblicato ha mostrato soprattutto scadenze prima della
+presa in carico, con attese vicine all'intero budget di dieci secondi; le letture
+effettivamente prese in carico richiedevano molto meno tempo. La sola deduplicazione
+e serializzazione del produttore non elimina questa forma di attesa.
+
+**How to apply:** Mantenere esecuzione e controlli critici davanti; dopo tre
+secondi promuovere le sole letture comuni davanti alle letture ordinarie.
+Preservare FIFO nella classe, isolamento del PC, autenticazione e scadenza originale.
+La promozione non garantisce un turno davanti a lavoro critico continuo e non
+autorizza mai tick più vecchi di cinque secondi.

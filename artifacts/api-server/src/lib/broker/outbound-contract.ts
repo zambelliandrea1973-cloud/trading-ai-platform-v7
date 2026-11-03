@@ -10,6 +10,8 @@ export const MAX_OUTBOUND_RESULT_BYTES = 2 * 1024 * 1024;
 export const PAIRING_TTL_MS = 10 * 60 * 1_000;
 export const COMMAND_TTL_MS = 15_000;
 export const MAX_COMMAND_WAIT_MS = 10_000;
+/** Bound background queue starvation, without changing quote freshness or deadlines. */
+export const BACKGROUND_READ_PROMOTION_MS = 3_000;
 
 export type OutboundCommandStatus = GeneratedOutboundCommandStatus;
 

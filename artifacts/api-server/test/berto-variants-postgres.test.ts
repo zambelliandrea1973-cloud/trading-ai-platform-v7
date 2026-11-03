@@ -55,6 +55,14 @@ test("isolated PostgreSQL preserves main BERTO while verifying, starting and pau
     const common = await exec("pnpm", ["--filter", "@workspace/api-server", "exec", "tsx",
       "test/fixtures/shared-market-feed-postgres-worker.ts"], { cwd: root, env, timeout: 60000 });
     assert.match(common.stdout, /Shared market PostgreSQL checks passed/);
+    // Exercise the actual PostgreSQL claim ordering, not an in-memory approximation.
+    const queueEnv = { ...env, MT5_OUTBOUND_POSTGRES_TEST: "true" } as NodeJS.ProcessEnv;
+    // The nested runner must own its reporter rather than inherit the parent's child IPC context.
+    delete queueEnv.NODE_TEST_CONTEXT;
+    const queue = await exec("pnpm", ["--filter", "@workspace/api-server", "exec", "tsx", "--test", "--test-reporter=tap",
+      "test/mt5-outbound-postgres.test.ts"], { cwd: root, env: queueEnv, timeout: 60000 });
+    assert.match(queue.stdout, /tests 5/);
+    assert.match(queue.stdout, /fail 0/);
     const result = await exec("pnpm", ["--filter", "@workspace/api-server", "exec", "tsx",
       "test/fixtures/berto-variants-postgres-worker.ts"], { cwd: root, env, timeout: 60000 });
     assert.match(result.stdout, /BERTO variant PostgreSQL checks passed/);

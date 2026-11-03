@@ -9,7 +9,7 @@ import {
   mt5ExecutionSelectionsTable,
   mt5ReadVerificationsTable,
 } from "@workspace/db";
-import { isWhitelistedReadPath } from "./outbound-contract";
+import { BACKGROUND_READ_PROMOTION_MS, isWhitelistedReadPath } from "./outbound-contract";
 import type {
   OutboundCommand,
   OutboundClientIdentity,
@@ -244,11 +244,20 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
             gt(mt5OutboundCommandsTable.expiresAt, now),
           ),
         )
-        // Internal simulations share the PC, but must not put operational
-        // reads/commands behind their background market-data backlog.
-        // Preserve FIFO within each class, the original expiry and SKIP LOCKED.
-        .orderBy(sql`CASE WHEN split_part(${mt5OutboundCommandsTable.path}, '?', 1)
-          IN ('simulation/inventory', 'simulation/market-data', 'simulation/statistical-data') THEN 1 ELSE 0 END`,
+        // Strict native-vs-background ordering starves the common feed under
+        // dashboard polling. Age only read-only simulation work into a turn
+        // ahead of ordinary reads. Execution and native safety reads always
+        // stay ahead; FIFO, expiry, device scope and SKIP LOCKED are unchanged.
+        .orderBy(sql`CASE
+          WHEN split_part(${mt5OutboundCommandsTable.path}, '?', 1) = 'berto/execute' THEN 0
+          WHEN split_part(${mt5OutboundCommandsTable.path}, '?', 1) IN ('berto/state', 'positions') THEN 1
+          WHEN split_part(${mt5OutboundCommandsTable.path}, '?', 1)
+            IN ('simulation/inventory', 'simulation/market-data', 'simulation/statistical-data')
+            AND ${mt5OutboundCommandsTable.createdAt} <= ${new Date(now.getTime() - BACKGROUND_READ_PROMOTION_MS)}
+            THEN 2
+          WHEN split_part(${mt5OutboundCommandsTable.path}, '?', 1)
+            IN ('simulation/inventory', 'simulation/market-data', 'simulation/statistical-data') THEN 4
+          ELSE 3 END`,
           asc(mt5OutboundCommandsTable.createdAt), asc(mt5OutboundCommandsTable.id))
         .limit(1)
         .for("update", { skipLocked: true });
