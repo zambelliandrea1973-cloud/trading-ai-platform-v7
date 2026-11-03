@@ -150,6 +150,32 @@ test("a slow common read remains single-flight even after its normal cache TTL",
   assert.deepEqual(await first, await second);
   assert.equal(paths.filter(p => p.includes(":simulation/market-data?")).length, 1);
 });
+for (const waitingEndpoint of ["simulation/inventory", "simulation/market-data"]) {
+  test(`a new broadcast is immediately readable after ${waitingEndpoint} reported WAIT_SHARED_FEED`, async () => {
+    let clock = now, available = false, marketReads = 0;
+    const fresh = { observedAt: new Date(now + 100).toISOString(), quoteTime: (now + 100) / 1000 };
+    const feed = createSharedBertoFeed(async (_device, path) => {
+      if (!available && path.startsWith(waitingEndpoint)) {
+        throw new Error("WAIT_SHARED_FEED: attendo il primo aggiornamento comune verificato.");
+      }
+      if (path === "simulation/inventory") return {
+        accountId: ctx.accountId, environment: "DEMO", symbols: [{ brokerSymbol: "US500" }],
+      };
+      assert(path.startsWith("simulation/market-data?"), "a common wait must never trigger legacy terminal reads");
+      marketReads++;
+      return fresh;
+    }, () => clock);
+    await assert.rejects(feed.snapshot(ctx), /WAIT_SHARED_FEED/);
+    available = true;
+    clock += 100;
+    const recovered = await Promise.all([
+      feed.snapshot(ctx), feed.snapshot({ ...ctx, strategyId: "BERTO_FADE_QQQ" }),
+    ]);
+    assert.deepEqual(recovered, [fresh, fresh]);
+    assert.equal(marketReads, 1, "concurrent consumers still share the pending read");
+    assert.equal(clock - now, 100, "recovery must not wait out the five-second tick lifetime");
+  });
+}
 test("paper readers copy native quotes already received, without another native request", async () => {
   const { reader, paths, state } = fixture();
   const copies = createNativeMarketCopies(() => now);
