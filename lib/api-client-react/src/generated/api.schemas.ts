@@ -1619,6 +1619,44 @@ export interface Mt5OutboundEnrollResult {
   token: string;
 }
 
+export type Mt5MarketBroadcastInputSamplesItemPayload = { [key: string]: unknown };
+
+export type Mt5MarketBroadcastInputSamplesItem = {
+  /** @pattern ^[a-f0-9]{64}$ */
+  streamId: string;
+  /** @pattern ^[a-f0-9]{64}$ */
+  historyVersion?: string;
+  /** @pattern ^[a-f0-9]{64}$ */
+  baseHistoryVersion?: string;
+  payload?: Mt5MarketBroadcastInputSamplesItemPayload;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  error?: string;
+};
+
+export interface Mt5MarketBroadcastInput {
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  deviceId: string;
+  /** @maxItems 16 */
+  samples: Mt5MarketBroadcastInputSamplesItem[];
+}
+
+export type Mt5MarketBroadcastResultStreamsItem = {
+  streamId: string;
+  path: string;
+  historyVersion?: string;
+};
+
+export interface Mt5MarketBroadcastResult {
+  /** @maxItems 16 */
+  streams: Mt5MarketBroadcastResultStreamsItem[];
+}
+
 export interface Mt5OutboundDeviceInput {
   /**
      * @minLength 1

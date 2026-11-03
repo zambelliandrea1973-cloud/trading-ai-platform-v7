@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { axiOffsetMs } from "../src/lib/broker/axi-time";
+import { assembleBroadcastPayload } from "../src/lib/shared-market-feed-contract";
+
+test("continuous quote patches reuse only the exact acknowledged native history, never old clocks", () => {
+  const bars = { m1: [{ time: 1, close: 5 }] }, version = "a".repeat(64);
+  const full = assembleBroadcastPayload("simulation/market-data", null, {
+    streamId: "b".repeat(64), payload: { bars, observedAt: "first", quoteTime: 1 }, historyVersion: version,
+  });
+  const updated = assembleBroadcastPayload("simulation/market-data", full, {
+    streamId: "b".repeat(64), payload: { observedAt: "second", quoteTime: 2 }, baseHistoryVersion: version,
+  });
+  assert.equal(updated.observedAt, "second");
+  assert.equal(updated.quoteTime, 2);
+  assert.deepEqual(updated.bars, bars);
+  assert.notEqual(updated.bars, bars);
+  assert.throws(() => assembleBroadcastPayload("simulation/market-data", null, {
+    streamId: "b".repeat(64), payload: { quoteTime: 2 }, baseHistoryVersion: version,
+  }), /ripubblicare/);
+  assert.throws(() => assembleBroadcastPayload("simulation/market-data", full, {
+    streamId: "b".repeat(64), payload: { bars }, baseHistoryVersion: "c".repeat(64),
+  }), /ripubblicare/);
+});
 import { marketFeedId, marketFeedPath, validateSharedMarketSample } from "../src/lib/shared-market-feed-contract";
 import { sharedMarketBrokerReader } from "../src/lib/shared-market-broker-reader";
 

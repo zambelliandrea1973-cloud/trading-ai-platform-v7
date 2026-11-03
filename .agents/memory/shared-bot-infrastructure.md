@@ -55,6 +55,23 @@ calcolati per budget diversi.
 
 **How to apply:** Il motore PAPER Five Brains deve condividere autorizzazione di simulazione, sorgente del conto/PC e ciclo continuo dei BERTO, non dipendere dai permessi del vecchio valutatore manuale o da un'associazione/pianificazione separata. Conservare regole e storico propri, senza copiare segnali BERTO o abilitare ordini Axi/LIVE.
 
+Le simulazioni interne devono ricevere contemporaneamente i dati reali Axi
+senza dipendere dal percorso di invio degli ordini DEMO. Non equiparare un
+passaggio del bot in WAIT_DATA a un ciclo riuscito su dati freschi.
+
+**Why:** L'utente ha ribadito che vuole tutti i BERTO e bot contemporaneamente
+sui dati Axi e che, essendo simulazioni interne, non devono trasmettere ordini
+DEMO. La verifica sul pubblicato ha mostrato il PC online ma aggiornamenti dei
+singoli canali ogni decine di secondi: il collo di bottiglia era l'acquisizione
+tramite coda, non la rapidità di valutazione dei bot.
+
+**How to apply:** Separare la pubblicazione continua dei campioni dalla coda dei
+comandi nativi. Condividere acquisizione e storico, non decisioni o portafogli.
+Misurare l'età originale dei campioni effettivamente consumati da tutti i bot,
+non soltanto il contatto del PC o il timestamp dell'ultimo tentativo.
+Non descrivere la continuità sul PC come verificata sulla sola base dei test
+locali. BERTO 1 nativo mantiene la sua autorizzazione DEMO già concordata.
+
 Give native operational bridge requests priority over internal simulation inventory/market-data reads on the shared PC.
 
 **Why:** Background simulation load can leave health and native-state requests queued until they expire, even when completed terminal checks are fast. A delayed PAPER refresh is preferable to delaying native safety checks.

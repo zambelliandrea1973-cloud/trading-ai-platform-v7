@@ -7,6 +7,40 @@ export type MarketFeedScope = { userId: string; deviceId: string; accountId: str
 export const SHARED_FEED_WAIT = "WAIT_SHARED_FEED";
 export const FEED_DEMAND_MS = 120000;
 export const DEVICE_FEED_LEASE_MS = 30000;
+export const BROADCAST_FALLBACK_MS = 5000;
+export type MarketBroadcastSample = {
+  streamId: string;
+  payload?: unknown;
+  historyVersion?: string;
+  baseHistoryVersion?: string;
+  error?: string;
+};
+
+/** A quote patch may reuse only the exact native history acknowledged by the server. */
+export function assembleBroadcastPayload(path: string, previous: unknown, sample: MarketBroadcastSample): Record<string, unknown> {
+  const incoming = sample.payload;
+  if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) {
+    throw new Error("WAIT_SHARED_FEED: pubblicazione Axi senza campione.");
+  }
+  const data = incoming as Record<string, unknown>;
+  if (path === "simulation/inventory") {
+    if (sample.historyVersion || sample.baseHistoryVersion) throw new Error("Versione inventario non ammessa.");
+    return { ...data };
+  }
+  const old = previous && typeof previous === "object" ? previous as Record<string, unknown> : {};
+  if (sample.baseHistoryVersion) {
+    if (sample.historyVersion || "bars" in data || old.broadcastHistoryVersion !== sample.baseHistoryVersion ||
+      !old.bars || typeof old.bars !== "object" || Array.isArray(old.bars)) {
+      throw new Error("WAIT_SHARED_FEED: storico comune da ripubblicare integralmente.");
+    }
+    return { ...data, bars: structuredClone(old.bars), broadcastHistoryVersion: sample.baseHistoryVersion };
+  }
+  if (!sample.historyVersion || !/^[a-f0-9]{64}$/.test(sample.historyVersion) ||
+    !data.bars || typeof data.bars !== "object" || Array.isArray(data.bars)) {
+    throw new Error("WAIT_SHARED_FEED: storico nativo completo e versione richiesti.");
+  }
+  return { ...data, broadcastHistoryVersion: sample.historyVersion };
+}
 const requiredParameters: Record<string, string[]> = {
   "simulation/inventory": [],
   "simulation/market-data": ["symbol", "brokerSymbol"],

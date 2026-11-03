@@ -6,9 +6,57 @@ import { db, mt5SharedMarketFeedsTable as feeds, mt5SharedMarketLeasesTable as l
 import { DEVICE_FEED_LEASE_MS, FEED_DEMAND_MS, SHARED_FEED_WAIT, marketFeedId,
   marketFeedPath, validateSharedMarketSample, type MarketFeedScope } from "./shared-market-feed-contract";
 import { marketFeedSubscriptionId } from "./shared-market-feed-contract";
+import { assembleBroadcastPayload, BROADCAST_FALLBACK_MS, type MarketBroadcastSample } from "./shared-market-feed-contract";
 
-export type MarketFeedClaim = { stream: Mt5SharedMarketFeed; owner: string };
+export type MarketFeedClaim = { stream: Mt5SharedMarketFeed; owner: string; startedAt: Date };
 export class SharedMarketFeedStore {
+  async broadcastStreams(scope: MarketFeedScope, now: Date) {
+    const active = await db.select().from(feeds).where(and(
+      eq(feeds.userId, scope.userId), eq(feeds.deviceId, scope.deviceId),
+      eq(feeds.accountId, scope.accountId), eq(feeds.currency, scope.currency),
+      gt(feeds.demandUntil, now),
+    )).orderBy(asc(feeds.id)).limit(16);
+    return active.map(row => {
+      const payload = row.payload as Record<string, unknown> | null;
+      return { streamId: row.id, path: row.path,
+        ...(!row.lastError && payload?.bars && typeof payload.broadcastHistoryVersion === "string"
+          ? { historyVersion: payload.broadcastHistoryVersion } : {}) };
+    });
+  }
+
+  /** Authenticated PC broadcast; no command queue, broker order or synthetic clock. */
+  async broadcast(scope: MarketFeedScope, samples: MarketBroadcastSample[], now: Date) {
+    for (const sample of samples) {
+      await db.transaction(async tx => {
+        const [row] = await tx.select().from(feeds).where(and(
+          eq(feeds.id, sample.streamId), eq(feeds.userId, scope.userId),
+          eq(feeds.deviceId, scope.deviceId), eq(feeds.accountId, scope.accountId),
+          eq(feeds.currency, scope.currency), gt(feeds.demandUntil, now),
+        )).for("update");
+        // A former source, foreign channel or unsolicited symbol is never accepted.
+        if (!row) return;
+        const previous = row.payload as Record<string, unknown> | null;
+        const incoming = sample.payload as Record<string, unknown> | undefined;
+        if (typeof previous?.observedAt === "string" && typeof incoming?.observedAt === "string" &&
+          Date.parse(previous.observedAt) >= Date.parse(incoming.observedAt)) return;
+        try {
+          if (sample.error) throw new Error("WAIT_SHARED_FEED: acquisizione locale Axi non riuscita.");
+          const payload = assembleBroadcastPayload(row.path, row.payload, sample);
+          validateSharedMarketSample(scope, row.path, payload, now);
+          await tx.update(feeds).set({ payload, receivedAt: now, lastError: null, lastAttemptAt: now,
+            revision: sql`${feeds.revision} + 1`,
+            nextAttemptAt: new Date(now.getTime() + (row.path === "simulation/inventory" ? 60000 : BROADCAST_FALLBACK_MS)),
+          }).where(eq(feeds.id, row.id));
+        } catch (error) {
+          await tx.update(feeds).set({
+            lastError: error instanceof Error ? error.message.slice(0, 1000) : "Campione Axi non verificato.",
+            nextAttemptAt: new Date(now.getTime() + BROADCAST_FALLBACK_MS),
+          }).where(eq(feeds.id, row.id));
+        }
+      });
+    }
+  }
+
   async subscribe(scope: MarketFeedScope, path: string, now: Date, consumer?: string) {
     path = marketFeedPath(path);
     const id = marketFeedId(scope, path), demandUntil = new Date(now.getTime() + FEED_DEMAND_MS);
@@ -69,7 +117,7 @@ export class SharedMarketFeedStore {
       await tx.update(leases).set({ owner, until: new Date(now.getTime() + DEVICE_FEED_LEASE_MS) })
         .where(eq(leases.deviceId, deviceId));
       await tx.update(feeds).set({ lastAttemptAt: now }).where(eq(feeds.id, stream.id));
-      return { stream, owner };
+      return { stream, owner, startedAt: now };
     });
   }
 
@@ -87,6 +135,15 @@ export class SharedMarketFeedStore {
     return db.transaction(async tx => {
       const [lock] = await tx.select().from(leases).where(eq(leases.deviceId, claim.stream.deviceId)).for("update");
       if (!lock || lock.owner !== claim.owner || !lock.until || lock.until <= now) return false;
+      const [current] = await tx.select().from(feeds).where(eq(feeds.id, claim.stream.id)).for("update");
+      const old = current?.payload as Record<string, unknown> | null;
+      const incoming = payload as Record<string, unknown> | null;
+      if (typeof old?.observedAt === "string" &&
+        (failure && current!.receivedAt && current!.receivedAt > claim.startedAt ||
+          typeof incoming?.observedAt === "string" && Date.parse(old.observedAt) >= Date.parse(incoming.observedAt))) {
+        await tx.update(leases).set({ owner: null, until: null }).where(eq(leases.deviceId, claim.stream.deviceId));
+        return false;
+      }
       await tx.update(feeds).set({
         nextAttemptAt: new Date(now.getTime() + delay),
         ...(failure ? { lastError: error.slice(0, 1000) } : {

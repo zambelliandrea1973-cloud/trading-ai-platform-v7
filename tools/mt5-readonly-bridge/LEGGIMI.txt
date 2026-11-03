@@ -146,6 +146,13 @@ INSTALLAZIONE E PRIMO ABBINAMENTO (SE IL PC NON E ANCORA ASSOCIATO)
    ID del dispositivo o ID del conto.
 
 AGGIORNAMENTI
+La versione 1.6 introduce la pubblicazione continua Axi: il client raccoglie
+i soli canali richiesti dai bot autorizzati, li pubblica senza la coda dei
+comandi e ritrasmette lo storico soltanto quando cambia. Il lavoro MT5 resta
+serializzato con precedenza ai controlli nativi; la rete del flusso comune
+non blocca la riconciliazione degli ordini. Non vengono aperti nuovi ingressi
+DEMO o LIVE e non vengono inventati prezzi in caso di interruzione.
+Questa nuova modalita richiede i nuovi file del bridge, mantenendo config.json.
 Pubblicare il sito non richiede scaricare il bridge o associarlo di nuovo.
 La pagina Sistema distingue copia corrente, compatibile, aggiornamento
 necessario e copia vecchia non identificabile. La sola versione 1.0.0 non

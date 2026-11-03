@@ -51,6 +51,8 @@ import type {
   Mt5DeviceNameResult,
   Mt5ExecutionSelectionInput,
   Mt5ExecutionSelectionResult,
+  Mt5MarketBroadcastInput,
+  Mt5MarketBroadcastResult,
   Mt5OutboundDeviceInput,
   Mt5OutboundDeviceStatusList,
   Mt5OutboundEnrollInput,
@@ -1557,6 +1559,77 @@ export const useEnrollMt5OutboundDevice = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getEnrollMt5OutboundDeviceMutationOptions(options));
+    }
+
+export const getPublishMt5MarketBroadcastUrl = () => {
+
+
+
+
+  return `/api/broker/mt5/outbound/market-feed`
+}
+
+/**
+ * @summary Publish continuous native Axi samples without using the command queue
+ */
+export const publishMt5MarketBroadcast = async (mt5MarketBroadcastInput: Mt5MarketBroadcastInput, options?: Parameters<typeof customFetch>[1]): Promise<Mt5MarketBroadcastResult> => {
+
+  return customFetch<Mt5MarketBroadcastResult>(getPublishMt5MarketBroadcastUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(mt5MarketBroadcastInput)
+  }
+);}
+
+
+
+
+
+export const getPublishMt5MarketBroadcastMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishMt5MarketBroadcast>>, TError,{data: BodyType<Mt5MarketBroadcastInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof publishMt5MarketBroadcast>>, TError,{data: BodyType<Mt5MarketBroadcastInput>}, TContext> => {
+
+const mutationKey = ['publishMt5MarketBroadcast'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishMt5MarketBroadcast>>, {data: BodyType<Mt5MarketBroadcastInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  publishMt5MarketBroadcast(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PublishMt5MarketBroadcastMutationResult = NonNullable<Awaited<ReturnType<typeof publishMt5MarketBroadcast>>>
+    export type PublishMt5MarketBroadcastMutationBody = BodyType<Mt5MarketBroadcastInput>
+    export type PublishMt5MarketBroadcastMutationError = ErrorType<void>
+
+    /**
+ * @summary Publish continuous native Axi samples without using the command queue
+ */
+export const usePublishMt5MarketBroadcast = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishMt5MarketBroadcast>>, TError,{data: BodyType<Mt5MarketBroadcastInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof publishMt5MarketBroadcast>>,
+        TError,
+        {data: BodyType<Mt5MarketBroadcastInput>},
+        TContext
+      > => {
+      return useMutation(getPublishMt5MarketBroadcastMutationOptions(options));
     }
 
 export const getPollMt5OutboundCommandsUrl = () => {

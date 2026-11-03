@@ -14,7 +14,7 @@ try {
     $program = Join-Path $state 'program'
     $files = @('bridge.py', 'outbound_client.py', 'bridge_release.py', 'berto_demo.py',
         'AVVIA_BRIDGE.cmd', 'AVVIA_BERTO_DEMO.cmd', 'INSTALLA_AVVIO_AUTOMATICO.cmd', 'Python-Preflight.cmd',
-        'simulation_data.py', 'statistical_data.py', 'account_cash_flows.py',
+        'simulation_data.py', 'statistical_data.py', 'market_broadcast.py', 'account_cash_flows.py',
         'ATTIVA_APERTURA_VECTOR_AI.cmd', 'Install-VectorAI.ps1', 'Launch-VectorAI.ps1', 'LEGGIMI.txt')
     # Check the entire package before touching the local program.
     foreach ($name in $files) {

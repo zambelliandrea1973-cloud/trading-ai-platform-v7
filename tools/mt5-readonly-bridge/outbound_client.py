@@ -443,6 +443,21 @@ class OutboundClient:
         return handled
 
     def run(self, once: bool = False) -> int:
+        publisher = None
+        if not once:
+            from market_broadcast import MarketBroadcaster
+            # Separate network transport: an HTTP wait must never lock MT5 or
+            # prevent the native worker reconciling an already-authorized order.
+            transport = HttpsTransport(timeout=10) if type(self.transport) is HttpsTransport else self.transport
+            publisher = MarketBroadcaster(self.service, transport, self.app_url, self.device_id, self.device_token)
+            publisher.start()
+        try:
+            return self._run(once)
+        finally:
+            if publisher:
+                publisher.stop()
+
+    def _run(self, once: bool = False) -> int:
         def guard():
             if getattr(self.service, "berto_demo_enabled", False):
                 from berto_demo import enforce_session_exit

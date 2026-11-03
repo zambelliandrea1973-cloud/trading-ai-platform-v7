@@ -356,6 +356,27 @@ paths:
               schema: { $ref: "#/components/schemas/Mt5OutboundEnrollResult" }
         "400": { description: Invalid request }
         "401": { description: "Invalid, expired, or already-used pairing code" }
+  /broker/mt5/outbound/market-feed:
+    post:
+      operationId: publishMt5MarketBroadcast
+      tags: [broker]
+      summary: Publish continuous native Axi samples without using the command queue
+      security:
+        - Mt5OutboundDeviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mt5MarketBroadcastInput" }
+      responses:
+        "200":
+          description: Active owner-authorized read-only channels and acknowledged history versions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5MarketBroadcastResult" }
+        "400": { description: Invalid or oversized broadcast }
+        "401": { description: Device authentication required }
+        "503": { description: Selected Axi source is unavailable or changed }
   /broker/mt5/outbound/poll:
     post:
       operationId: pollMt5OutboundCommands
@@ -1851,6 +1872,39 @@ components:
       properties:
         deviceId: { type: string }
         token: { type: string }
+    Mt5MarketBroadcastInput:
+      type: object
+      required: [deviceId, samples]
+      additionalProperties: false
+      properties:
+        deviceId: { type: string, minLength: 1, maxLength: 128 }
+        samples:
+          type: array
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required: [streamId]
+            properties:
+              streamId: { type: string, pattern: "^[a-f0-9]{64}$" }
+              historyVersion: { type: string, pattern: "^[a-f0-9]{64}$" }
+              baseHistoryVersion: { type: string, pattern: "^[a-f0-9]{64}$" }
+              payload: { type: object, additionalProperties: true }
+              error: { type: string, minLength: 1, maxLength: 200 }
+    Mt5MarketBroadcastResult:
+      type: object
+      required: [streams]
+      properties:
+        streams:
+          type: array
+          maxItems: 16
+          items:
+            type: object
+            required: [streamId, path]
+            properties:
+              streamId: { type: string }
+              path: { type: string }
+              historyVersion: { type: string }
     Mt5OutboundDeviceInput:
       type: object
       additionalProperties: false

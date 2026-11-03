@@ -1,8 +1,9 @@
 {
-  "release": "1.5.2",
-  "buildId": "sha256:d4eefce63a4248f6bd9398101406d293529ceb2d26f8d677eb22bed4925cfdd3",
+  "release": "1.6.0",
+  "buildId": "sha256:29343357a9d64f79739c8fdbe53097d6f10bdaabe0e5830224bc88a13d549843",
   "protocol": 1,
   "capabilities": [
+    "continuous-market-broadcast-v1",
     "statistical-h1-h4-risk-readonly-v1",
     "account-cash-flows-readonly-v1",
     "numbered-strategies-readonly-v1",

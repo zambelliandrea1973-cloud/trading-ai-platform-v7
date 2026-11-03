@@ -6,7 +6,7 @@ import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
 import { SharedMarketFeedStore } from "./shared-market-feed-store";
-import { SHARED_FEED_WAIT, type MarketFeedScope } from "./shared-market-feed-contract";
+import { SHARED_FEED_WAIT, type MarketFeedScope, type MarketBroadcastSample } from "./shared-market-feed-contract";
 
 const store = new SharedMarketFeedStore();
 const transport = new Mt5OutboundService(mt5OutboundStore);
@@ -31,6 +31,18 @@ async function sourceScope(deviceId: string): Promise<MarketFeedScope> {
 }
 
 export const sharedMarketFeed = {
+  async exchangeBroadcast(deviceId: string, samples: MarketBroadcastSample[]) {
+    // Authentication is enforced by the device-only route. A publisher is also
+    // a live contact, independent of the native command polling worker.
+    await db.update(devices).set({ lastSeenAt: new Date() })
+      .where(and(eq(devices.id, deviceId), eq(devices.status, "paired")));
+    const scope = await sourceScope(deviceId);
+    await store.broadcast(scope, samples, new Date());
+    const current = await sourceScope(deviceId);
+    if (JSON.stringify(current) !== JSON.stringify(scope)) throw new Error(`${SHARED_FEED_WAIT}: sorgente cambiata durante la pubblicazione.`);
+    if (samples.length) events.emit("sample");
+    return { streams: await store.broadcastStreams(scope, new Date()) };
+  },
   async read(deviceId: string, path: string, consumer?: string) {
     if (path.startsWith("simulation/statistical-data?") && !consumer) {
       throw new Error(`${SHARED_FEED_WAIT}: il canale di rischio richiede un lettore identificato.`);

@@ -139,6 +139,7 @@ class OutboundClientTests(unittest.TestCase):
         ])
         instance = self.make_client(transport)
         with mock.patch.object(client.time, "sleep") as sleep, \
+                mock.patch("market_broadcast.MarketBroadcaster.start"), \
                 mock.patch("builtins.print"):
             result = instance.run()
         self.assertEqual(result, 2)

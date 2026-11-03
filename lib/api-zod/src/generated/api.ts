@@ -573,6 +573,44 @@ export const EnrollMt5OutboundDeviceResponse = zod.object({
 
 
 /**
+ * @summary Publish continuous native Axi samples without using the command queue
+ */
+export const publishMt5MarketBroadcastBodyDeviceIdMax = 128;
+
+export const publishMt5MarketBroadcastBodySamplesItemStreamIdRegExp = new RegExp('^[a-f0-9]{64}$');
+export const publishMt5MarketBroadcastBodySamplesItemHistoryVersionRegExp = new RegExp('^[a-f0-9]{64}$');
+export const publishMt5MarketBroadcastBodySamplesItemBaseHistoryVersionRegExp = new RegExp('^[a-f0-9]{64}$');
+export const publishMt5MarketBroadcastBodySamplesItemErrorMax = 200;
+
+export const publishMt5MarketBroadcastBodySamplesMax = 16;
+
+
+
+export const PublishMt5MarketBroadcastBody = zod.object({
+  "deviceId": zod.string().min(1).max(publishMt5MarketBroadcastBodyDeviceIdMax),
+  "samples": zod.array(zod.object({
+  "streamId": zod.string().regex(publishMt5MarketBroadcastBodySamplesItemStreamIdRegExp),
+  "historyVersion": zod.string().regex(publishMt5MarketBroadcastBodySamplesItemHistoryVersionRegExp).optional(),
+  "baseHistoryVersion": zod.string().regex(publishMt5MarketBroadcastBodySamplesItemBaseHistoryVersionRegExp).optional(),
+  "payload": zod.record(zod.string(), zod.unknown()).optional(),
+  "error": zod.string().min(1).max(publishMt5MarketBroadcastBodySamplesItemErrorMax).optional()
+})).max(publishMt5MarketBroadcastBodySamplesMax)
+})
+
+export const publishMt5MarketBroadcastResponseStreamsMax = 16;
+
+
+
+export const PublishMt5MarketBroadcastResponse = zod.object({
+  "streams": zod.array(zod.object({
+  "streamId": zod.string(),
+  "path": zod.string(),
+  "historyVersion": zod.string().optional()
+})).max(publishMt5MarketBroadcastResponseStreamsMax)
+})
+
+
+/**
  * @summary Claim one pending read-only command for the authenticated device
  */
 export const pollMt5OutboundCommandsBodyDeviceIdMax = 64;

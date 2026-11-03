@@ -14,7 +14,10 @@ import {
   SelectMt5ExecutionDeviceResponse,
   RenameMt5DeviceBody,
   RenameMt5DeviceResponse,
+  PublishMt5MarketBroadcastBody,
+  PublishMt5MarketBroadcastResponse,
 } from "@workspace/api-zod";
+import { sharedMarketFeed } from "../lib/shared-market-feed-service";
 import {
   Mt5OutboundService,
   OutboundRequestError,
@@ -137,6 +140,22 @@ export function createMt5OutboundMachineRouter(
       res.status(201).json(EnrollMt5OutboundDeviceResponse.parse(device));
     } catch (error) {
       sendError(res, error);
+    }
+  });
+
+  router.post("/broker/mt5/outbound/market-feed", async (req, res): Promise<void> => {
+    const parsed = PublishMt5MarketBroadcastBody.strict().safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Market broadcast request is invalid." });
+      return;
+    }
+    try {
+      await service.authenticateDevice(parsed.data.deviceId, req.header("x-mt5-device-token"));
+      const result = await sharedMarketFeed.exchangeBroadcast(parsed.data.deviceId, parsed.data.samples);
+      res.json(PublishMt5MarketBroadcastResponse.parse(result));
+    } catch (error) {
+      res.status(error instanceof OutboundRequestError ? error.statusCode : 503)
+        .json({ error: "Selected Axi broadcast source is unavailable or unauthorized." });
     }
   });
 

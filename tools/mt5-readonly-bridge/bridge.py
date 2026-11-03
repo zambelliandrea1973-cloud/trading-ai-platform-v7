@@ -8,6 +8,7 @@ documentation for the expected local configuration path.
 from __future__ import annotations
 
 import argparse
+import threading
 import datetime as dt
 import hmac
 import json
@@ -172,6 +173,9 @@ class BridgeService:
     def __init__(self, config: dict[str, Any], mt5_module: Any):
         self.config = config
         self.mt5 = mt5_module
+        self._terminal_condition = threading.Condition()
+        self._terminal_busy = False
+        self._terminal_native_waiters = 0
 
     def _start(self) -> None:
         try:
@@ -217,6 +221,25 @@ class BridgeService:
         return mapping
 
     def _with_terminal(self, operation: Callable[[Any], Any]) -> Any:
+        background = threading.current_thread().name == "axi-market-broadcast"
+        with self._terminal_condition:
+            if not background:
+                self._terminal_native_waiters += 1
+            try:
+                self._terminal_condition.wait_for(
+                    lambda: not self._terminal_busy and (not background or not self._terminal_native_waiters))
+                self._terminal_busy = True
+            finally:
+                if not background:
+                    self._terminal_native_waiters -= 1
+        try:
+            return self._with_terminal_checked(operation)
+        finally:
+            with self._terminal_condition:
+                self._terminal_busy = False
+                self._terminal_condition.notify_all()
+
+    def _with_terminal_checked(self, operation: Callable[[Any], Any]) -> Any:
         attempted = True
         try:
             self._start()

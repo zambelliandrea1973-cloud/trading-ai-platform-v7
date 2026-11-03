@@ -188,6 +188,69 @@ try {
   assert.equal((await row(changingStream.id)).revision, 0);
   assert.match((await row(changingStream.id)).lastError!, /Identità/);
   console.log("Shared market post-response source identity check passed");
+  // Seven channels feed nine independent consumers continuously. This path uses
+  // actual PostgreSQL persistence, but never enqueues terminal commands.
+  {
+  const broadcastScope = await fixture();
+  const [nativeBeforeBroadcast] = await db.select().from(native).where(eq(native.userId, broadcastScope.userId));
+  const symbols = ["US500", "DAX", "GBPUSD", "NASDAQ", "USDJPY", "US500", "NASDAQ"];
+  const channels = await Promise.all(symbols.map((symbol, i) => store.subscribe(broadcastScope,
+    i < 5 ? `simulation/market-data?symbol=${symbol}&brokerSymbol=${symbol}`
+      : `simulation/statistical-data?symbol=${symbol}&brokerSymbol=${symbol}&riskBudget=100&atrPeriod=14&stopAtr=2&slippageAtr=0&commissionPerLot=0`,
+    now, `broadcast-fixture-${i}`)));
+  const version = "a".repeat(64);
+  for (let cycle = 0; cycle < 15; cycle++) {
+    const time = at(cycle * 2000);
+    await new SharedMarketFeedStore().broadcast(broadcastScope, channels.map((channel, i) => ({
+      streamId: channel.id,
+      ...(cycle === 4 && i === 1 ? { error: "Native unavailable" } : {
+        payload: { ...sample(broadcastScope, time), brokerSymbol: symbols[i],
+          ...(cycle > 0 && !(cycle === 5 && i === 1) ? { bars: undefined } : {}) },
+        ...(cycle === 0 || cycle === 5 && i === 1 ? { historyVersion: version } : { baseHistoryVersion: version }),
+      }),
+    })).map(frame => {
+      if ("payload" in frame && frame.payload?.bars === undefined && frame.payload) delete (frame.payload as { bars?: unknown }).bars;
+      return frame;
+    }), time);
+    const readers = [0, 0, 0, 1, 2, 3, 4, 5, 6];
+    const copies = await Promise.all(readers.map(async i => {
+      const state = await row(channels[i]!.id);
+      if (cycle === 4 && i === 1) {
+        assert.throws(() => store.sample(state, time), /acquisizione locale/);
+        return null;
+      }
+      const result = store.sample(state, time) as { quoteTime: number; bars: unknown; sharedMarketFeed: { sampleId: string } };
+      assert.equal(result.quoteTime, sample(broadcastScope, time).quoteTime);
+      assert.ok(result.bars);
+      assert.ok(result.sharedMarketFeed.sampleId);
+      return result;
+    }));
+    assert.equal(copies.filter(Boolean).length, cycle === 4 ? 8 : 9);
+    assert.deepEqual(copies[0], copies[1]);
+    assert.notEqual(copies[0], copies[1]);
+    // Regular acquisition stays suppressed while fresh broadcasts keep arriving.
+    assert.equal(await store.claim(broadcastScope.deviceId, new Date(time.getTime() + 1000)), undefined);
+  }
+  const last = await row(channels[0]!.id), revision = last.revision;
+  // An old delayed/replayed packet must not hide the current sample.
+  await store.broadcast(broadcastScope, [{ streamId: channels[0]!.id,
+    payload: sample(broadcastScope, now), historyVersion: version }], at(28001));
+  assert.equal((await row(channels[0]!.id)).revision, revision);
+  assert.equal((await row(channels[0]!.id)).lastError, null);
+  // Losing the publisher automatically releases the normal collector after 5s.
+  const fallback = await store.claim(broadcastScope.deviceId, at(34000));
+  assert.ok(fallback);
+  const fallbackSymbol = new URLSearchParams(fallback.stream.path.split("?")[1]).get("brokerSymbol")!;
+  await store.broadcast(broadcastScope, [{ streamId: fallback.stream.id,
+    payload: { ...sample(broadcastScope, at(35000)), brokerSymbol: fallbackSymbol }, historyVersion: version }], at(35000));
+  await store.publish(fallback, { error: "older queued read timed out" }, at(35100));
+  assert.equal((await row(fallback.stream.id)).lastError, null, "a late fallback error cannot erase a fresh broadcast");
+  const foreignBefore = await row(channels[0]!.id);
+  await store.broadcast(recoveredScope, [{ streamId: channels[0]!.id, payload: sample(recoveredScope, at(36000)), historyVersion: version }], at(36000));
+  assert.deepEqual(await row(channels[0]!.id), foreignBefore);
+  assert.deepEqual((await db.select().from(native).where(eq(native.userId, broadcastScope.userId)))[0], nativeBeforeBroadcast);
+  console.log("Continuous Axi seven-channel/nine-consumer persistence, recovery and isolation checks passed");
+  }
   console.log("Shared market PostgreSQL checks passed");
 } finally {
   mock.restoreAll();
