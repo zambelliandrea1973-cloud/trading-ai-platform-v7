@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseHTML } from "linkedom";
 import { Router } from "wouter";
@@ -96,6 +97,7 @@ test("comparison cards explain method windows separately from market hours", asy
   const phases = ["WAIT_SESSION", "WAIT_FIRST_CANDLE", "WAIT_DATA", "MONITORING", "MONITORING", "WAIT_SESSION", "MONITORING"];
   const labels = {
     "bsp.fiveBrainsTitle": "5 Brains",
+    "cmp.extraDataShort": "Dati",
     "cmp.nativeError": "Errore nativo",
     "cmp.marketStatus.OPEN": "Aperto",
     "cmp.marketStatus.CLOSED": "Chiuso",
@@ -181,12 +183,25 @@ test("comparison cards explain method windows separately from market hours", asy
    assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Attivo, posizione aperta/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Chiuso/);
   assert.ok(doc.querySelector('[data-testid="status-market-five-brains"]'));
+  assert.ok(doc.querySelector('[data-testid="button-extra-berto-1"]'));
+  assert.ok(doc.querySelector('[data-testid="button-extra-five-brains"]'));
+  for (const number of [3, 6]) {
+    const market = doc.querySelector(`[data-testid="status-market-${number}"]`);
+    assert.ok(market.classList.contains("comparison-market-line"));
+    assert.equal(market.children[1].textContent, number === 3 ? "Aperto" : "Chiuso");
+  }
+  const appStyles = readFileSync(new URL("../index.css", import.meta.url), "utf8");
+  assert.match(appStyles, /\.comparison-grid \{ grid-auto-rows: 36rem/);
+  const bodyStyles = appStyles.match(/\.comparison-grid \.comparison-card-body\s*\{([^}]+)\}/)?.[1] ?? "";
+  assert.ok(bodyStyles);
+  assert.doesNotMatch(bodyStyles, /overflow-y:\s*auto/);
   const firstMetricList = (card) => card.querySelector("dl");
   const metricLabels = (card) => Array.from(firstMetricList(card).querySelectorAll("dt"), (el) => el.textContent);
   assert.match(doc.querySelector("[data-testid=card-compare-five-brains]").textContent, /5 Brains/);
   assert.ok(doc.querySelector("[data-testid=grid-berto-compare]").classList.contains("comparison-grid"));
   for (const card of doc.querySelectorAll("[data-testid=grid-berto-compare] > li")) {
     assert.ok(card.classList.contains("comparison-card"));
+    assert.ok(!card.querySelector(".comparison-card-body")?.classList.contains("overflow-y-auto"));
     for (const slot of ["head", "state", "rules", "markets", "body", "actions"]) {
       assert.ok(card.querySelector(`.comparison-card-${slot}`), `${card.dataset.testid} reserves its ${slot} slot`);
     }

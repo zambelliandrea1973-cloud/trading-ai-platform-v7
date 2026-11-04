@@ -51,8 +51,8 @@ La Panoramica delle performance deve collegarsi agli eventi reali del conto DEMO
 
 **How to apply:** Etichettare ogni dato con fonte e ambiente; separare Axi DEMO da BERTO 2–8 interni. Se saldo o P&L aperto non sono forniti da una fonte verificabile, non stimarli né sostituirli con dati mock.
 
-Le schede del confronto non devono cambiare dimensione quando cambiano scritte o stato; le diciture corrispondenti devono rimanere allineate, anche in 5 Brains e Andrea9.
+Le schede del confronto non devono cambiare dimensione quando cambiano scritte o stato; le diciture corrispondenti devono rimanere allineate, inclusi i badge di mercato. I dati aggiuntivi di BERTO 1, 5 Brains e Andrea9 vanno aperti in una finestra, non mostrati con barre di scorrimento interne.
 
 **Why:** L'utente ha ribadito che i cambiamenti di dimensione e gli allineamenti incoerenti rendono difficile confrontare i bot.
 
-**How to apply:** Riservare spazio stabile ai contenuti variabili e verificare anche stati lunghi, caricamento, errori e dettagli espansi senza spostare le altre schede.
+**How to apply:** Riservare spazio stabile ai contenuti variabili, compattare le metriche e aprire i dettagli estesi in un dialogo accessibile. Verificare badge, stati lunghi, caricamento e dialoghi senza spostare le altre schede.

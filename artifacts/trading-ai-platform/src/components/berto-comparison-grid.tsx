@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { BertoMarketSession, BertoSimulationComparison, BertoSimulationPortfolio } from "@workspace/api-client-react";
 import { Badge } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
+import { ComparisonExtraDialog } from "@/components/comparison-extra-dialog";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "./berto-card-status";
 import {
@@ -103,12 +104,15 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
       hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome",
     }).format(new Date(market.checkedAt)) : null;
     return (
-      <p className="mt-1 flex flex-wrap items-center gap-1 text-[10px]" data-testid={`status-market-${testId}`}>
-        <span className="text-muted-foreground">{tx("cmp.market")}:</span>
-        <span className="text-foreground">{tx(labelKey)}</span>
+      <div className="comparison-market-line mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 text-[10px]"
+        data-testid={`status-market-${testId}`}>
+        <span className="text-foreground" title={`${tx("cmp.market")}: ${tx(labelKey)}`}>
+          {tx("cmp.market")}: {tx(labelKey)}
+        </span>
         <Badge tone={badgeTone}>{tx(`cmp.marketStatus.${state}`)}</Badge>
-        {checkedAt && <span className="text-muted-foreground">{tx("cmp.marketAsOf")} {checkedAt}</span>}
-      </p>
+        <span className="col-span-2 text-muted-foreground">{checkedAt
+          ? `${tx("cmp.marketAsOf")} ${checkedAt}` : "\u00a0"}</span>
+      </div>
     );
   };
   const name = (n: number) => tx(`bsp.name.${n}`, "");
@@ -155,7 +159,24 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${nativeStatus.dot}`} />
           <span>{tx(bertoCardLabelKey(nativeStateInput))}</span>
         </p>
-        <div className="comparison-card-rules"><InfoButton title={tx("cmp.axiReadOnly")} testId="button-info-native-account"><p>{tx("cmp.nativeAccountInfo")}</p></InfoButton></div>
+        <div className="comparison-card-rules">
+          <InfoButton title={tx("cmp.axiReadOnly")} testId="button-info-native-account"><p>{tx("cmp.nativeAccountInfo")}</p></InfoButton>
+          <ComparisonExtraDialog title="BERTO 1" testId="button-extra-berto-1">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+              <Cell k={tx("cmp.accountBalance")} v={f.money(accountFresh ? account?.balance ?? null : null, account?.currency ?? undefined)} />
+              <Cell k={tx("cmp.accountMargin")} v={f.money(accountFresh ? account?.margin ?? null : null, account?.currency ?? undefined)} />
+              <Cell k={tx("cmp.accountFreeMargin")} v={f.money(accountFresh ? account?.freeMargin ?? null : null, account?.currency ?? undefined)} />
+              <Cell k={tx("cmp.realizedCap")} v={f.money(nm.finalCapital, s.native.currency)} />
+            </dl>
+            <p>{tx("cmp.axiReadOnly")}: {accountFresh ? f.date(account?.observedAt) : tx("cmp.unavailable")}</p>
+            <p>{tx("cmp.strategyPnlAsOf")}: {recent(account?.strategyObservedAt)
+              ? f.date(account?.strategyObservedAt ?? null) : tx("cmp.unavailable")}</p>
+            <p>{tx("cmp.lastCycle")}: {f.date(s.native.lastCycleAt)}</p>
+            {s.native.error && <p className="text-destructive">{tx(s.native.failureKind === "READ_TIMEOUT"
+              ? "bde.readTimeoutHelp" : "bvp2.failure")}</p>}
+            {!accountFresh && account?.reason && <p className="text-primary">{account.reason}</p>}
+          </ComparisonExtraDialog>
+        </div>
         <div className="comparison-card-markets">{marketLine(1)}</div>
         <div className="comparison-card-body" data-testid="body-compare-berto-1">
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
@@ -166,16 +187,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           <Cell k={tx("cmp.accountEquity")} v={f.money(accountFresh ? account?.equity ?? null : null, account?.currency ?? undefined)} testId="text-compare-equity-1" />
           <Cell k={tx("bsp.capital")} v={f.money(nm.initialCapital, s.native.currency)} />
           <Cell k={tx("cmp.trades")} v={String(nm.closedTrades)} />
-          <Cell k={tx("cmp.realizedCap")} v={f.money(nm.finalCapital, s.native.currency)} />
-          <Cell k={tx("cmp.accountBalance")} v={f.money(accountFresh ? account?.balance ?? null : null, account?.currency ?? undefined)} testId="text-compare-balance-1" />
-          <Cell k={tx("cmp.accountMargin")} v={f.money(accountFresh ? account?.margin ?? null : null, account?.currency ?? undefined)} />
-          <Cell k={tx("cmp.accountFreeMargin")} v={f.money(accountFresh ? account?.freeMargin ?? null : null, account?.currency ?? undefined)} />
         </dl>
-        <p className={`mt-2 text-[10px] ${nativeStale ? "text-primary" : "text-muted-foreground"}`}>{tx("cmp.lastCycle")}: {f.date(s.native.lastCycleAt)}{s.native.lastCycleAt && nativeStale ? ` · ${tx("cmp.stale")}` : ""}</p>
-        {s.native.error && <p className={`mt-1 text-[10px] ${s.native.failureKind === "READ_TIMEOUT" ? "text-primary" : "text-destructive"}`}>{tx(s.native.failureKind === "READ_TIMEOUT" ? "bde.readTimeoutHelp" : "bvp2.failure")}</p>}
-        <p className="mt-1 text-[10px] text-muted-foreground">{tx("cmp.axiReadOnly")}: {accountFresh ? f.date(account?.observedAt) : tx("cmp.unavailable")}</p>
-        <p className="mt-1 text-[10px] text-muted-foreground">{tx("cmp.strategyPnlAsOf")}: {recent(account?.strategyObservedAt) ? f.date(account?.strategyObservedAt ?? null) : tx("cmp.unavailable")}</p>
-        {!accountFresh && account?.reason && <p className="mt-1 text-[10px] text-primary">{account.reason}</p>}
         </div>
         <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
           <Link href="/axi-demo" className="flex min-h-8 flex-1 items-center justify-center rounded-md border border-accent/40 px-2 text-[11px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link>
@@ -193,12 +205,43 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${fbStatus.text}`} title={fbStatusLabel} data-testid="status-compare-five-brains">
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${fbStatus.dot}`} /><span>{fbStatusLabel}</span>
         </p>
-        <div className="comparison-card-rules"><InfoButton title={`${tx("bsp.rules")} — ${tx("bsp.fiveBrainsTitle")}`} label={tx("bsp.rules")}
-          testId="button-info-five-brains-rules">
-          <p>{tx("bsp.fiveBrainsRiskRule")}</p>
-          <p className="mt-2">{tx("botData.paperSingleNews")}</p>
-          <p className="mt-2">{tx("bsp.fiveBrainsPaper")} · {tx("bsp.fiveBrainsNoBrokerOrders")}</p>
-        </InfoButton></div>
+        <div className="comparison-card-rules">
+          <InfoButton title={`${tx("bsp.rules")} — ${tx("bsp.fiveBrainsTitle")}`} label={tx("bsp.rules")}
+            testId="button-info-five-brains-rules">
+            <p>{tx("bsp.fiveBrainsRiskRule")}</p>
+            <p className="mt-2">{tx("botData.paperSingleNews")}</p>
+            <p className="mt-2">{tx("bsp.fiveBrainsPaper")} · {tx("bsp.fiveBrainsNoBrokerOrders")}</p>
+          </InfoButton>
+          <ComparisonExtraDialog title={tx("bsp.fiveBrainsTitle")} testId="button-extra-five-brains">
+            <h4 className="font-semibold text-foreground">{tx("bsp.fiveBrainsLearning")}</h4>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+              <Cell k={tx("bsp.fiveBrainsDecision")} v={fiveBrains.decision ?? "—"} />
+              <Cell k={tx("bsp.fiveBrainsScore")} v={fiveBrains.score == null ? "—" : `${fiveBrains.score}`} />
+              <Cell k={tx("bsp.fiveBrainsLearning")} v={fiveBrains.learningApplied
+                ? tx("bsp.fiveBrainsLearningApplied") : tx("bsp.fiveBrainsLearningWaiting")} />
+              <Cell k={tx("bsp.fiveBrainsSample")} v={fiveBrains.sampleSize == null || fiveBrains.minimumSampleSize == null
+                ? "—" : `${fiveBrains.sampleSize} / ${fiveBrains.minimumSampleSize}`} />
+              <Cell k={tx("bsp.fiveBrainsWinRate")} v={fiveBrains.winRatePct == null ? "—" : `${fiveBrains.winRatePct}%`} />
+              <Cell k={tx("cmp.maxDrawdown")} v={f.num(fbPaper?.maxDrawdownPct ?? null, "%")} />
+              <Cell k={tx("bsp.fiveBrainsBerto1Closed")} v={fiveBrains.berto1Closed == null ? "—" : String(fiveBrains.berto1Closed)} />
+              <Cell k={tx("bsp.fiveBrainsBertoPaperClosed")} v={fiveBrains.berto2to8Closed == null ? "—" : String(fiveBrains.berto2to8Closed)} />
+              {fbPaper?.position && <>
+                <Cell k={tx("bsp.fiveBrainsPosition")} v={`${fbPaper.position.side?.toUpperCase() ?? "—"} · ${f.num(fbPaper.position.volume)}`} />
+                <Cell k={tx("bsp.fiveBrainsStop")} v={f.num(fbPaper.position.stop)} />
+              </>}
+            </dl>
+            {fiveBrains.reason && <p>{fiveBrains.reason}</p>}
+            <p>{fbPaper?.lastCycleAt
+              ? `${tx("bsp.fiveBrainsPaperUpdated")}: ${f.date(fbPaper.lastCycleAt)}`
+              : tx("bsp.fiveBrainsNoPaperUpdate")}</p>
+            <p>{fiveBrains.baselineDecision && fiveBrains.decision
+              ? `${tx("bsp.fiveBrainsBaseline")} ${fiveBrains.baselineDecision}${fiveBrains.baselineScore == null ? "" : ` · ${fiveBrains.baselineScore}`} → ${fiveBrains.decision}${fiveBrains.score == null ? "" : ` · ${fiveBrains.score}`}`
+              : tx("bsp.fiveBrainsNoCycle")}</p>
+            <p>{fiveBrains.cycleAt
+              ? `${tx("bsp.fiveBrainsLatestCycle")}: ${f.date(fiveBrains.cycleAt)}`
+              : tx("bsp.fiveBrainsNoCycle")}</p>
+          </ComparisonExtraDialog>
+        </div>
         <div className="comparison-card-markets">{marketLine(1, "five-brains")}</div>
         <div className="comparison-card-body" data-testid="body-compare-five-brains">
         <ComparisonStandardMetrics
@@ -207,38 +250,6 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           closedTrades={fbPaper?.closedTrades ?? null} currency={fbPaper?.currency}
           notStarted={!fbPaper} tx={tx} f={f} testIdPrefix="text-five-brains"
         />
-        <div className="mt-3 border-t border-border/70 pt-2">
-          <p className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">{tx("bsp.fiveBrainsLearning")}</p>
-          <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5">
-            <Cell k={tx("bsp.fiveBrainsDecision")} v={fiveBrains.decision ?? "—"} testId="text-five-brains-decision" />
-            <Cell k={tx("bsp.fiveBrainsScore")} v={fiveBrains.score == null ? "—" : `${fiveBrains.score}`} testId="text-five-brains-score" />
-            <Cell k={tx("bsp.fiveBrainsLearning")} v={fiveBrains.learningApplied ? tx("bsp.fiveBrainsLearningApplied") : tx("bsp.fiveBrainsLearningWaiting")} />
-            <Cell k={tx("bsp.fiveBrainsSample")} v={fiveBrains.sampleSize == null || fiveBrains.minimumSampleSize == null
-              ? "—" : `${fiveBrains.sampleSize} / ${fiveBrains.minimumSampleSize}`} />
-            <Cell k={tx("bsp.fiveBrainsWinRate")} v={fiveBrains.winRatePct == null ? "—" : `${fiveBrains.winRatePct}%`} />
-            <Cell k={tx("cmp.maxDrawdown")} v={f.num(fbPaper?.maxDrawdownPct ?? null, "%")} />
-            <Cell k={tx("bsp.fiveBrainsBerto1Closed")} v={fiveBrains.berto1Closed == null ? "—" : String(fiveBrains.berto1Closed)} />
-            <Cell k={tx("bsp.fiveBrainsBertoPaperClosed")} v={fiveBrains.berto2to8Closed == null ? "—" : String(fiveBrains.berto2to8Closed)} />
-            {fbPaper?.position && <>
-              <Cell k={tx("bsp.fiveBrainsPosition")} v={`${fbPaper.position.side?.toUpperCase() ?? "—"} · ${f.num(fbPaper.position.volume)}`} />
-              <Cell k={tx("bsp.fiveBrainsStop")} v={f.num(fbPaper.position.stop)} />
-            </>}
-          </dl>
-        </div>
-        {fiveBrains.reason && <p className="mt-1 line-clamp-2 text-[10px] text-muted-foreground" title={fiveBrains.reason}>{fiveBrains.reason}</p>}
-        <p className="mt-1 text-[10px] text-muted-foreground" data-testid="text-five-brains-paper-updated">
-          {fbPaper?.lastCycleAt
-            ? `${tx("bsp.fiveBrainsPaperUpdated")}: ${f.date(fbPaper.lastCycleAt)}`
-            : tx("bsp.fiveBrainsNoPaperUpdate")}
-        </p>
-        {fiveBrains.baselineDecision && fiveBrains.decision && (
-          <p className="mt-1 text-[10px] text-muted-foreground">
-            {tx("bsp.fiveBrainsBaseline")} {fiveBrains.baselineDecision}{fiveBrains.baselineScore == null ? "" : ` · ${fiveBrains.baselineScore}`} → {fiveBrains.decision}{fiveBrains.score == null ? "" : ` · ${fiveBrains.score}`}
-          </p>
-        )}
-        <p className="mt-2 text-[10px] text-muted-foreground">
-          {fiveBrains.cycleAt ? `${tx("bsp.fiveBrainsLatestCycle")}: ${f.date(fiveBrains.cycleAt)}` : tx("bsp.fiveBrainsNoCycle")}
-        </p>
         </div>
         <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
           {fbPaper?.enabled
