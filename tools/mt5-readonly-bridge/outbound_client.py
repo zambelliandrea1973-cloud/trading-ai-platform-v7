@@ -25,6 +25,7 @@ from typing import Any
 
 from bridge import BridgeError, BridgeService
 from bridge_release import public_identity
+from outbound_diagnostics import OutboundDiagnostics
 
 APPROVED_APP_URL = "https://trading-ai-platform-v-7.replit.app"
 DEFAULT_TERMINAL_PATH = r"C:\Program Files\Axi MetaTrader 5 Terminal\terminal64.exe"
@@ -357,14 +358,17 @@ def _command_not_expired(value: Any, now: dt.datetime | None = None) -> bool:
 
 class OutboundClient:
     def __init__(self, app_url: str, device_id: str, device_token: str,
-                 service: BridgeService, transport: Any):
+                 service: BridgeService, transport: Any, diagnostics=None):
         self.app_url = validate_app_url(app_url)
         self.device_id = device_id
         self.device_token = device_token
         self.service = service
         self.transport = transport
+        self.diagnostics = diagnostics if diagnostics is not None else OutboundDiagnostics()
 
-    def _post_result(self, command_id: str, status_code: int, body: dict[str, Any]) -> None:
+    def _post_result(self, command_id: str, status_code: int, body: dict[str, Any],
+                     cycle=None) -> None:
+        self.diagnostics.event("result_prepare_started", cycle, command_id)
         # Health-only public identity. Association and
         # credentials remain in the existing Windows configuration, never here.
         if "heartbeatAt" in body:
@@ -378,24 +382,58 @@ class OutboundClient:
         if body_size > MAX_RESULT_BODY_BYTES:
             status_code = 413
             body = {"error": "Native MT5 response exceeds the server result-size limit."}
+        response_received = False
         try:
-            status, _ = self.transport.request(
+            self.diagnostics.event("result_send_started", cycle, command_id, result_status=status_code)
+            status, response = self.transport.request(
                 "POST", self.app_url + "/api/broker/mt5/outbound/result",
                 {"deviceId": self.device_id, "commandId": command_id,
                  "statusCode": status_code, "body": body},
                 {"x-mt5-device-token": self.device_token},
             )
+            response_received = True
+            self.diagnostics.event("result_response_received", cycle, command_id, http_status=status)
+            # Observation only: do not change acceptance policy, retries or
+            # exception handling. A 200 with no accepted:true is NOT confirmation.
+            accepted = False
+            if self.diagnostics.enabled and status == 200:
+                try:
+                    acknowledgment = json.loads(response.decode("utf-8"))
+                    accepted = isinstance(acknowledgment, dict) and acknowledgment.get("accepted") is True
+                except Exception:
+                    pass
+            if accepted:
+                self.diagnostics.event("result_confirmed", cycle, command_id,
+                                       http_status=status, outcome="accepted")
+            else:
+                self.diagnostics.event("result_unconfirmed", cycle, command_id,
+                                       http_status=status, outcome="rejected" if status in
+                                       (400, 401, 403, 404, 409, 410, 413, 422) else "unconfirmed")
             if status == 401:
                 raise SafeClientError("Device authentication expired; explicitly re-enroll this client.")
             if status >= 500:
                 print("Result delivery failed; it will not be blindly retried.", flush=True)
         except SafeClientError:
+            if not response_received:
+                self.diagnostics.event("result_transport_failed", cycle, command_id, outcome="transport_failed")
             print("Result delivery failed; it will not be blindly retried.", flush=True)
             raise
         except Exception:
+            if not response_received:
+                self.diagnostics.event("result_transport_failed", cycle, command_id, outcome="transport_failed")
             print("Result delivery failed; it will not be blindly retried.", flush=True)
 
     def poll_once(self) -> int:
+        cycle = self.diagnostics.start_poll()
+        try:
+            return self._poll_once(cycle)
+        except Exception:
+            self.diagnostics.event("poll_failed", cycle)
+            raise
+        finally:
+            self.diagnostics.event("poll_finished", cycle)
+
+    def _poll_once(self, cycle) -> int:
         # Process identity is independent of MT5 availability. Only these public
         # code fields travel here; no terminal data, config, or credentials.
         identity = public_identity()
@@ -408,6 +446,7 @@ class OutboundClient:
             }},
             {"x-mt5-device-token": self.device_token},
         )
+        self.diagnostics.event("poll_received", cycle, http_status=status)
         if status == 401:
             raise SafeClientError("Device authentication expired; explicitly re-enroll this client.")
         if status != 200:
@@ -422,12 +461,17 @@ class OutboundClient:
                 continue
             command_id = command["id"]
             safe_path = _safe_command_path(command.get("path"))
+            self.diagnostics.event("command_received", cycle, command_id,
+                                   endpoint=safe_path[0] if safe_path else None)
             if safe_path is None:
-                self._post_result(command_id, 403, {"error": "Command path is not allowed."})
+                self.diagnostics.event("handle_skipped", cycle, command_id, outcome="path_rejected")
+                self._post_result(command_id, 403, {"error": "Command path is not allowed."}, cycle)
             elif not _command_not_expired(command.get("expiresAt")):
-                self._post_result(command_id, 410, {"error": "Command expired before execution."})
+                self.diagnostics.event("handle_skipped", cycle, command_id, outcome="expired_before_handle")
+                self._post_result(command_id, 410, {"error": "Command expired before execution."}, cycle)
             else:
                 endpoint, query = safe_path
+                self.diagnostics.event("handle_started", cycle, command_id)
                 try:
                     native = self.service.handle(endpoint, query)
                     result_status, result_body = 200, native
@@ -438,7 +482,8 @@ class OutboundClient:
                 except Exception:
                     # Never expose terminal exceptions or their contents.
                     result_status, result_body = 503, {"error": "MT5 read failed safely."}
-                self._post_result(command_id, result_status, result_body)
+                self.diagnostics.event("handle_finished", cycle, command_id, result_status=result_status)
+                self._post_result(command_id, result_status, result_body, cycle)
             handled += 1
         return handled
 
@@ -632,6 +677,8 @@ class BridgeInstance:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Client outbound MT5 esclusivamente in lettura")
     parser.add_argument("--once", action="store_true", help="esegue un solo ciclo di polling")
+    parser.add_argument("--diagnostics", action="store_true",
+                        help="registra solo tempi ed esiti outbound in log locali limitati")
     parser.add_argument("--berto-demo", action="store_true", help="abilita esclusivamente gli intenti BERTO sul conto DEMO associato")
     parser.add_argument("--install-startup-task", action="store_true",
                         help="configura l'avvio al logon dell'utente corrente")
@@ -639,6 +686,7 @@ def main() -> int:
     if args.install_startup_task:
         return install_startup_task()
     instance = None
+    diagnostics = None
     try:
         transport = HttpsTransport()
         path = config_path()
@@ -660,10 +708,14 @@ def main() -> int:
             demo_marker.write_text("1", encoding="ascii")
         service.berto_demo_enabled = demo_marker.exists() and demo_marker.read_text(encoding="ascii") == "1"
         service.berto_journal_path = path.with_name("berto-demo-journal.sqlite")
+        if args.diagnostics:
+            diagnostics = OutboundDiagnostics.local_file(path.parent / "diagnostics",
+                                                        public_identity().get("bridgeBuildId"))
         client = OutboundClient(
             loaded["stored"]["app_url"], loaded["stored"]["device_id"],
             loaded["token"], service,
             transport,
+            diagnostics=diagnostics,
         )
         return client.run(once=args.once)
     except SafeClientError as error:
@@ -675,6 +727,8 @@ def main() -> int:
         print("Avvio non riuscito in sicurezza; controllare l'installazione locale.", file=sys.stderr, flush=True)
         return 1
     finally:
+        if diagnostics:
+            diagnostics.close()
         if instance is not None:
             instance.close()
     return 0

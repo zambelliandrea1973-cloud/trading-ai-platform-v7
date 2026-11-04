@@ -32,3 +32,9 @@ Before changing outbound architecture, prioritize measuring poll receipt, handle
 **Why:** The user explicitly requires evidence of whether processing or result delivery delays subsequent polls before implementing an independent result sender. The current priority is the outbound cycle, not BERTO strategy changes.
 
 **How to apply:** Any later concurrency change needs bounded capacity, expiry checks and command traceability. Orders retain a separate serialized path and no automatic retries after an uncertain outcome. Preserve both ten-second limits, stale-data entry blocking, strategies and existing positions.
+
+Preparing diagnostics is not permission to activate them, update or restart the Windows bridge, or publish a release.
+
+**Why:** The user approved preparing only the diagnostics before deciding on an outbound architecture change.
+
+**How to apply:** Keep diagnostic activation explicitly separate from preparation. Do not represent local tests as measurements of the operational PC, and do not make diagnostics a reason to force an update or re-pairing.

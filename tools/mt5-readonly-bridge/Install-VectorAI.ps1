@@ -12,7 +12,7 @@ try {
         throw 'Controllo Python non completato. Il collegamento non e stato modificato.'
     }
     $program = Join-Path $state 'program'
-    $files = @('bridge.py', 'outbound_client.py', 'bridge_release.py', 'berto_demo.py',
+    $files = @('bridge.py', 'outbound_client.py', 'outbound_diagnostics.py', 'bridge_release.py', 'berto_demo.py',
         'AVVIA_BRIDGE.cmd', 'AVVIA_BERTO_DEMO.cmd', 'INSTALLA_AVVIO_AUTOMATICO.cmd', 'Python-Preflight.cmd',
         'simulation_data.py', 'statistical_data.py', 'market_broadcast.py', 'account_cash_flows.py',
         'ATTIVA_APERTURA_VECTOR_AI.cmd', 'Install-VectorAI.ps1', 'Launch-VectorAI.ps1', 'LEGGIMI.txt')

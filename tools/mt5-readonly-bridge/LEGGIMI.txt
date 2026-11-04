@@ -165,6 +165,20 @@ Non eliminare %LOCALAPPDATA%\VectorAI\MT5Bridge\config.json: contiene
 l'associazione esistente protetta da Windows. Non generare un altro codice.
 I file nuovi non vengono installati o eseguiti automaticamente dalla piattaforma.
 
+DIAGNOSTICA OUTBOUND FACOLTATIVA
+La sola diagnostica dei tempi e disattivata per impostazione predefinita.
+L'argomento --diagnostics la abilita nella singola istanza, mantenendo gli altri
+argomenti di avvio gia autorizzati. Non avviare un secondo bridge.
+L'attivazione richiede un aggiornamento/riavvio del PC autorizzato separatamente:
+preparare o pubblicare i file non la abilita sul bridge gia in esecuzione.
+I log restano in %LOCALAPPDATA%\VectorAI\MT5Bridge\diagnostics\outbound-timing.jsonl,
+con rotazione di tre file al massimo da 2 MiB. Nessun invio al server.
+Registrano tempi, esiti HTTP, sessione/ciclo e UUID del comando, non token,
+conti, prezzi, query, intenti d'ordine o risposte MT5.
+La conferma accepted:true riguarda la consegna del risultato al server:
+non dimostra che un ordine sia eseguito. Gli esiti incerti non sono ritentati.
+Non cambiano polling, concorrenza, scadenze, strategie, posizioni o consensi.
+
 Il collegamento riporta esclusivamente richieste di lettura e mantiene il
 controllo del conto DEMO già presente nel bridge. Non abilita ordini, non
 significa che MT5 sia pronto al trading e non certifica che il report della
