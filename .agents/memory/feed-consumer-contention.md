@@ -20,3 +20,9 @@ Do not treat a short pause from an active PC publisher as a reason to enqueue an
 **Why:** After separating persistence, production publication responses were typically subsecond but ingress gaps still reached fourteen seconds. Queue recovery reads share MT5 with the publisher and have priority there, so aggressive recovery can add contention. This is a plausible contributor, not proof that all ingress gaps originate in queue contention.
 
 **How to apply:** Preserve legacy queue recovery when the publisher is genuinely silent or reports failure. Verify both sides: no extra queue reads during the grace period, and no consumption of stale prices during that period. Judge effectiveness only after production measurement.
+
+Do not infer the deployed bridge's actual queue length, PC processing times, or number of simultaneous requests from code paths, priorities, or earlier narrative summaries.
+
+**Why:** The user explicitly clarified that these measurements are not verified for the published version. Architectural findings establish possible contention, not measured saturation or a proven cause of data gaps.
+
+**How to apply:** Identify acquisition paths remotely from the code first. Evaluate one shared MT5 acquisition flow distributing market data to the BERTO strategies while eliminating redundant reads; preserve the approved ten-second limits and stale-data order blocking. Real queue behavior requires bridge measurements or attributable logs, not additional phone checks.
