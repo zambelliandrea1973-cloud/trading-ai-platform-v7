@@ -6,39 +6,58 @@ import { db, mt5SharedMarketFeedsTable as feeds, mt5SharedMarketLeasesTable as l
 import { DEVICE_FEED_LEASE_MS, FEED_DEMAND_MS, SHARED_FEED_WAIT, marketFeedId,
   marketFeedPath, validateSharedMarketSample, type MarketFeedScope } from "./shared-market-feed-contract";
 import { marketFeedSubscriptionId } from "./shared-market-feed-contract";
-import { assembleBroadcastPayload, assembleFallbackPayload, BROADCAST_FALLBACK_MS, type MarketBroadcastSample } from "./shared-market-feed-contract";
+import { assembleFallbackPayload, BROADCAST_FALLBACK_MS, type MarketBroadcastSample } from "./shared-market-feed-contract";
+import { hydrateMarketFeed, prepareMarketBroadcast, splitMarketPayload } from "./shared-market-feed-storage";
+
+// Deliberately exclude history. PostgreSQL leaves its separate TOAST value alone
+// on quote patches; neither the query result nor UPDATE input contains candles.
+const publicationColumns = {
+  id: feeds.id, userId: feeds.userId, deviceId: feeds.deviceId, accountId: feeds.accountId,
+  currency: feeds.currency, path: feeds.path, demandUntil: feeds.demandUntil,
+  payload: feeds.payload, receivedAt: feeds.receivedAt, lastAttemptAt: feeds.lastAttemptAt,
+  nextAttemptAt: feeds.nextAttemptAt, lastError: feeds.lastError, revision: feeds.revision,
+  historyVersion: feeds.historyVersion, fallbackHistory: feeds.fallbackHistory,
+  hasHistory: sql<boolean>`${feeds.history} IS NOT NULL AND NOT COALESCE(${feeds.payload} ? 'bars', false)`,
+};
 
 export type MarketFeedClaim = { stream: Mt5SharedMarketFeed; owner: string; startedAt: Date };
 export class SharedMarketFeedStore {
   async broadcastStreams(scope: MarketFeedScope, now: Date) {
-    const active = await db.select().from(feeds).where(and(
+    const active = await db.select({
+      id: feeds.id, path: feeds.path, lastError: feeds.lastError,
+      historyVersion: feeds.historyVersion, payload: feeds.payload,
+      hasHistory: sql<boolean>`${feeds.history} IS NOT NULL AND NOT COALESCE(${feeds.payload} ? 'bars', false)`,
+    }).from(feeds).where(and(
       eq(feeds.userId, scope.userId), eq(feeds.deviceId, scope.deviceId),
       eq(feeds.accountId, scope.accountId), eq(feeds.currency, scope.currency),
       gt(feeds.demandUntil, now),
     )).orderBy(asc(feeds.id)).limit(16);
     return active.map(row => {
       const payload = row.payload as Record<string, unknown> | null;
+      const version = row.hasHistory ? row.historyVersion
+        : payload?.bars && typeof payload.broadcastHistoryVersion === "string" ? payload.broadcastHistoryVersion : null;
       return { streamId: row.id, path: row.path,
-        ...(!row.lastError && payload?.bars && typeof payload.broadcastHistoryVersion === "string"
-          ? { historyVersion: payload.broadcastHistoryVersion } : {}) };
+        ...(!row.lastError && version ? { historyVersion: version } : {}) };
     });
   }
 
   /** Authenticated PC broadcast; no command queue, broker order or synthetic clock. */
   async broadcast(scope: MarketFeedScope, samples: MarketBroadcastSample[], now: Date) {
     if (!samples.length) return;
+    let storageMetrics = { storageBytes: 0, historyUpdates: 0 };
     // One locked read and one write for the whole publication, rather than a
     // separate database round trip/transaction for each of the seven channels.
     // Stable lock order also protects overlapping broadcasts and fallback reads.
     await db.transaction(async tx => {
-      const rows = await tx.select().from(feeds).where(and(
+      const rows = await tx.select(publicationColumns).from(feeds).where(and(
         inArray(feeds.id, [...new Set(samples.map(sample => sample.streamId))]),
         eq(feeds.userId, scope.userId), eq(feeds.deviceId, scope.deviceId),
         eq(feeds.accountId, scope.accountId), eq(feeds.currency, scope.currency),
         gt(feeds.demandUntil, now),
       )).orderBy(asc(feeds.id)).for("update");
       const current = new Map(rows.map(row => [row.id, row]));
-      const changed = new Map<string, Mt5SharedMarketFeed>();
+      type Update = typeof rows[number] & { newHistory?: unknown; restoreHistory?: boolean; writePayload?: boolean };
+      const changed = new Map<string, Update>();
       for (const sample of samples) {
         const row = current.get(sample.streamId);
         // A former source, foreign channel or unsolicited symbol is never accepted.
@@ -47,17 +66,24 @@ export class SharedMarketFeedStore {
         const incoming = sample.payload as Record<string, unknown> | undefined;
         if (typeof previous?.observedAt === "string" && typeof incoming?.observedAt === "string" &&
           Date.parse(previous.observedAt) >= Date.parse(incoming.observedAt)) continue;
-        let updated: Mt5SharedMarketFeed;
+        let updated: Update;
         try {
           if (sample.error) throw new Error("WAIT_SHARED_FEED: acquisizione locale Axi non riuscita.");
-          const payload = assembleBroadcastPayload(row.path, row.payload, sample);
-          validateSharedMarketSample(scope, row.path, payload, now);
-          updated = { ...row, payload, receivedAt: now, lastError: null, lastAttemptAt: now,
+          const prepared = prepareMarketBroadcast(row.path, row, sample);
+          validateSharedMarketSample(scope, row.path, prepared.payload, now);
+          const newHistory = prepared.history ?? changed.get(row.id)?.newHistory;
+          updated = { ...row, payload: prepared.payload, receivedAt: now, lastError: null, lastAttemptAt: now,
+            historyVersion: prepared.historyVersion, fallbackHistory: prepared.fallbackHistory,
+            hasHistory: row.hasHistory || !!prepared.history,
+            newHistory,
+            restoreHistory: newHistory === undefined &&
+              (prepared.restoreHistory || changed.get(row.id)?.restoreHistory),
+            writePayload: true,
             revision: row.revision + 1,
             nextAttemptAt: new Date(now.getTime() + (row.path === "simulation/inventory" ? 60000 : BROADCAST_FALLBACK_MS)),
           };
         } catch (error) {
-          updated = { ...row,
+          updated = { ...row, ...changed.get(row.id),
             lastError: error instanceof Error ? error.message.slice(0, 1000) : "Campione Axi non verificato.",
             nextAttemptAt: new Date(now.getTime() + BROADCAST_FALLBACK_MS),
           };
@@ -68,21 +94,37 @@ export class SharedMarketFeedStore {
       }
       if (!changed.size) return;
       const updates = [...changed.values()].map(row => ({
-        id: row.id, payload: row.payload, received_at: row.receivedAt,
+        id: row.id, payload: row.writePayload ? row.payload : null, received_at: row.receivedAt,
         last_attempt_at: row.lastAttemptAt, next_attempt_at: row.nextAttemptAt,
         last_error: row.lastError, revision: row.revision,
+        write_payload: !!row.writePayload, replace_history: row.newHistory !== undefined,
+        history: row.newHistory ?? null, restore_history: !!row.restoreHistory,
+        history_version: row.historyVersion, fallback_history: row.fallbackHistory,
       }));
+      const serialized = JSON.stringify(updates);
+      storageMetrics = {
+        storageBytes: Buffer.byteLength(serialized),
+        historyUpdates: updates.filter(row => row.replace_history || row.restore_history).length,
+      };
       await tx.execute(sql`
         UPDATE ${feeds} AS f
-        SET payload = u.payload, received_at = u.received_at,
+        SET payload = CASE WHEN u.write_payload THEN u.payload ELSE f.payload END,
+            history = CASE WHEN u.replace_history THEN u.history
+              WHEN u.restore_history THEN jsonb_build_object('bars', f.history->'broadcastHistoryBars')
+              ELSE f.history END,
+            history_version = u.history_version, fallback_history = u.fallback_history,
+            received_at = u.received_at,
             last_attempt_at = u.last_attempt_at, next_attempt_at = u.next_attempt_at,
             last_error = u.last_error, revision = u.revision
-        FROM jsonb_to_recordset(${JSON.stringify(updates)}::jsonb)
+        FROM jsonb_to_recordset(${serialized}::jsonb)
           AS u(id text, payload jsonb, received_at timestamptz, last_attempt_at timestamptz,
-               next_attempt_at timestamptz, last_error text, revision integer)
+               next_attempt_at timestamptz, last_error text, revision integer,
+               write_payload boolean, replace_history boolean, history jsonb, restore_history boolean,
+               history_version text, fallback_history boolean)
         WHERE f.id = u.id
       `);
     });
+    return storageMetrics;
   }
 
   async subscribe(scope: MarketFeedScope, path: string, now: Date, consumer?: string) {
@@ -125,6 +167,7 @@ export class SharedMarketFeedStore {
 
   /** Consumers only read the broadcast sample. They never call the terminal. */
   sample(stream: Mt5SharedMarketFeed, now: Date): unknown {
+    stream = hydrateMarketFeed(stream);
     if (stream.lastError) throw new Error(`${SHARED_FEED_WAIT}: ultima acquisizione non riuscita: ${stream.lastError}`);
     if (!stream.receivedAt || !stream.payload || stream.receivedAt > now ||
       (stream.path === "simulation/inventory" && now.getTime() - stream.receivedAt.getTime() > 120000)) {
@@ -174,7 +217,12 @@ export class SharedMarketFeedStore {
       const [lock] = await tx.select().from(leases).where(eq(leases.deviceId, claim.stream.deviceId)).for("update");
       if (!lock || lock.owner !== claim.owner || !lock.until || lock.until <= now) return false;
       const [current] = await tx.select().from(feeds).where(eq(feeds.id, claim.stream.id)).for("update");
-      const old = current?.payload as Record<string, unknown> | null;
+      if (!current) {
+        await tx.update(leases).set({ owner: null, until: null }).where(eq(leases.deviceId, claim.stream.deviceId));
+        return false;
+      }
+      const hydrated = current ? hydrateMarketFeed(current) : undefined;
+      const old = hydrated?.payload as Record<string, unknown> | null;
       const incoming = payload as Record<string, unknown> | null;
       if (typeof old?.observedAt === "string" &&
         (failure && current!.receivedAt && current!.receivedAt > claim.startedAt ||
@@ -182,10 +230,13 @@ export class SharedMarketFeedStore {
         await tx.update(leases).set({ owner: null, until: null }).where(eq(leases.deviceId, claim.stream.deviceId));
         return false;
       }
+      const prepared = !failure && current
+        ? splitMarketPayload(assembleFallbackPayload(hydrated?.payload, payload)) : null;
       await tx.update(feeds).set({
         nextAttemptAt: new Date(now.getTime() + delay),
         ...(failure ? { lastError: error.slice(0, 1000) } : {
-          payload: assembleFallbackPayload(current?.payload, payload),
+          payload: prepared!.payload, history: prepared!.history ?? null,
+          historyVersion: prepared!.historyVersion, fallbackHistory: prepared!.fallbackHistory,
           receivedAt: now, revision: sql`${feeds.revision} + 1`, lastError: null,
         }),
       }).where(eq(feeds.id, claim.stream.id));

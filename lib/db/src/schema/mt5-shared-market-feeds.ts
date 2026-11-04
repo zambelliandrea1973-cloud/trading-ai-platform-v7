@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { mt5OutboundDevicesTable } from "./mt5-outbound";
 
@@ -16,6 +16,11 @@ export const mt5SharedMarketFeedsTable = pgTable("mt5_shared_market_feeds", {
   receivedAt: timestamp("received_at", { withTimezone: true }),
   revision: integer("revision").notNull().default(0),
   payload: jsonb("payload"),
+  // Separate TOAST value: quote-only writes must never serialize native history.
+  // Nullable columns keep pre-existing full payloads readable until a valid publication.
+  history: jsonb("history"),
+  historyVersion: text("history_version"),
+  fallbackHistory: boolean("fallback_history").notNull().default(false),
   lastError: text("last_error"),
 }, table => [index("mt5_shared_market_feeds_demand_due_idx").on(table.demandUntil, table.nextAttemptAt)]);
 export const insertMt5SharedMarketFeedSchema = createInsertSchema(mt5SharedMarketFeedsTable);

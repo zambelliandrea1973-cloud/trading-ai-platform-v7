@@ -39,7 +39,7 @@ export const sharedMarketFeed = {
       .where(and(eq(devices.id, deviceId), eq(devices.status, "paired")));
     const scope = await sourceScope(deviceId);
     const scopeAt = performance.now();
-    await store.broadcast(scope, samples, new Date());
+    const storage = await store.broadcast(scope, samples, new Date());
     const persistedAt = performance.now();
     const current = await sourceScope(deviceId);
     if (JSON.stringify(current) !== JSON.stringify(scope)) throw new Error(`${SHARED_FEED_WAIT}: sorgente cambiata durante la pubblicazione.`);
@@ -49,6 +49,7 @@ export const sharedMarketFeed = {
     if (finishedAt - startedAt > 2000) {
       // Timing only: never log account IDs, tokens, quotes or publication payloads.
       logger.warn({ sampleCount: samples.length, durationMs: Math.round(finishedAt - startedAt),
+        storageBytes: storage?.storageBytes ?? 0, historyUpdates: storage?.historyUpdates ?? 0,
         sourceCheckMs: Math.round(scopeAt - startedAt),
         persistenceMs: Math.round(persistedAt - scopeAt),
         responseCheckMs: Math.round(finishedAt - persistedAt) },
