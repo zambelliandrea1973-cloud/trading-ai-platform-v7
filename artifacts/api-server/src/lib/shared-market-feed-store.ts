@@ -6,7 +6,7 @@ import { db, mt5SharedMarketFeedsTable as feeds, mt5SharedMarketLeasesTable as l
 import { DEVICE_FEED_LEASE_MS, FEED_DEMAND_MS, SHARED_FEED_WAIT, marketFeedId,
   marketFeedPath, validateSharedMarketSample, type MarketFeedScope } from "./shared-market-feed-contract";
 import { marketFeedSubscriptionId } from "./shared-market-feed-contract";
-import { assembleBroadcastPayload, BROADCAST_FALLBACK_MS, type MarketBroadcastSample } from "./shared-market-feed-contract";
+import { assembleBroadcastPayload, assembleFallbackPayload, BROADCAST_FALLBACK_MS, type MarketBroadcastSample } from "./shared-market-feed-contract";
 
 export type MarketFeedClaim = { stream: Mt5SharedMarketFeed; owner: string; startedAt: Date };
 export class SharedMarketFeedStore {
@@ -147,7 +147,8 @@ export class SharedMarketFeedStore {
       await tx.update(feeds).set({
         nextAttemptAt: new Date(now.getTime() + delay),
         ...(failure ? { lastError: error.slice(0, 1000) } : {
-          payload, receivedAt: now, revision: sql`${feeds.revision} + 1`, lastError: null,
+          payload: assembleFallbackPayload(current?.payload, payload),
+          receivedAt: now, revision: sql`${feeds.revision} + 1`, lastError: null,
         }),
       }).where(eq(feeds.id, claim.stream.id));
       await tx.update(leases).set({ owner: null, until: null }).where(eq(leases.deviceId, claim.stream.deviceId));

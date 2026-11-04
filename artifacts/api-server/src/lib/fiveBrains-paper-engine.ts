@@ -214,7 +214,9 @@ export function advanceFiveBrainsPaper(input: {
   }
 
   const decision = signal.decision;
-  let reason = "Dati verificati; Five Brains attende un segnale BUY o SELL.";
+  let reason = signal.ready
+    ? "Dati verificati; Five Brains attende un segnale BUY o SELL."
+    : "Five Brains in attesa: dati o segnale non aggiornati o incompleti; nessun nuovo ingresso PAPER.";
   let phase = signal.ready ? "WAIT_SIGNAL" : "WAIT_DATA";
 
   if (!book.position && !closedThisCycle && signal.ready && !signal.hardVeto &&

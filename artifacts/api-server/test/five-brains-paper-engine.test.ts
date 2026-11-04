@@ -194,4 +194,6 @@ test("Five Brains PAPER does not open on a hard risk veto or unverified signal",
   });
   assert.equal(unverified.book.position, null);
   assert.equal(unverified.phase, "WAIT_DATA");
+  assert.match(unverified.reason, /in attesa.*incompleti/);
+  assert.doesNotMatch(unverified.reason, /Dati verificati/);
 });

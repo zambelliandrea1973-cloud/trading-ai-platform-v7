@@ -138,3 +138,9 @@ Le nuove strategie basate sulle guide BERTO devono essere varianti di BERTO, con
 **Why:** L'utente vuole confrontare varianti della stessa strategia, non presentarle come cervelli indipendenti.
 
 **How to apply:** Mantenere BERTO principale distinto e usare “Variante 2” per questa nuova variante. Prevedere successive varianti numerate nel confronto; non sostituire le regole del principale con quelle della variante.
+
+An acknowledged bridge history version identifies the PC's exact history snapshot, not whichever bars another feed writer most recently stored.
+
+**Why:** The shared broadcast and command-queue fallback can both update the same channel. Losing that acknowledgment causes valid PC deltas to be rejected; reusing the version with different fallback bars silently associates the wrong history.
+
+**How to apply:** Preserve the acknowledged snapshot separately when fallback bars change, keep updates under the channel row lock, and apply each PC delta only to its exact acknowledged history. Never solve this by retaining a version label over substituted bars or refreshing source clocks.

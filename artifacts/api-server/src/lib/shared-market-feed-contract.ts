@@ -16,24 +16,40 @@ export type MarketBroadcastSample = {
   error?: string;
 };
 
+/** Queue fallback must not destroy the PC's last acknowledged history.
+ * Its newer bars are a separate snapshot, not the basis of an older PC delta.
+ */
+export function assembleFallbackPayload(previous: unknown, incoming: unknown): unknown {
+  if (!previous || typeof previous !== "object" || Array.isArray(previous) ||
+    !incoming || typeof incoming !== "object" || Array.isArray(incoming)) return incoming;
+  const old = previous as Record<string, unknown>;
+  const { broadcastHistoryVersion: _version, broadcastHistoryBars: _bars, ...data } = incoming as Record<string, unknown>;
+  const acknowledgedBars = old.broadcastHistoryBars ?? old.bars;
+  if (typeof old.broadcastHistoryVersion !== "string" || !/^[a-f0-9]{64}$/.test(old.broadcastHistoryVersion) ||
+    !acknowledgedBars || typeof acknowledgedBars !== "object" || Array.isArray(acknowledgedBars)) return data;
+  return { ...data, broadcastHistoryVersion: old.broadcastHistoryVersion,
+    broadcastHistoryBars: structuredClone(acknowledgedBars) };
+}
+
 /** A quote patch may reuse only the exact native history acknowledged by the server. */
 export function assembleBroadcastPayload(path: string, previous: unknown, sample: MarketBroadcastSample): Record<string, unknown> {
   const incoming = sample.payload;
   if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) {
     throw new Error("WAIT_SHARED_FEED: pubblicazione Axi senza campione.");
   }
-  const data = incoming as Record<string, unknown>;
+  const { broadcastHistoryBars: _reservedBars, ...data } = incoming as Record<string, unknown>;
   if (path === "simulation/inventory") {
     if (sample.historyVersion || sample.baseHistoryVersion) throw new Error("Versione inventario non ammessa.");
     return { ...data };
   }
   const old = previous && typeof previous === "object" ? previous as Record<string, unknown> : {};
   if (sample.baseHistoryVersion) {
+    const acknowledgedBars = old.broadcastHistoryBars ?? old.bars;
     if (sample.historyVersion || "bars" in data || old.broadcastHistoryVersion !== sample.baseHistoryVersion ||
-      !old.bars || typeof old.bars !== "object" || Array.isArray(old.bars)) {
+      !acknowledgedBars || typeof acknowledgedBars !== "object" || Array.isArray(acknowledgedBars)) {
       throw new Error("WAIT_SHARED_FEED: storico comune da ripubblicare integralmente.");
     }
-    return { ...data, bars: structuredClone(old.bars), broadcastHistoryVersion: sample.baseHistoryVersion };
+    return { ...data, bars: structuredClone(acknowledgedBars), broadcastHistoryVersion: sample.baseHistoryVersion };
   }
   if (!sample.historyVersion || !/^[a-f0-9]{64}$/.test(sample.historyVersion) ||
     !data.bars || typeof data.bars !== "object" || Array.isArray(data.bars)) {

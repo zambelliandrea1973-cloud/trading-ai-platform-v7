@@ -1,7 +1,43 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { axiOffsetMs } from "../src/lib/broker/axi-time";
-import { assembleBroadcastPayload } from "../src/lib/shared-market-feed-contract";
+import { assembleBroadcastPayload, assembleFallbackPayload } from "../src/lib/shared-market-feed-contract";
+
+test("fallback preserves acknowledged broadcast history separately from its own newer bars", () => {
+  const version = "a".repeat(64);
+  const originalBars = { m1: [{ time: 1, close: 5 }] };
+  const full = assembleBroadcastPayload("simulation/market-data", null, {
+    streamId: "b".repeat(64), payload: { bars: originalBars, observedAt: "first" }, historyVersion: version,
+  });
+  const fallback = assembleFallbackPayload(full, {
+    bars: { m1: [{ time: 2, close: 6 }] }, observedAt: "fallback", quoteTime: 2,
+  }) as Record<string, unknown>;
+  assert.deepEqual(fallback.bars, { m1: [{ time: 2, close: 6 }] });
+  assert.equal(fallback.observedAt, "fallback");
+  assert.equal(fallback.broadcastHistoryVersion, version);
+  assert.deepEqual(fallback.broadcastHistoryBars, originalBars);
+  const anotherFallback = assembleFallbackPayload(fallback, {
+    bars: { m1: [{ time: 3, close: 7 }] }, observedAt: "fallback2",
+  });
+  const delta = assembleBroadcastPayload("simulation/market-data", anotherFallback, {
+    streamId: "b".repeat(64), baseHistoryVersion: version,
+    payload: { observedAt: "latest", quoteTime: 4 },
+  });
+  assert.deepEqual(delta.bars, originalBars);
+  assert.equal(delta.observedAt, "latest");
+  assert.equal(delta.quoteTime, 4);
+  assert.equal(delta.broadcastHistoryBars, undefined);
+  assert.throws(() => assembleBroadcastPayload("simulation/market-data", anotherFallback, {
+    streamId: "b".repeat(64), baseHistoryVersion: "c".repeat(64), payload: { quoteTime: 4 },
+  }), /ripubblicare/);
+  const newFull = assembleBroadcastPayload("simulation/market-data", anotherFallback, {
+    streamId: "b".repeat(64), historyVersion: "c".repeat(64),
+    payload: { bars: { m1: [{ time: 4, close: 8 }] }, observedAt: "new-full" },
+  });
+  assert.equal(newFull.broadcastHistoryBars, undefined);
+  assert.equal(newFull.broadcastHistoryVersion, "c".repeat(64));
+  assert.deepEqual(assembleFallbackPayload(null, { bars: originalBars }), { bars: originalBars });
+});
 
 test("continuous quote patches reuse only the exact acknowledged native history, never old clocks", () => {
   const bars = { m1: [{ time: 1, close: 5 }] }, version = "a".repeat(64);
