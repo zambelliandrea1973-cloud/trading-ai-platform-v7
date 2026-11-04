@@ -192,6 +192,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         <InfoButton title={`${tx("bsp.rules")} — ${tx("bsp.fiveBrainsTitle")}`} label={tx("bsp.rules")}
           testId="button-info-five-brains-rules">
           <p>{tx("bsp.fiveBrainsRiskRule")}</p>
+          <p className="mt-2">{tx("botData.paperSingleNews")}</p>
           <p className="mt-2">{tx("bsp.fiveBrainsPaper")} · {tx("bsp.fiveBrainsNoBrokerOrders")}</p>
         </InfoButton>
         {marketLine(1, "five-brains")}

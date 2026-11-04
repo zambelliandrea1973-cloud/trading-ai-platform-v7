@@ -26,6 +26,7 @@ export type FiveBrainsPaperPosition = {
   openedAt: string;
   lastProcessedM1: number;
   pnlHistory: { at: string; netProfit: number }[];
+  entryNewsPolicy?: "PAPER_SINGLE_SOURCE";
 };
 
 export type FiveBrainsPaperBook = {
@@ -56,6 +57,7 @@ export type FiveBrainsPaperMarket = {
 
 export type FiveBrainsPaperSignal = {
   ready: boolean;
+  newsPolicy?: "PAPER_SINGLE_SOURCE";
   decision?: "BUY" | "SELL" | "WAIT" | "NO_TRADE";
   hardVeto?: boolean;
   sizeMultiplier?: number;
@@ -161,7 +163,9 @@ export function advanceFiveBrainsPaper(input: {
       riskAmount: position.riskAmount,
       openedAt: position.openedAt,
       closedAt: at,
-      reason,
+      reason: position.entryNewsPolicy === "PAPER_SINGLE_SOURCE"
+        ? `${reason} · Ingresso PAPER con soglia notizie minima di 1 fonte; conferma indipendente non obbligatoria.`
+        : reason,
       pnlHistory,
     });
     book.cash = roundMoney(book.cash + netProfit);
@@ -243,6 +247,7 @@ export function advanceFiveBrainsPaper(input: {
           id, side, entry, stop, volume, pointValuePerLot: market.pointValuePerLot,
           riskAmount, openedAt: market.quoteAt, lastProcessedM1: lastClosedM1,
           pnlHistory: [{ at: market.quoteAt, netProfit: 0 }],
+          ...(signal.newsPolicy ? { entryNewsPolicy: signal.newsPolicy } : {}),
         };
         phase = "POSITION_OPEN";
         reason = `Posizione virtuale ${decision} aperta su prezzo Axi DEMO verificato; stop ATR(14) M5, rischio massimo 2%.`;

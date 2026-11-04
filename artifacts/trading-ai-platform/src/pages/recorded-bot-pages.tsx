@@ -78,6 +78,8 @@ export function FiveBrainsRecord() {
       </div>
     </div>
     <p className="mt-3 text-xs text-muted-foreground">{t("botData.sharedFiveBrains")}</p>
+    {runtime?.newsPolicy === "PAPER_SINGLE_SOURCE" &&
+      <p className="mt-2 text-xs text-amber-400">{t("botData.paperSingleNews")}</p>}
     {control.isError && <p role="alert" className="mt-2 text-sm text-destructive">{control.error.message}</p>}
     {query.isPending ? <p className="mt-3 text-sm" aria-busy="true">{t("markets.loading")}</p>
       : query.isError ? <StateMessage kind="error" title={t("botData.unavailable")} body={t("botData.noFallback")} onRetry={() => void query.refetch()} />

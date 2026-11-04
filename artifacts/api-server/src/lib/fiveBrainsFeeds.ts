@@ -18,6 +18,7 @@ import {
 } from "./fiveBrainsFeedProviders";
 
 export type FeedHealth = "OK" | "DEGRADED" | "STALE" | "INVALID" | "UNAVAILABLE";
+export type FiveBrainsNewsPolicy = "INDEPENDENT_CONFIRMATION" | "PAPER_SINGLE_SOURCE";
 export type FeedEvidence = {
   source: string;
   observedAt: string | null;
@@ -26,6 +27,8 @@ export type FeedEvidence = {
   detail?: string;
   sourceUrl?: string;
   coverage?: MacroCoverage[];
+  newsPolicy?: FiveBrainsNewsPolicy;
+  singleSourceAcceptedCount?: number;
 };
 type FeedName = "technical" | "macroCalendar" | "news" | "fundamentals" | "statistical" | "account";
 export type FiveBrainsProviderReadiness = {
@@ -96,7 +99,10 @@ export function officialScheduleCheckedAt(coverage?: MacroCoverage[]): string | 
 }
 
 /** Only fresh, directly corroborated, symbol-specific publisher reports influence the news score. */
-export function verifiedCurrentNews(items: NewsItem[], symbol: string, now: number): NewsItem[] {
+export function verifiedCurrentNews(
+  items: NewsItem[], symbol: string, now: number,
+  policy: FiveBrainsNewsPolicy = "INDEPENDENT_CONFIRMATION",
+): NewsItem[] {
   const fresh = (item: NewsItem) => {
     const at = Date.parse(item.publishedAt);
     try {
@@ -106,6 +112,8 @@ export function verifiedCurrentNews(items: NewsItem[], symbol: string, now: numb
   };
   const accepted = items.filter(item => {
     if (!fresh(item) || item.verification?.status === "contradicted") return false;
+    if (policy === "PAPER_SINGLE_SOURCE" && item.sourceId &&
+      ["standalone", "confirmed", "duplicate"].includes(item.verification?.status)) return true;
     if (item.agencyOriginalVerified === true) return true;
     if (!["confirmed", "duplicate"].includes(item.verification?.status) || item.verification.sourceCount < 2) return false;
     return item.verification.relatedItemIds.some(id => {
@@ -336,7 +344,8 @@ function correlation(a: NormalizedM1Candle[], b: NormalizedM1Candle[]): { value:
 }
 
 export async function collectFiveBrainsFeeds(
-  request: { accountId: string; symbol: string; comparisonSymbol: string; horizon: MasterDecisionInput["horizon"] },
+  request: { accountId: string; symbol: string; comparisonSymbol: string; horizon: MasterDecisionInput["horizon"];
+    newsPolicy?: FiveBrainsNewsPolicy },
   broker: BrokerReader = mt5BridgeAdapter,
   now = Date.now(),
   newsReader: typeof getNewsSnapshot = getNewsSnapshot,
@@ -409,12 +418,21 @@ export async function collectFiveBrainsFeeds(
       .map((event) => (Date.parse(event.at) - now) / 60_000).sort((a, b) => a - b)[0];
     if (upcoming !== undefined) input.safety = { minutesToHighImpactEvent: upcoming };
   }
-  const articles = verifiedCurrentNews(news?.items ?? [], symbol, now);
+  const newsPolicy = request.newsPolicy ?? "INDEPENDENT_CONFIRMATION";
+  const articles = verifiedCurrentNews(news?.items ?? [], symbol, now, newsPolicy);
+  const independentlyQualified = new Set(verifiedCurrentNews(news?.items ?? [], symbol, now).map(item => item.id));
+  const singleSourceAcceptedCount = articles.filter(item => !independentlyQualified.has(item.id)).length;
   evidence.news = articles.length ? {
     ...currentEvidence("PUBLISHER_RSS", checkedAt, articles[0]!.publishedAt, 6 * 60 * 60_000, now, articles[0]!.canonicalUrl),
-    detail: `${articles.length} current reports selected using publisher corroboration or licensed original-agency provenance; recent flash/preview reports take priority. Leading report: ${newsEdition(articles[0]!)}. Previews are expectations, not released economic results; no actual market impact is inferred.`,
+    newsPolicy, singleSourceAcceptedCount,
+    detail: newsPolicy === "PAPER_SINGLE_SOURCE"
+      ? `Soglia sperimentale PAPER: basta 1 fonte identificata, notizia pertinente e pubblicata nelle ultime 6 ore. ${articles.length} notizie accettate; ${singleSourceAcceptedCount} senza conferma indipendente. Anteprime distinte dai risultati pubblicati; nessun impatto di mercato presunto.`
+      : `${articles.length} current reports selected using publisher corroboration or licensed original-agency provenance; recent flash/preview reports take priority. Leading report: ${newsEdition(articles[0]!)}. Previews are expectations, not released economic results; no actual market impact is inferred.`,
   }
-    : unavailable("PUBLISHER_RSS", checkedAt, "No current symbol-specific publisher reports corroborated by an independent fresh source; standalone, contradictory and expired news do not influence the signal.");
+    : { ...unavailable("PUBLISHER_RSS", checkedAt, newsPolicy === "PAPER_SINGLE_SOURCE"
+      ? "Soglia PAPER: serve almeno 1 notizia pertinente da fonte identificata nelle ultime 6 ore. Nessuna disponibile; notizie contraddittorie o scadute restano escluse."
+      : "No current symbol-specific publisher reports corroborated by an independent fresh source; standalone, contradictory and expired news do not influence the signal."),
+    newsPolicy, singleSourceAcceptedCount: 0 };
   if (articles.length && evidence.macroCalendar.health === "OK") {
     const weighted = articles.reduce((sum, item) => sum + (item.sentiment === "supportive" ? 1 : item.sentiment === "adverse" ? -1 : 0), 0);
     input.macroNews = { score: Math.max(0, Math.min(100, 50 + weighted * 8)), confidence: Math.min(75, 40 + articles.length * 5) };

@@ -96,6 +96,25 @@ test("Five Brains PAPER closes on an opposite verified signal and records virtua
   assert.ok((closed.trades[0]?.netProfit ?? 0) > 0);
 });
 
+test("single-source PAPER entries retain their policy in closed history without changing the 2% risk limit", () => {
+  const now = Date.now();
+  const first = market(now);
+  const opened = advanceFiveBrainsPaper({
+    book: initialFiveBrainsPaperBook(), market: first,
+    signal: signal("BUY", { newsPolicy: "PAPER_SINGLE_SOURCE" }), cycleAt: first.quoteAt,
+  });
+  assert.equal(opened.book.position?.entryNewsPolicy, "PAPER_SINGLE_SOURCE");
+  assert.ok(opened.book.position!.riskAmount <= 100);
+  const next = market(now + 1000, 100.5, 100.7);
+  const closed = advanceFiveBrainsPaper({
+    book: JSON.parse(JSON.stringify(opened.book)), market: next,
+    signal: signal("SELL"), cycleAt: new Date(now + 1000).toISOString(),
+  });
+  assert.equal(closed.trades.length, 1);
+  assert.match(closed.trades[0]!.reason, /OPPOSITE_SIGNAL.*soglia notizie minima di 1 fonte/);
+  assert.equal(closed.book.closedTrades, 1);
+});
+
 test("Five Brains PAPER treats a verified WAIT as HOLD and closes an open position", () => {
   const start = Date.now();
   const firstMarket = market(start);

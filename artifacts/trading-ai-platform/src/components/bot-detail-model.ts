@@ -310,7 +310,9 @@ export function buildFiveBrainsDetail(
         ? paperPhase(phase, tx)
         : tx(bertoCardLabelKey(stateInput)),
     stateTone: statusTone(status.badgeTone),
-    reason: text(runtime.reason) ?? report?.reason ?? null, lastCycleAt: report?.lastCycleAt ?? null, currency,
+    reason: [runtime.newsPolicy === "PAPER_SINGLE_SOURCE" ? tx("botData.paperSingleNews") : null,
+      text(runtime.reason) ?? report?.reason ?? null].filter(Boolean).join(" · ") || null,
+    lastCycleAt: report?.lastCycleAt ?? null, currency,
     marketStatuses: [marketStatusField("US500", marketSessions.find((session) => session.number === 1), tx, f)],
     metrics: [
       metric(tx("cmp.realizedPnl"), f.money(report?.netProfit ?? null, currency), sign(report?.netProfit ?? null)),

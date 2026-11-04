@@ -106,6 +106,23 @@ test("two independent fresh S&P reports can qualify for US500, while missing or 
   assert.equal(verifiedCurrentNews(annotated, "US500", now + 7 * 60 * 60_000).length, 0);
 });
 
+test("PAPER threshold accepts one current publisher but preserves freshness, relevance, contradiction and strict default gates", () => {
+  const now = Date.parse(NOW);
+  const standalone = item("paper", "one", "S&P 500 gains", "supportive",
+    { symbols: ["US500"] });
+  assert.equal(verifiedCurrentNews([standalone], "US500", now).length, 0);
+  assert.equal(verifiedCurrentNews([standalone], "US500", now, "PAPER_SINGLE_SOURCE").length, 1);
+  assert.equal(verifiedCurrentNews([], "US500", now, "PAPER_SINGLE_SOURCE").length, 0);
+  assert.equal(verifiedCurrentNews([standalone], "NAS100", now, "PAPER_SINGLE_SOURCE").length, 0);
+  for (const bad of [
+    { ...standalone, publishedAt: new Date(now + 1).toISOString() },
+    { ...standalone, publishedAt: new Date(now - 6 * 60 * 60_000 - 1).toISOString() },
+    { ...standalone, canonicalUrl: "http://one.example.test/story" },
+    { ...standalone, sourceId: "" },
+    { ...standalone, verification: { status: "contradicted" as const, relatedItemIds: ["other"], sourceCount: 2 } },
+  ]) assert.equal(verifiedCurrentNews([bad], "US500", now, "PAPER_SINGLE_SOURCE").length, 0);
+});
+
 test("RSS citations require HTTPS, an authorized publisher, and a valid publication date", async () => {
   const result = await fetchNewsSource(
     rssConfig,

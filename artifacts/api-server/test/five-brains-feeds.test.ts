@@ -372,6 +372,19 @@ test("collector validates company-gateway values but leaves QQQ fundamentals exp
     assert.equal(snapshot.input.statistical?.correlation !== undefined, true);
     assert.equal(evaluateVerifiedFiveBrainsDemo(snapshot).state, "EVALUATED");
 
+    const singleReader = async () => snapshotFrom([companyArticle], [news.source], "en");
+    const strictSingle = await collectFiveBrainsFeeds(request, broker, now, singleReader);
+    assert.equal(strictSingle.ready, false);
+    const paperSingle = await collectFiveBrainsFeeds({ ...request, newsPolicy: "PAPER_SINGLE_SOURCE" },
+      broker, now, singleReader);
+    assert.equal(paperSingle.ready, true, JSON.stringify(paperSingle.evidence));
+    assert.equal(paperSingle.evidence.news.newsPolicy, "PAPER_SINGLE_SOURCE");
+    assert.equal(paperSingle.evidence.news.singleSourceAcceptedCount, 1);
+    assert.match(paperSingle.evidence.news.detail ?? "", /senza conferma indipendente/);
+    assert.equal(evaluateVerifiedFiveBrainsDemo(paperSingle).state, "WAIT");
+    assert.deepEqual(paperSingle.evidence.technical, strictSingle.evidence.technical);
+    assert.deepEqual(paperSingle.evidence.fundamentals, strictSingle.evidence.fundamentals);
+
     const etfRequest = { ...request, symbol: "QQQ" };
     const etfSnapshot = await collectFiveBrainsFeeds(etfRequest, broker, now, newsReader);
     assert.equal(etfSnapshot.evidence.fundamentals.health, "UNAVAILABLE");

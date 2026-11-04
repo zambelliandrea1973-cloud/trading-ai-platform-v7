@@ -3,11 +3,17 @@ name: Five Brains verified feed policy
 description: Why verified proposals use a stricter gate than exploratory manual evaluations.
 ---
 
-Keep the verified DEMO decision path separate from manual score evaluation. Require independent, fresh evidence for all six input categories before recording an indicative virtual entry; missing providers must produce WAIT rather than synthesized scores.
+Keep the verified DEMO decision path separate from manual score evaluation and the owner's experimental PAPER threshold. Require independent, fresh evidence for all six input categories on the verified DEMO path; missing providers must produce WAIT rather than synthesized scores.
 
 **Why:** Existing manual evaluations intentionally reweight available brains to explore signals, but that flexibility would falsely portray an incomplete external-data snapshot as a verified trading proposal.
 
 **How to apply:** New provider adapters should preserve source attribution, timestamps and explicit unhealthy states. Do not relax the verified path's gate or interpret quote-based virtual returns as broker fills or realized performance.
+
+For Five Brains PAPER, the owner approved lowering the news threshold to one identified publisher with a relevant report published within the last six hours. Independent second-source confirmation is not mandatory in this experiment. No news, expired news and contradictions still block; all other feed and risk checks stay active.
+
+**Why:** The user said “un bot fermo non vale nulla senza uno storico” and wants to accumulate simulation results before tightening engagement parameters if losses occur.
+
+**How to apply:** Keep this exception PAPER-only, label the reduced threshold and preserve its identity with entries and closed history. Do not present single-source stories as independently corroborated. Do not automatically change engagement parameters after losses; the user described a later review, not a specified automatic rule.
 
 Official macro schedules use the owner-authorized schedule-revalidation policy: verify the current official document, future dates, explicit times, timezone and citations. Retain old or unknown publisher update metadata honestly, separately from verification time.
 

@@ -283,6 +283,10 @@ export function evaluateFiveBrainsDemo(
 
 /** A verified-feed proposal is paper-only. Bid/ask are indicative, not a broker fill. */
 export function evaluateVerifiedFiveBrainsDemo(snapshot: FeedSnapshot): StrategyDemoEvaluation {
+  if (snapshot.evidence.news.newsPolicy === "PAPER_SINGLE_SOURCE") {
+    return waitForStrategy(DEMO_STRATEGIES.fiveBrains,
+      "La soglia notizie sperimentale a 1 fonte vale solo per il portafoglio PAPER, non per il percorso verificato DEMO.");
+  }
   const proposal = evaluateMasterDecision({ ...snapshot.input, feedEvidence: snapshot.evidence });
   const eligible = snapshot.ready && (proposal.decision === "BUY" || proposal.decision === "SELL");
   const indicativeEntry = eligible && snapshot.market

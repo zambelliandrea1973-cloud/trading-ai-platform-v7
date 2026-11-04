@@ -60,6 +60,7 @@ export function sharedFiveBrainsSignal(runtime: Record<string, unknown>, enabled
       proposal.decision === "WAIT" || proposal.decision === "NO_TRADE" ? proposal.decision : undefined,
     hardVeto: proposal.hardVeto === true,
     sizeMultiplier: typeof proposal.sizeMultiplier === "number" ? proposal.sizeMultiplier : 0,
+    ...(runtime.newsPolicy === "PAPER_SINGLE_SOURCE" ? { newsPolicy: "PAPER_SINGLE_SOURCE" as const } : {}),
   };
 }
 
@@ -77,19 +78,21 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
         { userId: row.userId, deviceId: row.deviceId, accountId: row.accountId, currency: row.currency },
         readMarket, sharedMarketFeed.read, () => new Date(), comparison?.brokerSymbol);
       const feeds = await collectFiveBrainsFeeds({ accountId: row.accountId, symbol: "US500",
-        comparisonSymbol: "NAS100", horizon: "intraday" }, adapter, Date.now());
+        comparisonSymbol: "NAS100", horizon: "intraday", newsPolicy: "PAPER_SINGLE_SOURCE" }, adapter, Date.now());
       const learning = await loadBertoLearningContext(row.userId, "US500", new Date().toISOString());
       const evaluated = feeds.ready && feeds.market ? evaluateFiveBrainsDemo({ ...feeds.input,
         market: { symbol: feeds.market.symbol, observedAt: feeds.market.observedAt,
           price: (feeds.market.bid + feeds.market.ask) / 2, provenance: "VERIFIED_BROKER_QUOTE" } }, learning) : null;
       const result = evaluated && record(evaluated.result) ? evaluated.result : {};
       runtime = { attemptedAt, evaluatedAt: new Date().toISOString(),
+        newsPolicy: "PAPER_SINGLE_SOURCE",
         ready: feeds.ready && evaluated?.state === "EVALUATED", evidence: feeds.evidence,
         proposal: result.proposal, bertoLearning: result.bertoLearning,
         reason: evaluated?.reason ?? Object.entries(feeds.evidence).filter(([, v]) => v.health !== "OK")
           .map(([name, v]) => `${name}: ${v.detail ?? v.health}`).join(" | ") };
     } catch (error) {
       runtime = { attemptedAt, evaluatedAt: new Date().toISOString(), ready: false,
+        newsPolicy: "PAPER_SINGLE_SOURCE",
         reason: error instanceof Error ? error.message : "Fonti Five Brains non disponibili." };
     }
     // Persist diagnostics even when the subsequent market read fails. Never overwrite the book here.
