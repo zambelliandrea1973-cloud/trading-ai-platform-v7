@@ -116,3 +116,14 @@ il limite. Questo non identifica una causa unica e non dimostra che Internet cad
 verificare ogni ottimizzazione dopo la pubblicazione sul PC selezionato, senza
 confondere una riduzione delle operazioni al database con un miglioramento live
 già misurato.
+
+Quando la coda MT5 si satura, le letture statistiche complete usate dalle
+strategie (prezzi, candele e verifiche di rischio) devono precedere le letture
+di mercato richieste soltanto per i grafici.
+
+**Why:** L'utente ha chiesto di proteggere la continuità di prezzi e candele senza
+perdere ingressi e senza falsare la valutazione dei bot.
+
+**How to apply:** Promuovere solo letture statistiche in sola lettura già invecchiate
+in coda. Lasciare davanti comandi di esecuzione, stato BERTO e posizioni; non
+alterare FIFO a parità di priorità, scadenze o freschezza dei dati.

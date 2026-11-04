@@ -244,20 +244,25 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
             gt(mt5OutboundCommandsTable.expiresAt, now),
           ),
         )
-        // Strict native-vs-background ordering starves the common feed under
-        // dashboard polling. Age only read-only simulation work into a turn
-        // ahead of ordinary reads. Execution and native safety reads always
-        // stay ahead; FIFO, expiry, device scope and SKIP LOCKED are unchanged.
+        // Give strategy-grade candle/risk snapshots first access to a promoted
+        // background turn. Chart-only market reads and inventory remain below
+        // those snapshots, while execution and native position/state reads stay
+        // first. FIFO, expiry, device scope and SKIP LOCKED remain unchanged.
         .orderBy(sql`CASE
           WHEN split_part(${mt5OutboundCommandsTable.path}, '?', 1) = 'berto/execute' THEN 0
           WHEN split_part(${mt5OutboundCommandsTable.path}, '?', 1) IN ('berto/state', 'positions') THEN 1
           WHEN split_part(${mt5OutboundCommandsTable.path}, '?', 1)
-            IN ('simulation/inventory', 'simulation/market-data', 'simulation/statistical-data')
+            = 'simulation/statistical-data'
             AND ${mt5OutboundCommandsTable.createdAt} <= ${new Date(now.getTime() - BACKGROUND_READ_PROMOTION_MS)}
             THEN 2
           WHEN split_part(${mt5OutboundCommandsTable.path}, '?', 1)
-            IN ('simulation/inventory', 'simulation/market-data', 'simulation/statistical-data') THEN 4
-          ELSE 3 END`,
+            IN ('simulation/inventory', 'simulation/market-data')
+            AND ${mt5OutboundCommandsTable.createdAt} <= ${new Date(now.getTime() - BACKGROUND_READ_PROMOTION_MS)}
+            THEN 3
+          WHEN split_part(${mt5OutboundCommandsTable.path}, '?', 1) = 'simulation/statistical-data' THEN 5
+          WHEN split_part(${mt5OutboundCommandsTable.path}, '?', 1)
+            IN ('simulation/inventory', 'simulation/market-data') THEN 6
+          ELSE 4 END`,
           asc(mt5OutboundCommandsTable.createdAt), asc(mt5OutboundCommandsTable.id))
         .limit(1)
         .for("update", { skipLocked: true });

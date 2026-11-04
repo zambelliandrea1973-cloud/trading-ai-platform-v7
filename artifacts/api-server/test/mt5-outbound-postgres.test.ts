@@ -129,8 +129,7 @@ test("aged common reads get a turn under ordinary polling while execution and na
     const completed = await seed("simulation/market-data?symbol=DAX", 9000);
     await db.update(mt5OutboundCommandsTable).set({ status: "completed", completedAt: now })
       .where(eq(mt5OutboundCommandsTable.id, completed));
-    const aged = [common, stats].sort();
-    for (const expected of [execution, state, positions, ...aged, ordinary, rates, young]) {
+    for (const expected of [execution, state, positions, stats, common, ordinary, rates, young]) {
       const claimed = await store.claimNext(device, now);
       assert.equal(claimed?.id, expected);
       assert.equal(claimed?.expiresAt.getTime(), deadline.getTime(), "Promotion never extends the stored deadline.");
