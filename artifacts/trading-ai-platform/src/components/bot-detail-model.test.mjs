@@ -61,7 +61,14 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
     enabled: true, phase: "POSITION_OPEN", reason: null, initialCapital: 5000, currency: "EUR",
     balance: 5010, equity: 5015, openPnl: 5, netProfit: 10, netReturnPct: 0.3,
     maxDrawdownPct: 1, closedTrades: 1, winRatePct: 100, riskAtStop: 10, lastCycleAt: at,
-    runtime: { ready: true, proposal: { decision: "BUY", finalScore: 0.8, sizeMultiplier: 1, hardVeto: false }, evidence: {} },
+    runtime: {
+      ready: true, proposal: { decision: "BUY", finalScore: 0.8, sizeMultiplier: 1, hardVeto: false },
+      evidence: {}, bertoLearning: {
+        applied: true, sampleSize: 4, minimumSampleSize: 8, winRatePct: 62.5,
+        baselineDecision: "SELL", baselineScore: 0.7,
+        sourceSummary: { BERTO_1_DEMO: { closedTrades: 3 }, BERTO_2_8_PAPER: { closedTrades: 6 } },
+      },
+    },
     position: { side: "buy", entry: 100, stop: 95, volume: 1, riskAmount: 10, openedAt: at, openPnl: 5 },
     trades: [trade("five-brains-close", 10)],
   }, tx, f, Date.parse(at), [
@@ -72,6 +79,9 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
   assert.equal(fiveBrains.closedCurve[0].netProfit, 10);
   assert.equal(fiveBrains.state, "cmp.stateActivePosition");
   assert.match(fiveBrains.marketStatuses[0].value, /cmp.marketStatus.CLOSED/);
+  assert.ok(fiveBrains.extraSections[0].fields.some((field) => field.value === "4 / 8"));
+  assert.ok(fiveBrains.extraSections[0].fields.some((field) => field.value === "3"));
+  assert.ok(fiveBrains.extraSections[0].fields.some((field) => field.value === "SELL · 0.70"));
 
   const andrea9 = buildAndrea9Detail({
     strategyId: "STATISTICAL_MEAN_REVERSION_V1", label: "Andrea9", executionMode: "INTERNAL_SIMULATION",
@@ -93,6 +103,8 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
   assert.equal(andrea9.closedCurve[0].netProfit, 4);
   assert.ok(andrea9.marketStatuses.some((item) => item.label.endsWith("US500") && item.value.includes("cmp.marketStatus.OPEN")));
   assert.ok(andrea9.marketStatuses.some((item) => item.label.endsWith("US100") && item.value.includes("cmp.marketStatus.CLOSED")));
+  assert.equal(andrea9.extraSections[0].collapsible, true);
+  assert.ok(andrea9.extraSections[0].fields.some((field) => field.value.includes("verified close")));
 });
 
 test("native BERTO keeps whole-account values separate and omits unverified P&L points", () => {
@@ -139,6 +151,7 @@ test("native BERTO keeps whole-account values separate and omits unverified P&L 
   assert.match(native.marketStatuses[0].value, /cmp.marketStatus.CLOSED/);
   assert.ok(native.metrics.some((item) => item.value === "6.00 EUR"));
   assert.ok(native.metrics.some((item) => item.value === "20100.00 EUR"));
+  assert.ok(native.extraSections[0].fields.some((item) => item.value === "100.00 EUR"));
   assert.ok(native.parameters.some((item) => item.value === "1.00%"));
   assert.ok(native.parameters.some((item) => item.value === "YAHOO"));
 });
@@ -163,4 +176,11 @@ test("the shared detail panel renders the common sections and recorded P&L chart
   assert.match(html, /chart-berto-position-pnl/);
   assert.match(html, /US500: cmp\.marketStatus\.CLOSED/);
   assert.match(html, /1\.00 EUR/);
+  const withAndreaParameters = renderToStaticMarkup(React.createElement(BotDetailPanel, {
+    model: { ...model, extraSections: [{ title: "Extra information", fields: [{ label: "Sample", value: "4 / 8" }] }] },
+    tx, f, parametersContent: React.createElement("div", null, "Andrea9 parameters editor"),
+  }));
+  assert.match(withAndreaParameters, /Andrea9 parameters editor/);
+  assert.match(withAndreaParameters, /Extra information/);
+  assert.match(withAndreaParameters, /4 \/ 8/);
 });

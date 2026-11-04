@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { useUser } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetAndrea9QueryKey, useGetAndrea9, useControlAndrea9, type Andrea9ControlInput, type BertoSimulationComparison } from "@workspace/api-client-react";
+import { getGetAndrea9QueryKey, useGetAndrea9, useControlAndrea9, type BertoSimulationComparison } from "@workspace/api-client-react";
 import { Badge, Notice } from "./common";
 import { useI18n } from "@/lib/i18n";
 import { InfoButton } from "@/components/info-button";
-import { ComparisonExtraDialog } from "@/components/comparison-extra-dialog";
 import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
-import { ComparisonMetricCell, ComparisonStandardMetrics, comparisonMetricTone } from "@/components/comparison-standard-metrics";
+import { ComparisonStandardMetrics, comparisonMetricTone } from "@/components/comparison-standard-metrics";
 
 export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }: {
   selected?: boolean;
@@ -18,13 +17,9 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
   const queryKey = [...getGetAndrea9QueryKey(), user?.id];
   const q = useGetAndrea9({ query: { queryKey, enabled: !!user?.id, refetchInterval: 10000, retry: false } });
   const ctl = useControlAndrea9();
-  const [draft, setDraft] = useState<Record<string, number> | null>(null);
   const [error, setError] = useState<string>();
   const r = q.isError ? undefined : q.data;
   const language = locale === "it" ? "it-IT" : "en-GB";
-  const number = (v: unknown, suffix = "") => typeof v === "number" && Number.isFinite(v)
-    ? `${v.toLocaleString(language, { maximumFractionDigits: 2 })}${suffix}` : "—";
-  const text = (v: unknown) => typeof v === "string" ? v : "—";
   const date = (v: string | null | undefined) => v ? new Date(v).toLocaleString(language, { timeZone: "Europe/Rome" }) : "—";
   const marketLine = (symbol: "US500" | "US100", number: 1 | 6, marketId: "US500" | "NASDAQ") => {
     const market = marketSessions.find((item) => item.number === number && item.marketId === marketId);
@@ -52,27 +47,17 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
     enabled: r?.enabled ?? false, stale, hasOpen: hasPosition, marketStatus: a9MarketStatus,
   };
   const cardStatus = bertoCardStatus(stateInput);
-  const markStale = !r?.lastMarkedAt || Date.now() - Date.parse(r.lastMarkedAt) > 90000;
   const statusLabel = !r ? "—" : t(bertoCardLabelKey(stateInput) as Parameters<typeof t>[0]);
-  const params = draft ?? r?.params ?? {};
-  const change = async (action: Andrea9ControlInput["action"]) => {
+  const change = async (action: "start" | "pause") => {
     setError(undefined);
     try {
-      const result = await ctl.mutateAsync({ data: { action, ...(action === "configure" ? { params } : {}) } });
-      qc.setQueryData(queryKey, result); setDraft(null);
+      const result = await ctl.mutateAsync({ data: { action } });
+      qc.setQueryData(queryKey, result);
       await qc.invalidateQueries({ queryKey: getGetAndrea9QueryKey() });
     } catch (e) {
       const err = e as { data?: { error?: string }; message?: string };
       setError(err.data?.error ?? err.message ?? t("a9.error"));
     }
-  };
-  const paramLabel: Record<string, string> = {
-    emaPeriod: "EMA · H1/H4", zPeriod: "Z-score · H1", atrPeriod: "ATR · H1/H4",
-    zThreshold: "± Z-score", stopAtr: "Stop × ATR", minRewardRisk: t("a9.reward"),
-    maxH4SlopeAtr: t("a9.slope"), maxVolatilityRatio: t("a9.volatility"), maxSpreadAtr: t("a9.spread"),
-    slippageAtr: t("a9.slippage"), commissionPerLot: t("a9.commission"), riskPercent: t("a9.risk"),
-    maxAggregateRiskPercent: t("a9.aggregate"), maxDailyLossPercent: t("a9.daily"),
-    correlationLimit: t("a9.correlation"), maxHoldingBars: t("a9.holding"),
   };
   const totalPnl = r?.equity != null ? r.equity - r.initialCapital : null;
   const totalPct = totalPnl != null && r?.initialCapital ? totalPnl / r.initialCapital * 100 : null;
@@ -86,7 +71,6 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
       : `${v.toLocaleString(language, { maximumFractionDigits: 2 })}${suffix ? ` ${suffix}` : ""}`,
     date,
   };
-  const positionSide = text(r?.position?.side);
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
   return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${cardStatus.card} ${selected ? "ring-1 ring-foreground/40" : ""}`}
     data-session-state={cardStatus.state} data-selected={selected || undefined} data-testid="card-compare-andrea9" data-panel-testid="panel-andrea9">
@@ -103,62 +87,6 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
         <p className="mt-2 text-amber">{t("a9.research")}</p>
         <p className="mt-2">{t("a9.executionInfo")}</p>
       </InfoButton>
-      <ComparisonExtraDialog title="Andrea9" testId="button-extra-andrea9">
-        {r && <>
-          <div className="border-b border-border/70 pb-3">
-            <p className="mb-2 font-semibold text-foreground">{t("a9.details")}</p>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-              <ComparisonMetricCell k={t("a9.closedPnl")} v={f.money(r.netProfit, r.currency)}
-                cls={comparisonMetricTone(r.netProfit)} testId="text-andrea9-realized-pnl" />
-              <ComparisonMetricCell k={t("a9.profitFactor")} v={number(r.profitFactor)} />
-              <ComparisonMetricCell k={t("a9.expectancy")} v={number(r.expectancy, " EUR")} />
-              <ComparisonMetricCell k={t("a9.drawdown")} v={number(r.maxDrawdownPct, "%")} />
-              <ComparisonMetricCell k={t("a9.trades")} v={number(r.closedTrades)} />
-              <ComparisonMetricCell k={t("a9.lastCheck")} v={date(r.lastCycleAt)} />
-            </dl>
-            <p className="mt-2 text-xs">{t("a9.equity")}: {markStale ? t("a9.markStale") : date(r.lastMarkedAt)}</p>
-            {r.position && <p className="mt-2 text-xs" data-testid="andrea9-position">
-              {text(r.position.symbol)} · {positionSide} · {number(r.position.volume)} {t("a9.lots")} ·
-              {" "}{t("a9.entry")} {number(r.position.entry)} · SL {number(r.position.stop)} · TP {number(r.position.takeProfit)} ·
-              {" "}{t("a9.riskAtStop")} {number(r.position.riskAmount, " EUR")}
-            </p>}
-            <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
-              {["US500", "NASDAQ"].map(symbol => <Badge key={symbol} tone={r.brokerSymbols[symbol] ? "positive" : "amber"}>
-                {symbol === "NASDAQ" ? "US100" : symbol}: {r.brokerSymbols[symbol] ?? t("a9.toVerify")}
-              </Badge>)}
-            </div>
-            {r.reason && <p className="mt-2 text-xs" data-testid="andrea9-reason">{r.reason}</p>}
-          </div>
-          <details>
-            <summary className="cursor-pointer text-sm font-semibold text-foreground">{t("a9.parameters")}</summary>
-            <p className="my-2 text-xs">{t("a9.parametersInfo")}</p>
-            <div className="grid grid-cols-2 gap-2">
-              {Object.entries(params).map(([key, value]) => <label className="text-xs" key={key}>{paramLabel[key] ?? key}
-                <input type="number" step="any" className="mt-1 w-full rounded border border-border bg-background p-2"
-                  value={value} disabled={r.enabled || !!r.position || ctl.isPending}
-                  onChange={e => setDraft({ ...params, [key]: Number(e.target.value) })} data-testid={`andrea9-param-${key}`} />
-              </label>)}
-            </div>
-            <button className="mt-2 rounded border border-border px-2 py-1.5 text-xs disabled:opacity-40"
-              onClick={() => change("configure")} disabled={ctl.isPending || r.enabled || !!r.position || !draft}
-              data-testid="andrea9-save">{t("a9.save")}</button>
-          </details>
-          <details>
-            <summary className="cursor-pointer text-sm font-semibold text-foreground">{t("a9.journal")} · {r.events.length}</summary>
-            <div className="mt-2 space-y-2">
-              {r.events.length === 0 && <p className="text-xs">{t("a9.noEvents")}</p>}
-              {r.events.map(e => <div className="rounded border border-border p-2 text-xs" key={e.id}>
-                <span className="mono">{date(e.at)} · {e.symbol} · {e.type}</span>
-                <p className="mt-1 break-words">{text(e.detail.reason ?? (e.type === "OPEN" ? "PAPER · SL / TP / MT5 risk verified" : undefined))}</p>
-                {e.type === "CLOSE" && <p>{t("a9.closedPnl")}: {number(e.detail.netProfit, " EUR")} · {t("a9.costs")}: {number(e.detail.costs, " EUR")}</p>}
-              </div>)}
-            </div>
-          </details>
-        </>}
-        {q.isLoading && !r && <p>{t("a9.loading")}</p>}
-        {q.isError && <p className="text-destructive">{t("a9.error")}</p>}
-        {error && <p className="text-destructive" role="alert">{error}</p>}
-      </ComparisonExtraDialog>
     </div>
     <div className="comparison-card-markets">{marketLine("US500", 1, "US500")}{marketLine("US100", 6, "NASDAQ")}</div>
     <div className="comparison-card-body" data-testid="body-compare-andrea9">
@@ -178,4 +106,70 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
       <button className={`${btn} border border-border text-foreground`} onClick={onSelect} aria-pressed={selected} data-testid="button-compare-detail-andrea9">{t("cmp.detail")}</button>
     </div>
   </li>;
+}
+
+export function Andrea9ParametersEditor() {
+  const { user } = useUser();
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const queryKey = [...getGetAndrea9QueryKey(), user?.id];
+  const q = useGetAndrea9({ query: { queryKey, enabled: !!user?.id, refetchInterval: 10000, retry: false } });
+  const ctl = useControlAndrea9();
+  const [draft, setDraft] = useState<Record<string, number> | null>(null);
+  const [error, setError] = useState<string>();
+  const report = q.isError ? undefined : q.data;
+  const params = draft ?? report?.params ?? {};
+  const labels: Record<string, string> = {
+    emaPeriod: "EMA · H1/H4", zPeriod: "Z-score · H1", atrPeriod: "ATR · H1/H4",
+    zThreshold: "± Z-score", stopAtr: "Stop × ATR", minRewardRisk: t("a9.reward"),
+    maxH4SlopeAtr: t("a9.slope"), maxVolatilityRatio: t("a9.volatility"),
+    maxSpreadAtr: t("a9.spread"), slippageAtr: t("a9.slippage"),
+    commissionPerLot: t("a9.commission"), riskPercent: t("a9.risk"),
+    maxAggregateRiskPercent: t("a9.aggregate"), maxDailyLossPercent: t("a9.daily"),
+    correlationLimit: t("a9.correlation"), maxHoldingBars: t("a9.holding"),
+  };
+  const save = async () => {
+    if (!draft) return;
+    setError(undefined);
+    try {
+      const result = await ctl.mutateAsync({ data: { action: "configure", params } });
+      qc.setQueryData(queryKey, result);
+      setDraft(null);
+      await qc.invalidateQueries({ queryKey: getGetAndrea9QueryKey() });
+    } catch (e) {
+      const err = e as { data?: { error?: string }; message?: string };
+      setError(err.data?.error ?? err.message ?? t("a9.error"));
+    }
+  };
+
+  if (!report) {
+    return <p className="text-[11px] text-muted-foreground" role="status">
+      {q.isLoading ? t("a9.loading") : t("a9.error")}
+    </p>;
+  }
+
+  const locked = report.enabled || !!report.position || ctl.isPending;
+  return (
+    <div className="space-y-3" data-testid="andrea9-detail-parameters">
+      <InfoButton title={t("a9.parameters")} testId="button-info-andrea9-detail-parameters">
+        <p>{t("a9.parametersInfo")}</p>
+      </InfoButton>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {Object.entries(params).map(([key, value]) => (
+          <label className="text-[11px] text-muted-foreground" key={key}>
+            {labels[key] ?? key}
+            <input type="number" step="any" className="mt-1 w-full rounded border border-border bg-background p-2 text-foreground"
+              value={value} disabled={locked}
+              onChange={(event) => setDraft({ ...params, [key]: Number(event.target.value) })}
+              data-testid={`andrea9-param-${key}`} />
+          </label>
+        ))}
+      </div>
+      <button type="button" className="rounded border border-border px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
+        onClick={() => void save()} disabled={locked || !draft} data-testid="andrea9-save">
+        {t("a9.save")}
+      </button>
+      {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
+    </div>
+  );
 }

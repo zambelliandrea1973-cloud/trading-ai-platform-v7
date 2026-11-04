@@ -97,7 +97,6 @@ test("comparison cards explain method windows separately from market hours", asy
   const phases = ["WAIT_SESSION", "WAIT_FIRST_CANDLE", "WAIT_DATA", "MONITORING", "MONITORING", "WAIT_SESSION", "MONITORING"];
   const labels = {
     "bsp.fiveBrainsTitle": "5 Brains",
-    "cmp.extraDataShort": "Dati",
     "cmp.nativeError": "Errore nativo",
     "cmp.marketStatus.OPEN": "Aperto",
     "cmp.marketStatus.CLOSED": "Chiuso",
@@ -183,8 +182,8 @@ test("comparison cards explain method windows separately from market hours", asy
    assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Attivo, posizione aperta/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Chiuso/);
   assert.ok(doc.querySelector('[data-testid="status-market-five-brains"]'));
-  assert.ok(doc.querySelector('[data-testid="button-extra-berto-1"]'));
-  assert.ok(doc.querySelector('[data-testid="button-extra-five-brains"]'));
+  assert.equal(doc.querySelector('[data-testid="button-extra-berto-1"]'), null);
+  assert.equal(doc.querySelector('[data-testid="button-extra-five-brains"]'), null);
   for (const number of [3, 6]) {
     const market = doc.querySelector(`[data-testid="status-market-${number}"]`);
     assert.ok(market.classList.contains("comparison-market-line"));

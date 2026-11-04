@@ -7,7 +7,7 @@ import type {
   BertoSimulationTrade,
   SharedFiveBrainsReport,
 } from "@workspace/api-client-react";
-import type { BotDetailField, BotDetailModel, BotDetailPoint, BotDetailTrade } from "@/components/bot-detail-panel";
+import type { BotDetailField, BotDetailModel, BotDetailPoint, BotDetailSection, BotDetailTrade } from "@/components/bot-detail-panel";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
 
@@ -228,6 +228,17 @@ export function buildNativeBertoDetail(
       `${f.num(level.price)} · ${level.runtimeState} / ${level.replayState}`)),
   ] : [metric(tx("botDetail.sessionReview"), tx("botDetail.notRecorded"), "warning")])];
   const accountCurrency = account?.currency ?? native.currency;
+  const accountDetails: BotDetailSection = {
+    title: tx("cmp.accountDetailsTitle"),
+    fields: [
+      metric(tx("cmp.accountMargin"), f.money(accountFresh ? account?.margin ?? null : null, accountCurrency)),
+      metric(tx("cmp.accountFreeMargin"), f.money(accountFresh ? account?.freeMargin ?? null : null, accountCurrency)),
+      metric(tx("cmp.accountObservedAt"), accountFresh ? f.date(account?.observedAt) : tx("cmp.unavailable")),
+      metric(tx("cmp.strategyPnlAsOf"), fresh(account?.strategyObservedAt, now)
+        ? f.date(account?.strategyObservedAt ?? null) : tx("cmp.unavailable")),
+    ],
+    note: !accountFresh ? account?.reason : null,
+  };
   return {
     id: "BERTO_GOLDEN_SETUP", title: `BERTO 1 · ${tx("bsp.name.1")}`,
     execution: `${tx("cmp.native")} · Axi DEMO`, state: tx(bertoCardLabelKey(stateInput)),
@@ -251,7 +262,7 @@ export function buildNativeBertoDetail(
       metric(`${tx("cmp.accountEquity")} · ${tx("botDetail.wholeAccount")}`,
         f.money(accountFresh ? account?.equity ?? null : null, accountCurrency)),
     ],
-    parameters, openTrades, pendingTrades, closedTrades,
+    parameters, extraSections: [accountDetails], openTrades, pendingTrades, closedTrades,
     closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyNative"),
   };
 }
@@ -266,6 +277,13 @@ export function buildFiveBrainsDetail(
   const runtime = report?.runtime ?? {};
   const proposal = record(runtime.proposal) ? runtime.proposal : {};
   const evidence = record(runtime.evidence) ? runtime.evidence : {};
+  const learning = record(runtime.bertoLearning) ? runtime.bertoLearning : {};
+  const sourceSummary = record(learning.sourceSummary) ? learning.sourceSummary : {};
+  const sourceClosed = (key: string) => {
+    const source = record(sourceSummary[key]) ? sourceSummary[key] : {};
+    const closed = number(source.closedTrades);
+    return closed == null ? tx("botDetail.notRecorded") : String(closed);
+  };
   const enabled = report?.enabled ?? false;
   const phase = report?.phase ?? "NOT_STARTED";
   const hasOpen = !!report?.position;
@@ -302,6 +320,23 @@ export function buildFiveBrainsDetail(
         health === "OK" ? "positive" : "warning");
     }),
   ];
+  const baselineDecision = text(learning.baselineDecision);
+  const baselineScore = number(learning.baselineScore);
+  const sampleSize = number(learning.sampleSize);
+  const minimumSampleSize = number(learning.minimumSampleSize);
+  const learningFields: BotDetailField[] = [
+    metric(tx("bsp.fiveBrainsLearningApplied"),
+      learning.applied === true ? tx("bsp.fiveBrainsLearningApplied")
+        : learning.applied === false ? tx("bsp.fiveBrainsLearningWaiting") : tx("botDetail.notRecorded")),
+    metric(tx("bsp.fiveBrainsSample"), sampleSize == null || minimumSampleSize == null
+      ? tx("botDetail.notRecorded") : `${sampleSize} / ${minimumSampleSize}`),
+    metric(tx("bsp.fiveBrainsWinRate"), f.num(number(learning.winRatePct), "%")),
+    metric(tx("bsp.fiveBrainsBerto1Closed"), sourceClosed("BERTO_1_DEMO")),
+    metric(tx("bsp.fiveBrainsBertoPaperClosed"), sourceClosed("BERTO_2_8_PAPER")),
+    metric(tx("bsp.fiveBrainsBaseline"), baselineDecision
+      ? `${baselineDecision}${baselineScore == null ? "" : ` · ${f.num(baselineScore)}`}`
+      : tx("botDetail.notRecorded")),
+  ];
   return {
     id: "FIVE_BRAINS_PAPER", title: tx("bsp.fiveBrainsTitle"),
     execution: `${tx("bsp.fiveBrainsPaper")} · ${tx("bsp.fiveBrainsNoBrokerOrders")}`,
@@ -328,7 +363,9 @@ export function buildFiveBrainsDetail(
       metric(tx("cmp.maxDrawdown"), f.num(report?.maxDrawdownPct ?? null, "%")),
       metric(tx("botDetail.riskAtStop"), f.money(report?.riskAtStop ?? null, currency)),
     ],
-    parameters: params, openTrades, pendingTrades: [], closedTrades,
+    parameters: params,
+    extraSections: [{ title: tx("bsp.fiveBrainsLearning"), fields: learningFields }],
+    openTrades, pendingTrades: [], closedTrades,
     closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyRecentTrades"),
   };
 }
@@ -392,6 +429,17 @@ export function buildAndrea9Detail(
       .map(([symbol, brokerSymbol]) => metric(`${tx("botDetail.symbol")} · ${symbol}`, brokerSymbol)),
     metric(tx("botDetail.validation"), report.validation),
   ];
+  const journal: BotDetailField[] = report.events.map((event) => {
+    const detail = record(event.detail) ? event.detail : {};
+    const eventType = event.type.toUpperCase();
+    const eventDetails = [
+      text(detail.reason) ?? (eventType === "OPEN" ? "PAPER · SL / TP / MT5 risk verified" : null),
+      eventType === "CLOSE"
+        ? `${tx("a9.closedPnl")}: ${f.money(number(detail.netProfit), report.currency)} · ${tx("a9.costs")}: ${f.money(number(detail.costs), report.currency)}`
+        : null,
+    ].filter(Boolean).join(" · ") || tx("botDetail.notRecorded");
+    return metric(`${f.date(event.at)} · ${event.symbol} · ${eventType}`, eventDetails);
+  });
   const total = report.equity == null ? null : report.equity - report.initialCapital;
   const totalPct = total == null || report.initialCapital <= 0 ? null : total / report.initialCapital * 100;
   const state = tx(bertoCardLabelKey(stateInput));
@@ -415,9 +463,12 @@ export function buildAndrea9Detail(
       metric(tx("a9.profitFactor"), f.num(report.profitFactor)),
       metric(tx("a9.drawdown"), f.num(report.maxDrawdownPct, "%")),
       metric(tx("a9.expectancy"), f.money(report.expectancy, report.currency)),
-      metric(tx("botDetail.latestMark"), f.date(report.lastMarkedAt)),
+      metric(tx("botDetail.latestMark"), fresh(report.lastMarkedAt, now, 90_000)
+        ? f.date(report.lastMarkedAt) : tx("a9.markStale"), fresh(report.lastMarkedAt, now, 90_000) ? "neutral" : "warning"),
     ],
-    parameters: params, openTrades, pendingTrades: [], closedTrades,
+    parameters: params,
+    extraSections: [{ title: tx("a9.journal"), fields: journal, collapsible: true }],
+    openTrades, pendingTrades: [], closedTrades,
     closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyRecentEvents"),
   };
 }

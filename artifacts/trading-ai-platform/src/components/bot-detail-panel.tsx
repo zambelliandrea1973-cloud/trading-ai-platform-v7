@@ -30,6 +30,12 @@ export type BotDetailField = {
   value: string;
   tone?: "positive" | "negative" | "warning" | "neutral" | string;
 };
+export type BotDetailSection = {
+  title: string;
+  fields: BotDetailField[];
+  note?: string | null;
+  collapsible?: boolean;
+};
 export type BotDetailModel = {
   id: string;
   title: string;
@@ -42,6 +48,7 @@ export type BotDetailModel = {
   marketStatuses?: BotDetailField[];
   metrics: BotDetailField[];
   parameters: BotDetailField[];
+  extraSections?: BotDetailSection[];
   openTrades: BotDetailTrade[];
   pendingTrades: BotDetailTrade[];
   closedTrades: BotDetailTrade[];
@@ -56,6 +63,7 @@ type Props = {
   loading?: boolean;
   unavailable?: boolean;
   testIdPrefix?: string;
+  parametersContent?: ReactNode;
 };
 
 const toneClass = (tone?: string) => {
@@ -142,7 +150,7 @@ function TradeList({
 }
 
 export function BotDetailPanel({
-  model, tx, f, loading = false, unavailable = false, testIdPrefix = "panel-bot-detail",
+  model, tx, f, loading = false, unavailable = false, testIdPrefix = "panel-bot-detail", parametersContent,
 }: Props) {
   const label = (key: string, fallback: string) => tx(`botDetail.${key}`, fallback);
 
@@ -216,9 +224,30 @@ export function BotDetailPanel({
         </div>
         <div className="min-w-0">
           <SectionHeading testId={`${testIdPrefix}-parameters-heading`}>{label("parameters", "Parameters")}</SectionHeading>
-           <FieldList fields={model.parameters} testIdPrefix={`${testIdPrefix}-parameter`} emptyLabel={label("noValues", "No recorded values.")} />
+          {parametersContent ?? <FieldList fields={model.parameters} testIdPrefix={`${testIdPrefix}-parameter`} emptyLabel={label("noValues", "No recorded values.")} />}
         </div>
       </div>
+
+      {model.extraSections?.map((section, index) => {
+        const prefix = `${testIdPrefix}-extra-${index}`;
+        const content = (
+          <>
+            {section.note && <p className="mb-2 text-[11px] text-muted-foreground">{section.note}</p>}
+            <FieldList fields={section.fields} testIdPrefix={prefix} emptyLabel={label("noValues", "No recorded values.")} />
+          </>
+        );
+        return section.collapsible ? (
+          <details key={`${section.title}-${index}`} className="min-w-0 rounded-md border border-border bg-background/20 p-3" data-testid={`${prefix}-section`}>
+            <summary className="cursor-pointer text-xs font-semibold text-foreground">{section.title}</summary>
+            <div className="mt-3">{content}</div>
+          </details>
+        ) : (
+          <div key={`${section.title}-${index}`} className="min-w-0" data-testid={`${prefix}-section`}>
+            <SectionHeading testId={`${prefix}-heading`}>{section.title}</SectionHeading>
+            {content}
+          </div>
+        );
+      })}
 
       <div className="min-w-0">
         <SectionHeading testId={`${testIdPrefix}-performance-heading`}>{label("performance", "Performance")} · {model.historyLabel}</SectionHeading>

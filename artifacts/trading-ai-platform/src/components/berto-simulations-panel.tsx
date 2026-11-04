@@ -17,7 +17,7 @@ import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 import { BertoComparisonGrid } from "@/components/berto-comparison-grid";
 import { SimulationRefreshStatus } from "@/components/simulation-refresh-status";
-import { Andrea9Panel } from "@/components/andrea9-panel";
+import { Andrea9Panel, Andrea9ParametersEditor } from "@/components/andrea9-panel";
 import { BotDetailPanel } from "@/components/bot-detail-panel";
 import {
   buildAndrea9Detail,
@@ -371,7 +371,9 @@ export function BertoSimulationsPanel() {
                 {sims.map((x) => <option key={x.strategyId} value={x.strategyId}>BERTO {x.number} — {name(x.number) || x.label}</option>)}
               </select>
               <BotDetailPanel model={detailModel} tx={tx} f={f} loading={detailLoading}
-                unavailable={detailUnavailable} testIdPrefix="selected-bot-detail" />
+                unavailable={detailUnavailable} testIdPrefix="selected-bot-detail"
+                parametersContent={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"
+                  ? <Andrea9ParametersEditor /> : undefined} />
               {p && <SimulationDetail key={p.strategyId} p={p} tx={tx} f={f} pending={ctl.isPending}
                 defaultCapital={s.capitalDefault} onConfigure={configure} mode="configuration" />}
             </div>
