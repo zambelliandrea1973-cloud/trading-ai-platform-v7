@@ -1,0 +1,197 @@
+CONVERSAZIONE SUL PROBLEMA DEI DATI AXI
+Copia ragionata delle informazioni disponibili fino al 4 novembre 2026
+
+AVVERTENZA SULLA COMPLETEZZA
+Questa NON è la trascrizione integrale, parola per parola, della chat.
+Le parti precedenti della conversazione sono disponibili all'assistente solo
+attraverso riepiloghi e note del progetto. Sono riportate come tali, senza
+inventare messaggi, orari o citazioni.
+La sezione finale contiene estratti testuali dei messaggi ancora disponibili.
+Questo documento non comprende una nuova verifica del collegamento Axi.
+
+======================================================================
+1. IL PROBLEMA SEGNALATO — RIEPILOGO DELLA CONVERSAZIONE PRECEDENTE
+======================================================================
+
+Il problema discusso riguarda l'intermittenza dei dati Axi DEMO ricevuti
+tramite MetaTrader 5 e il bridge sul PC operativo.
+
+Il PC poteva risultare collegato mentre i bot rimanevano in attesa dei dati
+o del prezzo. Il semplice contatto con il PC non dimostrava che fossero
+disponibili quotazioni e candele verificate, abbastanza recenti e utilizzabili.
+
+La preoccupazione espressa dall'utente era che queste interruzioni potessero
+impedire nuovi ingressi o aggiornamenti delle posizioni, facendo perdere
+opportunità e alterando la valutazione dei bot.
+
+L'obiettivo richiesto era una connessione dati stabile e continuativa:
+- a mercato chiuso, attesa dell'apertura della sessione;
+- a mercato aperto, normale attesa del segnale, posizione in corso oppure
+  esclusione dovuta alla finestra d'ingresso prevista dalla strategia;
+- attesa dei dati Axi o del prezzo come eccezione, non come alternanza abituale.
+
+Nelle informazioni disponibili, non è stata dimostrata una cancellazione
+definitiva dello storico Axi. La diagnosi descritta riguarda soprattutto
+ritardi, richieste scadute, intervalli senza nuovi campioni utilizzabili
+e problemi di pubblicazione o consumo dei dati.
+
+======================================================================
+2. LIMITI CONCORDATI E VINCOLI DA NON CAMBIARE
+======================================================================
+
+L'utente ha approvato dieci secondi di attesa della risposta del bridge
+e dieci secondi di età massima originale del prezzo.
+
+Sono due controlli distinti:
+- il tempo impiegato dal trasporto o dalla richiesta;
+- l'età effettiva del tick restituito da MT5.
+
+Una quotazione più vecchia del limite non deve autorizzare nuovi ordini.
+Non si deve rendere artificialmente recente un prezzo modificandone la data,
+né nascondere un guasto per far apparire stabile l'interfaccia.
+
+I recuperi delle letture devono essere limitati e controllati. Gli invii di
+ordini dall'esito incerto non devono essere ripetuti automaticamente come
+se fossero semplici richieste di dati.
+
+Le modifiche al server non aggiornano automaticamente il bridge Windows.
+Per l'ultimo intervento descritto non era stato autorizzato un aggiornamento
+del programma sul PC.
+
+======================================================================
+3. ELEMENTI EMERSI NELLA DIAGNOSI — DALLE NOTE PRECEDENTI
+======================================================================
+
+A. ATTESE NELLA CODA DEL PC
+
+Molte letture potevano scadere prima di essere prese in carico dal PC.
+Le richieste effettivamente avviate impiegavano molto meno tempo.
+Perciò un timeout non dimostrava, da solo, una caduta di Internet o di MT5.
+
+Sono stati affrontati la duplicazione di letture, la concorrenza tra strumenti
+e il rischio che alcune letture comuni rimanessero continuamente in attesa.
+L'esecuzione e i controlli critici dovevano mantenere la precedenza.
+
+B. CAMPIONI NUOVI NON UTILIZZATI TEMPESTIVAMENTE
+
+Le note riportano casi in cui arrivavano campioni verificati, ma i simulati
+continuavano a risultare in attesa.
+Tra i problemi considerati: errori temporanei conservati in cache e notifiche
+di nuovi dati non seguite da una nuova valutazione.
+
+Il criterio richiesto era che un precedente errore non nascondesse il
+successivo campione valido.
+
+C. CONTESA NELLA PUBBLICAZIONE DEL FLUSSO CONDIVISO
+
+Le letture frequenti dei bot potevano contendere al produttore le stesse
+righe del database, rallentando la pubblicazione.
+
+Le note descrivono quotazioni fresche all'arrivo, ma intervalli di pubblicazione
+superiori alla loro validità di dieci secondi.
+Questo è stato trattato come un fattore contribuente, non come prova di una
+causa unica e definitiva.
+
+D. PESO DELLO STORICO NELLE PUBBLICAZIONI
+
+Secondo le note della diagnosi precedente, sette flussi potevano comportare
+circa 2,6 MB di JSON ricostruito, nonostante il PC inviasse già aggiornamenti
+incrementali dello storico.
+
+È stata affrontata la separazione tra aggiornamenti rapidi delle quotazioni
+e persistenza dello storico delle candele, conservando le associazioni
+verificate e gli orologi originali del broker.
+
+La sola riduzione delle scritture dei consumatori non aveva eliminato tutte
+le attese dovute a dati scaduti.
+
+E. TEMPI OSSERVATI NELLE VERIFICHE PRECEDENTI
+
+Le note del 4 novembre riportano pubblicazioni HTTP riuscite ma lente:
+il 95° percentile era circa 7,4 secondi in una delle osservazioni.
+
+Dopo la separazione della persistenza, le risposte di pubblicazione risultavano
+tipicamente inferiori al secondo, ma erano ancora stati osservati intervalli
+tra arrivi di dati fino a circa quattordici secondi.
+
+Questi numeri appartengono alle osservazioni precedenti riportate nelle note.
+Non sono misure effettuate durante la preparazione di questo documento e non
+provano che il collegamento sia ora definitivamente stabile.
+
+F. CANDELE MT5 E STATO DEL COLLEGAMENTO
+
+Il cambio del minuto sull'orologio non prova da solo che MT5 abbia già reso
+disponibile la candela appena terminata nel lettore delle candele chiuse.
+Un tick ancora recente può appartenere al minuto precedente.
+
+Occorre inoltre distinguere:
+- contatto del PC;
+- riuscita effettiva di una lettura MT5;
+- disponibilità di prezzi e candele utilizzabili dalla strategia.
+
+======================================================================
+4. ULTIMA CORREZIONE DISCUSSA SUL RECUPERO DEI DATI
+======================================================================
+
+Il riepilogo della conversazione precedente riporta un intervento solo lato
+server: dopo pubblicazioni riuscite del flusso, il periodo prima di avviare
+letture di recupero è stato portato da cinque a trenta secondi.
+
+Scopo: evitare che una breve pausa del produttore generasse subito ulteriori
+letture complete in coda sullo stesso MT5, aumentando il lavoro concorrente.
+
+IMPORTANTE:
+I trenta secondi NON sono una nuova età massima accettata per il prezzo.
+La validità del prezzo resta di dieci secondi. Durante l'attesa del recupero,
+un prezzo scaduto continua a essere rifiutato.
+
+Il riepilogo precedente riporta test superati per questa modifica.
+Non risulta, dalla conversazione disponibile, una successiva misurazione
+conclusiva che dimostri la scomparsa delle interruzioni sul PC reale.
+
+======================================================================
+5. PUNTI RIMASTI DA CONFERMARE
+======================================================================
+
+- Pubblicazione effettiva dell'ultima versione.
+- Misurazione della continuità sul PC operativo dopo la pubblicazione.
+- Frequenza e durata degli intervalli senza un campione utilizzabile.
+- Riduzione dei timeout e delle finestre operative perse per mancanza dati.
+- Distinzione tra mercato chiuso, attesa segnale e vera assenza di dati.
+
+I test del software e un server che risponde correttamente non dimostrano,
+da soli, che il flusso dal terminale Axi reale sia diventato continuativo.
+
+======================================================================
+6. MESSAGGI TESTUALI ANCORA DISPONIBILI — ESTRATTI
+======================================================================
+
+UTENTE:
+«poi faccio la pubblicazione»
+
+ASSISTENTE — estratto relativo alla pubblicazione:
+«Va bene: completa prima quest’ultima verifica, poi potrai pubblicare tutto
+insieme.»
+
+NOTA DI CONTESTO:
+Nello stesso momento era in completamento anche una modifica separata alla
+protezione del profitto di BERTO 2. Non è una soluzione al problema del flusso
+dati Axi. I 32 test citati nei messaggi immediatamente precedenti a questa
+richiesta riguardano il motore PAPER e la protezione del profitto, non una
+misurazione conclusiva della stabilità del collegamento Axi sul PC reale.
+
+ASSISTENTE — estratto dell'ultimo messaggio prima della richiesta di copia:
+«Clicca “Republish”: includerà anche le precedenti correzioni ai dati e ai
+calendari Axi di BERTO 5 e 6.»
+
+UTENTE — richiesta di questa copia:
+«Fammi una copia della nostra conversazione fino ad ora sul problema della
+perdita dati axi»
+
+======================================================================
+FINE
+======================================================================
+
+Documento circoscritto al problema dei dati Axi e alla relativa pubblicazione.
+Le ricostruzioni delle sezioni precedenti non vanno citate come trascrizioni
+letterali di messaggi non più disponibili integralmente all'assistente.

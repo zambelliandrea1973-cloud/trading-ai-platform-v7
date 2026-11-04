@@ -92,3 +92,17 @@ mtime_ms = 1793726661346
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/3c383650-abf1-4db0-ad8f-446711ab472b/d199e7c8-5984-452c-9d07-4473e6ac671c"
 storage_version_token = "1793776259996960"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "EfIfF-45qgdaK5ZEoQ0Y9"
+uri = "file://exports/conversazione-problema-dati-axi-2026-11-04.txt"
+type = "text"
+title = "Conversazione sul problema dei dati Axi"
+description = "Riepilogo delle parti precedenti e citazioni dei messaggi disponibili, con problemi rilevati, interventi, limiti concordati e verifiche ancora da confermare. Non è una trascrizione integrale della chat."
+logical_id = "e4db690b-7cba-4d52-a7de-8f4da6ac2646"
+content_hash = "sha256:d719d03e5d7a0ae032dc37bb9238927a7d88f5ce638a6c1c73bbded7bc674e73"
+size = 9148
+mtime_ms = 1793811317435
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/e4db690b-7cba-4d52-a7de-8f4da6ac2646/0349f4f3-871c-4d0a-9baf-65a85ed2df86"
+storage_version_token = "1793811323430750"
+content_type = "text/plain"
