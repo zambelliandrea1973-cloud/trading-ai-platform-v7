@@ -39,6 +39,23 @@ test("fallback preserves acknowledged broadcast history separately from its own 
   assert.deepEqual(assembleFallbackPayload(null, { bars: originalBars }), { bars: originalBars });
 });
 
+test("common-feed quote consumption updates the actual adapter's read status and preserves failures", async () => {
+  const outcomes: string[] = [];
+  const base = {
+    recordDataReadSuccess: async (endpoint: string) => { outcomes.push(`${endpoint}:available`); },
+    recordDataReadFailure: async (endpoint: string, status: string) => { outcomes.push(`${endpoint}:${status}`); },
+  } as unknown as Parameters<typeof sharedMarketBrokerReader>[0];
+  const reader = sharedMarketBrokerReader(base, scope, async () => sample(), async () => {
+    throw new Error("unexpected channel");
+  }, () => now);
+  await reader.getQuotes(["US500"]);
+  assert.deepEqual(outcomes, ["quotes:available"]);
+  const failed = sharedMarketBrokerReader(base, scope, async () => { throw new Error("stale quote"); },
+    async () => { throw new Error("unexpected channel"); }, () => now);
+  await assert.rejects(() => failed.getQuotes(["US500"]), /stale quote/);
+  assert.deepEqual(outcomes, ["quotes:available", "quotes:unavailable"]);
+});
+
 test("continuous quote patches reuse only the exact acknowledged native history, never old clocks", () => {
   const bars = { m1: [{ time: 1, close: 5 }] }, version = "a".repeat(64);
   const full = assembleBroadcastPayload("simulation/market-data", null, {

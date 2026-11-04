@@ -1,5 +1,6 @@
 import { desc, eq } from "drizzle-orm";
-import { auditEventsTable, brokerDataStatusTable, db } from "@workspace/db";
+import { createHash } from "node:crypto";
+import { auditEventsTable, brokerDataStatusTable, mt5OutboundDevicesTable, db } from "@workspace/db";
 import type {
   BrokerAuditEvent,
   BrokerDataEndpoint,
@@ -46,7 +47,8 @@ export interface BridgeAuditRepository {
   ): Promise<void>;
 }
 
-const postgresAuditRepository: BridgeAuditRepository = {
+function createPostgresAuditRepository(resolveMode: () => Promise<string | undefined> = async () => DATA_STATUS_MODE): BridgeAuditRepository {
+return {
   async list(): Promise<BrokerAuditEvent[]> {
     const rows = await db
       .select({
@@ -81,10 +83,12 @@ const postgresAuditRepository: BridgeAuditRepository = {
   },
 
   async loadDataStatus(): Promise<BrokerDataStatusSnapshot | undefined> {
+    const mode = await resolveMode();
+    if (!mode) return undefined;
     const rows = await db
       .select()
       .from(brokerDataStatusTable)
-      .where(eq(brokerDataStatusTable.mode, DATA_STATUS_MODE))
+      .where(eq(brokerDataStatusTable.mode, mode))
       .limit(1);
 
     return rows[0] ? parseDataStatusSnapshot(rows[0]) : undefined;
@@ -94,6 +98,8 @@ const postgresAuditRepository: BridgeAuditRepository = {
     endpoint: BrokerDataEndpoint,
     dataStatus: BrokerDataStatus,
   ): Promise<void> {
+    const mode = await resolveMode();
+    if (!mode) return;
     const lastCheckedAt = dataStatus.lastCheckedAt
       ? new Date(dataStatus.lastCheckedAt)
       : null;
@@ -104,7 +110,7 @@ const postgresAuditRepository: BridgeAuditRepository = {
         await db
           .insert(brokerDataStatusTable)
           .values({
-            mode: DATA_STATUS_MODE,
+            mode,
             quotesStatus: dataStatus.status,
             quotesLastCheckedAt: lastCheckedAt,
             updatedAt,
@@ -122,7 +128,7 @@ const postgresAuditRepository: BridgeAuditRepository = {
         await db
           .insert(brokerDataStatusTable)
           .values({
-            mode: DATA_STATUS_MODE,
+            mode,
             accountStatus: dataStatus.status,
             accountLastCheckedAt: lastCheckedAt,
             updatedAt,
@@ -140,7 +146,7 @@ const postgresAuditRepository: BridgeAuditRepository = {
         await db
           .insert(brokerDataStatusTable)
           .values({
-            mode: DATA_STATUS_MODE,
+            mode,
             positionsStatus: dataStatus.status,
             positionsLastCheckedAt: lastCheckedAt,
             updatedAt,
@@ -158,7 +164,7 @@ const postgresAuditRepository: BridgeAuditRepository = {
         await db
           .insert(brokerDataStatusTable)
           .values({
-            mode: DATA_STATUS_MODE,
+            mode,
             historyStatus: dataStatus.status,
             historyLastCheckedAt: lastCheckedAt,
             updatedAt,
@@ -174,6 +180,20 @@ const postgresAuditRepository: BridgeAuditRepository = {
     }
   },
 };
+}
+
+const postgresAuditRepository = createPostgresAuditRepository();
+
+/** No legacy/global read outcome is inherited by another terminal or account. */
+export function createDeviceBridgeAuditStore(deviceId: string): BridgeAuditStore {
+  return new BridgeAuditStore(createPostgresAuditRepository(async () => {
+    const [device] = await db.select({ accountId: mt5OutboundDevicesTable.lastAccountId,
+      status: mt5OutboundDevicesTable.status }).from(mt5OutboundDevicesTable)
+      .where(eq(mt5OutboundDevicesTable.id, deviceId)).limit(1);
+    if (device?.status !== "paired" || !device.accountId) return undefined;
+    return `paper:outbound:${createHash("sha256").update(JSON.stringify([deviceId, device.accountId])).digest("hex")}`;
+  }));
+}
 
 /**
  * PostgreSQL-backed bridge audit history.

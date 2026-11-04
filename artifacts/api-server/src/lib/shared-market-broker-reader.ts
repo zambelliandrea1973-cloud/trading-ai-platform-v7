@@ -3,7 +3,8 @@ import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { resolveSharedSymbol } from "./berto-shared-feed";
 import { validateSharedMarketSample, type MarketFeedScope } from "./shared-market-feed-contract";
 
-type Reader = Pick<Mt5BridgeAdapter, "getM1Candles" | "getQuotes" | "getAccountSnapshot" | "getPositions" | "getHistory" | "getStatus">;
+type Reader = Pick<Mt5BridgeAdapter, "getM1Candles" | "getQuotes" | "getAccountSnapshot" | "getPositions" | "getHistory" | "getStatus"> &
+  Partial<Pick<Mt5BridgeAdapter, "recordDataReadSuccess" | "recordDataReadFailure">>;
 type RawMarket = { brokerSymbol: string; bid: number; ask: number; quoteTime: number;
   bars: { m1: { time: number; open: number; high: number; low: number; close: number }[] } };
 
@@ -51,11 +52,20 @@ export function sharedMarketBrokerReader(base: Reader, scope: MarketFeedScope,
         Date.parse(bar.timestamp) <= Date.parse(request.to) && Date.parse(bar.timestamp) + 60000 <= quoteAt);
       return candles.slice(-(request.limit ?? 1500));
     },
-    getQuotes: async symbols => Promise.all(symbols.map(async symbol => {
-      const raw = await snapshot(symbol);
-      return { symbol, bid: raw.bid, ask: raw.ask,
-        timestamp: axiServerTimestampToUtc(new Date(raw.quoteTime * 1000).toISOString()) };
-    })),
+    getQuotes: async symbols => {
+      try {
+        const quotes = await Promise.all(symbols.map(async symbol => {
+          const raw = await snapshot(symbol);
+          return { symbol, bid: raw.bid, ask: raw.ask,
+            timestamp: axiServerTimestampToUtc(new Date(raw.quoteTime * 1000).toISOString()) };
+        }));
+        if (quotes.length) await base.recordDataReadSuccess?.("quotes");
+        return quotes;
+      } catch (error) {
+        await base.recordDataReadFailure?.("quotes", "unavailable");
+        throw error;
+      }
+    },
     getAccountSnapshot: () => base.getAccountSnapshot(),
     getPositions: () => base.getPositions(),
     getHistory: (from, to) => base.getHistory(from, to),

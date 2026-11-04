@@ -6,6 +6,7 @@ import {
 import { mt5OutboundStore } from "./outbound-postgres-store";
 import { Mt5BridgeAdapter } from "./mt5-bridge-adapter";
 import { Mt5OutboundService } from "./outbound-store";
+import { createDeviceBridgeAuditStore } from "./audit-store";
 import { requireFlatNativeState, requireOnlineDemoDevice, requirePausedExecution, resolveExecutionDevice } from "./execution-device-policy";
 import { BERTO_MAIN_ID, bertoProfile, bertoStatePath } from "../berto-profiles";
 
@@ -13,6 +14,7 @@ export function createDeviceAdapter(deviceId: string) {
   return new Mt5BridgeAdapter({
     env: { MT5_BRIDGE_TRANSPORT: "outbound", MT5_OUTBOUND_DEVICE_ID: deviceId },
     outboundTransport: new Mt5OutboundService(mt5OutboundStore),
+    auditStore: createDeviceBridgeAuditStore(deviceId),
   });
 }
 

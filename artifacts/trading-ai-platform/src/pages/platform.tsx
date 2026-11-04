@@ -7,6 +7,8 @@ import { Badge, MarketRow, Metric, Notice, OpportunityCard, PageButton, PageHead
 import { useI18n } from '@/lib/i18n';
 import { Mt5OutboundPanel } from '@/components/mt5-outbound-panel';
 import { FiveBrainsRecord } from '@/pages/recorded-bot-pages';
+import { useGetMt5OutboundDeviceStatus } from '@workspace/api-client-react';
+import { selectedBrokerContact } from '@/lib/broker-device-contact';
 
 function formatNewsTimestamp(value: string, locale: 'it' | 'en') {
   const date = new Date(value);
@@ -316,15 +318,22 @@ function HistoryIcon() { return <Clock3 size={12} />; }
 
 export function SystemPage() {
   const { t } = useI18n();
+  const { user } = useUser();
+  const deviceQuery = useGetMt5OutboundDeviceStatus({ query: {
+    queryKey: ['mt5-outbound-device-status', user?.id], enabled: !!user?.id,
+    refetchInterval: 5_000, staleTime: 0,
+  } });
+  const contact = selectedBrokerContact(deviceQuery.isError ? undefined : deviceQuery.data, Date.now());
   const query = useHealthCheck();
   const online = query.data?.status === 'ok' || query.data?.status === 'healthy';
-  const brokerQuery = useGetBrokerStatus({ query: { queryKey: getGetBrokerStatusQueryKey(), refetchInterval: 5_000 } });
+  const brokerQuery = useGetBrokerStatus({ query: { queryKey: [...getGetBrokerStatusQueryKey(), user?.id, contact.device?.deviceId ?? 'legacy'], enabled: !!user?.id, refetchInterval: 5_000 } });
   const broker = brokerQuery.data;
   const services = [
     [t('system.marketData'), broker?.dataStatus.quotes.status ?? t('broker.dataUnknown'), broker?.dataStatus.quotes.status === 'available'],
     [t('system.healthEndpoint'), query.isLoading ? t('system.checking') : online ? t('system.healthy') : t('system.unavailable'), online],
   ];
-  const brokerState = broker?.connected ? t('broker.ready') : t('broker.disconnected');
+  const brokerState = broker?.connected ? t('broker.ready')
+    : contact.fresh ? t('broker.deviceAliveCheckPending') : t('broker.disconnected');
   const healthTone = broker?.health === 'healthy' ? 'positive' : broker?.health === 'degraded' ? 'negative' : 'amber';
    const databaseTone = broker?.database?.status === 'healthy' ? 'positive' : broker?.database?.status === 'degraded' ? 'negative' : 'amber';
    const databaseLabel = broker?.database?.status === 'healthy' ? t('broker.persistenceHealthy') : broker?.database?.status === 'degraded' ? t('broker.persistenceDegraded') : t('broker.persistenceUnknown');
@@ -346,11 +355,13 @@ export function SystemPage() {
           ? t('broker.dataError')
           : t('broker.dataUnknown');
   const hasDataReadIssue = dataReads.some(([, , read]) => ['unavailable', 'malformed', 'error'].includes(read.status));
-  const heartbeatAgeMs = broker?.lastHeartbeatAt
-    ? Math.max(0, Date.now() - Date.parse(broker.lastHeartbeatAt))
+  const heartbeatAt = contact.device ? contact.at : broker?.lastHeartbeatAt;
+  const heartbeatAgeMs = heartbeatAt
+    ? Math.max(0, Date.now() - Date.parse(heartbeatAt))
     : undefined;
   const heartbeatState = !broker
     ? 'unknown'
+    : contact.device ? (contact.fresh ? 'fresh' : contact.at ? 'stale' : 'missing')
     : broker.connected
       ? 'fresh'
       : broker.lastHeartbeatAt
@@ -380,13 +391,13 @@ export function SystemPage() {
     <div className="mb-5 panel p-5 md:p-6">
       <SectionLabel aside={<Badge tone={broker?.connected ? 'positive' : 'amber'}>{broker?.mode === 'paper' ? t('broker.paperOnly') : brokerState}</Badge>}>{t('broker.title')}</SectionLabel>
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div><p className="text-sm font-semibold text-foreground">{brokerState}</p><p className="mt-1 text-xs text-muted-foreground">{broker?.message ?? t('broker.bridgeRequired')}</p></div>
+        <div><p className="text-sm font-semibold text-foreground">{brokerState}</p><p className="mt-1 text-xs text-muted-foreground">{contact.fresh && !broker?.connected ? t('broker.deviceAliveDetail') : broker?.message ?? t('broker.bridgeRequired')}</p></div>
         <div className="flex flex-wrap gap-2"><Badge tone="neutral">{broker?.provider?.toUpperCase() ?? 'AXI'}</Badge><Badge tone="neutral">{broker?.venue?.toUpperCase() ?? 'MT5'}</Badge><Badge tone="negative">{t('broker.executionDisabled')}</Badge></div>
       </div>
        <div className="mt-5 grid gap-3 border-t border-border pt-4 sm:grid-cols-5">
-        <div><p className="eyebrow">{t('broker.health')}</p><Badge tone={healthTone}>{broker?.health ?? 'unknown'}</Badge></div>
-        <div><p className="eyebrow">{t('broker.heartbeatStatus')}</p><Badge tone={heartbeatTone}>{heartbeatState === 'fresh' ? t('broker.heartbeatFresh') : heartbeatState === 'stale' ? t('broker.heartbeatStale') : heartbeatState === 'missing' ? t('broker.heartbeatMissing') : t('broker.heartbeatUnknown')}</Badge></div>
-        <div><p className="eyebrow">{t('broker.lastHeartbeat')}</p><p className="mt-1 mono text-xs text-foreground">{formatTimestamp(broker?.lastHeartbeatAt)}</p></div>
+        <div><p className="eyebrow">{t('broker.mt5HealthCheck')}</p><Badge tone={healthTone}>{broker?.health ?? 'unknown'}</Badge></div>
+        <div><p className="eyebrow">{t(contact.device ? 'broker.deviceContact' : 'broker.heartbeatStatus')}</p><Badge tone={heartbeatTone}>{heartbeatState === 'fresh' ? t('broker.heartbeatFresh') : heartbeatState === 'stale' ? t('broker.heartbeatStale') : heartbeatState === 'missing' ? t('broker.heartbeatMissing') : t('broker.heartbeatUnknown')}</Badge></div>
+        <div><p className="eyebrow">{t(contact.device ? 'broker.lastDeviceContact' : 'broker.lastHeartbeat')}</p><p className="mt-1 mono text-xs text-foreground">{formatTimestamp(heartbeatAt ?? undefined)}</p></div>
         <div><p className="eyebrow">{t('broker.version')}</p><p className="mt-1 mono text-xs text-foreground">{broker?.bridgeVersion ?? '—'}</p></div>
          <div><p className="eyebrow">{t('broker.auditPersistence')}</p><Badge tone={databaseTone}>{databaseLabel}</Badge><p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">{databaseMessage}</p></div>
       </div>

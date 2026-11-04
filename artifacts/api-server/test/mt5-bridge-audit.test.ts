@@ -81,6 +81,29 @@ function configuredAdapter(
   });
 }
 
+test("direct worker reads persist empty successful lists and malformed failures without an HTTP page read", async () => {
+  const repository = new MemoryAuditRepository();
+  const now = new Date("2026-11-04T09:40:00Z");
+  const fetchImpl: typeof fetch = async input => {
+    const path = new URL(String(input)).pathname;
+    if (path === "/positions") return Response.json({ positions: [] });
+    if (path.startsWith("/history")) return Response.json({ history: [] });
+    if (path.startsWith("/quotes")) return Response.json({ quotes: "malformed" });
+    return healthFetch(now)(input);
+  };
+  const adapter = configuredAdapter(repository, { now: () => now, fetchImpl });
+  assert.deepEqual(await adapter.getPositions(), []);
+  assert.deepEqual(await adapter.getHistory(), []);
+  await assert.rejects(() => adapter.getQuotes(["US500"]));
+  const restarted = configuredAdapter(repository, { now: () => now, fetchImpl });
+  const status = await restarted.getStatus();
+  assert.equal(status.dataStatus.positions.status, "available");
+  assert.equal(status.dataStatus.history.status, "available");
+  assert.equal(status.dataStatus.quotes.status, "malformed");
+  assert.equal(status.dataStatus.positions.lastCheckedAt, now.toISOString());
+  assert.equal(status.dataStatus.account.status, "unknown");
+});
+
 async function withRouter<T>(
   adapter: Mt5BridgeAdapter,
   env: Record<string, string | undefined>,

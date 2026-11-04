@@ -98,6 +98,17 @@ export function createBrokerRouter(options: BrokerRouterOptions = {}): IRouter {
     return getOwnerExecutionAdapter(owner);
   }
 
+  async function respondFor<T>(req: Request, res: Response, endpoint: BrokerDataEndpoint,
+    read: (reader: Mt5BridgeAdapter) => Promise<T>): Promise<void> {
+    let reader: Mt5BridgeAdapter;
+    try { reader = await readerFor(req); }
+    catch (error) {
+      await respondWithBrokerData(res, undefined, undefined, async () => { throw error; });
+      return;
+    }
+    await respondWithBrokerData(res, reader, endpoint, () => read(reader));
+  }
+
   router.get("/broker/status", async (req, res): Promise<void> => {
     await respondWithBrokerData(res, undefined, undefined, () =>
       readerFor(req).then(reader => reader.getStatus()).then((status) => GetBrokerStatusResponse.parse(status)),
@@ -125,8 +136,8 @@ export function createBrokerRouter(options: BrokerRouterOptions = {}): IRouter {
     const symbols = typeof req.query.symbols === "string"
       ? req.query.symbols.split(",").map((symbol) => symbol.trim()).filter(Boolean)
       : [];
-    await respondWithBrokerData(res, adapter, "quotes", () =>
-      readerFor(req).then(reader => reader.getQuotes(symbols)).then((data) => GetBrokerQuotesResponse.parse(data)),
+    await respondFor(req, res, "quotes", reader =>
+      reader.getQuotes(symbols).then((data) => GetBrokerQuotesResponse.parse(data)),
     );
   });
 
@@ -140,8 +151,8 @@ export function createBrokerRouter(options: BrokerRouterOptions = {}): IRouter {
         env,
       ))
     ) return;
-    await respondWithBrokerData(res, adapter, "account", () =>
-      readerFor(_req).then(reader => reader.getAccountSnapshot()).then((data) => GetBrokerAccountResponse.parse(data)),
+    await respondFor(_req, res, "account", reader =>
+      reader.getAccountSnapshot().then((data) => GetBrokerAccountResponse.parse(data)),
     );
   });
 
@@ -155,8 +166,8 @@ export function createBrokerRouter(options: BrokerRouterOptions = {}): IRouter {
         env,
       ))
     ) return;
-    await respondWithBrokerData(res, adapter, "positions", () =>
-      readerFor(_req).then(reader => reader.getPositions()).then((data) => GetBrokerPositionsResponse.parse(data)),
+    await respondFor(_req, res, "positions", reader =>
+      reader.getPositions().then((data) => GetBrokerPositionsResponse.parse(data)),
     );
   });
 
@@ -172,8 +183,8 @@ export function createBrokerRouter(options: BrokerRouterOptions = {}): IRouter {
     ) return;
     const from = typeof req.query.from === "string" ? req.query.from : undefined;
     const to = typeof req.query.to === "string" ? req.query.to : undefined;
-    await respondWithBrokerData(res, adapter, "history", () =>
-      readerFor(req).then(reader => reader.getHistory(from, to)).then((data) => GetBrokerHistoryResponse.parse(data)),
+    await respondFor(req, res, "history", reader =>
+      reader.getHistory(from, to).then((data) => GetBrokerHistoryResponse.parse(data)),
     );
   });
 

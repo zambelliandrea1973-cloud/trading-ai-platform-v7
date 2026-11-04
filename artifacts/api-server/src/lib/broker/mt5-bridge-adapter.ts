@@ -280,13 +280,17 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
   async getQuotes(symbols: string[]): Promise<NormalizedQuote[]> {
     const query =
       symbols.length > 0 ? `?symbols=${encodeURIComponent(symbols.join(","))}` : "";
-    const payload = await this.request<unknown>(`quotes${query}`);
-    return readArray(payload, "quotes").map(normalizeQuote);
+    return this.trackDataRead("quotes", async () => {
+      const payload = await this.request<unknown>(`quotes${query}`);
+      return readArray(payload, "quotes").map(normalizeQuote);
+    });
   }
 
   async getAccountSnapshot(): Promise<AccountSnapshot> {
-    const payload = await this.request<unknown>("account");
-    return normalizeAccount(readObject(payload, "account"), this.now());
+    return this.trackDataRead("account", async () => {
+      const payload = await this.request<unknown>("account");
+      return normalizeAccount(readObject(payload, "account"), this.now());
+    });
   }
 
   async getVerifiedQuote(
@@ -320,8 +324,10 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
   }
 
   async getPositions(): Promise<NormalizedPosition[]> {
-    const payload = await this.request<unknown>("positions");
-    return readArray(payload, "positions").map(normalizePosition);
+    return this.trackDataRead("positions", async () => {
+      const payload = await this.request<unknown>("positions");
+      return readArray(payload, "positions").map(normalizePosition);
+    });
   }
 
   async getHistory(
@@ -332,8 +338,10 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     if (from) params.set("from", from);
     if (to) params.set("to", to);
     const suffix = params.toString() ? `?${params.toString()}` : "";
-    const payload = await this.request<unknown>(`history${suffix}`);
-    return readArray(payload, "history").map(normalizeHistoryEntry);
+    return this.trackDataRead("history", async () => {
+      const payload = await this.request<unknown>(`history${suffix}`);
+      return readArray(payload, "history").map(normalizeHistoryEntry);
+    });
   }
 
   async getM1Candles(
@@ -759,6 +767,18 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     } as BrokerDataStatusSnapshot;
     this.dataStatus = snapshot;
     await this.auditStore.saveDataStatus(endpoint, snapshot[endpoint]);
+  }
+
+  private async trackDataRead<T>(endpoint: BrokerDataEndpoint, read: () => Promise<T>): Promise<T> {
+    try {
+      const result = await read();
+      await this.recordDataReadSuccess(endpoint);
+      return result;
+    } catch (error) {
+      await this.recordDataReadFailure(endpoint, error instanceof BrokerProtocolError ? "malformed"
+        : error instanceof BrokerUnavailableError ? "unavailable" : "error");
+      throw error;
+    }
   }
 
   async recordDataReadFailure(
