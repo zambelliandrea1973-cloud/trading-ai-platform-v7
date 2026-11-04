@@ -6,7 +6,8 @@ import { db, mt5SharedMarketFeedsTable as feeds, mt5SharedMarketLeasesTable as l
 import { DEVICE_FEED_LEASE_MS, FEED_DEMAND_MS, SHARED_FEED_WAIT, marketFeedId,
   marketFeedPath, validateSharedMarketSample, type MarketFeedScope } from "./shared-market-feed-contract";
 import { marketFeedSubscriptionId } from "./shared-market-feed-contract";
-import { assembleFallbackPayload, BROADCAST_FALLBACK_MS, type MarketBroadcastSample } from "./shared-market-feed-contract";
+import { assembleFallbackPayload, BROADCAST_FALLBACK_MS, BROADCAST_SILENCE_MS,
+  type MarketBroadcastSample } from "./shared-market-feed-contract";
 import { hydrateMarketFeed, prepareMarketBroadcast, splitMarketPayload } from "./shared-market-feed-storage";
 
 // Deliberately exclude history. PostgreSQL leaves its separate TOAST value alone
@@ -80,7 +81,7 @@ export class SharedMarketFeedStore {
               (prepared.restoreHistory || changed.get(row.id)?.restoreHistory),
             writePayload: true,
             revision: row.revision + 1,
-            nextAttemptAt: new Date(now.getTime() + (row.path === "simulation/inventory" ? 60000 : BROADCAST_FALLBACK_MS)),
+            nextAttemptAt: new Date(now.getTime() + (row.path === "simulation/inventory" ? 60000 : BROADCAST_SILENCE_MS)),
           };
         } catch (error) {
           updated = { ...row, ...changed.get(row.id),

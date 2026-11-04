@@ -8,6 +8,10 @@ export const SHARED_FEED_WAIT = "WAIT_SHARED_FEED";
 export const FEED_DEMAND_MS = 120000;
 export const DEVICE_FEED_LEASE_MS = 30000;
 export const BROADCAST_FALLBACK_MS = 5000;
+// Recovery scheduling only, never quote validity. The PC publisher shares MT5
+// with command reads; probing it during ordinary publication jitter adds work
+// ahead of the next broadcast and can prolong that very interruption.
+export const BROADCAST_SILENCE_MS = 30000;
 export type MarketBroadcastSample = {
   streamId: string;
   payload?: unknown;

@@ -50,7 +50,15 @@ try {
     assert.equal(row.receivedAt?.getTime(), at);
   }
   assert.equal((await read(inventory.id)).nextAttemptAt.getTime(), at + 60000);
+  // An active publisher must not compete with queued full-history reads after
+  // a normal five-second gap. This does NOT extend the ten-second quote limit.
+  for (const channel of channels) {
+    assert.equal((await rawRead(channel.id)).nextAttemptAt.getTime(), at + 30000);
+  }
+  assert.equal(await store.claim(scope.deviceId, date(5000)), undefined);
+  assert.equal(await store.claim(scope.deviceId, date(29999)), undefined);
   const separated = await rawRead(channels[0]!.id);
+  assert.throws(() => store.sample(separated, date(10001)), /10 secondi/);
   assert.equal((separated.payload as Record<string, unknown>).bars, undefined);
   assert.equal(separated.historyVersion, version);
   assert.deepEqual(separated.history, { bars: quote("US500").bars });
@@ -259,6 +267,18 @@ try {
   await store.broadcast(scope, [delta(93000, rollingVersion)], date(93000));
   assert.deepEqual(((await read(legacyId)).payload as typeof rollingLegacy).bars, legacyBars);
   assert.equal((await rawRead(legacyId)).historyVersion, rollingVersion);
+  // Recovery remains available after actual publisher silence; another good
+  // publication renews its grace period without refreshing any source clocks.
+  await db.update(feeds).set({ nextAttemptAt: date(1000000) });
+  await store.broadcast(scope, [delta(100000, rollingVersion)], date(100000));
+  assert.equal(await store.claim(scope.deviceId, date(129999)), undefined);
+  const silenceClaim = await store.claim(scope.deviceId, date(130000));
+  assert.equal(silenceClaim?.stream.id, legacyId);
+  assert.equal(await store.publish(silenceClaim!, { payload: quote("US500", 130001) }, date(130001)), true);
+  assert.equal((await rawRead(legacyId)).nextAttemptAt.getTime(), at + 131001,
+    "legacy queue recovery cadence stays unchanged");
+  await store.broadcast(scope, [delta(130002, rollingVersion)], date(130002));
+  assert.equal((await rawRead(legacyId)).nextAttemptAt.getTime(), at + 160002);
   console.log(`Separated history: ${inputBytes} bytes; quote-only storage input <2000 bytes; unchanged TOAST chunks over 20 updates`);
   console.log("Axi batch preservation passed");
 } finally {

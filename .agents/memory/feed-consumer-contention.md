@@ -14,3 +14,9 @@ Keep quote updates separate from native candle history in the persistence fast p
 **Why:** Production's seven streams carried roughly 2.6 MB of reconstructed JSON into a publication despite the PC already sending history deltas. Removing consumer writes alone did not eliminate data-expiry waits.
 
 **How to apply:** Maintain atomic quote/history associations and the original broker clocks. Preserve the exact PC-acknowledged history across native queue fallbacks. During rolling Publish, a legacy writer's self-contained full payload must take precedence over historical data left by a newer writer; fail closed on version mismatches.
+
+Do not treat a short pause from an active PC publisher as a reason to enqueue another full-history read immediately. Recovery grace and quote validity are independent; expired prices must remain rejected while recovery is deferred.
+
+**Why:** After separating persistence, production publication responses were typically subsecond but ingress gaps still reached fourteen seconds. Queue recovery reads share MT5 with the publisher and have priority there, so aggressive recovery can add contention. This is a plausible contributor, not proof that all ingress gaps originate in queue contention.
+
+**How to apply:** Preserve legacy queue recovery when the publisher is genuinely silent or reports failure. Verify both sides: no extra queue reads during the grace period, and no consumption of stale prices during that period. Judge effectiveness only after production measurement.
