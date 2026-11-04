@@ -26,3 +26,9 @@ Do not infer the deployed bridge's actual queue length, PC processing times, or 
 **Why:** The user explicitly clarified that these measurements are not verified for the published version. Architectural findings establish possible contention, not measured saturation or a proven cause of data gaps.
 
 **How to apply:** Identify acquisition paths remotely from the code first. Evaluate one shared MT5 acquisition flow distributing market data to the BERTO strategies while eliminating redundant reads; preserve the approved ten-second limits and stale-data order blocking. Real queue behavior requires bridge measurements or attributable logs, not additional phone checks.
+
+Before changing outbound architecture, prioritize measuring poll receipt, handle start, handle end and result acknowledgment. Faster polling alone must not move congestion from the server to the PC.
+
+**Why:** The user explicitly requires evidence of whether processing or result delivery delays subsequent polls before implementing an independent result sender. The current priority is the outbound cycle, not BERTO strategy changes.
+
+**How to apply:** Any later concurrency change needs bounded capacity, expiry checks and command traceability. Orders retain a separate serialized path and no automatic retries after an uncertain outcome. Preserve both ten-second limits, stale-data entry blocking, strategies and existing positions.
