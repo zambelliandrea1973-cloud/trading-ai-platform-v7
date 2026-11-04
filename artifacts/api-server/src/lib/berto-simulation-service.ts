@@ -39,7 +39,9 @@ export const simulationMethod = (id: PaperId) => isGuideMethod(id) ? {
   riskPercent: GUIDE_METHODS[id].risk, riskBasis: id === "BERTO_FADE_QQQ" ? "LEVEL_GROUP" : "TRADE",
   rules: [GUIDE_METHODS[id].stop, GUIDE_METHODS[id].trailing, GUIDE_METHODS[id].exit, ...GUIDE_METHODS[id].rules],
 } : { number: 2, label: "BERTO 2", symbol: "US500", riskPercent: 2, riskBasis: "TRADE",
-  rules: ["Breakout QQQ v4.50: stop 13 punti; trailing 25; nessun TP fisso.",
+  rules: ["Breakout QQQ v4.50 con protezione aggiuntiva: stop 13 punti; trailing 25; nessun TP fisso.",
+    "Solo nuovi trade: da +1 rischio iniziale netto, stop a protezione del 50% del massimo profitto netto; prevale sul trailing 25 solo se più stretto.",
+    "La protezione non arretra; gap, slippage o dati mancanti possono peggiorare il risultato. Posizioni precedenti invariate.",
     "Rischio 2%; range precedente <1.3%; livelli entro 50 punti dall’apertura.",
     "Ingresso livello ±8; spread massimo 2; inseguimento massimo 2 punti; un trade per livello."] };
 type Portfolio = typeof portfolios.$inferSelect;

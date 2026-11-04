@@ -6,6 +6,7 @@ import { BERTO_VARIANT_2_SETTINGS } from "./berto-profiles";
 import { createBertoDailyPlan, evaluateFirstTouch, type BertoLevelState, type QqqDailyCandle } from "./bertoGoldenSetup";
 import { derivePreviousSession } from "./strategyDemoCycle";
 import { getNyseSession, resolveNyseSessions } from "./nyseCalendar";
+import { newBerto2ProfitProtection, protectBerto2Profit, type Berto2ProfitProtection } from "./berto2-profit-protection";
 
 export const PAPER_IDS = ["BERTO_VARIANT_2", "BERTO_DAX_0910", "BERTO_FADE_QQQ", "BERTO_GBPUSD_ASIA",
   "BERTO_NASDAQ_ASIA", "BERTO_STRADDLE_QQQ", "BERTO_USDJPY_ASIA"] as const;
@@ -15,6 +16,7 @@ const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).dige
 const signOf = (side: "buy" | "sell") => side === "buy" ? 1 : -1;
 const rnd = (n: number) => Number(n.toFixed(8));
 export type PaperPnlPoint = { at: string; netProfit: number };
+type PaperTrade = BertoSimulationTrade & { profitProtection?: Berto2ProfitProtection };
 export type PaperPosition = {
   id: string; group: string; side: "buy" | "sell"; entry: number; stop: number; takeProfit: number | null;
   volume: number; status: "PENDING" | "OPEN"; openedAt: string | null; createdAt: string; exitAt: string;
@@ -24,6 +26,8 @@ export type PaperPosition = {
   pnlHistory?: PaperPnlPoint[];
   /** New GBPUSD Asia positions only: arm a break-even stop after a favorable excursion. */
   breakEvenAfterProfit?: boolean;
+  /** Versioned opt-in, captured at creation; absent on all legacy positions. */
+  profitProtection?: Berto2ProfitProtection;
 };
 export type PaperBook = GuideBook & {
   positions: PaperPosition[]; cash: number; equity: number; peak: number; maxDrawdown: number;
@@ -42,14 +46,14 @@ export function initialPaperBook(capital: number): PaperBook {
 export function advancePaper(input: {
   id: PaperId; owner: string; enabled: boolean; book: PaperBook; market: PaperMarket;
   commission: number; slippage: number;
-}): { book: PaperBook; trades: BertoSimulationTrade[]; message: string; ready: boolean;
+}): { book: PaperBook; trades: PaperTrade[]; message: string; ready: boolean;
   waitPhase?: "WAIT_SESSION" | "WAIT_FIRST_CANDLE" } {
   const { id, market: m } = input, now = m.now.toISOString(), book = structuredClone(input.book);
   if (![m.bid, m.ask, m.pointValue, m.minimumLot, m.maximumLot, m.lotStep].every(v => Number.isFinite(v) && v > 0) ||
     m.ask < m.bid || ![input.commission, input.slippage].every(v => Number.isFinite(v) && v >= 0)) {
     throw new Error("Contratto o costi della simulazione non verificati.");
   }
-  const spread = m.ask - m.bid, trades: BertoSimulationTrade[] = [];
+  const spread = m.ask - m.bid, trades: PaperTrade[] = [];
   for (const p of book.positions) p.value = m.pointValue;
   const bars = m.m1.filter(b => Date.parse(b.timestamp) + 60000 <= m.now.getTime() &&
     (!m.closedThrough || b.timestamp <= m.closedThrough) && (!book.lastBar || b.timestamp > book.lastBar));
@@ -95,7 +99,8 @@ export function advancePaper(input: {
     samplePnl(p, exit, at, true);
     trades.push({ id: p.id, group: p.group, side: p.side, entry: p.entry, exit, volume: p.volume,
       netProfit, costs, riskAmount: p.riskAmount, openedAt: p.openedAt!, closedAt: at, reason,
-      pnlHistory: p.pnlHistory });
+      pnlHistory: p.pnlHistory,
+      ...(p.profitProtection ? { profitProtection: structuredClone(p.profitProtection) } : {}) });
     book.cash = rnd(book.cash + netProfit);
     book.positions = book.positions.filter(x => x.id !== p.id);
   }
@@ -138,6 +143,7 @@ export function advancePaper(input: {
       const tpHit = p.takeProfit !== null && (buy ? hi >= p.takeProfit : lo + conservativeSpread <= p.takeProfit);
       if (stopHit) close(p, buy ? Math.min(p.stop, open) : Math.max(p.stop, open + conservativeSpread), exitAt,
         tpHit ? "AMBIGUOUS_BAR_STOP_FIRST"
+          : p.profitProtection?.activated && p.profitProtection.stopPrice === p.stop ? "PROFIT_PROTECTION_STOP"
           : p.breakEvenAfterProfit && p.stop === p.entry ? "BREAKEVEN_STOP" : "STOP");
       else if (tpHit) close(p, p.takeProfit!, exitAt, "TAKE_PROFIT");
       else {
@@ -150,6 +156,10 @@ export function advancePaper(input: {
         if (distance && (p.extreme - p.entry) * s >= activation) {
           const target = p.extreme - s * distance, step = id === "BERTO_USDJPY_ASIA" ? m.pip * 0.5 : 1e-8;
           if ((target - p.stop) * s >= step) p.stop = rnd(target);
+        }
+        if (id === "BERTO_VARIANT_2") {
+          protectBerto2Profit(p, buy ? hi : lo + (candle ? conservativeSpread : spread),
+            input.commission, input.slippage);
         }
       }
     }
@@ -219,6 +229,7 @@ export function advancePaper(input: {
           riskAmount: lots * (distances + legs * spread) * m.pointValue,
           spread, extreme: entry, initialRisk: Math.abs(entry - signal.stop), groupTarget: signal.groupTarget,
           invalidateAt: signal.invalidateAt, oco: signal.oco,
+          ...(id === "BERTO_VARIANT_2" ? { profitProtection: newBerto2ProfitProtection() } : {}),
           ...(id === "BERTO_GBPUSD_ASIA" ? { breakEvenAfterProfit: true } : {}) };
         book.positions.push(p);
         if (kind === "market" || (kind === "stop" && chase >= 0)) fill(p, quote, now);
