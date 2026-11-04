@@ -104,3 +104,15 @@ delle posizioni, facendo perdere opportunità di trade.
 **How to apply:** Valutare la continuità dei dati effettivamente utilizzabili,
 non solo il contatto del PC o la stabilità visiva dei badge. Non soddisfare questa
 richiesta nascondendo guasti o allargando il limite di freschezza già approvato.
+
+Nella continuità del feed misurare anche l'attesa della risposta del server,
+non soltanto l'acquisizione MT5 e il trasporto verso il PC.
+
+**Why:** La diagnosi del 2026-11-04 ha trovato pubblicazioni HTTP riuscite ma
+lente (p95 circa 7,4 secondi) con PC ancora in contatto e campioni talvolta oltre
+il limite. Questo non identifica una causa unica e non dimostra che Internet cada.
+
+**How to apply:** Separare i tempi dei controlli della sorgente e della persistenza;
+verificare ogni ottimizzazione dopo la pubblicazione sul PC selezionato, senza
+confondere una riduzione delle operazioni al database con un miglioramento live
+già misurato.

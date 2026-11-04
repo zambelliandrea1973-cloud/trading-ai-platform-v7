@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, lt, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, lte, sql } from "drizzle-orm";
 import { db, mt5SharedMarketFeedsTable as feeds, mt5SharedMarketLeasesTable as leases,
   mt5SharedMarketSubscriptionsTable as subscriptions,
   type Mt5SharedMarketFeed } from "@workspace/db";
@@ -26,35 +26,63 @@ export class SharedMarketFeedStore {
 
   /** Authenticated PC broadcast; no command queue, broker order or synthetic clock. */
   async broadcast(scope: MarketFeedScope, samples: MarketBroadcastSample[], now: Date) {
-    for (const sample of samples) {
-      await db.transaction(async tx => {
-        const [row] = await tx.select().from(feeds).where(and(
-          eq(feeds.id, sample.streamId), eq(feeds.userId, scope.userId),
-          eq(feeds.deviceId, scope.deviceId), eq(feeds.accountId, scope.accountId),
-          eq(feeds.currency, scope.currency), gt(feeds.demandUntil, now),
-        )).for("update");
+    if (!samples.length) return;
+    // One locked read and one write for the whole publication, rather than a
+    // separate database round trip/transaction for each of the seven channels.
+    // Stable lock order also protects overlapping broadcasts and fallback reads.
+    await db.transaction(async tx => {
+      const rows = await tx.select().from(feeds).where(and(
+        inArray(feeds.id, [...new Set(samples.map(sample => sample.streamId))]),
+        eq(feeds.userId, scope.userId), eq(feeds.deviceId, scope.deviceId),
+        eq(feeds.accountId, scope.accountId), eq(feeds.currency, scope.currency),
+        gt(feeds.demandUntil, now),
+      )).orderBy(asc(feeds.id)).for("update");
+      const current = new Map(rows.map(row => [row.id, row]));
+      const changed = new Map<string, Mt5SharedMarketFeed>();
+      for (const sample of samples) {
+        const row = current.get(sample.streamId);
         // A former source, foreign channel or unsolicited symbol is never accepted.
-        if (!row) return;
+        if (!row) continue;
         const previous = row.payload as Record<string, unknown> | null;
         const incoming = sample.payload as Record<string, unknown> | undefined;
         if (typeof previous?.observedAt === "string" && typeof incoming?.observedAt === "string" &&
-          Date.parse(previous.observedAt) >= Date.parse(incoming.observedAt)) return;
+          Date.parse(previous.observedAt) >= Date.parse(incoming.observedAt)) continue;
+        let updated: Mt5SharedMarketFeed;
         try {
           if (sample.error) throw new Error("WAIT_SHARED_FEED: acquisizione locale Axi non riuscita.");
           const payload = assembleBroadcastPayload(row.path, row.payload, sample);
           validateSharedMarketSample(scope, row.path, payload, now);
-          await tx.update(feeds).set({ payload, receivedAt: now, lastError: null, lastAttemptAt: now,
-            revision: sql`${feeds.revision} + 1`,
+          updated = { ...row, payload, receivedAt: now, lastError: null, lastAttemptAt: now,
+            revision: row.revision + 1,
             nextAttemptAt: new Date(now.getTime() + (row.path === "simulation/inventory" ? 60000 : BROADCAST_FALLBACK_MS)),
-          }).where(eq(feeds.id, row.id));
+          };
         } catch (error) {
-          await tx.update(feeds).set({
+          updated = { ...row,
             lastError: error instanceof Error ? error.message.slice(0, 1000) : "Campione Axi non verificato.",
             nextAttemptAt: new Date(now.getTime() + BROADCAST_FALLBACK_MS),
-          }).where(eq(feeds.id, row.id));
+          };
         }
-      });
-    }
+        // Repeated stream IDs retain the original per-sample monotonic checks.
+        current.set(row.id, updated);
+        changed.set(row.id, updated);
+      }
+      if (!changed.size) return;
+      const updates = [...changed.values()].map(row => ({
+        id: row.id, payload: row.payload, received_at: row.receivedAt,
+        last_attempt_at: row.lastAttemptAt, next_attempt_at: row.nextAttemptAt,
+        last_error: row.lastError, revision: row.revision,
+      }));
+      await tx.execute(sql`
+        UPDATE ${feeds} AS f
+        SET payload = u.payload, received_at = u.received_at,
+            last_attempt_at = u.last_attempt_at, next_attempt_at = u.next_attempt_at,
+            last_error = u.last_error, revision = u.revision
+        FROM jsonb_to_recordset(${JSON.stringify(updates)}::jsonb)
+          AS u(id text, payload jsonb, received_at timestamptz, last_attempt_at timestamptz,
+               next_attempt_at timestamptz, last_error text, revision integer)
+        WHERE f.id = u.id
+      `);
+    });
   }
 
   async subscribe(scope: MarketFeedScope, path: string, now: Date, consumer?: string) {
