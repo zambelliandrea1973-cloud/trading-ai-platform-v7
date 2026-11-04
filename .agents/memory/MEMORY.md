@@ -2,6 +2,7 @@
 - [Localization approach](localization-approach.md) — Italian and English are first-class UI locales, managed through one central dictionary and persisted user choice.
 - [Dynamic text safety](dynamic-text-safety.md) — keep polling text inside stable elements; external DOM translation can invalidate React-owned text nodes.
 - [Axi MT5 integration boundary](axi-mt5-integration.md) — broker work stays behind an explicit MT5 bridge adapter; LIVE execution begins disabled and requires a separate approval stage.
+- [Axi trading hours](axi-trading-hours.md) — use Axi product hours for entry-read throttling; unknown symbols and open positions remain readable.
 - [Shared bot infrastructure](shared-bot-infrastructure.md) — common connectivity from the outset, individual strategy controls in the comparison, and a free VPS where feasible.
 - [Bridge release identity](bridge-release-identity.md) — repeated version labels cannot prove installed fixes; unknown or stale identity must not force Windows updates or re-pairing.
 - [Windows security prompts](windows-security-prompts.md) — the bridge security block cannot be screenshotted in this setup; ask for the alert text instead.

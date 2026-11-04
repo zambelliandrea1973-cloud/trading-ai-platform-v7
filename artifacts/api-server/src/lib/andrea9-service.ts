@@ -7,6 +7,7 @@ import { resolveSharedSymbol } from "./berto-shared-feed";
 import { sharedMarketFeed } from "./shared-market-feed-service";
 import { createSampleDrivenRunner, paperConsumerRetryAt } from "./sample-driven-runner";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
+import { axiClosedSessionReason, shouldDeferAxiEntryReads } from "./axi-trading-hours";
 import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
@@ -151,6 +152,15 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
     !device.lastSeenAt || deps.now().getTime() - device.lastSeenAt.getTime() > 30000 ||
     device.lastSeenAt.getTime() > deps.now().getTime() + 1000) throw new Error("WAIT_CONNECTION: sorgente Axi di Andrea9 non online o cambiata.");
   if (!await deps.entitled(row.userId, "BERTO_GOLDEN_SETUP")) throw new Error("Permesso BERTO richiesto.");
+  if (row.enabled && !book.position &&
+    ["US500", "NASDAQ"].every(symbol => shouldDeferAxiEntryReads(symbol, false, deps.now()))) {
+    const reason = ["US500", "NASDAQ"].map(symbol => axiClosedSessionReason(symbol)).join(" ");
+    for (const symbol of ["US500", "NASDAQ"]) book.diagnostics[symbol] = { reason };
+    await db.update(portfolios).set({ state: book, phase: "WAIT_SESSION", reason, leaseOwner: null, leaseUntil: null })
+      .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease),
+        sql`${portfolios.leaseUntil} > now()`));
+    return;
+  }
   const inventory = await deps.inventory(row.deviceId, row.accountId);
   const peerRows = await db.select().from(portfolios).where(and(eq(portfolios.userId, row.userId),
     eq(portfolios.deviceId, row.deviceId), eq(portfolios.accountId, row.accountId)));
@@ -159,6 +169,11 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
   if (budget <= 0) throw new Error("WAIT_CAPITAL: equity virtuale non sufficiente; nessun reintegro.");
   for (const symbol of ["US500", "NASDAQ"]) {
     if (!row.enabled && book.position?.symbol !== symbol) continue;
+    if (book.position && book.position.symbol !== symbol) continue;
+    if (shouldDeferAxiEntryReads(symbol, Boolean(book.position), deps.now())) {
+      book.diagnostics[symbol] = { reason: axiClosedSessionReason(symbol) };
+      continue;
+    }
     try {
       const peer = peerRows.find(r => r.strategyId === (symbol === "US500" ? "BERTO_VARIANT_2" : "BERTO_NASDAQ_ASIA"));
       const nativeSymbol = (main.state as { brokerSymbol?: string }).brokerSymbol;
@@ -245,10 +260,14 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
   }
   if (!book.position || markets.has(book.position.symbol)) markAndrea9(book, now);
   const reason = Object.entries(book.diagnostics).map(([s, a]) => `${s}: ${a.reason}`).join(" | ");
+  const checkedSymbols = book.position ? [book.position.symbol] : ["US500", "NASDAQ"];
+  const allCheckedMarketsClosed = checkedSymbols.every(symbol =>
+    typeof book.diagnostics[symbol]?.reason === "string" && book.diagnostics[symbol]!.reason!.startsWith("WAIT_SESSION"));
   await db.transaction(async tx => {
     const [updated] = await tx.update(portfolios).set({ state: book, lastCycleAt: new Date(), phase:
       book.position ? row.enabled ? "POSITION_OPEN" : "PAUSING" : !row.enabled ? "PAUSED" :
-        markets.size ? "MONITORING" : reason.includes("WAIT_CAPABILITY") ? "WAIT_CAPABILITY" : "WAIT_DATA",
+        markets.size ? "MONITORING" : reason.includes("WAIT_CAPABILITY") ? "WAIT_CAPABILITY" :
+          allCheckedMarketsClosed ? "WAIT_SESSION" : "WAIT_DATA",
       reason, leaseOwner: null, leaseUntil: null }).where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease),
       sql`${portfolios.leaseUntil} > now()`)).returning({ id: portfolios.id });
     if (!updated) return;

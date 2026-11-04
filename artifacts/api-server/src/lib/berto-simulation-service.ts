@@ -15,6 +15,7 @@ import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { sharedMarketFeed, startSharedMarketFeed } from "./shared-market-feed-service";
 import { createSampleDrivenRunner, paperConsumerRetryAt } from "./sample-driven-runner";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
+import { axiClosedSessionReason, shouldDeferAxiEntryReads } from "./axi-trading-hours";
 import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
 import { resolveNyseSessions } from "./nyseCalendar";
@@ -286,8 +287,24 @@ export function startSimulationScheduler() {
       const groups = new Map<string, Portfolio[]>();
       for (const candidate of candidates) {
         if (!paperId(candidate.strategyId) && candidate.strategyId !== FIVE_BRAINS_PAPER_ID) continue;
+        const symbol = candidate.strategyId === FIVE_BRAINS_PAPER_ID
+          ? "US500" : simulationMethod(candidate.strategyId as PaperId).symbol;
+        const state = candidate.state as { position?: unknown; positions?: unknown[] };
+        const hasOpenPosition = candidate.strategyId === FIVE_BRAINS_PAPER_ID
+          ? Boolean(state.position)
+          : Array.isArray(state.positions) && state.positions.length > 0;
+        const now = new Date();
+        if (shouldDeferAxiEntryReads(symbol, hasOpenPosition, now)) {
+          const reason = axiClosedSessionReason(symbol);
+          if (candidate.phase !== "WAIT_SESSION" || candidate.reason !== reason) {
+            await db.update(portfolios).set({ phase: "WAIT_SESSION", reason, leaseOwner: null, leaseUntil: null })
+              .where(and(eq(portfolios.id, candidate.id),
+                or(isNull(portfolios.leaseOwner), lt(portfolios.leaseUntil, now))));
+          }
+          continue;
+        }
         const key = JSON.stringify([candidate.userId, candidate.deviceId, candidate.accountId,
-          candidate.currency, candidate.strategyId === FIVE_BRAINS_PAPER_ID ? "US500" : simulationMethod(candidate.strategyId as PaperId).symbol]);
+          candidate.currency, symbol]);
         groups.set(key, [...(groups.get(key) ?? []), candidate]);
       }
       const batches = [...groups.values()];
