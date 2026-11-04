@@ -10,6 +10,7 @@ import { strategyDemoCycleService } from "./lib/strategyDemoCycle";
 import { StrategyDemoScheduler } from "./lib/strategyDemoScheduler";
 import { startBertoDemoScheduler } from "./lib/berto-demo-runtime";
 import { startSimulationScheduler } from "./lib/berto-simulation-service";
+import { installRequestBodyParsers } from "./middlewares/requestBodyParsers";
 import {
   CLERK_PROXY_PATH,
   clerkProxyMiddleware,
@@ -39,11 +40,7 @@ app.use(
 );
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(cors({ credentials: true, origin: true }));
-// Native history can contain thousands of bars; keep the larger parser scoped
-// to authenticated-device results, not to every application endpoint.
-app.use("/api/broker/mt5/outbound/result", express.json({ limit: "2mb" }));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+installRequestBodyParsers(app);
 
 app.use(
   clerkMiddleware((req) => ({

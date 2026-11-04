@@ -72,6 +72,19 @@ non soltanto il contatto del PC o il timestamp dell'ultimo tentativo.
 Non descrivere la continuità sul PC come verificata sulla sola base dei test
 locali. BERTO 1 nativo mantiene la sua autorizzazione DEMO già concordata.
 
+La verifica del flusso comune deve attraversare anche l'ingresso HTTP reale.
+Heartbeat freschi, letture manuali riuscite e risposte positive a pubblicazioni
+vuote di scoperta dei canali non provano che i campioni siano stati accettati.
+
+**Why:** Sul PC operativo il bridge era aggiornato e leggeva correttamente MT5,
+ma i pacchetti con storico venivano respinti dal limite del parser prima di
+raggiungere il gestore del flusso; il recupero lento mascherava il guasto.
+
+**How to apply:** Provare il massimo batch UTF-8 del produttore attraverso i
+parser effettivamente montati dall'applicazione, mantenendo autenticazione e
+limiti sugli altri endpoint. Sul pubblicato verificare campioni non vuoti
+accettati e realmente consumati, con i loro timestamp originali.
+
 Give native operational bridge requests priority over internal simulation inventory/market-data reads on the shared PC.
 
 **Why:** Background simulation load can leave health and native-state requests queued until they expire, even when completed terminal checks are fast. A delayed PAPER refresh is preferable to delaying native safety checks.
