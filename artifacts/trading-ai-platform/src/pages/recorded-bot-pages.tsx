@@ -3,9 +3,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getGetBertoSimulationsQueryKey, useGetBertoSimulations, useControlBertoSimulation } from "@workspace/api-client-react";
 import { Badge, Notice, PageButton, PageHeader, StateMessage } from "@/components/common";
 import { useI18n } from "@/lib/i18n";
+import { recordedBotPhaseKey } from "@/lib/recorded-bot-status";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+function useBotPhaseLabel() {
+  const { t } = useI18n();
+  return (phase?: string | null) => {
+    const key = recordedBotPhaseKey(phase);
+    return key ? t(key) : phase;
+  };
+}
 
 function useRecordedBots() {
   const { user } = useUser();
@@ -46,6 +55,7 @@ export function FiveBrainsRecord() {
   const { user } = useUser();
   const { t } = useI18n();
   const f = useFormats();
+  const phaseLabel = useBotPhaseLabel();
   const paper = query.isError ? undefined : query.data?.fiveBrains;
   const runtime = record(paper?.runtime) ? paper.runtime : undefined;
   const proposal = record(runtime?.proposal) ? runtime.proposal : undefined;
@@ -73,13 +83,13 @@ export function FiveBrainsRecord() {
       : query.isError ? <StateMessage kind="error" title={t("botData.unavailable")} body={t("botData.noFallback")} onRetry={() => void query.refetch()} />
       : <>
         <p className="mt-3 text-sm">{t("botData.schedule")}: {paper?.enabled === true ? t("bsp.enabled") : t("system.disabled")}</p>
-        <p className="mt-2 text-sm">{t("bsp.state")}: {paper?.phase ?? t("botData.noCycle")}</p>
+        <p className="mt-2 text-sm">{t("bsp.state")}: <span>{phaseLabel(paper?.phase)}</span></p>
         <p className="mt-2 text-xs text-muted-foreground">{typeof runtime?.reason === "string" ? runtime.reason : paper?.reason ?? t("botData.noCycleBody")}</p>
         <p className="mt-2 text-xs text-muted-foreground">{t("botData.recordedAt")}: {f.date(paper?.lastCycleAt)}</p>
         {proposal && <p className="mt-2 mono text-sm">{t("botData.decision")}: {typeof proposal.decision === "string" ? proposal.decision : "—"}</p>}
         {paper && <dl className="mt-4 grid gap-3 sm:grid-cols-3">
           {[
-            [t("bsp.state"), typeof paper.phase === "string" ? paper.phase : "—"],
+            [t("bsp.state"), phaseLabel(paper.phase)],
             [t("portfolio.paperEquity"), f.money(paper.equity, paper.currency)],
             [t("portfolio.unrealizedPnl"), f.money(paper.openPnl, paper.currency)],
             [t("history.result"), f.money(paper.netProfit, paper.currency)],
@@ -97,6 +107,7 @@ export function RecordedBotPage({ view }: { view: "portfolio" | "history" | "sim
   const { t } = useI18n();
   const query = useRecordedBots();
   const f = useFormats();
+  const phaseLabel = useBotPhaseLabel();
   const data = query.isError ? undefined : query.data;
   const prefix = view === "portfolio" ? "portfolio" : view === "history" ? "history" : view === "risk" ? "risk" : "simulator";
   const headings = {
@@ -119,7 +130,7 @@ export function RecordedBotPage({ view }: { view: "portfolio" | "history" | "sim
       : data && <>
         <section className="panel mt-5 p-5" data-testid="recorded-native-demo">
           <h2 className="text-sm font-bold">BERTO 1 · Axi DEMO</h2>
-          <p className="mt-2 text-xs">{t("bsp.state")}: {data.native.phase} · {t("botData.recordedAt")}: {f.date(data.native.lastCycleAt)}</p>
+          <p className="mt-2 text-xs">{t("bsp.state")}: <span>{phaseLabel(data.native.phase)}</span> · {t("botData.recordedAt")}: {f.date(data.native.lastCycleAt)}</p>
           <p className="mt-2 text-xs text-muted-foreground">{data.native.message}</p>
           {view === "history" ? <div className="mt-3 max-h-96 overflow-auto">
             {data.native.orders.length === 0 ? <p className="text-sm">{t("botData.empty")}</p>
@@ -157,7 +168,7 @@ export function RecordedBotPage({ view }: { view: "portfolio" | "history" | "sim
                 ? open.reduce((sum, position) => sum + position.riskAmount!, 0) : null;
               return <tr className="border-t border-border align-top" key={item.strategyId}>
                 <td className="p-2">{item.label}<p className="mt-1 text-muted-foreground">{item.brokerSymbol ?? item.symbol}</p></td>
-                <td className="p-2">{item.phase}<p className="mt-1 max-w-xs text-muted-foreground">{item.reason}</p></td>
+                <td className="p-2"><span>{phaseLabel(item.phase)}</span><p className="mt-1 max-w-xs text-muted-foreground">{item.reason}</p></td>
                 <td className="mono p-2">{view === "risk" ? f.number(item.maxDrawdownPct, "%") : f.money(item.equity, item.currency)}</td>
                 <td className="mono p-2">{view === "risk" ? f.money(risk, item.currency)
                   : f.money(item.equity != null && item.balance != null ? item.equity - item.balance : null, item.currency)}</td>
