@@ -11,6 +11,7 @@ import type { BertoDemoStatus } from "@workspace/api-client-react";
 import { Badge, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
+import { bertoDemoStartPolicy } from "./berto-demo-start-policy";
 
 const TERMINAL = ["CLOSED", "CANCELLED", "REJECTED", "EXPIRED"];
 const unresolved = (s?: BertoDemoStatus) => !!s?.orders.some((o) => !TERMINAL.includes(o.status.toUpperCase()));
@@ -53,6 +54,13 @@ export function BertoDemoExecutionPanel() {
   useEffect(() => { setConsent(false); setChecked(false); setMsg(undefined); ctl.reset(); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const s = q.data;
+  const startPolicy = bertoDemoStartPolicy(s ? {
+    enabled: s.enabled, phase: s.phase, unresolved: unresolved(s),
+    queryError: q.isError, pending: ctl.isPending,
+  } : undefined);
+  useEffect(() => {
+    if (!startPolicy.canStart) { setConsent(false); setChecked(false); }
+  }, [startPolicy.canStart]);
   const fmt = (v: string | null | undefined) => {
     if (!v || Number.isNaN(new Date(v).getTime())) return t("bde.never");
     return new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeStyle: "medium" }).format(new Date(v));
@@ -60,6 +68,7 @@ export function BertoDemoExecutionPanel() {
 
   const run = (action: "start" | "stop") => {
     if (ctl.isPending) return;
+    if (action === "start" && (!startPolicy.canStart || !consent || !checked)) return;
     setMsg(undefined);
     ctl.mutate({ data: { action } }, {
       onSuccess: (data) => {
@@ -85,8 +94,8 @@ export function BertoDemoExecutionPanel() {
     else if (up === "NOT_STARTED") { label = t("bde.sNotStarted"); tone = "neutral"; }
     else if (up.includes("WAIT")) { label = t("bde.sWait"); tone = "amber"; }
   }
-  const canResumeData = up === "WAIT_DATA" && !!s && !unresolved(s);
-  const canStart = !!s && !q.isError && (canResumeData || (!s.enabled && idlePhase(up) && !unresolved(s))) && !ctl.isPending;
+  const canResumeData = startPolicy.resume;
+  const canStart = startPolicy.canStart;
   const canStop = !!s && (s.enabled || !idlePhase(up) || unresolved(s)) && !up.includes("PAUSING") && !ctl.isPending;
   const th = "px-2 py-1.5 text-left font-semibold";
 
@@ -121,13 +130,13 @@ export function BertoDemoExecutionPanel() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={!canStart || consent} onClick={() => setConsent(true)} data-testid="button-bde-start" className="rounded-md bg-primary px-4 py-2 text-xs font-bold text-primary-foreground disabled:opacity-40">{ctl.isPending && ctl.variables?.data.action === "start" ? (canResumeData ? t("bde.resuming") : t("bde.starting")) : (canResumeData ? t("bde.resume") : t("bde.start"))}</button>
+            {startPolicy.showStart && <button type="button" disabled={!canStart || consent} onClick={() => setConsent(true)} data-testid="button-bde-start" className="rounded-md bg-primary px-4 py-2 text-xs font-bold text-primary-foreground disabled:opacity-40">{ctl.isPending && ctl.variables?.data.action === "start" ? (canResumeData ? t("bde.resuming") : t("bde.starting")) : (canResumeData ? t("bde.resume") : t("bde.start"))}</button>}
             <button type="button" disabled={!canStop} onClick={() => run("stop")} data-testid="button-bde-stop" className="rounded-md border border-destructive/50 px-4 py-2 text-xs font-semibold text-foreground disabled:opacity-40">{ctl.isPending && ctl.variables?.data.action === "stop" ? t("bde.stopping") : t("bde.stop")}</button>
           </div>
 
-          {up === "WAIT_DATA" && <p className="text-xs text-muted-foreground" role="status" data-testid="text-bde-resume-help">{t("bde.resumeHelp")}</p>}
+          {up === "WAIT_DATA" && <p className="text-xs text-muted-foreground" role="status" data-testid="text-bde-resume-help">{t(startPolicy.recovering ? "bde.autoRecoveryHelp" : "bde.resumeHelp")}</p>}
 
-          {consent && (
+          {consent && startPolicy.canStart && (
             <div className="rounded-md border border-primary/40 bg-primary/10 p-3" role="alertdialog" aria-labelledby="bde-consent-t" data-testid="dialog-bde-consent">
               <h3 id="bde-consent-t" className="eyebrow">{t("bde.consentT")}</h3>
               <label className="mt-2 flex items-start gap-2 text-xs text-foreground">

@@ -3,6 +3,12 @@ name: Comunicazione dell’interfaccia
 description: Richiesta dell’utente di una comunicazione coerente con spiegazioni apribili da pulsanti Info.
 ---
 
+Se il DEMO è già autorizzato, un'attesa dati o un timeout non deve proporre una nuova autorizzazione né far credere che sia stato disattivato.
+
+**Why:** L'utente ha contestato il pulsante «Riattiva DEMO» e la nuova conferma mentre BERTO 1 era ancora abilitato: «se non devo dare ulteriori autorizzazioni il programma non dovrebbe propormelo».
+
+**How to apply:** Distinguere ripristino automatico del collegamento e vero avvio dopo disattivazione. Conservare la conferma per un vero avvio e non aggirare le verifiche sui dati o sul broker.
+
 «Creare una comunicazione coerente» e racchiudere tutte le indicazioni di spiegazione in un pulsante Info apribile cliccandoci sopra, per rendere più pulita e comprensibile l’interfaccia.
 
 **Why:** L’utente ha richiesto questa impostazione dopo aver visto sul cellulare messaggi di simulazione e broker non connesso insieme all’esecuzione nativa BERTO DEMO attiva.
