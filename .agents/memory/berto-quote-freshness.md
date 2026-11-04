@@ -92,3 +92,15 @@ consumare la finestra utile anche dopo aver corretto l'attesa nella coda.
 oltre alla sola validazione del campione. I controlli periodici devono funzionare
 anche se il campione è stato acquisito da un'altra replica e non genera un evento
 nel processo che esegue il bot.
+
+L'utente richiede una connessione dati stabile e continuativa: a mercato chiuso
+vuole “in attesa di apertura sessione”; a mercato aperto gli stati ordinari devono
+essere attesa segnale, in trade o fuori dalla finestra d'ingresso impostata.
+L'attesa dei dati Axi DEMO o del prezzo deve essere rara, non un'alternanza abituale.
+
+**Why:** L'utente teme che l'intermittenza impedisca nuovi ingressi e aggiornamenti
+delle posizioni, facendo perdere opportunità di trade.
+
+**How to apply:** Valutare la continuità dei dati effettivamente utilizzabili,
+non solo il contatto del PC o la stabilità visiva dei badge. Non soddisfare questa
+richiesta nascondendo guasti o allargando il limite di freschezza già approvato.
