@@ -1,8 +1,10 @@
 import type { BertoMarketSession } from "@workspace/api-zod";
 import { getNyseSession } from "./nyseCalendar";
+import { getAxiTradingStatus } from "./axi-trading-hours";
 
 // Xetra's regular hours and holiday rules follow the published
 // Deutsche Börse cash-market calendar; US cash hours use the shared NYSE rules.
+// BERTO 5/6 trade Axi GBPUSD/USTECH, not a US cash-equity session.
 const MARKET_BY_BERTO = [
   { number: 1, marketId: "US500", timeZone: "America/New_York" },
   { number: 2, marketId: "US500", timeZone: "America/New_York" },
@@ -109,11 +111,13 @@ function getMarketStatus(marketId: (typeof MARKET_BY_BERTO)[number]["marketId"],
   switch (marketId) {
     case "US500":
     case "QQQ":
-    case "NASDAQ":
       return usEquityStatus(at);
+    case "NASDAQ":
+      return getAxiTradingStatus("USTECH", at);
+    case "GBPUSD_FX":
+      return getAxiTradingStatus("GBPUSD", at);
     case "DAX_XETRA":
       return xetraStatus(at);
-    case "GBPUSD_FX":
     case "USDJPY_FX":
       return forexStatus(at);
   }

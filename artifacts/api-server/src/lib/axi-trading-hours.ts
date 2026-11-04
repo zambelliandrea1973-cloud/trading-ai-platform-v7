@@ -56,7 +56,8 @@ function fxStatus(at: Date): AxiTradingStatus {
   const { weekday, minute } = axiServerClock(at);
   // Axi's published major-FX schedule uses MT server time:
   // 00:01 Monday to 23:58 Friday, with a 23:59–00:01 daily break.
-  if (weekday < 1 || weekday > 5 || minute < 1 || minute >= 23 * 60 + 58) return "CLOSED";
+  const close = 23 * 60 + (weekday === 5 ? 58 : 59);
+  if (weekday < 1 || weekday > 5 || minute < 1 || minute >= close) return "CLOSED";
   return "OPEN";
 }
 

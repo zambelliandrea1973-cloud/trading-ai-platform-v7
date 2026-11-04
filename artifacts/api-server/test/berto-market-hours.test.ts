@@ -19,8 +19,8 @@ test("all eight BERTO methods receive the market they reference", () => {
 test("US cash sessions observe opening, closing, holidays, and supported calendar years", () => {
   assert.equal(status(1, "2026-10-26T13:29:00Z"), "CLOSED");
   assert.equal(status(1, "2026-10-26T13:30:00Z"), "OPEN");
-  assert.equal(status(6, "2026-10-26T19:59:00Z"), "OPEN");
-  assert.equal(status(6, "2026-10-26T20:00:00Z"), "CLOSED");
+  assert.equal(status(2, "2026-10-26T19:59:00Z"), "OPEN");
+  assert.equal(status(2, "2026-10-26T20:00:00Z"), "CLOSED");
   assert.equal(status(4, "2026-11-26T15:00:00Z"), "CLOSED");
   assert.equal(status(4, "2026-11-27T17:59:00Z"), "OPEN");
   assert.equal(status(4, "2026-11-27T18:00:00Z"), "CLOSED");
@@ -42,8 +42,24 @@ test("DAX uses Xetra's cash session, holidays, and local daylight-saving clock",
 test("FX sessions open Sunday at 17:00 and close Friday at 17:00 New York time", () => {
   assert.equal(status(8, "2026-10-25T20:59:00Z"), "CLOSED");
   assert.equal(status(8, "2026-10-25T21:00:00Z"), "OPEN");
-  assert.equal(status(5, "2026-10-30T20:59:00Z"), "OPEN");
-  assert.equal(status(5, "2026-10-30T21:00:00Z"), "CLOSED");
+  assert.equal(status(8, "2026-10-30T20:59:00Z"), "OPEN");
+  assert.equal(status(8, "2026-10-30T21:00:00Z"), "CLOSED");
+});
+
+test("BERTO 5 and 6 display Axi contract hours, including mornings and broker breaks", () => {
+  assert.equal(status(6, "2026-11-04T08:00:00Z"), "OPEN");
+  assert.equal(status(5, "2026-11-04T08:00:00Z"), "OPEN");
+  assert.equal(status(1, "2026-11-04T08:00:00Z"), "CLOSED");
+  assert.equal(status(6, "2026-10-26T20:00:00Z"), "OPEN");
+  assert.equal(status(6, "2026-11-04T21:15:00Z"), "CLOSED");
+  assert.equal(status(6, "2026-11-04T21:30:00Z"), "OPEN");
+  assert.equal(status(6, "2026-11-04T21:59:00Z"), "CLOSED");
+  assert.equal(status(5, "2026-11-04T21:57:00Z"), "OPEN");
+  assert.equal(status(5, "2026-11-04T21:58:00Z"), "OPEN");
+  assert.equal(status(5, "2026-11-04T21:59:00Z"), "CLOSED");
+  assert.equal(status(5, "2026-11-04T22:01:00Z"), "OPEN");
+  assert.equal(status(5, "2026-11-07T10:00:00Z"), "CLOSED");
+  assert.equal(status(6, "2026-11-07T10:00:00Z"), "CLOSED");
 });
 
 test("market calendar rejects invalid timestamps instead of guessing", () => {

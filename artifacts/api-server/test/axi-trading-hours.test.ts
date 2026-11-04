@@ -27,6 +27,11 @@ test("Axi major-FX hours use the changing MT server offset", () => {
   assert.equal(getAxiTradingStatus("USDJPY", new Date("2026-11-06T21:57:00Z")), "OPEN");
   assert.equal(getAxiTradingStatus("USDJPY", new Date("2026-11-06T21:58:00Z")), "CLOSED");
   assert.equal(getAxiTradingStatus("GBPUSD", new Date("2026-03-08T21:01:00Z")), "OPEN");
+  // The 23:58 MT close is Friday only; other weekdays break at 23:59.
+  assert.equal(getAxiTradingStatus("GBPUSD", new Date("2026-11-04T21:58:00Z")), "OPEN");
+  assert.equal(getAxiTradingStatus("GBPUSD", new Date("2026-11-04T21:59:00Z")), "CLOSED");
+  assert.equal(getAxiTradingStatus("GBPUSD", new Date("2026-11-04T22:00:00Z")), "CLOSED");
+  assert.equal(getAxiTradingStatus("GBPUSD", new Date("2026-11-04T22:01:00Z")), "OPEN");
 });
 
 test("read throttling is limited to closed, recognized symbols with no open position", () => {
