@@ -89,6 +89,16 @@ export class SharedMarketFeedStore {
     path = marketFeedPath(path);
     const id = marketFeedId(scope, path), demandUntil = new Date(now.getTime() + FEED_DEMAND_MS);
     const subscriptionId = marketFeedSubscriptionId(scope, path, consumer ?? path);
+    // Polling an already subscribed channel must not take the writer's row lock
+    // every three seconds. Renew only in the latter half of its demand window.
+    // Read both persisted clocks and the exact current parameter-set binding:
+    // no process-local cache, stale risk subscription, or synthetic quote clock.
+    const renewAfter = new Date(now.getTime() + FEED_DEMAND_MS / 2);
+    const [active] = await db.select({ stream: feeds }).from(feeds)
+      .innerJoin(subscriptions, eq(subscriptions.streamId, feeds.id))
+      .where(and(eq(feeds.id, id), eq(subscriptions.id, subscriptionId),
+        gt(feeds.demandUntil, renewAfter), gt(subscriptions.demandUntil, renewAfter))).limit(1);
+    if (active) return active.stream;
     return db.transaction(async tx => {
       // Serialize subscription switches for this contract, not only this reader:
       // two consumers may exchange parameter sets concurrently.

@@ -92,6 +92,37 @@ try {
   assert.equal((await read(channels[2]!.id)).revision, 1);
   await store.broadcast(scope, [], date(5000));
   assert.equal((await read(channels[3]!.id)).revision, 1, "unrelated channels remain untouched");
+
+  // Frequent bot reads do not compete with publications for a write lock.
+  const beforeReads = (await pool.query("SELECT total FROM fixture_feed_writes")).rows[0].total;
+  const repeated = await Promise.all(Array.from({ length: 20 }, () =>
+    new SharedMarketFeedStore().subscribe(scope, paths[0]!, date(6000))));
+  assert.equal((await pool.query("SELECT total FROM fixture_feed_writes")).rows[0].total, beforeReads);
+  for (const stream of repeated) {
+    assert.equal(stream.id, channels[0]!.id);
+    assert.equal(stream.demandUntil.getTime(), at + 120000);
+    assert.equal(stream.receivedAt?.getTime(), at + 4500);
+    assert.equal((stream.payload as typeof patch).observedAt, date(4500).toISOString());
+    assert.throws(() => store.sample(stream, date(14501)), /10 secondi/,
+      "Read-only subscription reuse never refreshes an expired quote");
+  }
+  // Near expiry still renews persisted demand without relabelling the payload.
+  const renewed = await store.subscribe(scope, paths[0]!, date(61000));
+  assert.equal(renewed.demandUntil.getTime(), at + 181000);
+  assert.equal(renewed.receivedAt?.getTime(), at + 4500);
+  assert.equal((renewed.payload as typeof patch).observedAt, date(4500).toISOString());
+  // A new consumer must acquire its own persisted subscription.
+  const otherReader = await store.subscribe(scope, paths[0]!, date(62000), "other-reader");
+  const beforeReuse = (await pool.query("SELECT total FROM fixture_feed_writes")).rows[0].total;
+  assert.equal((await store.subscribe(scope, paths[0]!, date(63000), "other-reader")).id, otherReader.id);
+  assert.equal((await pool.query("SELECT total FROM fixture_feed_writes")).rows[0].total, beforeReuse);
+  // Same consumer, different risk parameters: never reuse the previous binding.
+  const riskPath = paths[5]!;
+  await store.subscribe(scope, riskPath, date(64000), "risk-reader");
+  const changedRisk = await store.subscribe(scope, riskPath.replace("riskBudget=25", "riskBudget=20"), date(65000), "risk-reader");
+  assert.notEqual(changedRisk.id, channels[5]!.id);
+  const restoredRisk = await store.subscribe(scope, riskPath, date(66000), "risk-reader");
+  assert.equal(restoredRisk.id, channels[5]!.id);
   console.log("Axi batch preservation passed");
 } finally {
   await pool.end();
