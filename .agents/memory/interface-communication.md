@@ -50,3 +50,9 @@ La Panoramica delle performance deve collegarsi agli eventi reali del conto DEMO
 **Why:** L'utente ha esplicitamente detto che una panoramica scollegata dagli eventi simulati o reali non ha senso e che i valori devono essere collegati a una fonte oppure eliminati.
 
 **How to apply:** Etichettare ogni dato con fonte e ambiente; separare Axi DEMO da BERTO 2–8 interni. Se saldo o P&L aperto non sono forniti da una fonte verificabile, non stimarli né sostituirli con dati mock.
+
+Le schede del confronto non devono cambiare dimensione quando cambiano scritte o stato; le diciture corrispondenti devono rimanere allineate, anche in 5 Brains e Andrea9.
+
+**Why:** L'utente ha ribadito che i cambiamenti di dimensione e gli allineamenti incoerenti rendono difficile confrontare i bot.
+
+**How to apply:** Riservare spazio stabile ai contenuti variabili e verificare anche stati lunghi, caricamento, errori e dettagli espansi senza spostare le altre schede.

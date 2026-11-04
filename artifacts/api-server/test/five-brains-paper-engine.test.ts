@@ -196,4 +196,13 @@ test("Five Brains PAPER does not open on a hard risk veto or unverified signal",
   assert.equal(unverified.phase, "WAIT_DATA");
   assert.match(unverified.reason, /in attesa.*incompleti/);
   assert.doesNotMatch(unverified.reason, /Dati verificati/);
+  const refreshing = advanceFiveBrainsPaper({
+    book: initialFiveBrainsPaperBook(),
+    market: current,
+    signal: { ready: false, refreshPending: true, decision: "BUY", sizeMultiplier: 1 },
+    cycleAt: new Date(Date.parse(current.quoteAt) + 100).toISOString(),
+  });
+  assert.equal(refreshing.phase, "WAIT_REFRESH");
+  assert.equal(refreshing.book.position, null, "An expired assessment cannot authorize a new entry");
+  assert.match(refreshing.reason, /prossimo controllo completo/);
 });

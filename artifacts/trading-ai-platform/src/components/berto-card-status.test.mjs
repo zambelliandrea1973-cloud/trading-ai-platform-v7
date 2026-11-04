@@ -95,6 +95,7 @@ test("comparison cards explain method windows separately from market hours", asy
   const at = "2026-10-23T08:20:00Z";
   const phases = ["WAIT_SESSION", "WAIT_FIRST_CANDLE", "WAIT_DATA", "MONITORING", "MONITORING", "WAIT_SESSION", "MONITORING"];
   const labels = {
+    "bsp.fiveBrainsTitle": "5 Brains",
     "cmp.nativeError": "Errore nativo",
     "cmp.marketStatus.OPEN": "Aperto",
     "cmp.marketStatus.CLOSED": "Chiuso",
@@ -180,8 +181,16 @@ test("comparison cards explain method windows separately from market hours", asy
    assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Attivo, posizione aperta/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Chiuso/);
   assert.ok(doc.querySelector('[data-testid="status-market-five-brains"]'));
-  const firstMetricList = (card) => Array.from(card.children).find((el) => el.tagName === "DL");
+  const firstMetricList = (card) => card.querySelector("dl");
   const metricLabels = (card) => Array.from(firstMetricList(card).querySelectorAll("dt"), (el) => el.textContent);
+  assert.match(doc.querySelector("[data-testid=card-compare-five-brains]").textContent, /5 Brains/);
+  assert.ok(doc.querySelector("[data-testid=grid-berto-compare]").classList.contains("comparison-grid"));
+  for (const card of doc.querySelectorAll("[data-testid=grid-berto-compare] > li")) {
+    assert.ok(card.classList.contains("comparison-card"));
+    for (const slot of ["head", "state", "rules", "markets", "body", "actions"]) {
+      assert.ok(card.querySelector(`.comparison-card-${slot}`), `${card.dataset.testid} reserves its ${slot} slot`);
+    }
+  }
   assert.deepEqual(
     metricLabels(doc.querySelector("[data-testid=card-compare-five-brains]")),
     metricLabels(doc.querySelector("[data-testid=card-compare-berto-8]")),

@@ -36,3 +36,4 @@
 - [Numbered BERTO comparison](berto-numbered-simulation.md) — main BERTO stays on Axi DEMO; new guide methods run internally on real bridge data; any later LIVE choice remains manual.
 - [Native account reporting](native-account-reporting.md) — separate whole-account Axi values from BERTO performance, and current transport failures from historical rejections.
 - [Recorded bot data](recorded-bot-data-policy.md) — replace demo figures with recorded DEMO/PAPER bot outputs; future LIVE reporting must never fall back to DEMO/PAPER.
+- [Five Brains evaluation cadence](five-brains-evaluation-cadence.md) — refresh successful assessments on expiry; preserve strict signal validity and slower retries for unavailable inputs.

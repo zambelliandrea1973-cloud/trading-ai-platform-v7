@@ -87,27 +87,28 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
   };
   const positionSide = text(r?.position?.side);
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
-  return <li className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${cardStatus.card} ${selected ? "ring-1 ring-foreground/40" : ""}`}
+  return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${cardStatus.card} ${selected ? "ring-1 ring-foreground/40" : ""}`}
     data-session-state={cardStatus.state} data-selected={selected || undefined} data-testid="card-compare-andrea9" data-panel-testid="panel-andrea9">
-    <div className="flex items-start justify-between gap-1">
+    <div className="comparison-card-head flex items-start justify-between gap-1">
       <div className="min-w-0"><h3 className="mono text-sm font-bold text-foreground">Andrea9</h3><p className="truncate text-[10px] text-muted-foreground">{t("a9.subtitle")}</p></div>
       <Badge tone="teal">{t("cmp.virtual")}</Badge>
     </div>
-    <p className={`mt-1.5 flex items-center gap-1.5 truncate text-[11px] font-semibold ${cardStatus.text}`} data-testid="status-compare-andrea9">
+    <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${cardStatus.text}`} title={statusLabel} data-testid="status-compare-andrea9">
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${cardStatus.dot}`} /><span>{statusLabel}</span>
     </p>
-    <InfoButton title={`${t("bsp.rules")} — Andrea9`} label={t("bsp.rules")} testId="button-info-andrea9-rules">
+    <div className="comparison-card-rules"><InfoButton title={`${t("bsp.rules")} — Andrea9`} label={t("bsp.rules")} testId="button-info-andrea9-rules">
       <p>{t("a9.rules")}</p>
       <p className="mt-2 text-amber">{t("a9.research")}</p>
       <p className="mt-2">{t("a9.executionInfo")}</p>
-    </InfoButton>
-    <div className="mt-1">{marketLine("US500", 1, "US500")}{marketLine("US100", 6, "NASDAQ")}</div>
-    {q.isError && <Notice tone="negative">{t("a9.error")}</Notice>}
-    {q.isLoading && !r && <p className="mt-1 text-[10px] text-muted-foreground">{t("a9.loading")}</p>}
+    </InfoButton></div>
+    <div className="comparison-card-markets">{marketLine("US500", 1, "US500")}{marketLine("US100", 6, "NASDAQ")}</div>
+    <div className="comparison-card-body" data-testid="body-compare-andrea9">
     <ComparisonStandardMetrics totalPnl={totalPnl} totalPct={totalPct} openPnl={openPnl}
       riskAtStop={riskAtStop} equity={r?.equity ?? null} capital={r?.initialCapital ?? null}
       closedTrades={r?.closedTrades ?? null} currency={r?.currency} notStarted={r?.phase === "NOT_STARTED"}
       tx={t} f={f} testIdPrefix="text-andrea9" />
+    {q.isError && <Notice tone="negative">{t("a9.error")}</Notice>}
+    {q.isLoading && !r && <p className="mt-1 text-[10px] text-muted-foreground">{t("a9.loading")}</p>}
     {r && <div className="mt-3 border-t border-border/70 pt-2">
       <p className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">{t("a9.details")}</p>
       <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5">
@@ -158,7 +159,8 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
       </details>
     </div>}
     {error && <p className="mt-2 text-xs text-negative" role="alert">{error}</p>}
-    <div className="mt-auto flex gap-1.5 pt-2">
+    </div>
+    <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
       <button className={`${btn} bg-primary text-primary-foreground`} onClick={() => change("start")} disabled={ctl.isPending || !r || r.enabled} data-testid="andrea9-start">{t("a9.start")}</button>
       <button className={`${btn} border border-destructive/50 text-destructive`} onClick={() => change("pause")} disabled={ctl.isPending || !r?.enabled} data-testid="andrea9-pause">{t("a9.pause")}</button>
       <button className={`${btn} border border-border text-foreground`} onClick={onSelect} aria-pressed={selected} data-testid="button-compare-detail-andrea9">{t("cmp.detail")}</button>

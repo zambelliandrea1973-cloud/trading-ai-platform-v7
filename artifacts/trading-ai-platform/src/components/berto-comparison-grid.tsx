@@ -116,6 +116,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   const paperPhase = (phase?: string) => {
     if (phase === "POSITION_OPEN") return tx("bsp.fiveBrainsPaperOpen");
     if (phase === "WAIT_SIGNAL") return tx("bsp.fiveBrainsPaperWaitSignal");
+    if (phase === "WAIT_REFRESH") return tx("bvp.phase.WAIT_REFRESH");
     if (phase === "WAIT_RISK") return tx("bsp.fiveBrainsPaperWaitRisk");
     if (phase === "WAIT_DATA") return tx("bsp.fiveBrainsPaperWaitData");
     return phase?.replace(/_/g, " ") ?? tx("bsp.fiveBrainsPaperWaitData");
@@ -132,7 +133,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   };
   const fbStatus = bertoCardStatus(fbStateInput);
   const fbStatusLabel = !fbPaper ? tx("bsp.notStarted")
-    : fbPaper.phase === "WAIT_RISK" && fbPaper.enabled && !fbStale && !fbHasOpen && fbMarketStatus !== "CLOSED"
+    : ["WAIT_RISK", "WAIT_REFRESH"].includes(fbPaper.phase) && fbPaper.enabled && !fbStale && !fbHasOpen && fbMarketStatus !== "CLOSED"
       ? paperPhase(fbPaper.phase)
       : tx(bertoCardLabelKey(fbStateInput));
   const fbTotalPnl = fbPaper?.equity != null && fbPaper.initialCapital != null
@@ -143,59 +144,63 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   const fbRiskAtStop = fbPaper ? fbPaper.riskAtStop ?? (fbHasOpen ? null : 0) : null;
 
   return (
-    <ul className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="grid-berto-compare">
-      <li className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${nativeStatus.card} ${nativeSelected ? "ring-1 ring-foreground/40" : ""}`} data-session-state={nativeStatus.state} data-testid="card-compare-berto-1">
+    <ul className="comparison-grid grid grid-cols-1 gap-2 min-[440px]:grid-cols-2 lg:grid-cols-4" data-testid="grid-berto-compare">
+      <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${nativeStatus.card} ${nativeSelected ? "ring-1 ring-foreground/40" : ""}`} data-session-state={nativeStatus.state} data-testid="card-compare-berto-1">
         <button type="button" onClick={() => onSelect("BERTO_GOLDEN_SETUP")} aria-pressed={nativeSelected}
-          className="flex items-start justify-between gap-1 text-left" data-testid="button-compare-select-native">
+          className="comparison-card-head flex items-start justify-between gap-1 text-left" data-testid="button-compare-select-native">
           <span className="min-w-0"><span className="mono block text-sm font-bold text-foreground">BERTO 1</span><span className="block truncate text-[10px] text-muted-foreground">{name(1)}</span></span>
           <Badge tone="teal">{tx("cmp.native")}</Badge>
         </button>
-        <p className={`mt-1.5 truncate text-[11px] font-semibold ${nativeStatus.text}`} data-testid="status-compare-berto-1">
+        <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${nativeStatus.text}`} title={tx(bertoCardLabelKey(nativeStateInput))} data-testid="status-compare-berto-1">
           <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${nativeStatus.dot}`} />
           <span>{tx(bertoCardLabelKey(nativeStateInput))}</span>
         </p>
-        {marketLine(1)}
+        <div className="comparison-card-rules"><InfoButton title={tx("cmp.axiReadOnly")} testId="button-info-native-account"><p>{tx("cmp.nativeAccountInfo")}</p></InfoButton></div>
+        <div className="comparison-card-markets">{marketLine(1)}</div>
+        <div className="comparison-card-body" data-testid="body-compare-berto-1">
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
           <Cell k={tx("cmp.realizedPnl")} v={f.money(nm.netProfit, s.native.currency)} cls={comparisonMetricTone(nm.netProfit)} testId="text-compare-pnl-1" />
           <Cell k={tx("cmp.realizedPct")} v={f.num(nm.netReturnPct, "%")} cls={comparisonMetricTone(nm.netReturnPct)} />
           <Cell k={tx("cmp.openPnl")} v={f.money(openPnl, account?.currency ?? s.native.currency)} cls={comparisonMetricTone(openPnl)} testId="text-compare-open-pnl-1" />
+          <div aria-hidden="true" />
           <Cell k={tx("cmp.accountEquity")} v={f.money(accountFresh ? account?.equity ?? null : null, account?.currency ?? undefined)} testId="text-compare-equity-1" />
+          <Cell k={tx("bsp.capital")} v={f.money(nm.initialCapital, s.native.currency)} />
+          <Cell k={tx("cmp.trades")} v={String(nm.closedTrades)} />
+          <Cell k={tx("cmp.realizedCap")} v={f.money(nm.finalCapital, s.native.currency)} />
           <Cell k={tx("cmp.accountBalance")} v={f.money(accountFresh ? account?.balance ?? null : null, account?.currency ?? undefined)} testId="text-compare-balance-1" />
           <Cell k={tx("cmp.accountMargin")} v={f.money(accountFresh ? account?.margin ?? null : null, account?.currency ?? undefined)} />
           <Cell k={tx("cmp.accountFreeMargin")} v={f.money(accountFresh ? account?.freeMargin ?? null : null, account?.currency ?? undefined)} />
-          <Cell k={tx("bsp.capital")} v={f.money(nm.initialCapital, s.native.currency)} />
-          <Cell k={tx("cmp.realizedCap")} v={f.money(nm.finalCapital, s.native.currency)} />
-          <Cell k={tx("cmp.trades")} v={String(nm.closedTrades)} />
         </dl>
         <p className={`mt-2 text-[10px] ${nativeStale ? "text-primary" : "text-muted-foreground"}`}>{tx("cmp.lastCycle")}: {f.date(s.native.lastCycleAt)}{s.native.lastCycleAt && nativeStale ? ` · ${tx("cmp.stale")}` : ""}</p>
         {s.native.error && <p className={`mt-1 text-[10px] ${s.native.failureKind === "READ_TIMEOUT" ? "text-primary" : "text-destructive"}`}>{tx(s.native.failureKind === "READ_TIMEOUT" ? "bde.readTimeoutHelp" : "bvp2.failure")}</p>}
-        <InfoButton title={tx("cmp.axiReadOnly")} testId="button-info-native-account"><p>{tx("cmp.nativeAccountInfo")}</p></InfoButton>
         <p className="mt-1 text-[10px] text-muted-foreground">{tx("cmp.axiReadOnly")}: {accountFresh ? f.date(account?.observedAt) : tx("cmp.unavailable")}</p>
         <p className="mt-1 text-[10px] text-muted-foreground">{tx("cmp.strategyPnlAsOf")}: {recent(account?.strategyObservedAt) ? f.date(account?.strategyObservedAt ?? null) : tx("cmp.unavailable")}</p>
         {!accountFresh && account?.reason && <p className="mt-1 text-[10px] text-primary">{account.reason}</p>}
-        <div className="mt-auto flex gap-1.5 pt-2">
+        </div>
+        <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
           <Link href="/axi-demo" className="flex min-h-8 flex-1 items-center justify-center rounded-md border border-accent/40 px-2 text-[11px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link>
           <button type="button" onClick={() => onSelect("BERTO_GOLDEN_SETUP")} aria-pressed={nativeSelected}
             className={`${btn} border border-border text-foreground`} data-testid="button-compare-detail-native">{tx("cmp.detail")}</button>
         </div>
       </li>
-      <li className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${fbStatus.card} ${fiveBrainsSelected ? "ring-1 ring-foreground/40" : ""}`}
+      <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${fbStatus.card} ${fiveBrainsSelected ? "ring-1 ring-foreground/40" : ""}`}
         data-session-state={fbStatus.state} data-testid="card-compare-five-brains" data-selected={fiveBrainsSelected || undefined}>
         <button type="button" onClick={() => onSelect("FIVE_BRAINS_PAPER")} aria-pressed={fiveBrainsSelected}
-          className={`flex items-start justify-between gap-1 text-left ${fiveBrainsSelected ? "rounded-sm ring-1 ring-foreground/40" : ""}`} data-testid="button-compare-select-five-brains">
+          className={`comparison-card-head flex items-start justify-between gap-1 text-left ${fiveBrainsSelected ? "rounded-sm ring-1 ring-foreground/40" : ""}`} data-testid="button-compare-select-five-brains">
           <div className="min-w-0"><p className="mono text-sm font-bold text-foreground">{tx("bsp.fiveBrainsTitle")}</p><p className="truncate text-[10px] text-muted-foreground">{tx("bsp.fiveBrainsCompare")}{fiveBrains.symbol ? ` · ${fiveBrains.symbol}` : ""}</p></div>
           <Badge tone="teal">{tx("cmp.virtual")}</Badge>
         </button>
-        <p className={`mt-1.5 flex items-center gap-1.5 truncate text-[11px] font-semibold ${fbStatus.text}`} data-testid="status-compare-five-brains">
+        <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${fbStatus.text}`} title={fbStatusLabel} data-testid="status-compare-five-brains">
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${fbStatus.dot}`} /><span>{fbStatusLabel}</span>
         </p>
-        <InfoButton title={`${tx("bsp.rules")} — ${tx("bsp.fiveBrainsTitle")}`} label={tx("bsp.rules")}
+        <div className="comparison-card-rules"><InfoButton title={`${tx("bsp.rules")} — ${tx("bsp.fiveBrainsTitle")}`} label={tx("bsp.rules")}
           testId="button-info-five-brains-rules">
           <p>{tx("bsp.fiveBrainsRiskRule")}</p>
           <p className="mt-2">{tx("botData.paperSingleNews")}</p>
           <p className="mt-2">{tx("bsp.fiveBrainsPaper")} · {tx("bsp.fiveBrainsNoBrokerOrders")}</p>
-        </InfoButton>
-        {marketLine(1, "five-brains")}
+        </InfoButton></div>
+        <div className="comparison-card-markets">{marketLine(1, "five-brains")}</div>
+        <div className="comparison-card-body" data-testid="body-compare-five-brains">
         <ComparisonStandardMetrics
           totalPnl={fbTotalPnl} totalPct={fbTotalPct} openPnl={fbOpenPnl} riskAtStop={fbRiskAtStop}
           equity={fbPaper?.equity ?? null} capital={fbPaper?.initialCapital ?? null}
@@ -234,7 +239,8 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         <p className="mt-2 text-[10px] text-muted-foreground">
           {fiveBrains.cycleAt ? `${tx("bsp.fiveBrainsLatestCycle")}: ${f.date(fiveBrains.cycleAt)}` : tx("bsp.fiveBrainsNoCycle")}
         </p>
-        <div className="mt-auto flex gap-1.5 pt-2">
+        </div>
+        <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
           {fbPaper?.enabled
             ? <button type="button" disabled={pending} onClick={() => onPause("FIVE_BRAINS_PAPER")}
                 className={`${btn} border border-destructive/50 text-destructive`} data-testid="button-compare-five-brains-control">{tx("bsp.pause")}</button>
@@ -261,28 +267,30 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         const state = notStarted ? tx("bsp.notStarted") : tx(bertoCardLabelKey(stateInput));
         const isSel = selected === x.strategyId;
         return (
-          <li key={x.strategyId} className={`flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${status.card} ${isSel ? "ring-1 ring-foreground/40" : ""}`} data-session-state={status.state} data-testid={`card-compare-berto-${x.number}`}>
-            <button type="button" onClick={() => onSelect(x.strategyId)} className="flex items-start justify-between gap-1 text-left" data-testid={`button-compare-select-${x.number}`} aria-pressed={isSel}>
+          <li key={x.strategyId} className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${status.card} ${isSel ? "ring-1 ring-foreground/40" : ""}`} data-session-state={status.state} data-testid={`card-compare-berto-${x.number}`}>
+            <button type="button" onClick={() => onSelect(x.strategyId)} className="comparison-card-head flex items-start justify-between gap-1 text-left" data-testid={`button-compare-select-${x.number}`} aria-pressed={isSel}>
               <span className="min-w-0"><span className="mono block text-sm font-bold text-foreground">BERTO {x.number}</span><span className="block truncate text-[10px] text-muted-foreground">{name(x.number) || x.label}</span></span>
               <Badge tone="teal">{tx("cmp.virtual")}</Badge>
             </button>
-            <p className={`mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${status.text}`}>
+            <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${status.text}`} title={state}>
               <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} /><span>{state}</span>
             </p>
-            <InfoButton title={`${tx("bsp.rules")} — BERTO ${x.number}`} label={tx("bsp.rules")}
+            <div className="comparison-card-rules"><InfoButton title={`${tx("bsp.rules")} — BERTO ${x.number}`} label={tx("bsp.rules")}
               testId={`button-info-compare-rules-${x.number}`}>
               <p className="font-semibold text-foreground">{x.riskPercent}% {x.riskBasis === "LEVEL_GROUP" ? tx("bsp.groupRisk") : tx("bsp.tradeRisk")}</p>
               <ul className="list-disc space-y-1 pl-4">
                 {x.rules.map((rule, index) => <li key={index}>{rule}</li>)}
               </ul>
-            </InfoButton>
-            {marketLine(x.number)}
+            </InfoButton></div>
+            <div className="comparison-card-markets">{marketLine(x.number)}</div>
+            <div className="comparison-card-body" data-testid={`body-compare-berto-${x.number}`}>
             <ComparisonStandardMetrics totalPnl={total} totalPct={pct} openPnl={openPnl}
               riskAtStop={riskAtStop} equity={x.equity} capital={x.initialCapital}
               closedTrades={x.closedTrades} currency={x.currency} notStarted={notStarted}
               tx={tx} f={f} testIdPrefix="text-compare" testIdSuffix={x.number} />
             <p className={`mt-2 text-[10px] ${stale ? "text-primary" : "text-muted-foreground"}`}>{tx("cmp.lastCycle")}: {f.date(x.lastCycleAt)}{stale ? ` · ${tx("cmp.stale")}` : ""}</p>
-            <div className="mt-auto flex gap-1.5 pt-2">
+            </div>
+            <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
               {x.enabled
                 ? <button type="button" disabled={pending} onClick={() => onPause(x.strategyId)} className={`${btn} border border-destructive/50 text-destructive`} data-testid={`button-compare-pause-${x.number}`}>{tx("bsp.pause")}</button>
                 : <button type="button" disabled={pending || !startable(x)} onClick={() => onStart(x.strategyId)} className={`${btn} bg-primary text-primary-foreground`} data-testid={`button-compare-start-${x.number}`}>{tx("bsp.start")}</button>}

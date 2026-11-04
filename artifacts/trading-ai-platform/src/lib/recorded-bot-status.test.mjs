@@ -10,6 +10,7 @@ test("recorded bot states use central translated labels without changing source 
   assert.equal(recordedBotPhaseKey("MONITORING"), "bvp.phase.MONITORING");
   assert.equal(recordedBotPhaseKey("PAUSED"), "bvp.phase.PAUSED");
   assert.equal(recordedBotPhaseKey("WAIT_SIGNAL"), "bsp.fiveBrainsPaperWaitSignal");
+  assert.equal(recordedBotPhaseKey("WAIT_REFRESH"), "bvp.phase.WAIT_REFRESH");
   assert.equal(recordedBotPhaseKey(undefined), "botData.noCycle");
   assert.equal(recordedBotPhaseKey("UNKNOWN_NEW_STATE"), null);
   assert.equal(recordedBotPhaseKey("constructor"), null);

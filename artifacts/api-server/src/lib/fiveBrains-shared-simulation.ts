@@ -8,6 +8,7 @@ import { evaluateFiveBrainsDemo } from "./strategyDemo";
 import { loadBertoLearningContext } from "./berto-learning";
 import { shouldAutoStartFiveBrains } from "./fiveBrainsEnrollment";
 import { FIVE_BRAINS_PAPER_ID, initialFiveBrainsPaperBook, type FiveBrainsPaperSignal } from "./fiveBrains-paper-engine";
+import { fiveBrainsSignalFreshness, shouldRefreshFiveBrains } from "./fiveBrainsSignalFreshness";
 import { readBook, summary, runFiveBrainsPaperCycle } from "./fiveBrains-paper-service";
 import { sharedMarketFeed } from "./shared-market-feed-service";
 import { sharedMarketBrokerReader } from "./shared-market-broker-reader";
@@ -51,11 +52,9 @@ export async function getSharedFiveBrains(userId: string) {
 }
 
 export function sharedFiveBrainsSignal(runtime: Record<string, unknown>, enabled: boolean, now: number, hasOpen = false): FiveBrainsPaperSignal {
-  const evaluatedAt = typeof runtime.evaluatedAt === "string" ? Date.parse(runtime.evaluatedAt) : NaN;
   const proposal = record(runtime.proposal) ? runtime.proposal : {};
-  const age = now - evaluatedAt;
   return {
-    ready: (enabled || hasOpen) && runtime.ready === true && age >= 0 && age <= 5000,
+    ...fiveBrainsSignalFreshness(runtime, enabled, now, hasOpen),
     decision: proposal.decision === "BUY" || proposal.decision === "SELL" ||
       proposal.decision === "WAIT" || proposal.decision === "NO_TRADE" ? proposal.decision : undefined,
     hardVeto: proposal.hardVeto === true,
@@ -67,8 +66,7 @@ export function sharedFiveBrainsSignal(runtime: Record<string, unknown>, enabled
 /** Called by the same leased, continuous PAPER worker as BERTO 2–8. */
 export async function runSharedFiveBrains(row: Portfolio, lease: string, readMarket: () => Promise<unknown>) {
   let runtime = record(row.state) && record(row.state.runtime) ? row.state.runtime : {};
-  const checked = typeof runtime.attemptedAt === "string" ? Date.parse(runtime.attemptedAt) : NaN;
-  if (!Number.isFinite(checked) || Date.now() - checked >= 60_000) {
+  if (shouldRefreshFiveBrains(runtime, Date.now())) {
     const attemptedAt = new Date().toISOString();
     try {
       const [comparison] = await db.select({ brokerSymbol: portfolios.brokerSymbol }).from(portfolios)

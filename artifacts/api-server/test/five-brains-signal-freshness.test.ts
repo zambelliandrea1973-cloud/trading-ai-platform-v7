@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fiveBrainsSignalFreshness } from "../src/lib/fiveBrainsSignalFreshness";
+import { fiveBrainsSignalFreshness, shouldRefreshFiveBrains } from "../src/lib/fiveBrainsSignalFreshness";
 
 test("ready Five Brains signal becomes refresh-pending after five seconds, never trade-ready", () => {
   const now = Date.parse("2026-11-04T10:00:00.000Z");
@@ -22,4 +22,15 @@ test("missing, future-dated, or disabled assessments are never promoted to ready
   assert.deepEqual(fiveBrainsSignalFreshness({
     evaluatedAt: new Date(now).toISOString(), ready: true,
   }, false, now), { ready: false, refreshPending: false });
+});
+
+test("a successful assessment refreshes on expiry instead of waiting sixty seconds", () => {
+  const now = Date.parse("2026-11-04T10:00:00.000Z");
+  const runtime = { attemptedAt: new Date(now).toISOString(), evaluatedAt: new Date(now).toISOString(), ready: true };
+  assert.equal(shouldRefreshFiveBrains(runtime, now + 5_000), false);
+  assert.equal(shouldRefreshFiveBrains(runtime, now + 5_001), true);
+  assert.equal(shouldRefreshFiveBrains({ ...runtime, ready: false }, now + 5_001), false);
+  assert.equal(shouldRefreshFiveBrains({ ...runtime, ready: false }, now + 59_999), false);
+  assert.equal(shouldRefreshFiveBrains({ ...runtime, ready: false }, now + 60_000), true);
+  assert.equal(shouldRefreshFiveBrains({ ...runtime, evaluatedAt: "invalid" }, now), true);
 });

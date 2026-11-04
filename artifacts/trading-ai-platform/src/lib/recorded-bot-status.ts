@@ -1,6 +1,7 @@
 const phaseKeys = {
   WAIT_DATA: "bsp.fiveBrainsPaperWaitData",
   WAIT_SIGNAL: "bsp.fiveBrainsPaperWaitSignal",
+  WAIT_REFRESH: "bvp.phase.WAIT_REFRESH",
   WAIT_RISK: "bsp.fiveBrainsPaperWaitRisk",
   POSITION_OPEN: "bsp.fiveBrainsPaperOpen",
   OPEN_POSITION: "bsp.fiveBrainsPaperOpen",

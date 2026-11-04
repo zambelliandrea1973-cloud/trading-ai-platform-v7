@@ -5,8 +5,8 @@ type MetricCellProps = { k: string; v: string; cls?: string; testId?: string };
 export function ComparisonMetricCell({ k, v, cls = "text-foreground", testId }: MetricCellProps) {
   return (
     <div className="min-w-0">
-      <dt className="break-words text-[9px] uppercase tracking-wider text-muted-foreground">{k}</dt>
-      <dd className={`mono break-words text-[11px] sm:text-xs ${cls}`} data-testid={testId}>{v}</dd>
+      <dt className="break-words text-[9px] uppercase tracking-wider text-muted-foreground" title={k}>{k}</dt>
+      <dd className={`mono break-words text-[11px] sm:text-xs ${cls}`} title={v} data-testid={testId}>{v}</dd>
     </div>
   );
 }

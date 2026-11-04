@@ -57,6 +57,7 @@ export type FiveBrainsPaperMarket = {
 
 export type FiveBrainsPaperSignal = {
   ready: boolean;
+  refreshPending?: boolean;
   newsPolicy?: "PAPER_SINGLE_SOURCE";
   decision?: "BUY" | "SELL" | "WAIT" | "NO_TRADE";
   hardVeto?: boolean;
@@ -215,9 +216,11 @@ export function advanceFiveBrainsPaper(input: {
 
   const decision = signal.decision;
   let reason = signal.ready
-    ? "Dati verificati; Five Brains attende un segnale BUY o SELL."
-    : "Five Brains in attesa: dati o segnale non aggiornati o incompleti; nessun nuovo ingresso PAPER.";
-  let phase = signal.ready ? "WAIT_SIGNAL" : "WAIT_DATA";
+    ? "Dati verificati; 5 Brains attende un segnale BUY o SELL."
+    : signal.refreshPending
+      ? "La valutazione 5 Brains è scaduta; attende il prossimo controllo completo. Nessun nuovo ingresso PAPER."
+      : "5 Brains in attesa: dati o segnale non aggiornati o incompleti; nessun nuovo ingresso PAPER.";
+  let phase = signal.ready ? "WAIT_SIGNAL" : signal.refreshPending ? "WAIT_REFRESH" : "WAIT_DATA";
 
   if (!book.position && !closedThisCycle && signal.ready && !signal.hardVeto &&
     (decision === "BUY" || decision === "SELL")) {
@@ -259,7 +262,9 @@ export function advanceFiveBrainsPaper(input: {
     phase = "POSITION_OPEN";
     reason = signal.ready
       ? "Posizione virtuale aperta; monitorata sul prezzo verificato, stop ATR(14) M5 e uscita su segnale opposto/HOLD."
-      : "Posizione virtuale aperta; segnale Five Brains non aggiornato, monitoraggio stop in attesa di dati.";
+      : signal.refreshPending
+        ? "Posizione virtuale aperta; stop monitorato sui prezzi verificati mentre 5 Brains attende una nuova valutazione."
+        : "Posizione virtuale aperta; segnale 5 Brains non aggiornato, stop monitorato sui prezzi verificati.";
   } else if (closedThisCycle) {
     phase = "WAIT_SIGNAL";
     reason = "Posizione virtuale chiusa; nessun rientro nello stesso ciclo.";
