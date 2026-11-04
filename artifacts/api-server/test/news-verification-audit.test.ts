@@ -9,6 +9,7 @@ import {
   type NewsSource,
   type NewsSourceConfig,
 } from "../src/routes/trading";
+import { verifiedCurrentNews } from "../src/lib/fiveBrainsFeeds";
 
 const NOW = "2026-08-24T12:00:00.000Z";
 
@@ -65,6 +66,45 @@ const rssConfig: NewsSourceConfig = {
 function rssResponse(xml: string): typeof fetch {
   return async () => new Response(xml, { status: 200 });
 }
+
+test("S&P 500 reports are mapped to US500 without inventing ETF specificity or independent confirmation", async () => {
+  const result = await fetchNewsSource(rssConfig, "en", rssResponse(`
+    <rss><channel><item><title>S&amp;P 500 futures rise ahead of the election</title>
+    <description>Index futures gain.</description><pubDate>${NOW}</pubDate>
+    <link>https://publisher.example.test/sp500</link></item></channel></rss>`));
+  assert.equal(result.items.length, 1);
+  assert.ok(result.items[0]!.symbols.includes("US500"));
+  assert.ok(!result.items[0]!.symbols.includes("SPY"));
+  assert.equal(result.items[0]!.verification.status, "standalone");
+  assert.equal(result.items[0]!.verification.sourceCount, 1);
+});
+
+test("relevant reports beyond the first ten business stories are still read", async () => {
+  const irrelevant = Array.from({ length: 12 }, (_, i) => `<item><title>Local business ${i}</title>
+    <pubDate>${NOW}</pubDate><link>https://publisher.example.test/local-${i}</link></item>`).join("");
+  const result = await fetchNewsSource(rssConfig, "en", rssResponse(`<rss><channel>${irrelevant}
+    <item><title>S&amp;P 500 gains</title><pubDate>${NOW}</pubDate>
+    <link>https://publisher.example.test/index</link></item></channel></rss>`));
+  assert.equal(result.items.length, 1);
+  assert.deepEqual(result.items[0]!.symbols, ["US500"]);
+});
+
+test("two independent fresh S&P reports can qualify for US500, while missing or stale peers cannot", async () => {
+  const otherConfig: NewsSourceConfig = {
+    id: "other-feed", label: "Other publisher", homepageUrl: "https://other.example.test",
+    url: "https://other.example.test/rss", citationHosts: ["other.example.test"],
+  };
+  const story = (host: string) => `<rss><channel><item>
+    <title>S&amp;P 500 gains as earnings growth supports stocks</title>
+    <pubDate>${NOW}</pubDate><link>https://${host}/index</link></item></channel></rss>`;
+  const first = await fetchNewsSource(rssConfig, "en", rssResponse(story("publisher.example.test")));
+  const second = await fetchNewsSource(otherConfig, "en", rssResponse(story("other.example.test")));
+  const now = Date.parse(NOW) + 60_000;
+  const annotated = annotateNews([...first.items, ...second.items]).items;
+  assert.equal(verifiedCurrentNews(annotated, "US500", now).length, 1);
+  assert.equal(verifiedCurrentNews(annotated.slice(0, 1), "US500", now).length, 0);
+  assert.equal(verifiedCurrentNews(annotated, "US500", now + 7 * 60 * 60_000).length, 0);
+});
 
 test("RSS citations require HTTPS, an authorized publisher, and a valid publication date", async () => {
   const result = await fetchNewsSource(

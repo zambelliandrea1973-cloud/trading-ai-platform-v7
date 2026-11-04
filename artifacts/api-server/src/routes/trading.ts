@@ -184,7 +184,7 @@ const newsSourceConfigs: NewsSourceConfig[] = [
     id: "cnbc-markets",
     label: "CNBC Markets",
     homepageUrl: "https://www.cnbc.com/markets/",
-    url: "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+    url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114",
     citationHosts: ["cnbc.com"],
   },
 ];
@@ -260,6 +260,8 @@ function classifyLiveHeadline(title: string, summary: string, locale: Locale) {
   // Nasdaq/S&P 500 stories do not establish QQQ/SPY instrument specificity.
   if (/\bQQQ\b/.test(title)) symbols.add("QQQ");
   if (/\bSPY\b/.test(title)) symbols.add("SPY");
+  // The index is relevant to its CFD, not proof of an ETF-specific story.
+  if (/\bs\s*&\s*p\s*500\b|\bs\s+and\s+p\s*500\b|\b(?:spx|us500)\b/i.test(text)) symbols.add("US500");
   if (/bitcoin|crypto|token|digital asset/.test(text)) symbols.add("BTC/USD");
   if (/\bgold\b|precious metal|bullion/.test(text)) symbols.add("XAU/USD");
   if (/(euro.{0,40}dollar|dollar.{0,40}euro|eur\/usd|forex)/.test(text)) symbols.add("EUR/USD");
@@ -449,7 +451,9 @@ export async function fetchNewsSource(config: NewsSourceConfig, locale: Locale, 
     if (!response.ok) throw new Error(`RSS response ${response.status}`);
     const xml = await response.text();
     const now = Date.now();
-    const items = (xml.match(/<item[\s\S]*?<\/item>/gi) ?? []).slice(0, 10).flatMap((raw, index) => {
+    // Business feeds mix instruments and topics. Do not discard a relevant
+    // report merely because ten unrelated stories precede it.
+    const items = (xml.match(/<item[\s\S]*?<\/item>/gi) ?? []).slice(0, 100).flatMap((raw, index) => {
       const title = xmlValue(raw, "title");
       if (!title) return [];
       const summary = xmlValue(raw, "description") || (locale === "en" ? "Summary unavailable from provider." : "Sintesi non disponibile dal provider.");

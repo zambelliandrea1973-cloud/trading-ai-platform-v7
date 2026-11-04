@@ -37,14 +37,18 @@ export function parseIndexReport(body: string, publicationAt: string, sourceUrl:
   const average = /forward 12.month P\/E ratio.{0,400}?5.year average \(([\d.]+)\)/i.exec(text);
   const annual = /For CY (\d{4}), analysts are (?:predicting|projecting)[^.!]{0,80}?earnings growth of (-?[\d.]+)%/i.exec(text);
   const revenue = /S&P 500 is expected to report \(year.over.year\) revenue growth of (-?[\d.]+)%/i.exec(text);
+  // Once reporting starts, FactSet publishes a blended actual/estimate figure
+  // instead of the preview's expected growth. Require that exact current-period
+  // wording; never pick last week's comparator or a conditional future result.
+  const blendedRevenue = /\bthe blended revenue growth rate for the (first|second|third|fourth) quarter is (-?\d+(?:\.\d+)?)% today\b/i.exec(text);
   const year = new Date(time).getUTCFullYear();
-  if (!text.includes("S&P 500") || !forward || !annual || !revenue
+  if (!text.includes("S&P 500") || !forward || !annual || (!revenue && !blendedRevenue)
     || Number(annual[1]) < year || Number(annual[1]) > year + 1) {
     throw new ProviderFetchError("Public index report does not expose unambiguous forward valuation, annual earnings growth and quarterly revenue growth.", "INVALID");
   }
   const reportedForwardPe = Number(forward[1]);
   const annualGrowth = Number(annual[2]);
-  const revenueGrowth = Number(revenue[1]);
+  const revenueGrowth = Number(blendedRevenue ? blendedRevenue[2] : revenue![1]);
   if (!Number.isFinite(reportedForwardPe) || reportedForwardPe <= 0 || reportedForwardPe > 200
     || !Number.isFinite(annualGrowth) || annualGrowth < -100 || annualGrowth > 500
     || !Number.isFinite(revenueGrowth) || revenueGrowth < -100 || revenueGrowth > 500) {
@@ -61,7 +65,10 @@ export function parseIndexReport(body: string, publicationAt: string, sourceUrl:
   };
   return {
     observedAt: new Date(time).toISOString(), sourceUrl, metrics,
-    detail: `Public S&P 500 report published ${new Date(time).toISOString()}; annual ${annual[1]} earnings forecast and quarterly year-over-year revenue forecast. Forward P/E is the publisher's reported ratio, not a live CFD-derived EPS. Company margins, ROE and debt are unavailable.`,
+    detail: `Public S&P 500 report published ${new Date(time).toISOString()}; annual ${annual[1]} earnings forecast and ${
+      blendedRevenue ? `${blendedRevenue[1]}-quarter year-over-year blended revenue growth (reported actuals and estimates, not a final result)`
+        : "quarterly year-over-year revenue forecast"
+    }. Forward P/E is the publisher's reported ratio, not a live CFD-derived EPS. Company margins, ROE and debt are unavailable.`,
   };
 }
 

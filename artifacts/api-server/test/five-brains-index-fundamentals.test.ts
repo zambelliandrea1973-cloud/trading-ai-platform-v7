@@ -15,6 +15,24 @@ which is below the 5-year average (19.8).</p>
 <p>For CY 2026, analysts are predicting (year-over-year) earnings growth of 32.4%.</p>
 <p>The S&P 500 is expected to report (year-over-year) revenue growth of 12.3%.</p>`;
 
+test("earnings-season update reads current blended revenue without substituting comparison or conditional figures", () => {
+  const currentReport = `<p>S&P 500 companies are reporting results.</p>
+    <p>As a result, the blended revenue growth rate for the third quarter is 13.4% today,
+    compared to a revenue growth rate of 12.7% last week and 12.2% at quarter end.
+    If 13.4% is the actual revenue growth rate for the quarter, it will mark another increase.</p>
+    <p>For CY 2026, analysts are predicting (year-over-year) earnings growth of 32.9%.</p>
+    <p>The forward 12-month P/E ratio is 18.7, below the 5-year average (19.8).</p>`;
+  const parsed = parseIndexReport(currentReport, publication, url, now);
+  assert.equal(parsed.metrics.revenueGrowthPct, 13.4);
+  assert.equal(parsed.metrics.expectedEpsGrowthPct, 32.9);
+  assert.equal(parsed.metrics.indexContext?.reportedForwardPe, 18.7);
+  assert.match(parsed.detail, /third-quarter.*blended revenue.*not a final result/);
+  assert.equal(parsed.observedAt, publication);
+  assert.throws(() => parseIndexReport(currentReport.replace(
+    "the blended revenue growth rate for the third quarter is 13.4% today", "revenue growth increased"),
+    publication, url, now), /unambiguous/);
+});
+
 test("index reports preserve publication, forecasts and ratio basis without generating EPS or company margins", () => {
   const parsed = parseIndexReport(report, publication, url, now);
   assert.equal(parsed.observedAt, publication);
