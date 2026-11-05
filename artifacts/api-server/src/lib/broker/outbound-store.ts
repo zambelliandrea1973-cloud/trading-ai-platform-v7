@@ -6,7 +6,6 @@ import {
   MAX_COMMAND_WAIT_MS,
   newDeviceId,
   newSecret,
-  OUTBOUND_RESULT_COLLECTION_TTL_MS,
   PAIRING_TTL_MS,
   resultPayloadIsBounded,
   secretMatches,
@@ -72,14 +71,14 @@ export interface Mt5OutboundStore {
     path: string,
     expiresAt: Date,
     now: Date,
-    callerDeadlineAt: Date,
+    callerDeadlineAt?: Date,
     readBudgetMs?: number,
   ): Promise<OutboundCommand>;
   claimNext(
     deviceId: string,
     now: Date,
-    identity: OutboundClientIdentity | undefined,
-    claimToken: string,
+    identity?: OutboundClientIdentity,
+    claimToken?: string,
   ): Promise<OutboundCommand | undefined>;
   complete(
     deviceId: string,
@@ -199,10 +198,18 @@ export class Mt5OutboundService {
     return device;
   }
 
-  async poll(deviceId: string, identity?: OutboundClientIdentity): Promise<{ commands: OutboundCommand[] }> {
-    const command = await this.store.claimNext(deviceId, this.now(), identity, newSecret());
+  async poll(
+    deviceId: string,
+    identity?: OutboundClientIdentity,
+    dispatchAllowed = true,
+  ): Promise<{ commands: OutboundCommand[] }> {
+    const started = performance.now();
+    const pollAt = this.now();
+    const command = await this.store.claimNext(
+      deviceId, pollAt, identity, dispatchAllowed ? newSecret() : "",
+    );
     if (!command) return { commands: [] };
-    const receivedAt = this.now().getTime();
+    const receivedAt = pollAt.getTime() + Math.ceil(performance.now() - started);
     const resultCollectionUntil = command.resultCollectionUntil;
     const claimToken = command.claimToken;
     if (!resultCollectionUntil || !claimToken) {
@@ -295,6 +302,7 @@ export class Mt5OutboundService {
     boundedTimeout: number,
     bertoExecution: boolean,
   ): PendingOutboundRead {
+    const monotonicStarted = performance.now();
     const createdAt = this.now();
     const deadline = createdAt.getTime() + boundedTimeout;
     const executionExpiresAt = new Date(
@@ -308,10 +316,28 @@ export class Mt5OutboundService {
       new Date(deadline),
       bertoExecution ? undefined : boundedTimeout,
     );
+    const waiting = this.waitForResult(
+      command, deviceId, path, deadline, bertoExecution, monotonicStarted, boundedTimeout,
+    );
+    // A database operation may outlive this caller. Stop waiting without
+    // cancelling/requeuing a claim, and let the existing reconciliation finish.
+    const result = new Promise<unknown>((resolve, reject) => {
+      const timer = setTimeout(() => reject(bertoExecution
+        ? new OutboundRequestError("Outbound bridge response timed out.", 503)
+        : new OutboundReadTimeoutError(path)),
+      Math.max(0, boundedTimeout - (performance.now() - monotonicStarted)));
+      waiting.then(value => {
+        clearTimeout(timer);
+        resolve(value);
+      }, error => {
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
     return {
       command,
       deadline,
-      result: this.waitForResult(command, deviceId, path, deadline, bertoExecution),
+      result,
     };
   }
 
@@ -321,12 +347,18 @@ export class Mt5OutboundService {
     path: string,
     deadline: number,
     bertoExecution: boolean,
+    monotonicStarted: number,
+    boundedTimeout: number,
   ): Promise<unknown> {
     const command = await queued;
     // A queued read shared by another API process retains its FIRST deadline.
     const effectiveDeadline = Math.min(deadline, command.expiresAt.getTime());
-    while (this.now().getTime() < effectiveDeadline) {
+    const callerStillWaiting = () => this.now().getTime() < effectiveDeadline &&
+      performance.now() - monotonicStarted < boundedTimeout;
+    while (callerStillWaiting()) {
       const result = await this.store.getCommand(command.id);
+      // Database latency cannot extend the original caller wait.
+      if (!callerStillWaiting()) break;
       if (result?.status === "completed") {
         if (result.resultLate) {
           if (!bertoExecution) throw new OutboundReadTimeoutError(path, true);

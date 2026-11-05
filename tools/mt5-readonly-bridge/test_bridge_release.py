@@ -26,6 +26,6 @@ class ReleaseIdentityTests(unittest.TestCase):
             "bridgeRelease", "bridgeBuildId", "bridgeProtocol", "bridgeCapabilities",
             "bridgeTimestampBasis",
         })
-        self.assertEqual(identity["bridgeProtocol"], 1)
+        self.assertEqual(identity["bridgeProtocol"], 2)
         self.assertEqual(identity["bridgeTimestampBasis"], "AXI_SERVER_EPOCH")
         self.assertNotIn("private-test-only", json.dumps(identity))

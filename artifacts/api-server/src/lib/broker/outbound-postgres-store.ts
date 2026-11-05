@@ -16,6 +16,7 @@ import {
   hashOutboundResult,
   hashSecret,
   isWhitelistedReadPath,
+  newSecret,
   OUTBOUND_RESULT_COLLECTION_TTL_MS,
   secretMatches,
 } from "./outbound-contract";
@@ -76,7 +77,8 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         .from(mt5OutboundCommandsTable)
         .where(and(eq(mt5OutboundCommandsTable.deviceId, device.deviceId),
           eq(mt5OutboundCommandsTable.path, "health"),
-          eq(mt5OutboundCommandsTable.status, "completed")))
+          eq(mt5OutboundCommandsTable.status, "completed"),
+          eq(mt5OutboundCommandsTable.resultLate, false)))
         .orderBy(desc(mt5OutboundCommandsTable.completedAt)).limit(1);
       const [verification] = await db.select({ report: mt5ReadVerificationsTable.report })
         .from(mt5ReadVerificationsTable)
@@ -153,10 +155,11 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
     path: string,
     expiresAt: Date,
     now: Date,
-    callerDeadlineAt: Date,
+    callerDeadlineAt: Date = expiresAt,
     readBudgetMs?: number,
   ): Promise<OutboundCommand> {
     const started = performance.now();
+    const expiredBeforeClaim: { id: string; deviceId: string }[] = [];
     const command = await db.transaction(async (tx) => {
     if (readBudgetMs !== undefined) {
       if (!isWhitelistedReadPath(path) || !Number.isInteger(readBudgetMs) ||
@@ -168,7 +171,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(
         hashtext(${deviceId}), hashtext(${JSON.stringify([path, readBudgetMs])}))`);
     }
-    await tx
+    const expiredQueued = await tx
       .update(mt5OutboundCommandsTable)
       .set({ status: "expired" })
       .where(
@@ -178,14 +181,17 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         ),
       )
       .returning({ id: mt5OutboundCommandsTable.id, deviceId: mt5OutboundCommandsTable.deviceId });
-    logExpiredBeforeClaim(expiredQueued);
+    expiredBeforeClaim.push(...expiredQueued);
     await tx
       .update(mt5OutboundCommandsTable)
       .set({ status: "expired" })
       .where(and(
         eq(mt5OutboundCommandsTable.status, "claimed"),
-        isNotNull(mt5OutboundCommandsTable.resultCollectionUntil),
-        lte(mt5OutboundCommandsTable.resultCollectionUntil, now),
+        or(
+          lte(mt5OutboundCommandsTable.resultCollectionUntil, now),
+          and(isNull(mt5OutboundCommandsTable.resultCollectionUntil),
+            lte(mt5OutboundCommandsTable.expiresAt, now)),
+        ),
       ));
     const retentionCutoff = new Date(now.getTime() - 60 * 60 * 1_000);
     await tx
@@ -239,7 +245,8 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
       .returning();
     return { id: command.id, path: command.path, expiresAt: command.expiresAt };
     });
-    logger.debug({
+    logExpiredBeforeClaim(expiredBeforeClaim);
+    logger.info({
       event: "mt5_outbound_enqueue",
       endpoint: command.path.split("?")[0],
       dbMs: roundMs(performance.now() - started),
@@ -250,10 +257,11 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
   async claimNext(
     deviceId: string,
     now: Date,
-    identity: OutboundClientIdentity | undefined,
-    claimToken: string,
+    identity?: OutboundClientIdentity,
+    claimToken: string = newSecret(),
   ): Promise<OutboundCommand | undefined> {
     const started = performance.now();
+    const expiredBeforeClaim: { id: string; deviceId: string }[] = [];
     const result = await db.transaction(async (tx) => {
       const expiredQueued = await tx
         .update(mt5OutboundCommandsTable)
@@ -266,15 +274,18 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
           ),
         )
         .returning({ id: mt5OutboundCommandsTable.id, deviceId: mt5OutboundCommandsTable.deviceId });
-      logExpiredBeforeClaim(expiredQueued);
+      expiredBeforeClaim.push(...expiredQueued);
       await tx
         .update(mt5OutboundCommandsTable)
         .set({ status: "expired" })
         .where(and(
           eq(mt5OutboundCommandsTable.deviceId, deviceId),
           eq(mt5OutboundCommandsTable.status, "claimed"),
-          isNotNull(mt5OutboundCommandsTable.resultCollectionUntil),
-          lte(mt5OutboundCommandsTable.resultCollectionUntil, now),
+          or(
+            lte(mt5OutboundCommandsTable.resultCollectionUntil, now),
+            and(isNull(mt5OutboundCommandsTable.resultCollectionUntil),
+              lte(mt5OutboundCommandsTable.expiresAt, now)),
+          ),
         ));
       await tx
         .update(mt5OutboundDevicesTable)
@@ -289,6 +300,9 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         } : {}) })
         .where(eq(mt5OutboundDevicesTable.id, deviceId));
 
+      // Legacy clients may still report process identity, but must not execute
+      // commands without the lease and monotonic-deadline protocol.
+      if (!claimToken) return undefined;
       for (;;) {
         const [command] = await tx
           .select()
@@ -325,14 +339,14 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         if (!command) return undefined;
         // Recheck after row-lock acquisition: the `now` captured before the
         // transaction may be stale after a database wait.
-        const claimedAt = new Date();
+        const claimedAt = new Date(now.getTime() + Math.ceil(performance.now() - started));
         if (command.expiresAt <= claimedAt) {
           const expired = await tx.update(mt5OutboundCommandsTable)
             .set({ status: "expired" })
             .where(and(eq(mt5OutboundCommandsTable.id, command.id),
               eq(mt5OutboundCommandsTable.status, "queued")))
             .returning({ id: mt5OutboundCommandsTable.id, deviceId: mt5OutboundCommandsTable.deviceId });
-          logExpiredBeforeClaim(expired);
+          expiredBeforeClaim.push(...expired);
           continue;
         }
         const resultCollectionUntil = new Date(
@@ -363,6 +377,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         };
       }
     });
+    logExpiredBeforeClaim(expiredBeforeClaim);
     const claimDatabaseMs = roundMs(performance.now() - started);
     logger.info({
       event: "mt5_outbound_poll_claim",
@@ -383,7 +398,6 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
     now: Date,
   ): Promise<import("./outbound-store").OutboundCompleteResult> {
     const started = performance.now();
-    const submittedTokenHash = hashSecret(claimToken);
     const responseHash = hashOutboundResult(statusCode, body);
     const result = await db.transaction(async (tx) => {
       const [command] = await tx
@@ -397,15 +411,17 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         )
         .for("update");
       if (!command) return "not-claimed";
+      // Receipt admission and database processing are separate. A row-lock wait
+      // cannot turn a result received within its lease into an expired receipt.
+      const receivedAt = now;
       if (command.status === "completed") {
         if (!command.claimTokenHash ||
           !secretMatches(claimToken, command.claimTokenHash)) return "not-claimed";
         if (command.responseHash !== responseHash) return "result-conflict";
         return { state: "duplicate", late: command.resultLate } as const;
       }
-      if (command.status !== "claimed" || !command.claimTokenHash ||
+      if (!["claimed", "expired"].includes(command.status) || !command.claimTokenHash ||
         !secretMatches(claimToken, command.claimTokenHash)) return "not-claimed";
-      const receivedAt = new Date();
       if (!command.resultCollectionUntil || command.resultCollectionUntil <= receivedAt) {
         return "expired";
       }
@@ -429,6 +445,8 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         }
       }
 
+      const recordedAt = new Date(now.getTime() + Math.ceil(performance.now() - started));
+      const late = recordedAt >= command.callerDeadlineAt || receivedAt >= command.expiresAt;
       await tx
         .update(mt5OutboundCommandsTable)
         .set({
@@ -436,14 +454,14 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
           responseStatusCode: statusCode,
           responseBody: body,
           responseHash,
-          resultLate: receivedAt >= command.callerDeadlineAt ||
-            receivedAt >= command.expiresAt,
-          completedAt: receivedAt,
+          resultLate: late,
+          resultReceivedAt: receivedAt,
+          completedAt: recordedAt,
         })
         .where(eq(mt5OutboundCommandsTable.id, commandId));
       return {
         state: "completed",
-        late: receivedAt >= command.callerDeadlineAt || receivedAt >= command.expiresAt,
+        late,
       } as const;
     });
     logger.info({
@@ -451,6 +469,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
       commandId,
       resultState: typeof result === "string" ? result : result.state,
       late: typeof result === "string" ? null : result.late,
+      resultReceivedAt: now.toISOString(),
       databaseMs: roundMs(performance.now() - started),
     }, "Outbound result processed");
     return result;
@@ -482,7 +501,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
   }
 
   async expireCommand(commandId: string, now: Date): Promise<void> {
-    await db
+    const expired = await db
       .update(mt5OutboundCommandsTable)
       .set({ status: "expired" })
       .where(
@@ -491,7 +510,9 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
           eq(mt5OutboundCommandsTable.status, "queued"),
           lte(mt5OutboundCommandsTable.expiresAt, now),
         ),
-      );
+      )
+      .returning({ id: mt5OutboundCommandsTable.id, deviceId: mt5OutboundCommandsTable.deviceId });
+    logExpiredBeforeClaim(expired);
   }
 }
 

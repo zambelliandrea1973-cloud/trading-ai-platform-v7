@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { db, mt5OutboundCommandsTable, mt5OutboundDevicesTable, mt5OutboundPairingsTable, mt5ReadVerificationsTable } from "@workspace/db";
 import { PostgresMt5OutboundStore } from "../src/lib/broker/outbound-postgres-store";
 import { Mt5OutboundService } from "../src/lib/broker/outbound-store";
@@ -12,6 +12,128 @@ import expectedRelease from "../src/lib/broker/bridge-release.json";
 import { createMt5OutboundRouter, createMt5OutboundMachineRouter } from "../src/routes/mt5-outbound";
 import { GetMt5OutboundDeviceStatusResponse } from "@workspace/api-zod";
 
+test("PostgreSQL leases replay all four documented queue timings and atomically deduplicate ACKs", {
+  skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
+}, async () => {
+  const deviceId = randomUUID();
+  const owner = `lease-fixture-${deviceId}`;
+  const store = new PostgresMt5OutboundStore();
+  const peer = new PostgresMt5OutboundStore();
+  const base = new Date();
+  try {
+    await db.insert(mt5OutboundDevicesTable).values({
+      id: deviceId, clerkUserId: owner, tokenHash: "isolated-fixture", status: "paired",
+    });
+    for (const [endpoint, queueMs] of [
+      ["account", 8950], ["health", 9713], ["health", 9854], ["account", 8595],
+    ] as const) {
+      const expiry = new Date(base.getTime() + 10000);
+      const queued = await store.enqueue(deviceId, endpoint, expiry, base, expiry);
+      const now = new Date(base.getTime() + queueMs);
+      const claims = await Promise.all([store.claimNext(deviceId, now), peer.claimNext(deviceId, now)]);
+      const claimed = claims.filter(Boolean);
+      assert.equal(claimed.length, 1, "concurrent clients must not receive the same command");
+      const command = claimed[0]!;
+      assert.equal(command.id, queued.id);
+      assert.ok(command.queueMs! >= queueMs);
+      assert.ok(command.claimDatabaseMs! >= 0);
+      await store.expireCommand(command.id, new Date(base.getTime() + 10001));
+      assert.equal((await store.getCommand(command.id))?.status, "claimed");
+      assert.equal((await store.getCommand(command.id))?.expiresAt.getTime(), expiry.getTime());
+      const body = { b: { value: 2 }, a: 1 };
+      const receivedAt = new Date(base.getTime() + 10020);
+      const receipts = await Promise.all([
+        store.complete(deviceId, command.id, command.claimToken!, 200, body, receivedAt),
+        peer.complete(deviceId, command.id, command.claimToken!, 200, { a: 1, b: { value: 2 } }, receivedAt),
+      ]);
+      assert.deepEqual(receipts.map(value => typeof value === "string" ? value : value.state).sort(),
+        ["completed", "duplicate"]);
+      assert.ok(receipts.every(value => typeof value !== "string" && value.late));
+      const afterLease = new Date(command.resultCollectionUntil!.getTime() + 1);
+      assert.deepEqual(await store.complete(deviceId, command.id, command.claimToken!, 200, body, afterLease),
+        { state: "duplicate", late: true });
+      assert.equal(await store.complete(deviceId, command.id, command.claimToken!, 503, body, afterLease),
+        "result-conflict");
+      assert.equal(await store.complete(deviceId, command.id, "x".repeat(43), 200, body, receivedAt),
+        "not-claimed");
+      assert.equal(await store.complete("other-device", command.id, command.claimToken!, 200, body, receivedAt),
+        "not-claimed");
+      const saved = await store.getCommand(command.id);
+      assert.equal(saved?.resultLate, true);
+      assert.deepEqual(saved?.body, body);
+    }
+    const expiry = new Date(base.getTime() - 1);
+    const stale = await store.enqueue(deviceId, "health", expiry,
+      new Date(base.getTime() - 10001), expiry);
+    assert.equal(await store.claimNext(deviceId, base), undefined);
+    const saved = await store.getCommand(stale.id);
+    assert.equal(saved?.status, "expired");
+    assert.equal(saved?.claimedAt, null);
+    assert.equal(saved?.expiresAt.getTime(), expiry.getTime());
+    const unreturned = await store.enqueue(deviceId, "health",
+      new Date(base.getTime() + 10000), base);
+    const outstanding = (await store.claimNext(deviceId, base))!;
+    const pastCollection = new Date(outstanding.resultCollectionUntil!.getTime() + 1);
+    assert.equal(await store.complete(deviceId, unreturned.id, outstanding.claimToken!,
+      200, { sample: "too-late-for-first-delivery" }, pastCollection), "expired");
+    assert.equal((await store.getCommand(unreturned.id))?.body, undefined);
+    assert.equal(await store.claimNext(deviceId, pastCollection), undefined,
+      "an expired lease is never requeued for execution");
+    assert.equal((await store.listDevices(owner))[0]?.terminal?.status, "UNKNOWN",
+      "late health receipts are never fresh terminal evidence");
+  } finally {
+    await db.delete(mt5OutboundCommandsTable).where(eq(mt5OutboundCommandsTable.deviceId, deviceId));
+    await db.delete(mt5OutboundDevicesTable).where(eq(mt5OutboundDevicesTable.id, deviceId));
+  }
+});
+
+test("database lock delays do not reject an in-lease receipt or make it fresh", {
+  skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
+}, async () => {
+  const deviceId = randomUUID();
+  const store = new PostgresMt5OutboundStore();
+  let release!: () => void;
+  let locked!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const acquired = new Promise<void>(resolve => { locked = resolve; });
+  let holder: Promise<unknown> | undefined;
+  try {
+    await db.insert(mt5OutboundDevicesTable).values({
+      id: deviceId, clerkUserId: `db-delay-${deviceId}`, tokenHash: "isolated-fixture", status: "paired",
+    });
+    const queued = await store.enqueue(deviceId, "health", new Date(Date.now() + 10000), new Date());
+    const claim = (await store.claimNext(deviceId, new Date()))!;
+    const admissionDeadline = new Date(Date.now() + 150);
+    await db.update(mt5OutboundCommandsTable).set({
+      callerDeadlineAt: admissionDeadline, resultCollectionUntil: admissionDeadline,
+    }).where(eq(mt5OutboundCommandsTable.id, queued.id));
+    holder = db.transaction(async tx => {
+      await tx.execute(sql`SELECT id FROM ${mt5OutboundCommandsTable}
+        WHERE id = ${queued.id} FOR UPDATE`);
+      locked();
+      await gate;
+    });
+    await acquired;
+    const receivedAt = new Date();
+    // The first request reaches complete before its deadline, but waits on the row.
+    const receipt = store.complete(deviceId, claim.id, claim.claimToken!, 200,
+      { heartbeatAt: receivedAt.toISOString() }, receivedAt);
+    await new Promise(resolve => setTimeout(resolve, 220));
+    release();
+    await holder;
+    assert.deepEqual(await receipt, { state: "completed", late: true });
+    const [record] = await db.select().from(mt5OutboundCommandsTable)
+      .where(eq(mt5OutboundCommandsTable.id, queued.id));
+    assert.equal(record!.resultReceivedAt!.getTime(), receivedAt.getTime());
+    assert.ok(record!.completedAt!.getTime() - record!.resultReceivedAt!.getTime() >= 200);
+  } finally {
+    release?.();
+    await holder;
+    await db.delete(mt5OutboundCommandsTable).where(eq(mt5OutboundCommandsTable.deviceId, deviceId));
+    await db.delete(mt5OutboundDevicesTable).where(eq(mt5OutboundDevicesTable.id, deviceId));
+  }
+});
+
 test("independent API stores atomically share only identical queued reads with the original deadline", {
   skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
 }, async () => {
@@ -21,7 +143,8 @@ test("independent API stores atomically share only identical queued reads with t
   const path = "simulation/market-data?symbol=US500&brokerSymbol=US500";
   const enqueue = (store: PostgresMt5OutboundStore, device = ids[0]!, p = path,
     budget = 10000, at = now) =>
-    store.enqueue(device, p, new Date(at.getTime() + budget), at, budget);
+    store.enqueue(device, p, new Date(at.getTime() + budget), at,
+      new Date(at.getTime() + budget), budget);
   try {
     await db.insert(mt5OutboundDevicesTable).values(ids.map(id => ({
       id, clerkUserId: `dedupe-fixture-${id}`, tokenHash: "isolated-no-real-client", status: "paired",
@@ -233,12 +356,30 @@ test("authenticated polling identifies MT5-down clients durably, isolates two ow
     assert.equal((await status(owners[0]!)).devices[0]?.terminal?.status, "READS_AVAILABLE");
     // A real failed health command cannot erase the independently received identity.
     const health = await store.enqueue(a.deviceId, "health", new Date(time.getTime() + 15_000), time);
-    assert.equal((await poll(a.deviceId, a.token, identity)).status, 200);
-    const failed = await fetch(`${base}/result`, { method: "POST", headers: {
+    const legacyPoll = await poll(a.deviceId, a.token);
+    assert.equal(legacyPoll.status, 200);
+    assert.deepEqual(await legacyPoll.json(), { commands: [] });
+    assert.equal((await store.getCommand(health.id))?.status, "queued");
+    const healthPoll = await poll(a.deviceId, a.token, identity);
+    assert.equal(healthPoll.status, 200);
+    const healthClaim = (await healthPoll.json() as { commands: { claimToken: string }[] }).commands[0]!;
+    const resultInput = { deviceId: a.deviceId, commandId: health.id,
+      claimToken: healthClaim.claimToken, statusCode: 503,
+      body: { error: "MetaTrader 5 terminal initialization failed.", terminalState: "UNREACHABLE" } };
+    const resultHeaders = {
       "content-type": "application/json", "x-mt5-device-token": a.token,
-    }, body: JSON.stringify({ deviceId: a.deviceId, commandId: health.id, statusCode: 503,
-      body: { error: "MetaTrader 5 terminal initialization failed.", terminalState: "UNREACHABLE" } }) });
+    };
+    const failed = await fetch(`${base}/result`, { method: "POST", headers: resultHeaders,
+      body: JSON.stringify(resultInput) });
     assert.equal(failed.status, 200);
+    assert.deepEqual(await failed.json(), { accepted: true, duplicate: false, late: false });
+    const replay = await fetch(`${base}/result`, { method: "POST", headers: resultHeaders,
+      body: JSON.stringify(resultInput) });
+    assert.equal(replay.status, 200);
+    assert.deepEqual(await replay.json(), { accepted: true, duplicate: true, late: false });
+    const conflict = await fetch(`${base}/result`, { method: "POST", headers: resultHeaders,
+      body: JSON.stringify({ ...resultInput, statusCode: 200 }) });
+    assert.equal(conflict.status, 409);
     const ownerA = await status(owners[0]!);
     assert.equal(ownerA.devices.length, 1);
     assert.equal(ownerA.devices[0]?.deviceId, a.deviceId);
@@ -316,7 +457,7 @@ test("PostgreSQL enrollment and queue persist across independent service instanc
     const healthPoll = await restarted.poll(deviceId);
     assert.equal(healthPoll.commands[0]?.path, "health");
     await restarted.acceptResult({
-      deviceId, commandId: healthCommand.id, statusCode: 200,
+      deviceId, commandId: healthCommand.id, claimToken: healthPoll.commands[0]!.claimToken!, statusCode: 200,
       body: { status: "healthy", bridgeRelease: expectedRelease.release,
         bridgeBuildId: expectedRelease.buildId, bridgeProtocol: expectedRelease.protocol,
         bridgeCapabilities: expectedRelease.capabilities, heartbeatAt: new Date().toISOString(),
@@ -354,13 +495,16 @@ test("PostgreSQL enrollment and queue persist across independent service instanc
     const polls = await Promise.all([first.poll(deviceId), restarted.poll(deviceId)]);
     assert.equal(polls.reduce((sum, poll) => sum + poll.commands.length, 0), 1);
     const account = { account: { externalAccountId: "fake-demo-only", currency: "EUR" } };
-    await restarted.acceptResult({ deviceId, commandId: command.id, statusCode: 200, body: account });
+    const claimToken = polls.flatMap(poll => poll.commands)[0]!.claimToken!;
+    await restarted.acceptResult({ deviceId, commandId: command.id, claimToken, statusCode: 200, body: account });
     assert.deepEqual((await store.getCommand(command.id))?.body, account);
-    await assert.rejects(() => first.acceptResult({ deviceId: deviceId!, commandId: command.id, statusCode: 200, body: account }));
+    assert.deepEqual(await first.acceptResult({
+      deviceId: deviceId!, commandId: command.id, claimToken, statusCode: 200, body: account,
+    }), { duplicate: true, late: false });
     const switched = await store.enqueue(deviceId, "account", new Date(Date.now() + 10_000), new Date());
-    await restarted.poll(deviceId);
+    const switchedClaim = (await restarted.poll(deviceId)).commands[0]!;
     await assert.rejects(() => restarted.acceptResult({
-      deviceId: deviceId!, commandId: switched.id, statusCode: 200,
+      deviceId: deviceId!, commandId: switched.id, claimToken: switchedClaim.claimToken!, statusCode: 200,
       body: { account: { externalAccountId: "changed-fake-account" } },
     }));
     await assert.rejects(() => first.request(deviceId!, "demo/orders", 100));

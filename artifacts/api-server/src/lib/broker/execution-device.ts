@@ -54,7 +54,9 @@ export async function selectOwnerExecutionDevice(userId: string, deviceId: strin
       .where(and(eq(devices.clerkUserId, userId),
         sql`${commands.path} LIKE 'berto/%'`,
         inArray(commands.status, ["queued", "claimed"]),
-        sql`${commands.expiresAt} > now()`)).limit(1);
+        sql`((${commands.status} = 'queued' AND ${commands.expiresAt} > now())
+          OR (${commands.status} = 'claimed' AND
+            (${commands.resultCollectionUntil} IS NULL OR ${commands.resultCollectionUntil} > now())))`)).limit(1);
     for (const candidate of allRuns) {
       requirePausedExecution((candidate.state as { phase?: string }).phase === "READY_DEMO"
         ? { ...candidate, state: { phase: "PAUSED" } } : candidate, !!unresolved, !!inFlight);

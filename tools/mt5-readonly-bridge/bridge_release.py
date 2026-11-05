@@ -2,9 +2,10 @@
 import hashlib
 from pathlib import Path
 
-RELEASE_VERSION = "1.6.0"
-PROTOCOL_VERSION = 1
+RELEASE_VERSION = "1.7.0"
+PROTOCOL_VERSION = 2
 CAPABILITIES = (
+    "outbound-lease-v2",
     "continuous-market-broadcast-v1",
     "statistical-h1-h4-risk-readonly-v1",
     "account-cash-flows-readonly-v1",

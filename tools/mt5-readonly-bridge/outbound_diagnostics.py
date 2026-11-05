@@ -3,6 +3,7 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import math
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 import re
@@ -84,7 +85,7 @@ class OutboundDiagnostics:
                 "result_collection_remaining_ms",
             ):
                 value = fields.get(key)
-                if type(value) in (int, float) and value >= 0:
+                if type(value) in (int, float) and math.isfinite(value) and value >= 0:
                     record[key] = round(float(value), 3)
             if type(fields.get("result_attempt")) is int and fields["result_attempt"] > 0:
                 record["result_attempt"] = fields["result_attempt"]
@@ -98,6 +99,7 @@ class OutboundDiagnostics:
             if fields.get("outcome") in {
                 "accepted", "unconfirmed", "rejected", "transport_failed",
                 "expired_before_handle", "path_rejected", "duplicate", "late",
+                "claim_contract_invalid",
             }:
                 record["outcome"] = fields["outcome"]
 

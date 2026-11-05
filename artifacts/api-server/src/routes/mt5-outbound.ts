@@ -175,7 +175,9 @@ export function createMt5OutboundMachineRouter(
         res.status(400).json({ error: "Poll request is invalid." });
         return;
       }
-      const result = await service.poll(parsed.data.deviceId, identity);
+      const leaseCapable = identity?.bridgeProtocol === 2 &&
+        identity.bridgeCapabilities.includes("outbound-lease-v2");
+      const result = await service.poll(parsed.data.deviceId, identity, leaseCapable);
       res.json(PollMt5OutboundCommandsResponse.parse({
         commands: result.commands.map((command) => ({
           ...command,

@@ -19,6 +19,8 @@ class FakeTransport:
     def request(self, method, url, payload, headers=None):
         self.requests.append((method, url, payload, headers or {}))
         if not self.replies:
+            if url.endswith("/result"):
+                return 200, b'{"accepted":true,"duplicate":true,"late":false}'
             return 200, b'{"commands":[]}'
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
@@ -31,7 +33,7 @@ class RecordingService:
         self.calls = []
         self.result = result or {"status": "healthy"}
 
-    def handle(self, endpoint, query):
+    def handle(self, endpoint, query, operation_deadline_monotonic=None):
         self.calls.append((endpoint, query))
         return self.result
 
@@ -39,7 +41,15 @@ class RecordingService:
 def valid_command(command_id, path="/api/health", expiry=None):
     if expiry is None:
         expiry = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=2)).isoformat()
-    return {"id": command_id, "path": path, "expiresAt": expiry}
+    remaining = int(max(0, (dt.datetime.fromisoformat(expiry.replace("Z", "+00:00")) -
+                           dt.datetime.now(dt.timezone.utc)).total_seconds() * 1000))
+    return {
+        "id": command_id, "path": path, "expiresAt": expiry,
+        "claimToken": "c" * 43, "executionRemainingMs": remaining,
+        "resultCollectionUntil": (dt.datetime.now(dt.timezone.utc) +
+                                  dt.timedelta(seconds=60)).isoformat(),
+        "resultCollectionRemainingMs": 60000, "queueMs": 0, "claimDatabaseMs": 0,
+    }
 
 
 class OutboundClientTests(unittest.TestCase):
@@ -54,7 +64,7 @@ class OutboundClientTests(unittest.TestCase):
             }, mt5)
             transport = FakeTransport([
                 (200, json.dumps({"commands": [valid_command("health", "health")]}).encode()),
-                (200, b"{}"),
+                (200, b'{"accepted":true}'),
                 (200, b'{"commands":[]}'),
             ])
             worker = self.make_client(transport, service)
@@ -177,7 +187,7 @@ class OutboundClientTests(unittest.TestCase):
                 valid_command("writer", "/api/orders"),
                 valid_command("external", "https://evil.example/api/health"),
             ]}).encode(),
-        ), (200, b"{}"), (200, b"{}"), (200, b"{}")])
+        ), (200, b'{"accepted":true}'), (200, b'{"accepted":true}'), (200, b'{"accepted":true}')])
         service = RecordingService()
         self.assertEqual(self.make_client(transport, service).poll_once(), 3)
         self.assertEqual(service.calls, [])
@@ -200,7 +210,7 @@ class OutboundClientTests(unittest.TestCase):
             (200, json.dumps({"commands": [valid_command(
                 "native", "/api/rates?accountId=demo&normalizedSymbol=US500&symbol=US500&timeframe=M1&count=2"
             )]}).encode()),
-            (200, b"{}"),
+            (200, b'{"accepted":true}'),
         ])
         service = RecordingService({"candles": [{"open": 1.0}]})
         self.make_client(transport, service).poll_once()
@@ -234,21 +244,80 @@ class OutboundClientTests(unittest.TestCase):
 
         transport = FakeTransport([
             (200, json.dumps({"commands": [valid_command("account", "/api/account")]}).encode()),
-            (200, b"{}"),
+            (200, b'{"accepted":true}'),
         ])
         self.make_client(transport, service).poll_once()
         result = transport.requests[1][2]
         self.assertEqual(result["statusCode"], 403)
         self.assertIn("DEMO", result["body"]["error"])
 
-    def test_result_submission_is_not_retried_after_transport_failure(self):
+    def test_lost_ack_retries_only_the_identical_result_never_the_handler(self):
         transport = FakeTransport([
             (200, json.dumps({"commands": [valid_command("once")]}).encode()),
             client.SafeClientError("network down"),
+            (200, b'{"accepted":true,"duplicate":true,"late":false}'),
         ])
-        with self.assertRaises(client.SafeClientError):
-            self.make_client(transport).poll_once()
+        service = RecordingService()
+        with mock.patch.object(client.time, "sleep"):
+            self.make_client(transport, service).poll_once()
+        self.assertEqual(len(transport.requests), 3)
+        self.assertEqual(transport.requests[1][2], transport.requests[2][2])
+        self.assertEqual(len(service.calls), 1)
+
+    def test_lost_ack_and_reconnect_do_not_reenroll_or_repeat_native_execution(self):
+        service = RecordingService({"orderId": "one-native-effect"})
+        transport = FakeTransport([
+            (200, json.dumps({"commands": [valid_command("once", "berto/state")]}).encode()),
+            client.SafeClientError("disconnected"),
+            (503, b""),
+            (200, b'{"accepted":true,"duplicate":true,"late":true}'),
+            (200, b'{"commands":[]}'),
+        ])
+        worker = self.make_client(transport, service)
+        with mock.patch.object(client.time, "sleep"):
+            self.assertEqual(worker.poll_once(), 1)
+            self.assertEqual(worker.poll_once(), 0)
+        results = [entry[2] for entry in transport.requests if entry[1].endswith("/result")]
+        self.assertEqual(len(results), 3)
+        self.assertTrue(all(item == results[0] for item in results))
+        self.assertEqual(len(service.calls), 1)
+        self.assertTrue(all(entry[2]["deviceId"] == "device-test-id" for entry in transport.requests))
+
+    def test_server_relative_deadline_does_not_trust_the_pc_wall_clock(self):
+        command = valid_command("skewed")
+        command["expiresAt"] = "2000-01-01T00:00:00Z"
+        command["executionRemainingMs"] = 1000
+        service = RecordingService()
+        transport = FakeTransport([
+            (200, json.dumps({"commands": [command]}).encode()),
+            (200, b'{"accepted":true}'),
+        ])
+        self.make_client(transport, service).poll_once()
+        self.assertEqual(len(service.calls), 1)
+
+    def test_no_native_access_after_waiting_for_terminal_past_operation_deadline(self):
+        import time
+        mt5 = mock.Mock()
+        service = BridgeService({
+            "api_key": "fixture", "terminal_path": "fixture", "account_id": "fixture", "symbols": {},
+        }, mt5)
+        service._terminal_busy = True
+        from bridge import BridgeError
+        with self.assertRaises(BridgeError) as raised:
+            service.handle("health", {}, operation_deadline_monotonic=time.monotonic() + 0.01)
+        self.assertEqual(raised.exception.status, 410)
+        mt5.initialize.assert_not_called()
+
+    def test_result_redirect_is_refused_without_retrying_or_reexecuting(self):
+        service = RecordingService()
+        transport = FakeTransport([
+            (200, json.dumps({"commands": [valid_command("redirect")]}).encode()),
+            client.RedirectRefused("redirect refused"),
+        ])
+        with self.assertRaises(client.RedirectRefused):
+            self.make_client(transport, service).poll_once()
         self.assertEqual(len(transport.requests), 2)
+        self.assertEqual(len(service.calls), 1)
 
     def test_result_body_obeys_backend_2mib_contract_cap(self):
         transport = FakeTransport([

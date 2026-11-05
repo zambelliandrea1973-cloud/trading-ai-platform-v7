@@ -250,6 +250,73 @@ class SafetyTests(unittest.TestCase):
         with self.assertRaises(BridgeError): self.send(intent)
         self.assertEqual(len(self.mt5.sent), 1)
 
+    def test_crash_after_broker_effect_before_result_commit_never_resubmits_on_restart(self):
+        intent = self.intent()
+        original = self.mt5.order_send
+
+        def crash_after_effect(request):
+            original(request)
+            raise SystemExit("simulated process crash")
+
+        with patch.object(self.mt5, "order_send", side_effect=crash_after_effect):
+            with self.assertRaises(SystemExit):
+                self.send(intent)
+        self.assertEqual(len(self.mt5.sent), 1)
+        # A new invocation opens the same durable journal, as after a restart.
+        with self.assertRaisesRegex(BridgeError, "uncertain.*reconcile"):
+            self.send(intent)
+        self.assertEqual(len(self.mt5.sent), 1)
+
+    def test_completed_journal_result_survives_restart_without_another_order(self):
+        intent = self.intent()
+        first = self.send(intent)
+        self.assertEqual(first["status"], "CONFIRMED")
+        self.assertEqual(self.send(intent), first)
+        self.assertEqual(len(self.mt5.sent), 1)
+
+    def test_broker_refusal_is_also_persisted_when_its_ack_may_be_lost(self):
+        intent = self.intent()
+        self.mt5.resultcode = 10006
+        rejected = self.send(intent)
+        self.assertEqual(rejected["status"], "REJECTED")
+        self.mt5.resultcode = self.mt5.TRADE_RETCODE_PLACED
+        self.assertEqual(self.send(intent), rejected)
+        self.assertEqual(len(self.mt5.sent), 1)
+
+    def test_two_concurrent_clients_with_same_intent_cannot_duplicate_the_native_effect(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        entered, release = threading.Event(), threading.Event()
+        original = self.mt5.order_send
+
+        def hold_effect(request):
+            result = original(request)
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError("test release timeout")
+            return result
+
+        intent = self.intent()
+        with patch.object(self.mt5, "order_send", side_effect=hold_effect):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(self.send, intent)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    with self.assertRaisesRegex(BridgeError, "uncertain.*reconcile"):
+                        self.send(intent)
+                finally:
+                    release.set()
+                self.assertEqual(first.result()["status"], "CONFIRMED")
+        self.assertEqual(len(self.mt5.sent), 1)
+
+    def test_transport_validity_expiring_during_preflight_blocks_order_send(self):
+        value = self.intent()
+        encoded = base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
+        with patch("berto_demo.time.monotonic", side_effect=[0.0, 2.0]):
+            result = execute(self.service, encoded, self.path, operation_deadline_monotonic=1.0)
+        self.assertEqual(result["status"], "REJECTED")
+        self.assertEqual(self.mt5.sent, [])
+
     def test_timeout_and_partial_are_uncertain_not_rejected(self):
         for code in (10012, 10010):
             with self.subTest(code=code):

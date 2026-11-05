@@ -58,6 +58,7 @@ export const mt5OutboundCommandsTable = pgTable("mt5_outbound_commands", {
   callerDeadlineAt: timestamp("caller_deadline_at", { withTimezone: true })
     .notNull().defaultNow(),
   resultCollectionUntil: timestamp("result_collection_until", { withTimezone: true }),
+  resultReceivedAt: timestamp("result_received_at", { withTimezone: true }),
   resultLate: boolean("result_late").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   claimedAt: timestamp("claimed_at", { withTimezone: true }),

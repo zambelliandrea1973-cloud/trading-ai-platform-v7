@@ -3,6 +3,18 @@ name: Axi MT5 integration boundary
 description: Safety and architecture rules for the future Axi Select and MetaTrader 5 connection.
 ---
 
+Transport recovery must never authorize another broker submission after an
+uncertain effect, lost ACK or restart. Late outcomes are reconciliation
+evidence, not fresh market evidence.
+
+**Why:** The user approved correcting the outbound protocol separately from
+strategies, Risk Brain, exposure limits, polling frequency and the LIVE block.
+An acknowledgement failure must not become an execution retry.
+
+**How to apply:** Preserve the persistent order journal, collect and deduplicate
+the same outcome, and reconcile uncertain effects with MT5. Keep publication
+and the Windows bridge upgrade coordinated and explicitly approved.
+
 Run an external Windows-side bridge on a local Windows PC or a full Windows VPS, not on the built-in MetaTrader/MQL5 virtual-hosting service.
 
 **Why:** MetaTrader virtual hosting migrates charts, indicators and Expert Advisors rather than providing a general Windows environment for the bridge. Its official migration documentation also says automated trading is always permitted on the virtual platform regardless of the local toggle; migration can therefore undermine a user's expectation of read-only testing.

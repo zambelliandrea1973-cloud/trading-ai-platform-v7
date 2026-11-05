@@ -14,7 +14,7 @@ test("identity distinguishes exact code, compatible custom copy and missing requ
   const missing = assessBridgeInstallation({ ...body(), bridgeCapabilities: ["readonly-v1"] }, at);
   assert.equal(missing.status, "UPDATE_REQUIRED");
   assert.ok(missing.missingCapabilities.includes("axi-server-epoch-v1"));
-  assert.equal(assessBridgeInstallation({ ...body(), bridgeProtocol: 2 }, at).status, "UPDATE_REQUIRED");
+  assert.equal(assessBridgeInstallation({ ...body(), bridgeProtocol: expected.protocol + 1 }, at).status, "UPDATE_REQUIRED");
 });
 test("legacy, stale, future and malformed health do not mandate an update", () => {
   for (const value of [

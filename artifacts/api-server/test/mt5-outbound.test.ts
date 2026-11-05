@@ -4,9 +4,13 @@ import {
   Mt5OutboundService,
   OutboundRequestError,
   type Mt5OutboundStore,
+  type OutboundCompleteResult,
 } from "../src/lib/broker/outbound-store";
 import {
   hashSecret,
+  hashOutboundResult,
+  newSecret,
+  OUTBOUND_RESULT_COLLECTION_TTL_MS,
   type OutboundCommand,
   type OutboundDeviceStatus,
 } from "../src/lib/broker/outbound-contract";
@@ -38,6 +42,7 @@ class MemoryOutboundStore implements Mt5OutboundStore {
   }>();
   readonly devices = new Map<string, OutboundDeviceRecord>();
   readonly commands = new Map<string, OutboundCommandRecord>();
+  readonly tokens = new Map<string, string>();
   private nextCommand = 0;
 
   async createPairing(owner: string, hash: string, expiresAt: Date, now: Date, displayName?: string | null) {
@@ -89,6 +94,7 @@ class MemoryOutboundStore implements Mt5OutboundStore {
     path: string,
     expiresAt: Date,
     now: Date,
+    callerDeadlineAt: Date = expiresAt,
   ): Promise<OutboundCommand> {
     const device = this.devices.get(deviceId);
     if (!device || device.status !== "paired") {
@@ -100,12 +106,19 @@ class MemoryOutboundStore implements Mt5OutboundStore {
       path,
       status: "queued" as const,
       expiresAt,
+      callerDeadlineAt,
+      createdAt: now,
+      claimedAt: null,
+      resultCollectionUntil: null,
+      claimTokenHash: null,
+      resultHash: null,
+      resultLate: false,
     };
     this.commands.set(command.id, command);
-    return command;
+    return { id: command.id, path: command.path, expiresAt: command.expiresAt };
   }
 
-  async claimNext(deviceId: string, now: Date) {
+  async claimNext(deviceId: string, now: Date, _identity?: unknown, claimToken = newSecret()) {
     const command = [...this.commands.values()].find(
       (candidate) => candidate.deviceId === deviceId && candidate.status === "queued",
     );
@@ -115,22 +128,37 @@ class MemoryOutboundStore implements Mt5OutboundStore {
       return undefined;
     }
     command.status = "claimed";
-    return { id: command.id, path: command.path, expiresAt: command.expiresAt };
+    command.claimedAt = now;
+    command.claimTokenHash = hashSecret(claimToken);
+    command.resultCollectionUntil = new Date(now.getTime() + OUTBOUND_RESULT_COLLECTION_TTL_MS);
+    this.tokens.set(command.id, claimToken);
+    return {
+      id: command.id, path: command.path, expiresAt: command.expiresAt,
+      claimToken, resultCollectionUntil: command.resultCollectionUntil,
+      queueMs: now.getTime() - command.createdAt.getTime(), claimDatabaseMs: 0,
+    };
   }
 
   async complete(
     deviceId: string,
     commandId: string,
+    claimToken: string,
     statusCode: number,
     body: unknown,
     now: Date,
-  ): Promise<"completed" | "expired" | "not-claimed" | "account-changed"> {
+  ): Promise<OutboundCompleteResult> {
     const command = this.commands.get(commandId);
     if (!command || command.deviceId !== deviceId) {
       return "not-claimed";
     }
-    if (command.expiresAt <= now) return "expired";
+    if (command.claimTokenHash !== hashSecret(claimToken)) return "not-claimed";
+    const resultHash = hashOutboundResult(statusCode, body);
+    if (command.status === "completed") {
+      return command.resultHash === resultHash
+        ? { state: "duplicate", late: command.resultLate } : "result-conflict";
+    }
     if (command.status !== "claimed") return "not-claimed";
+    if (!command.resultCollectionUntil || command.resultCollectionUntil <= now) return "expired";
     if (
       command.path.split("?")[0] === "account" &&
       statusCode >= 200 &&
@@ -152,7 +180,9 @@ class MemoryOutboundStore implements Mt5OutboundStore {
     command.status = "completed";
     command.statusCode = statusCode;
     command.body = body;
-    return "completed";
+    command.resultHash = resultHash;
+    command.resultLate = now >= command.callerDeadlineAt || now >= command.expiresAt;
+    return { state: "completed", late: command.resultLate };
   }
 
   async getCommand(id: string) {
@@ -161,9 +191,8 @@ class MemoryOutboundStore implements Mt5OutboundStore {
 
   async expireCommand(id: string, now: Date) {
     const command = this.commands.get(id);
-    if (command && command.status !== "completed") {
+    if (command && command.status === "queued" && command.expiresAt <= now) {
       command.status = "expired";
-      command.expiresAt = now;
     }
   }
 }
@@ -183,7 +212,8 @@ async function queuedReadFixture() {
   const reply = async (body: unknown = { heartbeatAt: initialTime.toISOString() }, statusCode = 200) => {
     const command = (await service.poll(device.deviceId)).commands[0];
     assert.ok(command);
-    await service.acceptResult({ deviceId: device.deviceId, commandId: command.id, statusCode, body });
+    await service.acceptResult({ deviceId: device.deviceId, commandId: command.id,
+      claimToken: command.claimToken!, statusCode, body });
     return command;
   };
   return { store, service, secondService, device, reply };
@@ -208,6 +238,100 @@ test("twenty concurrent identical queued reads across adapters dispatch once, wi
   assert.deepEqual(await next, { heartbeatAt: "new-sample" });
 });
 
+for (const fixture of [
+  { endpoint: "account", queueMs: 8950 },
+  { endpoint: "health", queueMs: 9713 },
+  { endpoint: "health", queueMs: 9854 },
+  { endpoint: "account", queueMs: 8595 },
+]) {
+  test(`documented 410 queue timing ${fixture.endpoint}/${fixture.queueMs}ms: late receipt survives caller timeout`, async () => {
+    const store = new MemoryOutboundStore();
+    let now = initialTime;
+    const service = new Mt5OutboundService(store, () => now, flushReads);
+    const pair = await service.createPairing("timing-fixture");
+    const device = await service.enroll(pair.pairingCode);
+    const pending = service.request(device.deviceId, fixture.endpoint, 10000);
+    const timedOut = assert.rejects(pending, /timed out/);
+    await flushReads();
+    now = new Date(initialTime.getTime() + fixture.queueMs);
+    const command = (await service.poll(device.deviceId)).commands[0]!;
+    assert.equal(command.queueMs, fixture.queueMs);
+    const originalExpiry = command.expiresAt.getTime();
+    now = new Date(initialTime.getTime() + 10001);
+    await timedOut;
+    assert.equal(store.commands.get(command.id)?.status, "claimed");
+    assert.equal(store.commands.get(command.id)?.expiresAt.getTime(), originalExpiry);
+    const acknowledgment = await service.acceptResult({
+      deviceId: device.deviceId, commandId: command.id, claimToken: command.claimToken!,
+      statusCode: 200, body: { sample: "legitimately-started-before-expiry" },
+    });
+    assert.deepEqual(acknowledgment, { duplicate: false, late: true });
+    assert.equal(store.commands.get(command.id)?.resultLate, true);
+    assert.deepEqual(await service.poll(device.deviceId), { commands: [] });
+  });
+}
+
+test("ACK replay is canonical, atomic in the store, and valid after the receipt lease ends", async () => {
+  const { store, service, device } = await queuedReadFixture();
+  const queued = await store.enqueue(device.deviceId, "health",
+    new Date(Date.now() + 10000), new Date());
+  const claims = await Promise.all([service.poll(device.deviceId), service.poll(device.deviceId)]);
+  const commands = claims.flatMap(result => result.commands);
+  assert.equal(commands.length, 1, "two clients never receive the same command");
+  const command = commands[0]!;
+  const input = { deviceId: device.deviceId, commandId: queued.id,
+    claimToken: command.claimToken!, statusCode: 200, body: { a: 1, b: { c: 2 } } };
+  const receipts = await Promise.all([service.acceptResult(input), service.acceptResult(input)]);
+  assert.deepEqual(receipts.map(value => value.duplicate).sort(), [false, true]);
+  const expiredLeaseService = fixedTimeService(store, () => new Date(Date.now() + 120000));
+  assert.deepEqual(await expiredLeaseService.acceptResult({
+    ...input, body: { b: { c: 2 }, a: 1 },
+  }), { duplicate: true, late: false });
+  await assert.rejects(service.acceptResult({ ...input, body: { a: 2 } }),
+    (error: unknown) => error instanceof OutboundRequestError && error.statusCode === 409);
+  await assert.rejects(service.acceptResult({ ...input, statusCode: 503 }),
+    (error: unknown) => error instanceof OutboundRequestError && error.statusCode === 409);
+  await assert.rejects(service.acceptResult({ ...input, claimToken: "x".repeat(43) }),
+    (error: unknown) => error instanceof OutboundRequestError && error.statusCode === 409);
+  assert.deepEqual(store.commands.get(queued.id)?.body, input.body);
+});
+
+test("a database read finishing beyond the caller deadline cannot return a fresh success", async () => {
+  const store = new MemoryOutboundStore();
+  let now = initialTime;
+  const service = new Mt5OutboundService(store, () => now, flushReads);
+  const pairing = await service.createPairing("database-delay-fixture");
+  const device = await service.enroll(pairing.pairingCode);
+  const originalGet = store.getCommand.bind(store);
+  store.getCommand = async id => {
+    const record = await originalGet(id);
+    if (record?.status === "completed") now = new Date(initialTime.getTime() + 10001);
+    return record;
+  };
+  const pending = service.request(device.deviceId, "health", 10000);
+  const rejected = assert.rejects(pending, /timed out/);
+  await flushReads();
+  const command = (await service.poll(device.deviceId)).commands[0]!;
+  await service.acceptResult({
+    deviceId: device.deviceId, commandId: command.id, claimToken: command.claimToken!,
+    statusCode: 200, body: { sample: "on-time-but-database-return-delayed" },
+  });
+  await rejected;
+  assert.equal(store.commands.get(command.id)?.status, "completed");
+});
+
+test("the caller deadline still fires while enqueue or a result query is blocked", { timeout: 1000 }, async () => {
+  for (const phase of ["enqueue", "read"] as const) {
+    const store = new MemoryOutboundStore();
+    const service = new Mt5OutboundService(store);
+    const pairing = await service.createPairing(`blocked-${phase}`);
+    const device = await service.enroll(pairing.pairingCode);
+    if (phase === "enqueue") store.enqueue = () => new Promise<OutboundCommand>(() => {});
+    else store.getCommand = () => new Promise<OutboundCommandRecord | undefined>(() => {});
+    await assert.rejects(service.request(device.deviceId, "health", 20), /timed out/);
+  }
+});
+
 test("a read after dispatch gets a fresh sample and older completion cannot remove its successor", async () => {
   const { store, service, secondService, device, reply } = await queuedReadFixture();
   const first = service.request(device.deviceId, "berto/state", 2000);
@@ -217,6 +341,7 @@ test("a read after dispatch gets a fresh sample and older completion cannot remo
   await flushReads();
   assert.equal(store.commands.size, 2);
   await service.acceptResult({
+    claimToken: claimed.claimToken!,
     deviceId: device.deviceId, commandId: claimed.id, statusCode: 200, body: { positions: ["old"] },
   });
   assert.deepEqual(await first, { positions: ["old"] });
@@ -244,6 +369,7 @@ test("queued reads isolate devices, query parameters and timeout budgets", async
   for (let i = 0; i < 3; i++) await reply({ sample: i });
   const foreign = (await service.poll(other.deviceId)).commands[0]!;
   await service.acceptResult({
+    claimToken: foreign.claimToken!,
     deviceId: other.deviceId, commandId: foreign.id, statusCode: 200, body: { sample: "foreign" },
   });
   assert.deepEqual(await Promise.all(requests), [
@@ -412,6 +538,7 @@ test("commands reject execution paths, bind results to the claiming device, and 
   await assert.rejects(service.acceptResult({
     deviceId: secondDevice.deviceId,
     commandId: queued.id,
+    claimToken: store.tokens.get(queued.id)!,
     statusCode: 200,
     body: { account: {} },
   }), (error: unknown) => error instanceof OutboundRequestError && error.statusCode === 409);
@@ -419,15 +546,17 @@ test("commands reject execution paths, bind results to the claiming device, and 
   await reconnectedService.acceptResult({
     deviceId: device.deviceId,
     commandId: queued.id,
+    claimToken: store.tokens.get(queued.id)!,
     statusCode: 200,
     body: { account: { balance: 1 } },
   });
-  await assert.rejects(service.acceptResult({
+  assert.deepEqual(await service.acceptResult({
     deviceId: device.deviceId,
     commandId: queued.id,
+    claimToken: store.tokens.get(queued.id)!,
     statusCode: 200,
     body: { account: { balance: 1 } },
-  }), (error: unknown) => error instanceof OutboundRequestError && error.statusCode === 409);
+  }), { duplicate: true, late: false });
 });
 
 test("expired jobs cannot be claimed or accepted after the deadline", async () => {
@@ -447,9 +576,10 @@ test("expired jobs cannot be claimed or accepted after the deadline", async () =
   await assert.rejects(service.acceptResult({
     deviceId: device.deviceId,
     commandId: command.id,
+    claimToken: "x".repeat(43),
     statusCode: 200,
     body: {},
-  }), (error: unknown) => error instanceof OutboundRequestError && error.statusCode === 410);
+  }), (error: unknown) => error instanceof OutboundRequestError && error.statusCode === 409);
 });
 
 test("claimed results support native M1 batches below 2 MiB and reject oversized payloads", async () => {
@@ -477,6 +607,7 @@ test("claimed results support native M1 batches below 2 MiB and reject oversized
   await service.acceptResult({
     deviceId: device.deviceId,
     commandId: nativeRates.id,
+    claimToken: store.tokens.get(nativeRates.id)!,
     statusCode: 200,
     body: { accountId: "12345678", candles },
   });
@@ -491,6 +622,7 @@ test("claimed results support native M1 batches below 2 MiB and reject oversized
   await assert.rejects(service.acceptResult({
     deviceId: device.deviceId,
     commandId: oversized.id,
+    claimToken: store.tokens.get(oversized.id)!,
     statusCode: 200,
     body: { payload: "x".repeat(2 * 1024 * 1024) },
   }), (error: unknown) => error instanceof OutboundRequestError && error.statusCode === 400);
@@ -511,6 +643,7 @@ test("the first verified account identity is immutable for the enrolled device",
   await service.acceptResult({
     deviceId: device.deviceId,
     commandId: first.id,
+    claimToken: store.tokens.get(first.id)!,
     statusCode: 200,
     body: { account: { externalAccountId: "12345678" } },
   });
@@ -526,6 +659,7 @@ test("the first verified account identity is immutable for the enrolled device",
   await assert.rejects(service.acceptResult({
     deviceId: device.deviceId,
     commandId: changed.id,
+    claimToken: store.tokens.get(changed.id)!,
     statusCode: 200,
     body: { account: { externalAccountId: "87654321" } },
   }), (error: unknown) => error instanceof OutboundRequestError && error.statusCode === 409);

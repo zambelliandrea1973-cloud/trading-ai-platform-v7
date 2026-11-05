@@ -1712,7 +1712,7 @@ export const getSubmitMt5OutboundCommandResultUrl = () => {
 }
 
 /**
- * @summary Submit a result once for a command claimed by this device
+ * @summary Submit or replay a result for a command claimed by this device
  */
 export const submitMt5OutboundCommandResult = async (mt5OutboundResultInput: Mt5OutboundResultInput, options?: Parameters<typeof customFetch>[1]): Promise<Mt5OutboundResultAck> => {
 
@@ -1761,7 +1761,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SubmitMt5OutboundCommandResultMutationError = ErrorType<void>
 
     /**
- * @summary Submit a result once for a command claimed by this device
+ * @summary Submit or replay a result for a command claimed by this device
  */
 export const useSubmitMt5OutboundCommandResult = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitMt5OutboundCommandResult>>, TError,{data: BodyType<Mt5OutboundResultInput>}, TContext>, request?: SecondParameter<typeof customFetch>}

@@ -645,6 +645,17 @@ export const PollMt5OutboundCommandsBody = zod.object({
 
 export const pollMt5OutboundCommandsResponseCommandsItemPathMax = 1536;
 
+export const pollMt5OutboundCommandsResponseCommandsItemClaimTokenMin = 40;
+export const pollMt5OutboundCommandsResponseCommandsItemClaimTokenMax = 64;
+
+export const pollMt5OutboundCommandsResponseCommandsItemExecutionRemainingMsMin = 0;
+
+export const pollMt5OutboundCommandsResponseCommandsItemResultCollectionRemainingMsMin = 0;
+
+export const pollMt5OutboundCommandsResponseCommandsItemQueueMsMin = 0;
+
+export const pollMt5OutboundCommandsResponseCommandsItemClaimDatabaseMsMin = 0;
+
 export const pollMt5OutboundCommandsResponseCommandsMax = 1;
 
 
@@ -653,17 +664,26 @@ export const PollMt5OutboundCommandsResponse = zod.object({
   "commands": zod.array(zod.object({
   "id": zod.string(),
   "path": zod.string().max(pollMt5OutboundCommandsResponseCommandsItemPathMax),
-  "expiresAt": zod.coerce.date()
+  "expiresAt": zod.coerce.date(),
+  "claimToken": zod.string().min(pollMt5OutboundCommandsResponseCommandsItemClaimTokenMin).max(pollMt5OutboundCommandsResponseCommandsItemClaimTokenMax),
+  "executionRemainingMs": zod.number().min(pollMt5OutboundCommandsResponseCommandsItemExecutionRemainingMsMin),
+  "resultCollectionUntil": zod.coerce.date(),
+  "resultCollectionRemainingMs": zod.number().min(pollMt5OutboundCommandsResponseCommandsItemResultCollectionRemainingMsMin),
+  "queueMs": zod.number().min(pollMt5OutboundCommandsResponseCommandsItemQueueMsMin),
+  "claimDatabaseMs": zod.number().min(pollMt5OutboundCommandsResponseCommandsItemClaimDatabaseMsMin)
 })).max(pollMt5OutboundCommandsResponseCommandsMax)
 })
 
 
 /**
- * @summary Submit a result once for a command claimed by this device
+ * @summary Submit or replay a result for a command claimed by this device
  */
 export const submitMt5OutboundCommandResultBodyDeviceIdMax = 64;
 
 export const submitMt5OutboundCommandResultBodyCommandIdMax = 64;
+
+export const submitMt5OutboundCommandResultBodyClaimTokenMin = 40;
+export const submitMt5OutboundCommandResultBodyClaimTokenMax = 64;
 
 export const submitMt5OutboundCommandResultBodyStatusCodeMin = 100;
 export const submitMt5OutboundCommandResultBodyStatusCodeMax = 599;
@@ -673,12 +693,15 @@ export const submitMt5OutboundCommandResultBodyStatusCodeMax = 599;
 export const SubmitMt5OutboundCommandResultBody = zod.object({
   "deviceId": zod.string().min(1).max(submitMt5OutboundCommandResultBodyDeviceIdMax),
   "commandId": zod.string().min(1).max(submitMt5OutboundCommandResultBodyCommandIdMax),
+  "claimToken": zod.string().min(submitMt5OutboundCommandResultBodyClaimTokenMin).max(submitMt5OutboundCommandResultBodyClaimTokenMax),
   "statusCode": zod.number().min(submitMt5OutboundCommandResultBodyStatusCodeMin).max(submitMt5OutboundCommandResultBodyStatusCodeMax),
   "body": zod.unknown()
 })
 
 export const SubmitMt5OutboundCommandResultResponse = zod.object({
-  "accepted": zod.literal(true)
+  "accepted": zod.literal(true),
+  "duplicate": zod.boolean(),
+  "late": zod.boolean()
 })
 
 

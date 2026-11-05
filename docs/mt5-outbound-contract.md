@@ -1,5 +1,10 @@
 # MT5 outbound polling bridge contract
 
+> Outbound protocol 2: see `mt5-outbound-lease-protocol.md` for the authoritative
+> claim lease, separate deadlines and idempotent result delivery. Those rules
+> supersede legacy timeout/result-once descriptions below. Publication and the
+> paired Windows upgrade require a coordinated, separately approved rollout.
+
 This transport lets the Windows worker initiate HTTPS requests to the API. It
 does not need a public inbound address, Cloudflare tunnel, or stable home/work
 IP address. The existing inbound `/broker/mt5/heartbeat` key and IP allowlist

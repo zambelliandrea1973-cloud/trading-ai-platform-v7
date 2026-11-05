@@ -1,8 +1,9 @@
 {
-  "release": "1.6.0",
-  "buildId": "sha256:8bfb704a48cb9cf6904667eba551f28ec8d5576f09fc2389241cdb0308b49720",
-  "protocol": 1,
+  "release": "1.7.0",
+  "buildId": "sha256:23bb5341b6124d0eac666fe14b055086d9deca0a5dc4a38d7dc20f96b7776596",
+  "protocol": 2,
   "capabilities": [
+    "outbound-lease-v2",
     "continuous-market-broadcast-v1",
     "statistical-h1-h4-risk-readonly-v1",
     "account-cash-flows-readonly-v1",

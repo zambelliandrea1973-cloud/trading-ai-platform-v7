@@ -433,6 +433,8 @@ class OutboundClient:
                 should_retry = status >= 500 or status in retryable_statuses or status == 200
                 if not should_retry:
                     break
+            except RedirectRefused:
+                raise
             except SafeClientError as error:
                 if "explicitly re-enroll" in str(error):
                     raise
@@ -442,10 +444,11 @@ class OutboundClient:
                 if not response_received:
                     self.diagnostics.event("result_transport_failed", cycle, command_id,
                                            outcome="transport_failed", result_attempt=attempt)
+            retry_delay = 0.25 * attempt
             if attempt < 3 and (
-                collection_deadline is None or time.monotonic() + 0.25 < collection_deadline
+                collection_deadline is None or time.monotonic() + retry_delay < collection_deadline
             ):
-                time.sleep(0.25 * attempt)
+                time.sleep(retry_delay)
         print("Result delivery remains unconfirmed; the command will not be re-executed.", flush=True)
 
     def poll_once(self) -> int:
@@ -496,6 +499,7 @@ class OutboundClient:
             queue_ms = command.get("queueMs")
             claim_db_ms = command.get("claimDatabaseMs")
             if (not isinstance(claim_token, str) or len(claim_token) != 43 or
+                    any(c not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-" for c in claim_token) or
                     not isinstance(execution_remaining_ms, int) or
                     isinstance(execution_remaining_ms, bool) or execution_remaining_ms < 0 or
                     not isinstance(result_collection_remaining_ms, int) or

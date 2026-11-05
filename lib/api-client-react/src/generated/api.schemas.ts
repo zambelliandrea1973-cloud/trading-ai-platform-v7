@@ -1671,6 +1671,20 @@ export interface Mt5OutboundCommand {
   /** @maxLength 1536 */
   path: string;
   expiresAt: string;
+  /**
+     * @minLength 40
+     * @maxLength 64
+     */
+  claimToken: string;
+  /** @minimum 0 */
+  executionRemainingMs: number;
+  resultCollectionUntil: string;
+  /** @minimum 0 */
+  resultCollectionRemainingMs: number;
+  /** @minimum 0 */
+  queueMs: number;
+  /** @minimum 0 */
+  claimDatabaseMs: number;
 }
 
 export type Mt5OutboundCommandStatus = typeof Mt5OutboundCommandStatus[keyof typeof Mt5OutboundCommandStatus];
@@ -1700,6 +1714,11 @@ export interface Mt5OutboundResultInput {
      */
   commandId: string;
   /**
+     * @minLength 40
+     * @maxLength 64
+     */
+  claimToken: string;
+  /**
      * @minimum 100
      * @maximum 599
      */
@@ -1707,10 +1726,11 @@ export interface Mt5OutboundResultInput {
   body: unknown;
 }
 
-export const Mt5OutboundResultAckValue = {
-  accepted: true,
-} as const;
-export type Mt5OutboundResultAck = typeof Mt5OutboundResultAckValue;
+export interface Mt5OutboundResultAck {
+  accepted: true;
+  duplicate: boolean;
+  late: boolean;
+}
 
 /**
  * Missing or invalid broker read key

@@ -11,4 +11,18 @@ export interface Mt5OutboundCommand {
   /** @maxLength 1536 */
   path: string;
   expiresAt: Date;
+  /**
+     * @minLength 40
+     * @maxLength 64
+     */
+  claimToken: string;
+  /** @minimum 0 */
+  executionRemainingMs: number;
+  resultCollectionUntil: Date;
+  /** @minimum 0 */
+  resultCollectionRemainingMs: number;
+  /** @minimum 0 */
+  queueMs: number;
+  /** @minimum 0 */
+  claimDatabaseMs: number;
 }

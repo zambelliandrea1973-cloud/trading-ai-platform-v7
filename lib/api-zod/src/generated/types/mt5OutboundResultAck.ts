@@ -6,7 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export const Mt5OutboundResultAckValue = {
-  accepted: true,
-} as const;
-export type Mt5OutboundResultAck = typeof Mt5OutboundResultAckValue;
+export interface Mt5OutboundResultAck {
+  accepted: true;
+  duplicate: boolean;
+  late: boolean;
+}

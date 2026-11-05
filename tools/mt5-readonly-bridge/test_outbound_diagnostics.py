@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 import outbound_client as client
 from outbound_diagnostics import OutboundDiagnostics
@@ -42,7 +43,7 @@ class OutboundTimingTests(unittest.TestCase):
         diagnostics = OutboundDiagnostics(records.append, clock)
 
         class Service(RecordingService):
-            def handle(self, endpoint, query):
+            def handle(self, endpoint, query, operation_deadline_monotonic=None):
                 clock.advance(.2)
                 return super().handle(endpoint, query)
 
@@ -85,17 +86,18 @@ class OutboundTimingTests(unittest.TestCase):
         ]:
             with self.subTest(status=status, body=body):
                 records = []
-                worker, transport = make_worker([poll(), (status, body)],
+                retries = 3 if status == 200 or status >= 500 else 1
+                worker, transport = make_worker([poll()] + [(status, body)] * retries,
                     diagnostics=OutboundDiagnostics(records.append))
-                with contextlib.redirect_stdout(io.StringIO()):
+                with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(client.time, "sleep"):
                     self.assertEqual(worker.poll_once(), 1)
                 self.assertNotIn("result_confirmed", [r["stage"] for r in records])
                 self.assertEqual(next(r for r in records if r["stage"] == "result_unconfirmed")["outcome"], outcome)
-                self.assertEqual(len(transport.requests), 2)
+                self.assertEqual(len(transport.requests), 1 + retries)
         records = []
 
         class FailingService:
-            def handle(self, endpoint, query):
+            def handle(self, endpoint, query, operation_deadline_monotonic=None):
                 raise RuntimeError("private exception contents")
 
         worker, transport = make_worker([poll(), (200, b'{"accepted":true}')],
@@ -106,9 +108,9 @@ class OutboundTimingTests(unittest.TestCase):
         self.assertEqual(next(r for r in records if r["stage"] == "handle_finished")["result_status"], 503)
         self.assertNotIn("private exception", json.dumps(records))
 
-    def test_network_failure_and_auth_failure_keep_original_behavior_without_retry(self):
+    def test_network_failures_retry_only_receipts_and_auth_failure_stops(self):
         for reply, raises, network_failed in [
-            (client.SafeClientError("private transport message"), True, True),
+            (client.SafeClientError("private transport message"), False, True),
             (RuntimeError("private network error"), False, True),
             ((401, b""), True, False),
         ]:
@@ -116,13 +118,13 @@ class OutboundTimingTests(unittest.TestCase):
                 records = []
                 service = RecordingService()
                 worker, transport = make_worker([poll(), reply], service, OutboundDiagnostics(records.append))
-                with contextlib.redirect_stdout(io.StringIO()):
+                with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(client.time, "sleep"):
                     if raises:
                         with self.assertRaises(client.SafeClientError):
                             worker.poll_once()
                     else:
                         self.assertEqual(worker.poll_once(), 1)
-                self.assertEqual(len(transport.requests), 2)
+                self.assertEqual(len(transport.requests), 3 if network_failed else 2)
                 self.assertEqual(len(service.calls), 1)
                 self.assertEqual("result_transport_failed" in [r["stage"] for r in records], network_failed)
                 self.assertEqual(records[-1]["stage"], "poll_finished")
@@ -137,12 +139,13 @@ class OutboundTimingTests(unittest.TestCase):
         service = RecordingService({"requestId": COMMAND_ID, "orderId": "private-order"})
         worker, transport = make_worker([poll(command), client.SafeClientError("private-network")],
                                          service, OutboundDiagnostics(records.append))
-        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(client.SafeClientError):
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(client.time, "sleep"):
             worker.poll_once()
         self.assertEqual(service.calls, [("berto/execute", {"intent": [intent]})])
-        self.assertEqual(len(transport.requests), 2)
+        self.assertEqual(len(transport.requests), 3)
+        self.assertEqual(transport.requests[1][2], transport.requests[2][2])
         self.assertEqual(transport.requests[1][2]["body"]["orderId"], "private-order")
-        self.assertNotIn("result_confirmed", [r["stage"] for r in records])
+        self.assertIn("result_confirmed", [r["stage"] for r in records])
         self.assertNotIn("private", json.dumps(records))
         self.assertNotIn(intent, json.dumps(records))
 

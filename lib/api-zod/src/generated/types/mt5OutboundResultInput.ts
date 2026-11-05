@@ -18,6 +18,11 @@ export interface Mt5OutboundResultInput {
      */
   commandId: string;
   /**
+     * @minLength 40
+     * @maxLength 64
+     */
+  claimToken: string;
+  /**
      * @minimum 100
      * @maximum 599
      */

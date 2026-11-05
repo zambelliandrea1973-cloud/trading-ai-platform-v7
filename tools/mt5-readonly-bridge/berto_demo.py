@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import sqlite3
+import time
 from datetime import datetime, timedelta, timezone
 import calendar
 from contextlib import closing
@@ -124,7 +125,13 @@ def native_state(service, strategy_id=MAIN_ID):
     return service._with_terminal(read)
 
 
-def execute(service, encoded, journal_path):
+def execute(service, encoded, journal_path, operation_deadline_monotonic=None):
+    def require_valid_command():
+        if (operation_deadline_monotonic is not None and
+                time.monotonic() >= operation_deadline_monotonic):
+            raise BridgeError("Outbound command expired before broker execution.", 410)
+
+    require_valid_command()
     if not getattr(service, "berto_demo_enabled", False):
         raise BridgeError("BERTO DEMO is disabled locally. Start AVVIA_BERTO_DEMO.cmd.", 403)
     try:
@@ -272,6 +279,11 @@ def execute(service, encoded, journal_path):
             checked = mt5.order_check(request)
             if checked is None or field(checked, "retcode") != 0:
                 raise BridgeError("Native broker preflight rejected the BERTO request.", 409)
+            # The transport deadline is rechecked after native queueing and
+            # preflight, immediately before the irreversible broker effect.
+            require_valid_command()
+            if expiry <= datetime.now(timezone.utc):
+                raise BridgeError("BERTO intent expired before broker execution.", 410)
             attempted = True
             result = mt5.order_send(request)
             if result is None:
@@ -280,12 +292,9 @@ def execute(service, encoded, journal_path):
             if retcode not in (mt5.TRADE_RETCODE_DONE, mt5.TRADE_RETCODE_PLACED):
                 definite_refusal = retcode in (10004, 10006, 10007, 10013, 10014, 10015, 10016,
                                               10017, 10018, 10019, 10020, 10021, 10022, 10024, 10030, 10035)
-                if definite_refusal:
-                    # Explicit broker refusal cannot have created a fill.
-                    # Retrying protection/exit is safe; opening attempts are
-                    # separately recorded as REJECTED by the platform.
-                    journal.execute("DELETE FROM intents WHERE id=?", (body["requestId"],))
-                    journal.commit()
+                # Persist every attempted native call, including a definite
+                # refusal. Losing its ACK must not make the same intent
+                # eligible for another order_send after reconnect/restart.
                 return {"status": "REJECTED" if definite_refusal else "UNCERTAIN",
                         "requestId": body["requestId"], "accountId": body["accountId"],
                         "retcode": retcode}

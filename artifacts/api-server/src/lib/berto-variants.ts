@@ -77,7 +77,9 @@ export async function verifyBertoVariant(userId: string, strategyId: BertoProfil
     }
     const [inFlight] = await tx.select().from(commands).where(and(eq(commands.deviceId, deviceId),
       sql`${commands.path} LIKE 'berto/execute%'`, sql`${commands.status} IN ('queued','claimed')`,
-      sql`${commands.expiresAt} > now()`)).limit(1);
+      sql`((${commands.status} = 'queued' AND ${commands.expiresAt} > now())
+        OR (${commands.status} = 'claimed' AND
+          (${commands.resultCollectionUntil} IS NULL OR ${commands.resultCollectionUntil} > now())))`)).limit(1);
     if (inFlight) throw new Error("Attendere la conclusione dei comandi broker prima di verificare l'associazione.");
     const account = await createDeviceAdapter(deviceId).getAccountSnapshot();
     requireOnlineDemoDevice(device, account);
