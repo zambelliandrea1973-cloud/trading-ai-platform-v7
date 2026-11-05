@@ -122,9 +122,13 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
   }
   if (!["BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ"].includes(id)) {
     const dax = id === "BERTO_DAX_0910";
-    const range = today.filter(b => { const t = clock(b.timestamp).time; return t >= (dax ? "09:00" : "00:00") && t < (dax ? "10:00" : "09:00"); });
-    const start = dax ? "10:00" : "09:00";
-    const end = dax ? "15:00" : id === "BERTO_GBPUSD_ASIA" ? "12:00" : id === "BERTO_NASDAQ_ASIA" ? "15:29" : "21:00";
+    const berto5 = id === "BERTO_GBPUSD_ASIA";
+    const range = today.filter(b => {
+      const t = clock(b.timestamp).time;
+      return t >= (dax ? "09:00" : "00:00") && t < (dax ? "10:00" : berto5 ? "08:00" : "09:00");
+    });
+    const start = dax ? "10:00" : berto5 ? "08:00" : "09:00";
+    const end = dax ? "15:00" : berto5 ? "13:00" : id === "BERTO_NASDAQ_ASIA" ? "15:29" : "21:00";
     if (c.time < start) {
       result.waitPhase = "WAIT_SESSION"; result.message = `In attesa della finestra operativa delle ${start} (ora italiana).`; return result;
     }

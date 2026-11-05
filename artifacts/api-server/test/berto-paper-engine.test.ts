@@ -35,20 +35,20 @@ test("Breakout distinguishes US opening, first M1 and actual missing data withou
 test("European and FX methods report their own session wait without a US-session dependency", () => {
   for (const id of ["BERTO_GBPUSD_ASIA", "BERTO_NASDAQ_ASIA", "BERTO_USDJPY_ASIA"] as const) {
     const result = advancePaper({ id, owner: "fixture", enabled: true, book: initialPaperBook(5000),
-      market: market({ now: new Date("2026-10-23T06:00:00Z") }), commission: 0, slippage: 0 });
+      market: market({ now: new Date("2026-10-23T05:59:00Z") }), commission: 0, slippage: 0 });
     assert.equal(result.waitPhase, "WAIT_SESSION");
-    assert.match(result.message, /09:00/);
+    assert.match(result.message, id === "BERTO_GBPUSD_ASIA" ? /08:00/ : /09:00/);
     assert.equal(result.book.cash, 5000);
     assert.deepEqual(result.book.positions, []);
   }
 });
 test("FX first-M1 wait preserves the failed-validation checkpoint; later absence is missing data", () => {
-  const m1 = Array.from({ length: 540 }, (_, i) => ({
+  const m1 = Array.from({ length: 480 }, (_, i) => ({
     timestamp: new Date(Date.parse("2026-10-19T22:00:00Z") + i * 60000).toISOString(),
     open: 100, high: 101, low: 99, close: 100,
   }));
-  for (const [at, expected] of [["2026-10-20T07:00:30Z", "WAIT_FIRST_CANDLE"],
-    ["2026-10-20T07:01:30Z", undefined]] as const) {
+  for (const [at, expected] of [["2026-10-20T06:00:30Z", "WAIT_FIRST_CANDLE"],
+    ["2026-10-20T06:01:30Z", undefined]] as const) {
     const result = advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled: true,
       book: initialPaperBook(5000), market: market({ now: new Date(at), m1 }), commission: 0, slippage: 0 });
     assert.equal(result.waitPhase, expected);

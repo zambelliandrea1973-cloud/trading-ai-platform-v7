@@ -6,9 +6,15 @@ import { getBertoMarketSessions } from "../src/lib/berto-market-hours";
 
 type Method = "BERTO_GBPUSD_ASIA" | "BERTO_NASDAQ_ASIA";
 const cases = [
-  ["BERTO_GBPUSD_ASIA", "GBPUSD", 5, "12:00"],
-  ["BERTO_NASDAQ_ASIA", "USTECH", 6, "15:29"],
+  ["BERTO_GBPUSD_ASIA", "GBPUSD", 5, "08:00", "13:00"],
+  ["BERTO_NASDAQ_ASIA", "USTECH", 6, "09:00", "15:29"],
 ] as const;
+
+function offsetTime(time: string, minutes: number): string {
+  const [hour, minute] = time.split(":").map(Number);
+  const total = (hour! * 60 + minute! + minutes + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
 
 function input(id: Method, date: string, time: string, halfDay = false): GuideInput {
   const start = Date.parse(localUtc(date, "00:00"));
@@ -16,7 +22,7 @@ function input(id: Method, date: string, time: string, halfDay = false): GuideIn
   return {
     id, now, activatedAt: new Date(start), bid: 101, ask: 101.01, pip: 0.01,
     balance: 5000, equity: 5000, hasExposure: false, book: {},
-    m1: Array.from({ length: Math.min(541, Math.floor((now.getTime() - start) / 60000)) }, (_, i) => ({
+    m1: Array.from({ length: Math.min(1100, Math.floor((now.getTime() - start) / 60000)) }, (_, i) => ({
       timestamp: new Date(start + i * 60000).toISOString(), open: 101, high: 102, low: 100, close: 101,
     })),
     m5: [], m15: [],
@@ -31,14 +37,16 @@ function input(id: Method, date: string, time: string, halfDay = false): GuideIn
 test("actual strategy entry boundaries overlap Axi sessions in winter, summer and US/Europe DST gaps", () => {
   for (const date of ["2026-01-14", "2026-03-09", "2026-03-30", "2026-07-15", "2026-10-26", "2026-11-04",
     "2027-03-15", "2027-11-01"]) {
-    for (const [id, symbol, number, end] of cases) {
-      const before = evaluateGuide(input(id, date, "08:59"));
+    for (const [id, symbol, number, start, end] of cases) {
+      const beforeTime = offsetTime(start, -1);
+      const before = evaluateGuide(input(id, date, beforeTime));
       assert.equal(before.waitPhase, "WAIT_SESSION");
-      assert.match(before.message, /09:00/);
-      assert.throws(() => evaluateGuide(input(id, date, "09:00")),
+      assert.match(before.message, new RegExp(start));
+      assert.throws(() => evaluateGuide(input(id, date, start)),
         error => error instanceof GuideExpectedWait && error.waitPhase === "WAIT_FIRST_CANDLE");
-      const lastMinute = end === "12:00" ? "11:59" : "15:28";
-      for (const time of ["09:01", lastMinute]) {
+      const lastMinute = offsetTime(end, -1);
+      const firstEntry = offsetTime(start, 1);
+      for (const time of [firstEntry, lastMinute]) {
         const decision = evaluateGuide(input(id, date, time));
         assert.equal(decision.waitPhase, undefined, `${id} ${date} ${time}: entry window must be active`);
         const at = new Date(localUtc(date, time));
@@ -46,7 +54,7 @@ test("actual strategy entry boundaries overlap Axi sessions in winter, summer an
         assert.equal(getBertoMarketSessions(at).find(s => s.number === number)?.status, "OPEN");
       }
       assert.equal(evaluateGuide(input(id, date, end)).waitPhase, "WAIT_SESSION");
-      const exit = evaluateGuide(input(id, date, "08:59")).exitAt;
+      const exit = evaluateGuide(input(id, date, beforeTime)).exitAt;
       assert.equal(exit, localUtc(date, "21:55"));
       assert.equal(getAxiTradingStatus(symbol, new Date(exit)), "OPEN", `${id} ${date}: scheduled exit`);
     }
