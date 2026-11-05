@@ -19,6 +19,10 @@ with ZipFile(root / "artifacts/trading-ai-platform/public/downloads/VectorAI-MT5
     prefix = "VectorAI-MT5-Bridge/"
     allowed = {prefix + name for name in (*CODE_FILES, "LEGGIMI.txt")}
     assert set(archive.namelist()) == allowed, "Unexpected files in bridge package."
+    diagnostic_launcher = archive.read(prefix + "AVVIA_BERTO_DEMO_DIAGNOSTICA.cmd").decode("utf-8")
+    standard_launcher = archive.read(prefix + "AVVIA_BERTO_DEMO.cmd").decode("utf-8")
+    assert "--berto-demo --diagnostics" in diagnostic_launcher, "Diagnostic launcher lost the opt-in flag."
+    assert "--diagnostics" not in standard_launcher, "Diagnostics must stay off in the standard launcher."
     with tempfile.TemporaryDirectory() as folder:
         extracted = Path(folder)
         for name in CODE_FILES:

@@ -167,8 +167,8 @@ I file nuovi non vengono installati o eseguiti automaticamente dalla piattaforma
 
 DIAGNOSTICA OUTBOUND FACOLTATIVA
 La sola diagnostica dei tempi e disattivata per impostazione predefinita.
-L'argomento --diagnostics la abilita nella singola istanza, mantenendo gli altri
-argomenti di avvio gia autorizzati. Non avviare un secondo bridge.
+AVVIA_BERTO_DEMO_DIAGNOSTICA.cmd mantiene la modalita BERTO DEMO e abilita
+--diagnostics nella singola istanza. Non avviare un secondo bridge.
 L'attivazione richiede un aggiornamento/riavvio del PC autorizzato separatamente:
 preparare o pubblicare i file non la abilita sul bridge gia in esecuzione.
 I log restano in %LOCALAPPDATA%\VectorAI\MT5Bridge\diagnostics\outbound-timing.jsonl,

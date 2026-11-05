@@ -17,6 +17,7 @@ CODE_FILES = (
     "bridge.py", "outbound_client.py", "outbound_diagnostics.py", "bridge_release.py",
     "AVVIA_BRIDGE.cmd", "INSTALLA_AVVIO_AUTOMATICO.cmd",
     "berto_demo.py", "account_cash_flows.py", "simulation_data.py", "statistical_data.py", "market_broadcast.py", "AVVIA_BERTO_DEMO.cmd",
+    "AVVIA_BERTO_DEMO_DIAGNOSTICA.cmd",
     "ATTIVA_APERTURA_VECTOR_AI.cmd", "Install-VectorAI.ps1", "Launch-VectorAI.ps1",
     "Python-Preflight.cmd",
 )
