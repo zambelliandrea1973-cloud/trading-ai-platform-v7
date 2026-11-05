@@ -62,3 +62,9 @@ Le schede del confronto non devono cambiare dimensione quando cambiano scritte o
 **Why:** L'utente ha ribadito che i cambiamenti di dimensione e gli allineamenti incoerenti rendono difficile confrontare i bot.
 
 **How to apply:** Riservare spazio stabile ai contenuti variabili, compattare le metriche e integrare i dati specifici dei bot nel pannello «Dettaglio». Verificare badge e stati lunghi senza spostare le altre schede.
+
+Quando il mercato è chiuso o la finestra impostata del bot non è aperta, la scheda deve rimanere ferma con la dicitura di attesa prevista per quell'opzione: «il bot non deve fare richieste o cambiare stato o colore a random».
+
+**Why:** L'utente ha precisato che l'invecchiamento dell'ultimo ciclo durante un'attesa programmata non deve trasformare l'attesa in un'anomalia.
+
+**How to apply:** Fermare le letture per nuovi ingressi fuori sessione/finestra e dare precedenza all'attesa programmata rispetto alla vetustà del ciclo. Non rinnovare artificialmente i timestamp. Posizioni aperte, ordini pendenti ed esiti incerti mantengono i controlli e le segnalazioni necessari.

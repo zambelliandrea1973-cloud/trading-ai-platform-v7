@@ -6,6 +6,7 @@ import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { resolveOwnerExecutionDevice } from "./broker/execution-device";
 import { Mt5OutboundService } from "./broker/outbound-store";
 import { bertoReadRecovery, bertoReadFailureEndpoint } from "./berto-transport-recovery";
+import { deferBertoEntryRead } from "./berto-native-wait";
 import { projectBertoPositionEvidence } from "./berto-native-account";
 import { encodeBertoCommand, type BertoCommand } from "./broker/berto-command";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
@@ -255,6 +256,24 @@ export async function runBertoCycle(run: Run, lease: string) {
   const now = new Date();
   const owner = await mt5OutboundStore.getDevice(run.deviceId);
   if (!owner || owner.clerkUserId !== run.userId || owner.status !== "paired") throw new Error("Dispositivo non più associato.");
+  // Check the configured entry session before any terminal/provider request.
+  // The durable ledger is written before dispatch: pending or uncertain effects
+  // must always continue through native reconciliation, even outside the window.
+  if (await deferBertoEntryRead({ strategyId: profile.id, enabled: run.enabled, now }, {
+    hasExposure: async () => {
+      const unresolved = await db.select({ id: orders.id }).from(orders).where(and(
+        eq(orders.userId, run.userId), eq(orders.strategyId, profile.id),
+        sql`${orders.status} IN ('SUBMITTING','UNCERTAIN','PENDING','OPEN')`,
+      )).limit(1);
+      return unresolved.length > 0;
+    },
+    park: async deferral => {
+      await db.update(runs).set({
+        state: sql`${runs.state} || ${JSON.stringify({ phase: "WAIT_SESSION", message: deferral.reason })}::jsonb`,
+        error: null, leaseOwner: null, leaseUntil: deferral.wakeAt,
+      }).where(and(eq(runs.userId, run.userId), eq(runs.strategyId, profile.id), eq(runs.leaseOwner, lease)));
+    },
+  })) return;
   const readNative = async () => {
     const snapshot = validateNativeBertoState(await transport.request(run.deviceId, bertoStatePath(profile.id), 10_000),
       run.accountId, new Date(), profile.id);

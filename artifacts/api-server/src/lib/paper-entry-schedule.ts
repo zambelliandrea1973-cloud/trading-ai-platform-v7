@@ -29,14 +29,20 @@ function windowsFor(
   now: Date,
   lookaheadDays = MAX_LOOKAHEAD_DAYS,
 ): EntryWindow[] | undefined {
-  if (strategyId === "BERTO_VARIANT_2") {
+  if (strategyId === "BERTO_VARIANT_2" || strategyId === "BERTO_GOLDEN_SETUP") {
     const nyDate = clock(now, "America/New_York").date;
     const windows: EntryWindow[] = [];
     for (let offset = 0; offset <= lookaheadDays; offset++) {
       const session = getNyseSession(addDate(nyDate, offset));
       if (session.state !== "READY" || session.session.kind === "CLOSED" ||
         !session.session.openAt || !session.session.forcedExitAt) continue;
-      windows.push({ startAt: new Date(session.session.openAt), endAt: new Date(session.session.forcedExitAt) });
+      // Native BERTO 1 already stops at 21:55 Rome, or the earlier NYSE exit.
+      // Scheduling must use that same boundary, not extend its entry session.
+      const endAt = strategyId === "BERTO_GOLDEN_SETUP"
+        ? new Date(Math.min(Date.parse(session.session.forcedExitAt),
+          Date.parse(localUtc(session.session.date, "21:55"))))
+        : new Date(session.session.forcedExitAt);
+      windows.push({ startAt: new Date(session.session.openAt), endAt });
     }
     return windows;
   }

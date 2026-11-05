@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { parseHTML } from "linkedom";
 import { Router } from "wouter";
 import { GetBertoSimulationsResponse } from "../../../../lib/api-zod/src/generated/api.ts";
-import { bertoCardLabelKey, bertoCardStatus } from "./berto-card-status.ts";
+import { bertoCardLabelKey, bertoCardStatus, isBertoScheduledWait } from "./berto-card-status.ts";
 import { BertoComparisonGrid } from "./berto-comparison-grid.tsx";
 
 globalThis.React = React;
@@ -32,7 +32,7 @@ test("status colors distinguish healthy positions, waiting states, stale data, p
   assert.equal(bertoCardLabelKey({
     phase: "MONITORING", enabled: true, stale: false, marketStatus: "OPEN",
   }), "cmp.stateActiveSignal");
-  for (const phase of ["WAIT_SESSION", "WAIT_FIRST_CANDLE", "WAIT_DATA", "WAIT_QUOTE", "WAIT_MAPPING", "ERROR"]) {
+  for (const phase of ["WAIT_FIRST_CANDLE", "WAIT_DATA", "WAIT_QUOTE", "WAIT_MAPPING", "ERROR"]) {
     assert.equal(status(phase).state, "waiting");
     assert.match(status(phase).card, /orange/);
   }
@@ -43,6 +43,31 @@ test("status colors distinguish healthy positions, waiting states, stale data, p
   assert.match(status("MONITORING", { error: true }).card, /destructive/);
   assert.equal(bertoCardStatus({ phase: "MONITORING", enabled: false, stale: false }).state, "paused");
   assert.equal(bertoCardStatus({ phase: "MONITORING", enabled: false, stale: false, hasOpen: true }).state, "paused-exposure");
+});
+
+test("scheduled waits keep their label and color despite elapsed cycles or old read errors", () => {
+  for (const phase of ["MONITORING", "WAIT_SESSION", "WAIT_DATA", "WAIT_QUOTE"]) {
+    for (const stale of [false, true]) for (const error of [false, true]) {
+      const input = { phase, stale, error, enabled: true, marketStatus: "CLOSED" };
+      assert.equal(isBertoScheduledWait(input), true);
+      assert.equal(bertoCardStatus(input).state, "waiting-session");
+      assert.match(bertoCardStatus(input).card, /orange/);
+      assert.equal(bertoCardLabelKey(input), "cmp.waitSessionOpen");
+    }
+  }
+  const windowWait = { phase: "WAIT_SESSION", enabled: true, stale: true, marketStatus: "OPEN" };
+  assert.equal(bertoCardStatus(windowWait).state, "waiting-window");
+  assert.equal(bertoCardLabelKey(windowWait), "cmp.methodWindow");
+  assert.equal(bertoCardLabelKey({ ...windowWait, marketStatus: "UNKNOWN" }), "cmp.sessionUnverified");
+  assert.equal(bertoCardStatus({ ...windowWait, phase: "MONITORING" }).state, "stale");
+  for (const exposure of [{ hasOpen: true }, { hasPending: true }]) {
+    assert.equal(isBertoScheduledWait({ ...windowWait, ...exposure }), false);
+    assert.match(bertoCardStatus({ ...windowWait, ...exposure }).state, /stale/);
+  }
+  const pending = { ...windowWait, stale: false, hasPending: true, marketStatus: "CLOSED" };
+  assert.equal(bertoCardStatus(pending).state, "pending");
+  assert.equal(bertoCardLabelKey(pending), "bsp.waitExecution");
+  assert.equal(bertoCardStatus({ ...windowWait, enabled: false }).state, "paused");
 });
 
 test("BERTO simulation response keeps exact stop-risk figures", () => {

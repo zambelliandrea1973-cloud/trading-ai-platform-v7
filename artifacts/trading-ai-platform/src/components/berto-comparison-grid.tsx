@@ -4,7 +4,7 @@ import type { BertoMarketSession, BertoSimulationComparison, BertoSimulationPort
 import { Badge } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
-import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "./berto-card-status";
+import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus, isBertoScheduledWait } from "./berto-card-status";
 import {
   ComparisonMetricCell as Cell,
   ComparisonStandardMetrics,
@@ -91,7 +91,9 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   const nativeStateInput = {
     phase: s.native.phase, enabled: s.native.enabled, stale: nativeStale,
     error: s.native.orders.some(order => order.status === "UNCERTAIN") ||
-      (!!s.native.error && s.native.failureKind !== "READ_TIMEOUT"), hasOpen: nativeHasOpen, marketStatus: marketSessions.get(1)?.status,
+      (!!s.native.error && s.native.failureKind !== "READ_TIMEOUT"), hasOpen: nativeHasOpen,
+    hasPending: s.native.orders.some(order => ["SUBMITTING", "UNCERTAIN", "PENDING"].includes(order.status.toUpperCase())),
+    marketStatus: marketSessions.get(1)?.status,
   };
   const nativeStatus = bertoCardStatus(nativeStateInput);
   const marketLine = (number: number, testId = String(number)) => {
@@ -229,6 +231,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         const stale = x.enabled && (!x.lastCycleAt || now - new Date(x.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS);
         const market = marketSessions.get(x.number);
         const stateInput = { phase: x.phase, enabled: x.enabled, stale, hasOpen, hasPending, marketStatus: market?.status };
+        const showStale = stale && !isBertoScheduledWait(stateInput);
         const status = bertoCardStatus(stateInput);
         const state = notStarted ? tx("bsp.notStarted") : tx(bertoCardLabelKey(stateInput));
         const isSel = selected === x.strategyId;
@@ -254,7 +257,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
               riskAtStop={riskAtStop} equity={x.equity} capital={x.initialCapital}
               closedTrades={x.closedTrades} currency={x.currency} notStarted={notStarted}
               tx={tx} f={f} testIdPrefix="text-compare" testIdSuffix={x.number} />
-            <p className={`mt-2 text-[10px] ${stale ? "text-primary" : "text-muted-foreground"}`}>{tx("cmp.lastCycle")}: {f.date(x.lastCycleAt)}{stale ? ` · ${tx("cmp.stale")}` : ""}</p>
+            <p className={`mt-2 text-[10px] ${showStale ? "text-primary" : "text-muted-foreground"}`}>{tx("cmp.lastCycle")}: {f.date(x.lastCycleAt)}{showStale ? ` · ${tx("cmp.stale")}` : ""}</p>
             </div>
             <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
               {x.enabled

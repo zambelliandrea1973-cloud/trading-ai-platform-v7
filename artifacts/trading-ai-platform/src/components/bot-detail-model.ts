@@ -189,7 +189,9 @@ export function buildNativeBertoDetail(
     phase: native.phase, enabled: native.enabled,
     stale: native.enabled && (!native.lastCycleAt || now - Date.parse(native.lastCycleAt) > BERTO_STATUS_STALE_MS),
     error: !!native.error && native.failureKind !== "READ_TIMEOUT",
-    hasOpen, marketStatus,
+    hasOpen,
+    hasPending: native.orders.some(order => ["SUBMITTING", "UNCERTAIN", "PENDING"].includes(order.status.toUpperCase())),
+    marketStatus,
   };
   const status = bertoCardStatus(stateInput);
   const settingsRows: BotDetailField[] = settings ? [

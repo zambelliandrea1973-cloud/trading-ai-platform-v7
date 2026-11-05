@@ -10,6 +10,12 @@ export type BertoCardStatusInput = {
   marketStatus?: string;
 };
 
+/** A scheduled idle period is not a missing heartbeat. Exposure still needs fresh monitoring. */
+export function isBertoScheduledWait(input: BertoCardStatusInput): boolean {
+  return input.enabled && !input.hasOpen && !input.hasPending &&
+    (input.marketStatus === "CLOSED" || input.phase === "WAIT_SESSION");
+}
+
 export function aggregateMarketStatus(statuses: Array<string | null | undefined>): string {
   if (statuses.some((status) => status === "OPEN")) return "OPEN";
   if (statuses.length > 0 && statuses.every((status) => status === "CLOSED")) return "CLOSED";
@@ -20,11 +26,11 @@ export function bertoCardStatus(input: BertoCardStatusInput) {
   const hasOpen = input.hasOpen ?? false;
   const hasPending = input.hasPending ?? false;
   let state: string;
-  if (input.error) state = "error";
+  if (isBertoScheduledWait(input)) state = input.marketStatus === "OPEN" ? "waiting-window" : "waiting-session";
+  else if (input.error) state = "error";
   else if (input.enabled && input.stale) state = hasOpen ? "stale-exposure" : "stale";
   else if (!input.enabled) state = hasOpen ? "paused-exposure" : "paused";
   else if (hasOpen) state = "active";
-  else if (input.marketStatus === "CLOSED") state = "waiting-session";
   else if (hasPending) state = "pending";
   else if (input.phase === "MONITORING") state = "ready";
   else state = "waiting";
@@ -52,6 +58,10 @@ export function bertoCardStatus(input: BertoCardStatusInput) {
 
 export function bertoCardLabelKey(input: BertoCardStatusInput): string {
   const hasOpen = input.hasOpen ?? false;
+  if (isBertoScheduledWait(input)) {
+    return input.marketStatus === "CLOSED" ? "cmp.waitSessionOpen"
+      : input.marketStatus === "OPEN" ? "cmp.methodWindow" : "cmp.sessionUnverified";
+  }
   if (input.error) return "cmp.nativeError";
   if (input.enabled && input.stale) return hasOpen ? "cmp.staleOpenPosition" : "cmp.cycleStale";
   if (!input.enabled) {
@@ -59,7 +69,6 @@ export function bertoCardLabelKey(input: BertoCardStatusInput): string {
     return input.phase === "NOT_STARTED" ? "bsp.notStarted" : "bsp.paused";
   }
   if (hasOpen) return "cmp.stateActivePosition";
-  if (input.marketStatus === "CLOSED") return "cmp.waitSessionOpen";
   if (input.hasPending) return "bsp.waitExecution";
   if (input.phase === "WAIT_DATA") return "cmp.stateActiveAxiData";
   if (input.phase === "MONITORING") return "cmp.stateActiveSignal";

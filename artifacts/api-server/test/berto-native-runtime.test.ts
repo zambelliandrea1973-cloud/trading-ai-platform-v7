@@ -185,6 +185,22 @@ function withoutReadMetrics(state: unknown) {
   return checkpoint;
 }
 
+test("native cycle parks outside its window without reading MT5, candles or sending orders", async t => {
+  const f = fixture(t);
+  t.mock.timers.setTime(now - 2 * 3600_000);
+  f.failRead(1); // Any accidental terminal request would fail this test.
+  const initial = structuredClone(f.run.state);
+  await runBertoCycle(f.run, "fixture-lease");
+  const saved = f.stored();
+  assert.equal((saved.state as Record<string, unknown>).phase, "WAIT_SESSION");
+  assert.equal(saved.leaseUntil?.toISOString(), "2026-10-12T13:30:00.000Z");
+  assert.equal(saved.lastCycleAt, null); // A scheduled wait is not a new verified cycle.
+  assert.deepEqual((saved.state as Record<string, unknown>).levels,
+    (initial as Record<string, unknown>).levels);
+  assert.equal(f.historyReads.length, 0);
+  assert.equal(f.sent.length, 0);
+});
+
 test("final quote read failure rolls back candle progress and preserves the first touch on recovery", async t => {
   const f = fixture(t);
   const initial = structuredClone(f.run.state);

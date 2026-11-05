@@ -59,3 +59,36 @@ test("unknown Axi instruments remain readable instead of being throttled", () =>
   assert.equal(getPaperReadDeferral("BERTO_VARIANT_2", "UNKNOWN_SYMBOL", false,
     newYork("2026-06-10", "09:00")), undefined);
 });
+
+test("every configured Rome entry window parks before and after its boundaries", () => {
+  for (const [id, symbol, before, open, inside, closed] of [
+    ["BERTO_DAX_0910", "DAX", "09:59", "10:00", "14:59", "15:00"],
+    ["BERTO_GBPUSD_ASIA", "GBPUSD", "07:59", "08:00", "12:59", "13:00"],
+    ["BERTO_NASDAQ_ASIA", "NASDAQ", "08:59", "09:00", "15:28", "15:29"],
+    ["BERTO_USDJPY_ASIA", "USDJPY", "08:59", "09:00", "20:59", "21:00"],
+  ]) {
+    const date = "2026-11-05";
+    assert.ok(getPaperReadDeferral(id!, symbol!, false, rome(date, before!)), id);
+    assert.equal(getPaperReadDeferral(id!, symbol!, false, rome(date, open!)), undefined, id);
+    assert.equal(getPaperReadDeferral(id!, symbol!, false, rome(date, inside!)), undefined, id);
+    const next = getPaperReadDeferral(id!, symbol!, false, rome(date, closed!));
+    assert.ok(next, id);
+    assert.equal(clock(next.wakeAt, "Europe/Rome").date, "2026-11-06", id);
+    assert.equal(clock(next.wakeAt, "Europe/Rome").time, open, id);
+    assert.equal(getPaperReadDeferral(id!, symbol!, true, rome(date, closed!)), undefined, id);
+  }
+});
+
+test("native BERTO preserves its 21:55 Rome exit and earlier half-day closure", () => {
+  assert.equal(getPaperReadDeferral("BERTO_GOLDEN_SETUP", "US500", false,
+    rome("2026-11-05", "21:54")), undefined);
+  const closed = getPaperReadDeferral("BERTO_GOLDEN_SETUP", "US500", false,
+    rome("2026-11-05", "21:55"));
+  assert.ok(closed);
+  assert.equal(closed.wakeAt.toISOString(), rome("2026-11-06", "15:30").toISOString());
+  const halfDay = getPaperReadDeferral("BERTO_GOLDEN_SETUP", "US500", false,
+    rome("2026-11-27", "19:01"));
+  assert.ok(halfDay);
+  assert.equal(clock(halfDay.wakeAt, "America/New_York").date, "2026-11-30");
+  assert.equal(clock(halfDay.wakeAt, "America/New_York").time, "09:30");
+});
