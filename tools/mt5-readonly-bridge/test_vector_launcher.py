@@ -64,6 +64,16 @@ class VectorLauncherTests(unittest.TestCase):
         self.assertIn("simulation_data.py", install)
         self.assertIn("account_cash_flows.py", install)
 
+    def test_installer_verifies_timestamped_program_backup_before_overwriting(self):
+        install = (Path(__file__).parent / "Install-VectorAI.ps1").read_text()
+        backup = install.index("$backupRoot = Join-Path $state 'backups'")
+        overwrite = install.index("Copy-Item -LiteralPath $from -Destination $to -Force")
+        self.assertLess(backup, overwrite)
+        self.assertIn("Get-FileHash", install)
+        self.assertIn("$backupVerified = $true", install)
+        self.assertIn("Backup verificato disponibile:", install)
+        self.assertNotIn("'config.json',", install)
+
     def test_existing_instance_cannot_silently_grant_demo_consent(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"

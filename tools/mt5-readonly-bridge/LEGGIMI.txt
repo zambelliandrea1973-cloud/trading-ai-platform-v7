@@ -161,6 +161,12 @@ del codice e capacità: nessuna credenziale o configurazione viene inclusa.
 Se Sistema richiede un aggiornamento, ferma il client e sostituisci i file
 della cartella del bridge con quelli del nuovo pacchetto; poi riavvia
 AVVIA_BRIDGE.cmd. Mantieni il percorso della cartella se usi l'avvio automatico.
+L'installer crea prima una copia verificata dei file del programma in
+%LOCALAPPDATA%\VectorAI\MT5Bridge\backups\program-<timestamp>. Se la copia o
+la verifica SHA-256 fallisce, l'aggiornamento si interrompe prima di sostituire
+il programma. I backup non vengono eliminati automaticamente.
+config.json, consenso DEMO e journal SQLite restano fuori dalla cartella
+program: non vengono copiati, sostituiti o associati di nuovo.
 Non eliminare %LOCALAPPDATA%\VectorAI\MT5Bridge\config.json: contiene
 l'associazione esistente protetta da Windows. Non generare un altro codice.
 I file nuovi non vengono installati o eseguiti automaticamente dalla piattaforma.

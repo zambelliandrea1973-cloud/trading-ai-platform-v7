@@ -76,3 +76,14 @@ through version 10 and explicitly objected to changing the update workflow.
 **How to apply:** Build and verify the complete ZIP before guiding the update.
 Preserve the existing pairing, avoid re-enrollment, and do not ask the user to
 copy folders or files to an unspecified location.
+
+Every in-place bridge update must automatically create and verify a timestamped
+backup of the existing program folder before replacing files. Keep pairing,
+configuration, consent and the local intent journal outside the public package.
+
+**Why:** the user requested an automatic installer backup so the previous
+program version can be recovered without manual file-copy steps.
+
+**How to apply:** include the verified backup behavior in the single ZIP update
+flow, retain backups until the user removes them, and abort before replacement
+if backup verification fails.

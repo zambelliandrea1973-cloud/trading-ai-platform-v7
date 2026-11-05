@@ -4,7 +4,7 @@
 - [Axi MT5 integration boundary](axi-mt5-integration.md) — broker work stays behind an explicit MT5 bridge adapter; LIVE execution begins disabled and requires a separate approval stage.
 - [Axi trading hours](axi-trading-hours.md) — use Axi product hours for entry-read throttling; unknown symbols and open positions remain readable.
 - [Shared bot infrastructure](shared-bot-infrastructure.md) — common connectivity from the outset, individual strategy controls in the comparison, and a free VPS where feasible.
-- [Bridge release identity](bridge-release-identity.md) — repeated version labels cannot prove installed fixes; unknown or stale identity must not force Windows updates or re-pairing.
+- [Bridge release identity](bridge-release-identity.md) — verify code identity, preserve pairing, and require a verified automatic program backup before Windows updates.
 - [Windows security prompts](windows-security-prompts.md) — the bridge security block cannot be screenshotted in this setup; ask for the alert text instead.
 - [OpenAPI codegen compatibility](openapi-integer-codegen.md) — generated Zod schemas have workspace-specific integer and parameter-export compatibility constraints.
 - [Market-news verification evidence](market-news-verification-evidence.md) — source corroboration is evidence-backed only when publisher URLs, timestamps, and direct event matches are verified.

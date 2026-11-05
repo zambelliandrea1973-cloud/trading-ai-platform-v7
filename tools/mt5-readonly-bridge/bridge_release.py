@@ -2,7 +2,7 @@
 import hashlib
 from pathlib import Path
 
-RELEASE_VERSION = "1.7.0"
+RELEASE_VERSION = "1.7.1"
 PROTOCOL_VERSION = 2
 CAPABILITIES = (
     "outbound-lease-v2",

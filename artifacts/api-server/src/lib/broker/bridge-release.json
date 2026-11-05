@@ -1,6 +1,6 @@
 {
-  "release": "1.7.0",
-  "buildId": "sha256:23bb5341b6124d0eac666fe14b055086d9deca0a5dc4a38d7dc20f96b7776596",
+  "release": "1.7.1",
+  "buildId": "sha256:4f81e93de865bbc067cd398ee782272981c35217c504b863e5680d9b915ccc3c",
   "protocol": 2,
   "capabilities": [
     "outbound-lease-v2",

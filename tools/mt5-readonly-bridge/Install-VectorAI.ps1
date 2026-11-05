@@ -1,5 +1,7 @@
 # Per-user installation. Copies public program files, never pairing or journals.
 $ErrorActionPreference = 'Stop'
+$backupPath = $null
+$backupVerified = $false
 try {
     if (-not $env:LOCALAPPDATA) { throw 'Questa configurazione richiede Windows.' }
     $state = Join-Path $env:LOCALAPPDATA 'VectorAI\MT5Bridge'
@@ -21,6 +23,41 @@ try {
         if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) {
             throw 'Pacchetto incompleto. Estrarre il nuovo ZIP prima di configurare il collegamento.'
         }
+    }
+    if (Test-Path -LiteralPath $program -PathType Container) {
+        $backupRoot = Join-Path $state 'backups'
+        New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+        $backupStamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+        $backupPath = Join-Path $backupRoot ('program-' + $backupStamp)
+        if (Test-Path -LiteralPath $backupPath) {
+            $backupPath += '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
+        }
+        New-Item -ItemType Directory -Path $backupPath | Out-Null
+        foreach ($item in (Get-ChildItem -LiteralPath $program -Force)) {
+            Copy-Item -LiteralPath $item.FullName -Destination $backupPath -Recurse -Force
+        }
+
+        $sourceFiles = @(Get-ChildItem -LiteralPath $program -File -Recurse -Force)
+        $backupFiles = @(Get-ChildItem -LiteralPath $backupPath -File -Recurse -Force)
+        if ($sourceFiles.Count -ne $backupFiles.Count) {
+            throw 'Backup del programma incompleto: il programma esistente non e stato sostituito.'
+        }
+        $programPrefix = [IO.Path]::GetFullPath($program)
+        $separator = [string][IO.Path]::DirectorySeparatorChar
+        if (-not $programPrefix.EndsWith($separator)) { $programPrefix += $separator }
+        foreach ($sourceFile in $sourceFiles) {
+            $relativePath = $sourceFile.FullName.Substring($programPrefix.Length)
+            $backupFile = Join-Path $backupPath $relativePath
+            if (-not (Test-Path -LiteralPath $backupFile -PathType Leaf)) {
+                throw 'Verifica del backup non riuscita: il programma esistente non e stato sostituito.'
+            }
+            $sourceHash = (Get-FileHash -LiteralPath $sourceFile.FullName -Algorithm SHA256).Hash
+            $backupHash = (Get-FileHash -LiteralPath $backupFile -Algorithm SHA256).Hash
+            if ($sourceHash -ne $backupHash) {
+                throw 'Verifica SHA-256 del backup non riuscita: il programma esistente non e stato sostituito.'
+            }
+        }
+        $backupVerified = $true
     }
     New-Item -ItemType Directory -Path $program -Force | Out-Null
     foreach ($name in $files) {
@@ -65,9 +102,21 @@ try {
         $link.IconLocation = $shell.CreateShortcut($backup).IconLocation
     }
     $link.Save()
+    if ($backupVerified) {
+        Write-Host "Backup automatico verificato: $backupPath"
+    } else {
+        Write-Host 'Nessuna versione precedente da salvare.'
+    }
     Write-Host 'Collegamento VECTOR AI - automatico creato sul desktop. Associazione esistente conservata.'
     exit 0
 } catch {
     Write-Host $_.Exception.Message
+    if ($backupPath) {
+        if ($backupVerified) {
+            Write-Host "Backup verificato disponibile: $backupPath"
+        } else {
+            Write-Host "Backup incompleto: $backupPath. Il programma esistente non e stato sostituito se la verifica e fallita."
+        }
+    }
     exit 1
 }
