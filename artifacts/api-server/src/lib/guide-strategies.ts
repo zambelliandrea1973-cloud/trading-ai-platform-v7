@@ -53,6 +53,30 @@ export function businessExit(date: string) {
   while (days < 2) { d.setUTCDate(d.getUTCDate() + 1); if (![0, 6].includes(d.getUTCDay())) days++; }
   return localUtc(d.toISOString().slice(0, 10), "21:55");
 }
+
+/** Calendar exclusions shared by strategy evaluation and the PAPER scheduler. */
+export function guideClosedDayReason(id: GuideMethodId, date: string): string | undefined {
+  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+  if ([0, 6].includes(weekday)) return "Weekend: nessun nuovo ingresso.";
+  if (id !== "BERTO_DAX_0910") return undefined;
+  if (["01-01", "12-24", "12-25", "12-26", "12-31"].includes(date.slice(5))) {
+    return "Giorno DAX escluso.";
+  }
+  // Good Friday and Easter Monday, Gregorian calculation.
+  const y = Number(date.slice(0, 4)), a = y % 19, b = Math.floor(y / 100), cc = y % 100;
+  const h = (19 * a + b - Math.floor(b / 4) -
+    Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(cc / 4) - h - cc % 4) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const easter = new Date(Date.UTC(y, month - 1, (h + l - 7 * m + 114) % 31 + 1, 12));
+  if ([-2, 1].some(offset =>
+    new Date(easter.getTime() + offset * 86400000).toISOString().slice(0, 10) === date)) {
+    return "Sessione DAX festiva: nessun nuovo ingresso.";
+  }
+  return undefined;
+}
+
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const median = (xs: number[]) => {
   const a = [...xs].sort((x, y) => x - y), n = a.length;
@@ -74,7 +98,7 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
     throw new Error("Prezzo, pip o capitale non verificati.");
   }
   for (const bars of [x.m1, x.d1, x.m5, x.m15]) assertGuideBars(bars, now);
-  const date = c.date, weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+  const date = c.date;
   const book: GuideBook = { ...structuredClone(x.book), date,
     consumed: x.book.date === date ? [...(x.book.consumed ?? [])] : [],
     touched: x.book.date === date ? { ...x.book.touched } : {},
@@ -105,21 +129,8 @@ export function evaluateGuide(input: GuideInput): GuideDecision {
     const atr = mean(x.d1.slice(-20).map(b => b.high - b.low));
     result.trailingDistance = 0.3 * atr; result.trailingActivation = 0.3 * atr;
   }
-  if ([0, 6].includes(weekday)) { result.waitPhase = "WAIT_SESSION"; result.message = "Weekend: nessun nuovo ingresso."; return result; }
-  if (id === "BERTO_DAX_0910" && ["01-01", "12-24", "12-25", "12-26", "12-31"].includes(date.slice(5))) {
-    result.waitPhase = "WAIT_SESSION"; result.message = "Giorno DAX escluso."; return result;
-  }
-  // Good Friday and Easter Monday, Gregorian calculation.
-  if (id === "BERTO_DAX_0910") {
-    const y = Number(date.slice(0, 4)), a = y % 19, b = Math.floor(y / 100), cc = y % 100;
-    const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
-    const l = (32 + 2 * (b % 4) + 2 * Math.floor(cc / 4) - h - cc % 4) % 7;
-    const m = Math.floor((a + 11 * h + 22 * l) / 451), month = Math.floor((h + l - 7 * m + 114) / 31);
-    const easter = new Date(Date.UTC(y, month - 1, (h + l - 7 * m + 114) % 31 + 1, 12));
-    if ([-2, 1].some(d => new Date(easter.getTime() + d * 86400000).toISOString().slice(0, 10) === date)) {
-      result.waitPhase = "WAIT_SESSION"; result.message = "Sessione DAX festiva: nessun nuovo ingresso."; return result;
-    }
-  }
+  const closedDayReason = guideClosedDayReason(id, date);
+  if (closedDayReason) { result.waitPhase = "WAIT_SESSION"; result.message = closedDayReason; return result; }
   if (!["BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ"].includes(id)) {
     const dax = id === "BERTO_DAX_0910";
     const berto5 = id === "BERTO_GBPUSD_ASIA";

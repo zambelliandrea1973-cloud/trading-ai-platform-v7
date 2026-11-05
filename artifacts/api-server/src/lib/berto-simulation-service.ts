@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, isNull, lt, or, sql, desc } from "drizzle-orm";
+import { and, eq, isNull, lt, lte, or, sql, desc } from "drizzle-orm";
 import { db, bertoSimulationsTable as portfolios, bertoSimulationTradesTable as trades,
   bertoDemoRunsTable as nativeRuns } from "@workspace/db";
 import type { BertoSimulationComparison, BertoSimulationPortfolio, BertoSimulationTrade } from "@workspace/api-zod";
@@ -15,7 +15,7 @@ import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { sharedMarketFeed, startSharedMarketFeed } from "./shared-market-feed-service";
 import { createSampleDrivenRunner, paperConsumerRetryAt } from "./sample-driven-runner";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
-import { axiClosedSessionReason, shouldDeferAxiEntryReads } from "./axi-trading-hours";
+import { getPaperReadDeferral } from "./paper-entry-schedule";
 import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
 import { resolveNyseSessions } from "./nyseCalendar";
@@ -45,6 +45,7 @@ export const simulationMethod = (id: PaperId) => isGuideMethod(id) ? {
     "Rischio 2%; range precedente <1.3%; livelli entro 50 punti dall’apertura.",
     "Ingresso livello ±8; spread massimo 2; inseguimento massimo 2 punti; un trade per livello."] };
 type Portfolio = typeof portfolios.$inferSelect;
+let wakePaperScheduler: (() => void) | undefined;
 
 export async function source(userId: string) {
   const [main] = await db.select().from(nativeRuns).where(and(eq(nativeRuns.userId, userId),
@@ -127,6 +128,7 @@ export async function controlSimulation(userId: string, id: string, input: Simul
       reason: sql`CASE WHEN ${hasExposure} THEN ${reasonOpen} ELSE ${reasonClosed} END`, leaseOwner: null, leaseUntil: null })
       .where(and(eq(portfolios.userId, userId), eq(portfolios.strategyId, method)));
     }
+    wakePaperScheduler?.();
     return;
   }
   const { device, main } = await source(userId), nativeState = main?.state as { initialBalance?: number; currency?: string } | undefined;
@@ -138,7 +140,10 @@ export async function controlSimulation(userId: string, id: string, input: Simul
     }
     await configureSharedFiveBrains({ userId, deviceId: device.deviceId, accountId: main.accountId,
       currency: nativeState.currency, enabled: input.action === "start" });
-    if (id === FIVE_BRAINS_PAPER_ID) return;
+    if (id === FIVE_BRAINS_PAPER_ID) {
+      wakePaperScheduler?.();
+      return;
+    }
   }
   const capital = input.initialCapital ?? (nativeState.initialBalance && nativeState.initialBalance > 0 ? nativeState.initialBalance : 10000);
   let selected: string | undefined;
@@ -179,6 +184,7 @@ export async function controlSimulation(userId: string, id: string, input: Simul
         state: initialPaperBook(capital), ...values }).onConflictDoUpdate({ target: portfolios.id, set: values });
     }
   });
+  wakePaperScheduler?.();
 }
 
 type Snapshot = { accountId: string; environment: string; readOnly: boolean; observedAt: string; currency: string; brokerSymbol: string;
@@ -260,6 +266,31 @@ export function startSimulationScheduler() {
     .catch(err => logger.error({ err }, "Andrea9 scheduler could not start"));
   let sampleEpoch = 0;
   let nextEnrollment = 0;
+  let allWaitingForEntryWindow = false;
+  let scheduledWakeTimer: ReturnType<typeof setTimeout> | undefined;
+  let scheduledWakeAt = Number.POSITIVE_INFINITY;
+  const scheduledWakeTimes = new Set<number>();
+  let wake: () => Promise<void> = async () => {};
+  const armNextWake = () => {
+    const next = Math.min(...scheduledWakeTimes);
+    if (!Number.isFinite(next) || scheduledWakeTimer && next === scheduledWakeAt) return;
+    if (scheduledWakeTimer) clearTimeout(scheduledWakeTimer);
+    scheduledWakeAt = next;
+    scheduledWakeTimer = setTimeout(() => {
+      scheduledWakeTimes.delete(next);
+      scheduledWakeTimer = undefined;
+      scheduledWakeAt = Number.POSITIVE_INFINITY;
+      allWaitingForEntryWindow = false;
+      void wake();
+      armNextWake();
+    }, Math.max(1, next - Date.now()));
+    scheduledWakeTimer.unref?.();
+  };
+  const scheduleWakeAt = (timestamp: number) => {
+    if (!Number.isFinite(timestamp) || timestamp <= Date.now()) return;
+    scheduledWakeTimes.add(timestamp);
+    armNextWake();
+  };
   const tick = async () => {
     try {
       // Owner-authorized shared infrastructure: existing BERTO PAPER users get
@@ -281,12 +312,15 @@ export function startSimulationScheduler() {
           }
         } catch (error) { logger.warn({ err: error }, "Five Brains awaits the existing BERTO PAPER source"); }
       }
-      const candidates = await db.select().from(portfolios).where(or(eq(portfolios.enabled, true),
+      const now = new Date();
+      const candidates = await db.select().from(portfolios).where(and(or(eq(portfolios.enabled, true),
         sql`jsonb_array_length(COALESCE(${portfolios.state}->'positions','[]'::jsonb)) > 0`,
-        sql`${portfolios.state}->'position'->>'side' IS NOT NULL`)).limit(100);
+        sql`${portfolios.state}->'position'->>'side' IS NOT NULL`),
+        or(isNull(portfolios.leaseUntil), lte(portfolios.leaseUntil, now)))).limit(100);
       // One read per account/asset per cycle, not one read per strategy.
       // Different explicitly selected contracts must never be mixed.
       const groups = new Map<string, Portfolio[]>();
+      let eligibleCount = 0;
       for (const candidate of candidates) {
         if (!paperId(candidate.strategyId) && candidate.strategyId !== FIVE_BRAINS_PAPER_ID) continue;
         const symbol = candidate.strategyId === FIVE_BRAINS_PAPER_ID
@@ -295,20 +329,22 @@ export function startSimulationScheduler() {
         const hasOpenPosition = candidate.strategyId === FIVE_BRAINS_PAPER_ID
           ? Boolean(state.position)
           : Array.isArray(state.positions) && state.positions.length > 0;
-        const now = new Date();
-        if (shouldDeferAxiEntryReads(symbol, hasOpenPosition, now)) {
-          const reason = axiClosedSessionReason(symbol);
-          if (candidate.phase !== "WAIT_SESSION" || candidate.reason !== reason) {
-            await db.update(portfolios).set({ phase: "WAIT_SESSION", reason, leaseOwner: null, leaseUntil: null })
-              .where(and(eq(portfolios.id, candidate.id),
-                or(isNull(portfolios.leaseOwner), lt(portfolios.leaseUntil, now))));
-          }
+        const deferral = getPaperReadDeferral(candidate.strategyId, symbol, hasOpenPosition, now);
+        if (deferral) {
+          const leaseUntil = new Date(Math.max(deferral.wakeAt.getTime(), now.getTime() + 1000));
+          await db.update(portfolios).set({ phase: "WAIT_SESSION", reason: deferral.reason,
+            leaseOwner: null, leaseUntil })
+            .where(and(eq(portfolios.id, candidate.id),
+              or(isNull(portfolios.leaseOwner), lte(portfolios.leaseUntil, now))));
+          scheduleWakeAt(leaseUntil.getTime());
           continue;
         }
+        eligibleCount++;
         const key = JSON.stringify([candidate.userId, candidate.deviceId, candidate.accountId,
           candidate.currency, symbol]);
         groups.set(key, [...(groups.get(key) ?? []), candidate]);
       }
+      allWaitingForEntryWindow = eligibleCount === 0;
       const batches = [...groups.values()];
       // Acquisition is autonomous. Each group consumes the common sample;
       // slow strategy/news evaluation must not serialize the other bots.
@@ -345,11 +381,13 @@ export function startSimulationScheduler() {
         }
         catch (error) {
           const message = error instanceof Error ? error.message : "Dati non disponibili.";
+          const retryAt = paperConsumerRetryAt(message, Date.now());
           await db.update(portfolios).set({ phase: message.startsWith("WAIT_MAPPING") ? "WAIT_MAPPING" :
             message.startsWith("WAIT_QUOTE") ? "WAIT_QUOTE" : "WAIT_DATA",
             reason: message, lastCycleAt: new Date(), leaseOwner: null,
-            leaseUntil: paperConsumerRetryAt(message, Date.now()) })
+            leaseUntil: retryAt })
             .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease)));
+          if (retryAt) scheduleWakeAt(retryAt.getTime());
         }
         finally {
           // Discovery may have seen this strategy's active lease when the new
@@ -358,10 +396,24 @@ export function startSimulationScheduler() {
         }
         })).catch(error => logger.error({ err: error }, "Shared market consumers could not acquire their strategy leases"));
       }
-    } catch (error) { logger.error({ err: error }, "Internal paper scheduler unavailable; no broker execution exists in this path"); }
+    } catch (error) {
+      allWaitingForEntryWindow = false;
+      logger.error({ err: error }, "Internal paper scheduler unavailable; no broker execution exists in this path");
+    }
   };
-  const wake = createSampleDrivenRunner(tick,
+  wake = createSampleDrivenRunner(tick,
     err => logger.error({ err }, "PAPER sample wake failed"));
-  sharedMarketFeed.onSample(() => { sampleEpoch++; void wake(); });
-  const interval = setInterval(() => { void wake(); }, 3000); interval.unref(); void wake();
+  wakePaperScheduler = () => {
+    allWaitingForEntryWindow = false;
+    void wake();
+  };
+  sharedMarketFeed.onSample(() => {
+    sampleEpoch++;
+    if (!allWaitingForEntryWindow) void wake();
+  });
+  // New market samples wake eligible bots immediately. This low-rate watchdog
+  // covers bridge outages and external state changes without a three-second scan.
+  const interval = setInterval(() => { allWaitingForEntryWindow = false; void wake(); }, 30000);
+  interval.unref();
+  void wake();
 }
