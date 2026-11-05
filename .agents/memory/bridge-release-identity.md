@@ -63,3 +63,16 @@ through `py`, while an overly broad WindowsApps exclusion rejected its launcher.
 **How to apply:** Distinguish the launcher from `python.exe` Store aliases.
 Resolve the installed runtime through the launcher, then validate that real
 interpreter's version, architecture and module rather than trusting its location.
+
+Windows bridge updates must use the user's established single-ZIP procedure.
+Include all required program files and any opt-in launcher in that ZIP; do not
+provide a separate `.cmd` download or invent a manual copy step. Keep pairing and
+configuration outside the package, stop the current client before updating,
+and guide the user one action at a time.
+
+**Why:** The user reiterated that bridge updates had followed the same procedure
+through version 10 and explicitly objected to changing the update workflow.
+
+**How to apply:** Build and verify the complete ZIP before guiding the update.
+Preserve the existing pairing, avoid re-enrollment, and do not ask the user to
+copy folders or files to an unspecified location.
