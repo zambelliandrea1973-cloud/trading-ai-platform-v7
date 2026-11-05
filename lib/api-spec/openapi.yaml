@@ -1229,7 +1229,7 @@ components:
               discrepancy: { type: [boolean, "null"] }
     StrategyOperationalStatus:
       type: object
-      required: [liveEnabled, brokerOrdersEnabled, internalDemoOnly, settings, settingsUpdatedAt, session, readiness, fiveBrainsReadiness, trial]
+      required: [liveEnabled, brokerOrdersEnabled, internalDemoOnly, settings, settingsUpdatedAt, session, readiness, fiveBrainsReadiness, trial, windowMetrics]
       properties:
         liveEnabled: { type: boolean, const: false }
         brokerOrdersEnabled: { type: boolean, const: false }
@@ -1244,6 +1244,23 @@ components:
           type: array
           items: { $ref: "#/components/schemas/OperationalReadinessItem" }
         trial: { $ref: "#/components/schemas/DemoTrialProgress" }
+        windowMetrics:
+          oneOf:
+            - $ref: "#/components/schemas/StrategyDemoWindowMetrics"
+            - type: "null"
+    StrategyDemoWindowMetrics:
+      type: object
+      required: [periodDays, measuredAt, attempted, evaluated, waitingForData, evaluationFailed, unresolved, disabled, unclassified]
+      properties:
+        periodDays: { type: number, const: 30 }
+        measuredAt: { type: string, format: date-time }
+        attempted: { type: number, minimum: 0 }
+        evaluated: { type: number, minimum: 0 }
+        waitingForData: { type: number, minimum: 0 }
+        evaluationFailed: { type: number, minimum: 0 }
+        unresolved: { type: number, minimum: 0 }
+        disabled: { type: number, minimum: 0 }
+        unclassified: { type: number, minimum: 0 }
     HealthStatus:
       type: object
       properties:

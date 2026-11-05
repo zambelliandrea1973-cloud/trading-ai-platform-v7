@@ -300,10 +300,10 @@ export class StrategyDemoScheduler {
       const claimed: ScheduledCycleRow[] = [];
       for (const row of due.rows) {
         const reservation = await client.query(
-          `INSERT INTO strategy_demo_schedule_windows (user_id, window_key, attempted_at)
-           VALUES ($1, $2, now())
+          `INSERT INTO strategy_demo_schedule_windows (user_id, window_key, attempted_at, outcome_state)
+           VALUES ($1, $2, now(), 'RUNNING')
            ON CONFLICT (user_id, window_key) DO UPDATE
-             SET attempted_at = now()
+             SET attempted_at = now(), outcome_state = 'RUNNING'
              WHERE strategy_demo_schedule_windows.attempted_at <= now() - interval '10 minutes'
            RETURNING user_id`,
           [row.user_id, scheduledWindowKeyFromRow(row)],
@@ -397,6 +397,7 @@ export class StrategyDemoScheduler {
       await this.assertLease();
       await this.updateScheduleResult(
         schedule.user_id,
+        scheduledWindowKeyFromRow(schedule),
         disabled ? "DISABLED" : result.state,
         waitReasons.join(" | ") || null,
         retrySeconds,
@@ -410,27 +411,51 @@ export class StrategyDemoScheduler {
       }
       await this.updateScheduleResult(
         schedule.user_id,
+        scheduledWindowKeyFromRow(schedule),
         "WAIT_DATA",
         error instanceof Error ? error.message : "Scheduled DEMO evaluation failed closed.",
+        undefined,
+        "ERROR",
       );
     }
   }
 
   private async updateScheduleResult(
     userId: string,
+    windowKey: string,
     state: "WAIT_DATA" | "EVALUATED" | "DISABLED",
     reason: string | null,
     retrySeconds?: number,
+    outcomeState: "WAIT_DATA" | "EVALUATED" | "DISABLED" | "ERROR" = state,
   ): Promise<void> {
-    await pool.query(
-      `UPDATE strategy_demo_schedules
-       SET enabled = $4::integer IS NOT NULL,
-           next_run_at = CASE WHEN $4::integer IS NULL THEN next_run_at
-             ELSE now() + make_interval(secs => $4::integer) END,
-           last_state = $2, last_reason = $3, updated_at = now()
-       WHERE user_id = $1`,
-      [userId, state, reason, retrySeconds ?? null],
-    );
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `UPDATE strategy_demo_schedules
+         SET enabled = $4::integer IS NOT NULL,
+             next_run_at = CASE WHEN $4::integer IS NULL THEN next_run_at
+               ELSE now() + make_interval(secs => $4::integer) END,
+             last_state = $2, last_reason = $3, updated_at = now()
+         WHERE user_id = $1`,
+        [userId, state, reason, retrySeconds ?? null],
+      );
+      const outcome = await client.query(
+        `UPDATE strategy_demo_schedule_windows
+         SET outcome_state = $3
+         WHERE user_id = $1 AND window_key = $2`,
+        [userId, windowKey, outcomeState],
+      );
+      if (outcome.rowCount !== 1) {
+        throw new Error("Scheduled window outcome could not be recorded.");
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 }
 

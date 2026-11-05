@@ -825,6 +825,25 @@ export interface BertoDemoControlInput {
   action: BertoDemoControlInputAction;
 }
 
+export interface StrategyDemoWindowMetrics {
+  periodDays: 30;
+  measuredAt: string;
+  /** @minimum 0 */
+  attempted: number;
+  /** @minimum 0 */
+  evaluated: number;
+  /** @minimum 0 */
+  waitingForData: number;
+  /** @minimum 0 */
+  evaluationFailed: number;
+  /** @minimum 0 */
+  unresolved: number;
+  /** @minimum 0 */
+  disabled: number;
+  /** @minimum 0 */
+  unclassified: number;
+}
+
 export interface StrategyOperationalStatus {
   liveEnabled: false;
   brokerOrdersEnabled: false;
@@ -836,6 +855,7 @@ export interface StrategyOperationalStatus {
   readiness: OperationalReadinessItem[];
   fiveBrainsReadiness: OperationalReadinessItem[];
   trial: DemoTrialProgress;
+  windowMetrics: StrategyDemoWindowMetrics | null;
 }
 
 export interface HealthStatus {

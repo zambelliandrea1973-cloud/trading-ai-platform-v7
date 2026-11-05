@@ -9,6 +9,7 @@ import type { BertoSettingsInput } from './bertoSettingsInput';
 import type { DemoTrialProgress } from './demoTrialProgress';
 import type { NyseOperationalSession } from './nyseOperationalSession';
 import type { OperationalReadinessItem } from './operationalReadinessItem';
+import type { StrategyDemoWindowMetrics } from './strategyDemoWindowMetrics';
 
 export interface StrategyOperationalStatus {
   liveEnabled: false;
@@ -21,4 +22,5 @@ export interface StrategyOperationalStatus {
   readiness: OperationalReadinessItem[];
   fiveBrainsReadiness: OperationalReadinessItem[];
   trial: DemoTrialProgress;
+  windowMetrics: StrategyDemoWindowMetrics | null;
 }

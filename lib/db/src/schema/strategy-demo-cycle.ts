@@ -217,6 +217,7 @@ export const strategyDemoScheduleWindowsTable = pgTable(
     userId: text("user_id").notNull(),
     windowKey: text("window_key").notNull(),
     attemptedAt: timestamp("attempted_at", { withTimezone: true }).defaultNow().notNull(),
+    outcomeState: text("outcome_state"),
   },
   (table) => [primaryKey({ columns: [table.userId, table.windowKey] })],
 );

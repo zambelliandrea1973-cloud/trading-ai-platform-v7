@@ -778,6 +778,20 @@ export const getStrategyOperationalStatusResponseSettingsMaximumPreviousRangePct
 
 export const getStrategyOperationalStatusResponseSettingsMaximumDistanceFromOpenPointsMin = 0;
 
+export const getStrategyOperationalStatusResponseWindowMetricsOneAttemptedMin = 0;
+
+export const getStrategyOperationalStatusResponseWindowMetricsOneEvaluatedMin = 0;
+
+export const getStrategyOperationalStatusResponseWindowMetricsOneWaitingForDataMin = 0;
+
+export const getStrategyOperationalStatusResponseWindowMetricsOneEvaluationFailedMin = 0;
+
+export const getStrategyOperationalStatusResponseWindowMetricsOneUnresolvedMin = 0;
+
+export const getStrategyOperationalStatusResponseWindowMetricsOneDisabledMin = 0;
+
+export const getStrategyOperationalStatusResponseWindowMetricsOneUnclassifiedMin = 0;
+
 
 
 export const GetStrategyOperationalStatusResponse = zod.object({
@@ -818,7 +832,18 @@ export const GetStrategyOperationalStatusResponse = zod.object({
   "verifiedClosedTrades": zod.number(),
   "durationSatisfied": zod.boolean(),
   "separateLiveAuthorizationRequired": zod.literal(true)
-})
+}),
+  "windowMetrics": zod.union([zod.object({
+  "periodDays": zod.literal(30),
+  "measuredAt": zod.coerce.date(),
+  "attempted": zod.number().min(getStrategyOperationalStatusResponseWindowMetricsOneAttemptedMin),
+  "evaluated": zod.number().min(getStrategyOperationalStatusResponseWindowMetricsOneEvaluatedMin),
+  "waitingForData": zod.number().min(getStrategyOperationalStatusResponseWindowMetricsOneWaitingForDataMin),
+  "evaluationFailed": zod.number().min(getStrategyOperationalStatusResponseWindowMetricsOneEvaluationFailedMin),
+  "unresolved": zod.number().min(getStrategyOperationalStatusResponseWindowMetricsOneUnresolvedMin),
+  "disabled": zod.number().min(getStrategyOperationalStatusResponseWindowMetricsOneDisabledMin),
+  "unclassified": zod.number().min(getStrategyOperationalStatusResponseWindowMetricsOneUnclassifiedMin)
+}),zod.null()])
 })
 
 

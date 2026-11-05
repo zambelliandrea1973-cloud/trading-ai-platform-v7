@@ -196,6 +196,43 @@ export function BertoOperationalPanel({ mode = "native" }: { mode?: "native" | "
             <ReadinessList id="list-bop-berto" title={t("bop.berto")} items={status.readiness} empty={t("bop.empty")} />
             <ReadinessList id="list-bop-five" title={t("bop.five")} items={status.fiveBrainsReadiness} empty={t("bop.empty")} />
           </div>}
+
+          <div className="rounded-md border border-border bg-secondary/25 p-3 xl:col-span-2" data-testid="panel-bop-window-metrics">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="eyebrow">{t("bop.windowMetricsTitle")}</h3>
+              {status.windowMetrics && <span className="mono text-[11px] text-muted-foreground">
+                {t("bop.windowMetricsMeasured")}: {fmt(status.windowMetrics.measuredAt)}
+              </span>}
+            </div>
+            {status.windowMetrics ? (
+              <>
+                <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                  {([
+                    ["bop.windowAttempted", status.windowMetrics.attempted],
+                    ["bop.windowEvaluated", status.windowMetrics.evaluated],
+                    ["bop.windowWaiting", status.windowMetrics.waitingForData],
+                    ["bop.windowFailed", status.windowMetrics.evaluationFailed],
+                    ["bop.windowUnresolved", status.windowMetrics.unresolved],
+                    ["bop.windowDisabled", status.windowMetrics.disabled],
+                    ["bop.windowUnclassified", status.windowMetrics.unclassified],
+                  ] as const).map(([label, value]) => (
+                    <div key={label} className="rounded-md border border-border bg-background/35 p-2">
+                      <dt className="text-muted-foreground">{t(label)}</dt>
+                      <dd className="mono mt-1 text-base font-semibold text-foreground">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
+                  {t("bop.windowMetricsScope")}
+                </p>
+                {status.windowMetrics.attempted === 0 && (
+                  <p className="mt-2 text-xs text-muted-foreground">{t("bop.windowMetricsEmpty")}</p>
+                )}
+              </>
+            ) : (
+              <p className="mt-2 text-xs text-amber" role="status">{t("bop.windowMetricsUnavailable")}</p>
+            )}
+          </div>
         </div>
       )}
     </section>

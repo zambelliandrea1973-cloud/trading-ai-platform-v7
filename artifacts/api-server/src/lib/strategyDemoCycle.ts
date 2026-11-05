@@ -589,6 +589,57 @@ export interface FiveBrainsInputProvider {
   } | undefined>;
 }
 
+export interface StrategyDemoWindowMetrics {
+  periodDays: 30;
+  measuredAt: Date;
+  attempted: number;
+  evaluated: number;
+  waitingForData: number;
+  evaluationFailed: number;
+  unresolved: number;
+  disabled: number;
+  unclassified: number;
+}
+
+type StrategyDemoWindowMetricCounts = Record<
+  "attempted" | "evaluated" | "waitingForData" | "evaluationFailed" | "unresolved" | "disabled" | "unclassified",
+  string | number
+>;
+
+export function buildStrategyDemoWindowMetrics(
+  counts: StrategyDemoWindowMetricCounts,
+  measuredAt = new Date(),
+): StrategyDemoWindowMetrics {
+  const readCount = (key: keyof StrategyDemoWindowMetricCounts): number => {
+    const value = Number(counts[key]);
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new Error(`Invalid scheduled-window count for ${key}.`);
+    }
+    return value;
+  };
+  const attempted = readCount("attempted");
+  const evaluated = readCount("evaluated");
+  const waitingForData = readCount("waitingForData");
+  const evaluationFailed = readCount("evaluationFailed");
+  const unresolved = readCount("unresolved");
+  const disabled = readCount("disabled");
+  const unclassified = readCount("unclassified");
+  if (attempted !== evaluated + waitingForData + evaluationFailed + unresolved + disabled + unclassified) {
+    throw new Error("Scheduled-window counts do not reconcile.");
+  }
+  return {
+    periodDays: 30,
+    measuredAt,
+    attempted,
+    evaluated,
+    waitingForData,
+    evaluationFailed,
+    unresolved,
+    disabled,
+    unclassified,
+  };
+}
+
 export class StrategyDemoCycleService {
   private readonly repository: DemoCycleRepository;
   private readonly now: () => Date;
@@ -607,6 +658,28 @@ export class StrategyDemoCycleService {
     this.accountBindingAdminUserIds = new Set(
       dependencies.accountBindingAdminUserIds ?? parseBindingAdminAllowlist(),
     );
+  }
+
+  async getScheduledWindowMetrics(userId: string): Promise<StrategyDemoWindowMetrics> {
+    const result = await pool.query<StrategyDemoWindowMetricCounts>(
+      `SELECT
+         COUNT(*)::text AS attempted,
+         COUNT(*) FILTER (WHERE outcome_state = 'EVALUATED')::text AS evaluated,
+         COUNT(*) FILTER (WHERE outcome_state = 'WAIT_DATA')::text AS "waitingForData",
+         COUNT(*) FILTER (WHERE outcome_state = 'ERROR')::text AS "evaluationFailed",
+         COUNT(*) FILTER (WHERE outcome_state = 'RUNNING')::text AS unresolved,
+         COUNT(*) FILTER (WHERE outcome_state = 'DISABLED')::text AS disabled,
+         COUNT(*) FILTER (
+           WHERE outcome_state IS NULL
+              OR outcome_state NOT IN ('RUNNING', 'WAIT_DATA', 'EVALUATED', 'DISABLED', 'ERROR')
+         )::text AS unclassified
+       FROM strategy_demo_schedule_windows
+       WHERE user_id = $1 AND attempted_at >= now() - interval '30 days'`,
+      [userId],
+    );
+    const counts = result.rows[0];
+    if (!counts) throw new Error("Scheduled-window metrics query returned no aggregate row.");
+    return buildStrategyDemoWindowMetrics(counts);
   }
 
   async bindAccount(userId: string, accountId: string): Promise<void> {

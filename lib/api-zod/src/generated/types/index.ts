@@ -183,4 +183,5 @@ export * from './strategyComparisonSnapshotPersistence';
 export * from './strategyComparisonSnapshotPersistenceStatus';
 export * from './strategyComparisonSnapshotStrategies';
 export * from './strategyComparisonSnapshotVerdict';
+export * from './strategyDemoWindowMetrics';
 export * from './strategyOperationalStatus';

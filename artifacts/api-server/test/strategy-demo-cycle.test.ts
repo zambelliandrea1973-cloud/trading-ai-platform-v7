@@ -3,6 +3,7 @@ import test from "node:test";
 import { createBertoDailyPlan } from "../src/lib/bertoGoldenSetup";
 import {
   StrategyDemoCycleService,
+  buildStrategyDemoWindowMetrics,
   type DemoCycleComputation,
   type DemoCycleAdapter,
   type DemoCycleRecord,
@@ -21,6 +22,41 @@ import { DEFAULT_BERTO_SETTINGS } from "../src/lib/bertoGoldenSetup";
 import type { BertoExecutionHistory } from "../src/lib/bertoExecutionEvidenceSource";
 
 const cycleAt = "2025-06-03T14:30:00.000Z";
+
+test("scheduled-window metrics reconcile outcomes and preserve legacy rows as unclassified", () => {
+  assert.deepEqual(buildStrategyDemoWindowMetrics({
+    attempted: "9",
+    evaluated: "3",
+    waitingForData: "2",
+    evaluationFailed: "1",
+    unresolved: "1",
+    disabled: "1",
+    unclassified: "1",
+  }, new Date("2026-11-05T12:00:00.000Z")), {
+    periodDays: 30,
+    measuredAt: new Date("2026-11-05T12:00:00.000Z"),
+    attempted: 9,
+    evaluated: 3,
+    waitingForData: 2,
+    evaluationFailed: 1,
+    unresolved: 1,
+    disabled: 1,
+    unclassified: 1,
+  });
+});
+
+test("scheduled-window metrics fail explicitly when counts do not reconcile", () => {
+  assert.throws(() => buildStrategyDemoWindowMetrics({
+    attempted: "2",
+    evaluated: "1",
+    waitingForData: "0",
+    evaluationFailed: "0",
+    unresolved: "0",
+    disabled: "0",
+    unclassified: "0",
+  }), /do not reconcile/);
+});
+
 const request: DemoCycleRequest = {
   symbol: "US500",
   from: "2025-06-03T14:29:00.000Z",

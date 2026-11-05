@@ -12,6 +12,7 @@ import { getNyseSession } from "../lib/nyseCalendar";
 import { getFiveBrainsFeedReadiness, refreshFiveBrainsPublicFundamentals } from "../lib/fiveBrainsFeeds";
 import { mt5BridgeAdapter } from "../lib/broker/mt5-bridge-adapter";
 import { getBoundBertoTrialProgress } from "../lib/broker/demo-readiness-store";
+import { strategyDemoCycleService } from "../lib/strategyDemoCycle";
 
 function resolveUserId(req: Request): string | undefined {
   try {
@@ -46,6 +47,12 @@ router.get("/strategy-demo/operational-status", async (req, res) => {
     const config = await readBertoConfiguration(userId);
     const broker = await mt5BridgeAdapter.getStatus();
     const { reason: trialReason, ...trial } = await getBoundBertoTrialProgress(userId);
+    let windowMetrics: StrategyOperationalStatus["windowMetrics"] = null;
+    try {
+      windowMetrics = await strategyDemoCycleService.getScheduledWindowMetrics(userId);
+    } catch (error) {
+      req.log.warn({ error }, "Scheduled-window metrics are unavailable");
+    }
     if (brains) await refreshFiveBrainsPublicFundamentals("US500");
     const providers = getFiveBrainsFeedReadiness("US500").providers;
     const fiveBrainsReadiness: OperationalReadinessItem[] = brains
@@ -79,6 +86,7 @@ router.get("/strategy-demo/operational-status", async (req, res) => {
       fiveBrainsReadiness,
       // The durable store counts only broker-confirmed real DEMO fills and closes.
       trial,
+      windowMetrics,
     };
     res.json(status);
   } catch {
