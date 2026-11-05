@@ -41,3 +41,4 @@
 - [Recorded bot data](recorded-bot-data-policy.md) — replace demo figures with recorded DEMO/PAPER bot outputs; future LIVE reporting must never fall back to DEMO/PAPER.
 - [Five Brains evaluation cadence](five-brains-evaluation-cadence.md) — refresh successful assessments on expiry; preserve strict signal validity and slower retries for unavailable inputs.
 - [Scheduled-window metrics](scheduled-window-metrics.md) — count only explicit attempted windows; distinguish WAIT_DATA, evaluation errors, and legacy unclassified outcomes.
+- [Dependency override safety](dependency-override-safety.md) — scope vulnerability overrides to patched versions within dependents’ supported majors; audit fix may select newer majors.
