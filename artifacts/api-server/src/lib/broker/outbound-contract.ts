@@ -10,6 +10,8 @@ export const MAX_OUTBOUND_RESULT_BYTES = 2 * 1024 * 1024;
 export const PAIRING_TTL_MS = 10 * 60 * 1_000;
 export const COMMAND_TTL_MS = 15_000;
 export const MAX_COMMAND_WAIT_MS = 10_000;
+/** Result receipt is transport bookkeeping only; it never extends command validity. */
+export const OUTBOUND_RESULT_COLLECTION_TTL_MS = 60_000;
 /** Bound background queue starvation, without changing quote freshness or deadlines. */
 export const BACKGROUND_READ_PROMOTION_MS = 3_000;
 
@@ -19,6 +21,12 @@ export interface OutboundCommand {
   id: string;
   path: string;
   expiresAt: Date;
+  claimToken?: string;
+  resultCollectionUntil?: Date;
+  executionRemainingMs?: number;
+  resultCollectionRemainingMs?: number;
+  queueMs?: number;
+  claimDatabaseMs?: number;
 }
 
 export interface OutboundCommandResult {
@@ -48,6 +56,22 @@ export function newDeviceId(): string {
 
 export function hashSecret(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+export function hashOutboundResult(statusCode: number, body: unknown): string {
+  const canonicalize = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(canonicalize);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value).sort(([left], [right]) => left.localeCompare(right))
+          .map(([key, nested]) => [key, canonicalize(nested)]),
+      );
+    }
+    return value;
+  };
+  return createHash("sha256")
+    .update(JSON.stringify([statusCode, canonicalize(body)]), "utf8")
+    .digest("hex");
 }
 
 export function secretMatches(presented: string, storedHash: string): boolean {

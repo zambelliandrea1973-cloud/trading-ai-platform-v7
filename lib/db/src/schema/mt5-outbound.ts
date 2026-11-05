@@ -2,6 +2,7 @@ import {
   integer,
   index,
   jsonb,
+  boolean,
   pgTable,
   text,
   timestamp,
@@ -51,11 +52,20 @@ export const mt5OutboundCommandsTable = pgTable("mt5_outbound_commands", {
   status: text("status").notNull().default("queued"),
   responseStatusCode: integer("response_status_code"),
   responseBody: jsonb("response_body"),
+  responseHash: text("response_hash"),
+  claimTokenHash: text("claim_token_hash"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  callerDeadlineAt: timestamp("caller_deadline_at", { withTimezone: true })
+    .notNull().defaultNow(),
+  resultCollectionUntil: timestamp("result_collection_until", { withTimezone: true }),
+  resultLate: boolean("result_late").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   claimedAt: timestamp("claimed_at", { withTimezone: true }),
   completedAt: timestamp("completed_at", { withTimezone: true }),
 }, (table) => [
   index("mt5_outbound_commands_status_expiry_idx").on(table.status, table.expiresAt),
   index("mt5_outbound_commands_status_created_idx").on(table.status, table.createdAt),
+  index("mt5_outbound_commands_result_collection_idx").on(
+    table.status, table.resultCollectionUntil,
+  ),
 ]);

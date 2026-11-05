@@ -180,6 +180,7 @@ export function createMt5OutboundMachineRouter(
         commands: result.commands.map((command) => ({
           ...command,
           expiresAt: command.expiresAt.toISOString(),
+          resultCollectionUntil: command.resultCollectionUntil!.toISOString(),
         })),
       }));
     } catch (error) {
@@ -202,11 +203,14 @@ export function createMt5OutboundMachineRouter(
         parsed.data.deviceId,
         req.header("x-mt5-device-token"),
       );
-      await service.acceptResult({
+      const acknowledgment = await service.acceptResult({
         ...parsed.data,
         body: parsed.data.body,
       });
-      res.json(SubmitMt5OutboundCommandResultResponse.parse({ accepted: true }));
+      res.json(SubmitMt5OutboundCommandResultResponse.parse({
+        accepted: true,
+        ...acknowledgment,
+      }));
     } catch (error) {
       sendError(res, error);
     }

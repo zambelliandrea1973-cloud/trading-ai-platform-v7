@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import threading
+import time
 import datetime as dt
 import hmac
 import json
@@ -176,6 +177,7 @@ class BridgeService:
         self._terminal_condition = threading.Condition()
         self._terminal_busy = False
         self._terminal_native_waiters = 0
+        self._outbound_deadline = threading.local()
 
     def _start(self) -> None:
         try:
@@ -226,8 +228,15 @@ class BridgeService:
             if not background:
                 self._terminal_native_waiters += 1
             try:
-                self._terminal_condition.wait_for(
-                    lambda: not self._terminal_busy and (not background or not self._terminal_native_waiters))
+                deadline = getattr(self._outbound_deadline, "value", None)
+                remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
+                acquired = self._terminal_condition.wait_for(
+                    lambda: not self._terminal_busy and (not background or not self._terminal_native_waiters),
+                    timeout=remaining,
+                )
+                if not acquired:
+                    raise BridgeError("Outbound command expired before native access.", 410)
+                self._check_operation_deadline()
                 self._terminal_busy = True
             finally:
                 if not background:
@@ -242,6 +251,7 @@ class BridgeService:
     def _with_terminal_checked(self, operation: Callable[[Any], Any]) -> Any:
         attempted = True
         try:
+            self._check_operation_deadline()
             self._start()
             before = self._account()
             result = operation(before)
@@ -257,7 +267,30 @@ class BridgeService:
                     # A shutdown error must not hide the request's original error.
                     pass
 
-    def handle(self, endpoint: str, query: dict[str, list[str]]) -> dict[str, Any]:
+    def _check_operation_deadline(self) -> None:
+        deadline = getattr(self._outbound_deadline, "value", None)
+        if deadline is not None and time.monotonic() >= deadline:
+            raise BridgeError("Outbound command expired before native execution.", 410)
+
+    def handle(
+        self,
+        endpoint: str,
+        query: dict[str, list[str]],
+        operation_deadline_monotonic: float | None = None,
+    ) -> dict[str, Any]:
+        previous_deadline = getattr(self._outbound_deadline, "value", None)
+        self._outbound_deadline.value = operation_deadline_monotonic
+        try:
+            return self._handle(endpoint, query, operation_deadline_monotonic)
+        finally:
+            self._outbound_deadline.value = previous_deadline
+
+    def _handle(
+        self,
+        endpoint: str,
+        query: dict[str, list[str]],
+        operation_deadline_monotonic: float | None,
+    ) -> dict[str, Any]:
         if endpoint == "berto/account-history":
             validate_query_keys(query, set())
             from berto_demo import native_account_history
@@ -282,7 +315,10 @@ class BridgeService:
             from berto_demo import execute
             if len(query.get("intent", [])) != 1:
                 raise BridgeError("A single BERTO intent is required.", 400)
-            return execute(self, query["intent"][0], self.berto_journal_path)
+            return execute(
+                self, query["intent"][0], self.berto_journal_path,
+                operation_deadline_monotonic=operation_deadline_monotonic,
+            )
         def run(account: Any) -> dict[str, Any]:
             if endpoint == "health":
                 validate_query_keys(query, set())

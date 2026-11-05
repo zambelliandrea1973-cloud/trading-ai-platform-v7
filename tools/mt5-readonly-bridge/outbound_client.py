@@ -366,14 +366,14 @@ class OutboundClient:
         self.transport = transport
         self.diagnostics = diagnostics if diagnostics is not None else OutboundDiagnostics()
 
-    def _post_result(self, command_id: str, status_code: int, body: dict[str, Any],
-                     cycle=None) -> None:
+    def _post_result(self, command_id: str, claim_token: str, status_code: int,
+                     body: dict[str, Any], cycle=None,
+                     collection_deadline: float | None = None) -> None:
         self.diagnostics.event("result_prepare_started", cycle, command_id)
         # Health-only public identity. Association and
         # credentials remain in the existing Windows configuration, never here.
         if "heartbeatAt" in body:
             body = {**body, **public_identity()}
-        # Deliberately send each result once. A lost result is never blindly retried.
         try:
             body_size = len(json.dumps(body, separators=(",", ":"),
                                        ensure_ascii=False).encode("utf-8"))
@@ -382,46 +382,71 @@ class OutboundClient:
         if body_size > MAX_RESULT_BODY_BYTES:
             status_code = 413
             body = {"error": "Native MT5 response exceeds the server result-size limit."}
-        response_received = False
-        try:
-            self.diagnostics.event("result_send_started", cycle, command_id, result_status=status_code)
-            status, response = self.transport.request(
-                "POST", self.app_url + "/api/broker/mt5/outbound/result",
-                {"deviceId": self.device_id, "commandId": command_id,
-                 "statusCode": status_code, "body": body},
-                {"x-mt5-device-token": self.device_token},
-            )
-            response_received = True
-            self.diagnostics.event("result_response_received", cycle, command_id, http_status=status)
-            # Observation only: do not change acceptance policy, retries or
-            # exception handling. A 200 with no accepted:true is NOT confirmation.
-            accepted = False
-            if self.diagnostics.enabled and status == 200:
+        payload = {
+            "deviceId": self.device_id,
+            "commandId": command_id,
+            "claimToken": claim_token,
+            "statusCode": status_code,
+            "body": body,
+        }
+        headers = {"x-mt5-device-token": self.device_token}
+        retryable_statuses = {408, 429}
+        for attempt in range(1, 4):
+            if collection_deadline is not None and time.monotonic() >= collection_deadline:
+                break
+            self.diagnostics.event("result_send_started", cycle, command_id,
+                                   result_status=status_code, result_attempt=attempt)
+            response_received = False
+            try:
+                status, response = self.transport.request(
+                    "POST", self.app_url + "/api/broker/mt5/outbound/result",
+                    payload, headers,
+                )
+                response_received = True
+                self.diagnostics.event("result_response_received", cycle, command_id,
+                                       http_status=status, result_attempt=attempt)
                 try:
                     acknowledgment = json.loads(response.decode("utf-8"))
-                    accepted = isinstance(acknowledgment, dict) and acknowledgment.get("accepted") is True
-                except Exception:
-                    pass
-            if accepted:
-                self.diagnostics.event("result_confirmed", cycle, command_id,
-                                       http_status=status, outcome="accepted")
-            else:
-                self.diagnostics.event("result_unconfirmed", cycle, command_id,
-                                       http_status=status, outcome="rejected" if status in
-                                       (400, 401, 403, 404, 409, 410, 413, 422) else "unconfirmed")
-            if status == 401:
-                raise SafeClientError("Device authentication expired; explicitly re-enroll this client.")
-            if status >= 500:
-                print("Result delivery failed; it will not be blindly retried.", flush=True)
-        except SafeClientError:
-            if not response_received:
-                self.diagnostics.event("result_transport_failed", cycle, command_id, outcome="transport_failed")
-            print("Result delivery failed; it will not be blindly retried.", flush=True)
-            raise
-        except Exception:
-            if not response_received:
-                self.diagnostics.event("result_transport_failed", cycle, command_id, outcome="transport_failed")
-            print("Result delivery failed; it will not be blindly retried.", flush=True)
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    acknowledgment = None
+                accepted = (
+                    status == 200 and isinstance(acknowledgment, dict) and
+                    acknowledgment.get("accepted") is True
+                )
+                if accepted:
+                    outcome = "duplicate" if acknowledgment.get("duplicate") is True else (
+                        "late" if acknowledgment.get("late") is True else "accepted"
+                    )
+                    self.diagnostics.event("result_confirmed", cycle, command_id,
+                                           http_status=status, outcome=outcome,
+                                           result_attempt=attempt)
+                    return
+                self.diagnostics.event(
+                    "result_unconfirmed", cycle, command_id, http_status=status,
+                    outcome="rejected" if 400 <= status < 500 else "unconfirmed",
+                    result_attempt=attempt,
+                )
+                if status == 401:
+                    raise SafeClientError(
+                        "Device authentication expired; explicitly re-enroll this client."
+                    )
+                should_retry = status >= 500 or status in retryable_statuses or status == 200
+                if not should_retry:
+                    break
+            except SafeClientError as error:
+                if "explicitly re-enroll" in str(error):
+                    raise
+                self.diagnostics.event("result_transport_failed", cycle, command_id,
+                                       outcome="transport_failed", result_attempt=attempt)
+            except Exception:
+                if not response_received:
+                    self.diagnostics.event("result_transport_failed", cycle, command_id,
+                                           outcome="transport_failed", result_attempt=attempt)
+            if attempt < 3 and (
+                collection_deadline is None or time.monotonic() + 0.25 < collection_deadline
+            ):
+                time.sleep(0.25 * attempt)
+        print("Result delivery remains unconfirmed; the command will not be re-executed.", flush=True)
 
     def poll_once(self) -> int:
         cycle = self.diagnostics.start_poll()
@@ -437,6 +462,7 @@ class OutboundClient:
         # Process identity is independent of MT5 availability. Only these public
         # code fields travel here; no terminal data, config, or credentials.
         identity = public_identity()
+        poll_started = time.monotonic()
         status, body = self.transport.request(
             "POST", self.app_url + "/api/broker/mt5/outbound/poll",
             {"deviceId": self.device_id, "clientIdentity": {
@@ -446,7 +472,10 @@ class OutboundClient:
             }},
             {"x-mt5-device-token": self.device_token},
         )
-        self.diagnostics.event("poll_received", cycle, http_status=status)
+        poll_received = time.monotonic()
+        poll_duration_ms = max(0.0, (poll_received - poll_started) * 1000)
+        self.diagnostics.event("poll_received", cycle, http_status=status,
+                               poll_duration_ms=poll_duration_ms)
         if status == 401:
             raise SafeClientError("Device authentication expired; explicitly re-enroll this client.")
         if status != 200:
@@ -461,19 +490,52 @@ class OutboundClient:
                 continue
             command_id = command["id"]
             safe_path = _safe_command_path(command.get("path"))
+            claim_token = command.get("claimToken")
+            execution_remaining_ms = command.get("executionRemainingMs")
+            result_collection_remaining_ms = command.get("resultCollectionRemainingMs")
+            queue_ms = command.get("queueMs")
+            claim_db_ms = command.get("claimDatabaseMs")
+            if (not isinstance(claim_token, str) or len(claim_token) != 43 or
+                    not isinstance(execution_remaining_ms, int) or
+                    isinstance(execution_remaining_ms, bool) or execution_remaining_ms < 0 or
+                    not isinstance(result_collection_remaining_ms, int) or
+                    isinstance(result_collection_remaining_ms, bool) or result_collection_remaining_ms < 0):
+                self.diagnostics.event("handle_skipped", cycle, command_id,
+                                       outcome="claim_contract_invalid")
+                continue
+            # The server's remaining budgets share its clock. Subtracting the
+            # whole observed poll roundtrip is conservative and lets local
+            # execution use monotonic time without trusting the PC wall clock.
+            observed_rtt_ms = poll_duration_ms
+            execution_deadline = time.monotonic() + max(
+                0.0, execution_remaining_ms - observed_rtt_ms
+            ) / 1000
+            collection_deadline = time.monotonic() + max(
+                0.0, result_collection_remaining_ms - observed_rtt_ms
+            ) / 1000
             self.diagnostics.event("command_received", cycle, command_id,
-                                   endpoint=safe_path[0] if safe_path else None)
+                                   endpoint=safe_path[0] if safe_path else None,
+                                   queue_ms=queue_ms, claim_db_ms=claim_db_ms,
+                                   execution_remaining_ms=execution_remaining_ms,
+                                   result_collection_remaining_ms=result_collection_remaining_ms,
+                                   poll_duration_ms=poll_duration_ms)
             if safe_path is None:
                 self.diagnostics.event("handle_skipped", cycle, command_id, outcome="path_rejected")
-                self._post_result(command_id, 403, {"error": "Command path is not allowed."}, cycle)
-            elif not _command_not_expired(command.get("expiresAt")):
+                self._post_result(command_id, claim_token, 403,
+                                  {"error": "Command path is not allowed."}, cycle,
+                                  collection_deadline)
+            elif time.monotonic() >= execution_deadline:
                 self.diagnostics.event("handle_skipped", cycle, command_id, outcome="expired_before_handle")
-                self._post_result(command_id, 410, {"error": "Command expired before execution."}, cycle)
+                self._post_result(command_id, claim_token, 410,
+                                  {"error": "Command expired before execution."}, cycle,
+                                  collection_deadline)
             else:
                 endpoint, query = safe_path
                 self.diagnostics.event("handle_started", cycle, command_id)
                 try:
-                    native = self.service.handle(endpoint, query)
+                    native = self.service.handle(
+                        endpoint, query, operation_deadline_monotonic=execution_deadline,
+                    )
                     result_status, result_body = 200, native
                 except BridgeError as error:
                     result_status, result_body = error.status, {"error": str(error)}
@@ -483,7 +545,8 @@ class OutboundClient:
                     # Never expose terminal exceptions or their contents.
                     result_status, result_body = 503, {"error": "MT5 read failed safely."}
                 self.diagnostics.event("handle_finished", cycle, command_id, result_status=result_status)
-                self._post_result(command_id, result_status, result_body, cycle)
+                self._post_result(command_id, claim_token, result_status, result_body,
+                                  cycle, collection_deadline)
             handled += 1
         return handled
 

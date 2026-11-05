@@ -79,6 +79,15 @@ class OutboundDiagnostics:
             for key in ("http_status", "result_status"):
                 if type(fields.get(key)) is int and 100 <= fields[key] <= 599:
                     record[key] = fields[key]
+            for key in (
+                "queue_ms", "claim_db_ms", "poll_duration_ms", "execution_remaining_ms",
+                "result_collection_remaining_ms",
+            ):
+                value = fields.get(key)
+                if type(value) in (int, float) and value >= 0:
+                    record[key] = round(float(value), 3)
+            if type(fields.get("result_attempt")) is int and fields["result_attempt"] > 0:
+                record["result_attempt"] = fields["result_attempt"]
             endpoint = fields.get("endpoint")
             if endpoint in {
                 "health", "account", "positions", "history", "symbols", "rates", "quotes",
@@ -88,7 +97,7 @@ class OutboundDiagnostics:
                 record["endpoint"] = endpoint
             if fields.get("outcome") in {
                 "accepted", "unconfirmed", "rejected", "transport_failed",
-                "expired_before_handle", "path_rejected",
+                "expired_before_handle", "path_rejected", "duplicate", "late",
             }:
                 record["outcome"] = fields["outcome"]
 

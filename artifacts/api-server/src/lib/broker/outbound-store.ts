@@ -6,6 +6,7 @@ import {
   MAX_COMMAND_WAIT_MS,
   newDeviceId,
   newSecret,
+  OUTBOUND_RESULT_COLLECTION_TTL_MS,
   PAIRING_TTL_MS,
   resultPayloadIsBounded,
   secretMatches,
@@ -35,7 +36,21 @@ export interface OutboundCommandRecord extends OutboundCommandResult {
   deviceId: string;
   path: string;
   expiresAt: Date;
+  callerDeadlineAt: Date;
+  resultCollectionUntil: Date | null;
+  claimTokenHash: string | null;
+  resultHash: string | null;
+  resultLate: boolean;
+  createdAt: Date;
+  claimedAt: Date | null;
 }
+
+export type OutboundCompleteResult =
+  | { state: "completed" | "duplicate"; late: boolean }
+  | "expired"
+  | "not-claimed"
+  | "account-changed"
+  | "result-conflict";
 
 export interface Mt5OutboundStore {
   createPairing(
@@ -57,16 +72,23 @@ export interface Mt5OutboundStore {
     path: string,
     expiresAt: Date,
     now: Date,
+    callerDeadlineAt: Date,
     readBudgetMs?: number,
   ): Promise<OutboundCommand>;
-  claimNext(deviceId: string, now: Date, identity?: OutboundClientIdentity): Promise<OutboundCommand | undefined>;
+  claimNext(
+    deviceId: string,
+    now: Date,
+    identity: OutboundClientIdentity | undefined,
+    claimToken: string,
+  ): Promise<OutboundCommand | undefined>;
   complete(
     deviceId: string,
     commandId: string,
+    claimToken: string,
     statusCode: number,
     body: unknown,
     now: Date,
-  ): Promise<"completed" | "expired" | "not-claimed" | "account-changed">;
+  ): Promise<OutboundCompleteResult>;
   getCommand(commandId: string): Promise<OutboundCommandRecord | undefined>;
   expireCommand(commandId: string, now: Date): Promise<void>;
 }
@@ -178,17 +200,34 @@ export class Mt5OutboundService {
   }
 
   async poll(deviceId: string, identity?: OutboundClientIdentity): Promise<{ commands: OutboundCommand[] }> {
-    const command = await this.store.claimNext(deviceId, this.now(), identity);
-    return { commands: command ? [command] : [] };
+    const command = await this.store.claimNext(deviceId, this.now(), identity, newSecret());
+    if (!command) return { commands: [] };
+    const receivedAt = this.now().getTime();
+    const resultCollectionUntil = command.resultCollectionUntil;
+    const claimToken = command.claimToken;
+    if (!resultCollectionUntil || !claimToken) {
+      throw new OutboundRequestError("Outbound claim is missing its lease.", 503);
+    }
+    return {
+      commands: [{
+        ...command,
+        executionRemainingMs: Math.max(0, command.expiresAt.getTime() - receivedAt),
+        resultCollectionRemainingMs: Math.max(0, resultCollectionUntil.getTime() - receivedAt),
+      }],
+    };
   }
 
   async acceptResult(input: {
     deviceId: string;
     commandId: string;
+    claimToken: string;
     statusCode: number;
     body: unknown;
-  }): Promise<void> {
+  }): Promise<{ duplicate: boolean; late: boolean }> {
     if (
+      typeof input.claimToken !== "string" ||
+      input.claimToken.length !== 43 ||
+      !/^[A-Za-z0-9_-]+$/.test(input.claimToken) ||
       !Number.isInteger(input.statusCode) ||
       input.statusCode < 100 ||
       input.statusCode > 599 ||
@@ -199,6 +238,7 @@ export class Mt5OutboundService {
     const result = await this.store.complete(
       input.deviceId,
       input.commandId,
+      input.claimToken,
       input.statusCode,
       input.body,
       this.now(),
@@ -206,15 +246,19 @@ export class Mt5OutboundService {
     if (result === "expired") {
       throw new OutboundRequestError("Command has expired.", 410);
     }
-    if (result !== "completed") {
+    if (typeof result === "string") {
       if (result === "account-changed") {
         throw new OutboundRequestError(
           "Device account identity changed; command result rejected.",
           409,
         );
       }
+      if (result === "result-conflict") {
+        throw new OutboundRequestError("A different result was already recorded for this claim.", 409);
+      }
       throw new OutboundRequestError("Command is not claimed by this device.", 409);
     }
+    return { duplicate: result.state === "duplicate", late: result.late };
   }
 
   async request(
@@ -253,11 +297,15 @@ export class Mt5OutboundService {
   ): PendingOutboundRead {
     const createdAt = this.now();
     const deadline = createdAt.getTime() + boundedTimeout;
+    const executionExpiresAt = new Date(
+      createdAt.getTime() + (bertoExecution ? COMMAND_TTL_MS : boundedTimeout),
+    );
     const command = this.store.enqueue(
       deviceId,
       path,
-      new Date(bertoExecution ? createdAt.getTime() + COMMAND_TTL_MS : deadline),
+      executionExpiresAt,
       createdAt,
+      new Date(deadline),
       bertoExecution ? undefined : boundedTimeout,
     );
     return {
@@ -280,6 +328,10 @@ export class Mt5OutboundService {
     while (this.now().getTime() < effectiveDeadline) {
       const result = await this.store.getCommand(command.id);
       if (result?.status === "completed") {
+        if (result.resultLate) {
+          if (!bertoExecution) throw new OutboundReadTimeoutError(path, true);
+          throw new OutboundRequestError("Outbound bridge result arrived after the caller deadline.", 503);
+        }
         if (result.statusCode === undefined || result.body === undefined) {
           throw new OutboundRequestError("Device returned an incomplete command result.", 502);
         }
@@ -298,6 +350,8 @@ export class Mt5OutboundService {
       }
       await this.sleep(100);
     }
+    // A caller timeout is not permission to revoke a claimed command or its
+    // result lease. The store only expires it if it is still queued and stale.
     await this.store.expireCommand(command.id, this.now());
     if (!bertoExecution) throw new OutboundReadTimeoutError(path);
     throw new OutboundRequestError("Outbound bridge response timed out.", 503);
