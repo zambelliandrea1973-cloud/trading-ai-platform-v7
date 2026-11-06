@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from types import SimpleNamespace as NS
 from statistical_swap import swap_expense
 from berto_demo import axi_offset
@@ -10,7 +10,7 @@ class Native:
 
     def __init__(self):
         now = datetime.now(timezone.utc)
-        self.tick = NS(bid=1.2, ask=1.21, time=int((now + timedelta(hours=axi_offset(now))).timestamp()))
+        self.tick = NS(bid=1.2, ask=1.21, time=int((now + axi_offset(now)).timestamp()))
         self.pairs = [NS(name="EURUSD.ax", currency_base="EUR", currency_profit="USD", visible=True)]
 
     def symbols_get(self):

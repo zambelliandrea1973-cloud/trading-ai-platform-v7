@@ -22,7 +22,9 @@ class Native:
 
     def symbol_info(self, symbol):
         return SimpleNamespace(name=symbol, visible=True, volume_min=self.minimum,
-                               volume_max=50., volume_step=.1, point=.01, swap_mode=self.mode, swap_long=-2., swap_short=-1.)
+                               volume_max=50., volume_step=.1, point=.01, trade_contract_size=1.,
+                               currency_base="EUR", currency_margin="EUR", currency_profit="EUR",
+                               swap_mode=self.mode, swap_long=-12., swap_short=-6.)
 
     def copy_rates_from_pos(self, symbol, frame, shift, count):
         self.calls.append((frame, shift))
@@ -110,6 +112,16 @@ class StatisticalReadTests(unittest.TestCase):
         self.mt5.order_calc_profit = lambda side, symbol, volume, entry, exit: original(side, symbol, volume, entry, exit) if exit > entry else None
         result = handle(self.service, self.query)
         self.assertTrue(result["riskChecks"]["buy"]["reason"].startswith("MT5_LOSS_UNVERIFIED:"))
+
+    def test_annual_swap_cost_is_verified_and_reserved_in_paper_risk(self):
+        self.mt5.mode = 5
+        result = handle(self.service, self.query)
+        buy = result["riskChecks"]["buy"]
+        self.assertTrue(buy["ready"], buy)
+        self.assertLessEqual(buy["riskAmount"], result["riskBudget"])
+        self.assertAlmostEqual(buy["swapPerLotPerDay"], 12 / 100 * buy["entry"] / 360)
+        self.assertEqual(buy["swapEvidence"]["basis"], "ANNUAL_INTEREST_360_ENTRY_PROJECTION")
+        self.assertEqual(self.mt5.calls, [(1, 1), (60, 1), (240, 1)])
 
     def test_read_whitelist_excludes_mutations_and_caps_budget(self):
         path = "simulation/statistical-data?" + "&".join(f"{key}={value[0]}" for key, value in self.query.items())
