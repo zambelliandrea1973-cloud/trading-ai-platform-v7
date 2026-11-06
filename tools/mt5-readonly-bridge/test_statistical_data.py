@@ -102,6 +102,15 @@ class StatisticalReadTests(unittest.TestCase):
         self.assertEqual(result["nativeRisk"], 5.)
         self.assertEqual(result["exposureSymbols"], ["USTECH"])
 
+    def test_stop_loss_failure_and_unsupported_swap_are_distinct(self):
+        self.mt5.mode = 999
+        result = handle(self.service, self.query)
+        self.assertTrue(result["riskChecks"]["buy"]["reason"].startswith("SWAP_UNSUPPORTED_MODE:"))
+        original = self.mt5.order_calc_profit
+        self.mt5.order_calc_profit = lambda side, symbol, volume, entry, exit: original(side, symbol, volume, entry, exit) if exit > entry else None
+        result = handle(self.service, self.query)
+        self.assertTrue(result["riskChecks"]["buy"]["reason"].startswith("MT5_LOSS_UNVERIFIED:"))
+
     def test_read_whitelist_excludes_mutations_and_caps_budget(self):
         path = "simulation/statistical-data?" + "&".join(f"{key}={value[0]}" for key, value in self.query.items())
         self.assertIsNotNone(_safe_command_path(path))

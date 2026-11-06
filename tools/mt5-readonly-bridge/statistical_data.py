@@ -2,6 +2,7 @@
 import math
 from datetime import datetime, timezone
 from bridge import BridgeError, field, validate_query_keys
+from statistical_swap import swap_expense
 
 
 def positive(value):
@@ -78,18 +79,16 @@ def handle(service, query):
             entry += direction * slip_atr * atr
             stop = entry - direction * stop_atr * atr
             unit_loss = mt5.order_calc_profit(side, symbol, 1., entry, stop)
-            swap = field(info, swap_key)
-            mode = field(info, "swap_mode")
-            swap_day = None
-            if mode == 0:
-                swap_day = 0.
-            elif isinstance(swap, (int, float)) and math.isfinite(swap):
-                if mode == getattr(mt5, "SYMBOL_SWAP_MODE_POINTS", 1) and positive(field(info, "point")):
-                    swap_day = max(0., -swap * field(info, "point") * point_value)
-                elif mode == getattr(mt5, "SYMBOL_SWAP_MODE_CURRENCY_DEPOSIT", 4):
-                    swap_day = max(0., -swap)
-            if unit_loss is None or not math.isfinite(unit_loss) or unit_loss >= 0 or swap_day is None:
-                checks[name] = {"ready": False, "reason": "MT5 loss or swap conversion not verified."}
+            if unit_loss is None or not isinstance(unit_loss, (int, float)) or not math.isfinite(unit_loss) or unit_loss >= 0:
+                checks[name] = {"ready": False, "reason": "MT5_LOSS_UNVERIFIED: native stop-loss calculation is unavailable or not negative.",
+                                "swapMode": field(info, "swap_mode")}
+                continue
+            try:
+                swap_day, swap_evidence = swap_expense(mt5, info, account, side, entry, swap_key)
+                if not math.isfinite(swap_day) or swap_day < 0:
+                    raise ValueError("SWAP_INVALID_COST: native swap conversion produced an invalid expense.")
+            except ValueError as exc:
+                checks[name] = {"ready": False, "reason": str(exc), "swapMode": field(info, "swap_mode")}
                 continue
             # Explicit conservative PAPER costs, not a claim of actual broker fills.
             reserve = 2 * commission + 2 * slip_atr * atr * point_value + 30 * swap_day
@@ -106,7 +105,8 @@ def handle(service, query):
             ready = ready and total_risk <= budget_capped + .00000001
             checks[name] = {"ready": bool(ready), "reason": None if ready else "MT5 risk or free margin check failed.",
                             "entry": entry, "stop": stop, "volume": volume, "lossAtStop": abs(loss) if loss is not None else None,
-                            "riskAmount": total_risk, "margin": margin, "swapPerLotPerDay": swap_day}
+                            "riskAmount": total_risk, "margin": margin, "swapPerLotPerDay": swap_day,
+                            "swapEvidence": swap_evidence}
         exposure = mt5.positions_get()
         pending = mt5.orders_get()
         if exposure is None or pending is None:
