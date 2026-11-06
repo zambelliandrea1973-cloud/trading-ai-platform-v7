@@ -16,13 +16,14 @@ def finite(value):
 
 def convert_expense(mt5, amount, source, target):
     if not source or not target:
-        raise ValueError("SWAP_CURRENCY_MISSING: native swap/deposit currency is missing.")
+        raise ValueError("SWAP_CURRENCY_MISSING: valuta dello swap o del deposito MT5 non verificata.")
     if source == target or amount == 0:
         return amount, {"currency": source, "depositCurrency": target, "rate": 1.}
     symbols = mt5.symbols_get()
     if symbols is None:
         raise ValueError("SWAP_FX_UNAVAILABLE: native currency-pair inventory is unavailable.")
     # Match metadata, never symbol names: suffixes and broker aliases are valid.
+    # A risk read must not silently edit the user's Market Watch.
     for info in symbols:
         base, profit = field(info, "currency_base"), field(info, "currency_profit")
         direct = base == source and profit == target
@@ -30,7 +31,7 @@ def convert_expense(mt5, amount, source, target):
         if not (direct or inverse):
             continue
         name = field(info, "name")
-        if not field(info, "visible", False) and not mt5.symbol_select(name, True):
+        if not field(info, "visible", False):
             continue
         tick = mt5.symbol_info_tick(name)
         bid, ask, stamp = [field(tick, k) for k in ("bid", "ask", "time")]
@@ -43,8 +44,8 @@ def convert_expense(mt5, amount, source, target):
         rate = ask if direct else 1. / bid
         return amount * rate, {"currency": source, "depositCurrency": target,
                                "pair": name, "rate": rate, "quoteTime": stamp}
-    raise ValueError("SWAP_FX_UNAVAILABLE: no verified fresh native conversion from "
-                     + source + " to " + target + ".")
+    raise ValueError("SWAP_FX_UNAVAILABLE: manca una conversione MT5 recente e visibile da "
+                     + source + " a " + target + ".")
 
 
 def swap_expense(mt5, info, account, side, entry, swap_key):
@@ -58,14 +59,14 @@ def swap_expense(mt5, info, account, side, entry, swap_key):
     if mode == getattr(mt5, "SYMBOL_SWAP_MODE_POINTS", 1):
         point = field(info, "point")
         if not finite(point) or point <= 0:
-            raise ValueError("SWAP_POINT_UNAVAILABLE: native point size is invalid.")
+            raise ValueError("SWAP_POINT_UNAVAILABLE: unità punti MT5 non verificata.")
         if expense == 0:
             return 0., {**evidence, "basis": "POINTS_NATIVE_PROFIT"}
         direction = 1 if side == mt5.ORDER_TYPE_BUY else -1
         loss = mt5.order_calc_profit(side, field(info, "name"), 1., entry,
                                      entry - direction * expense * point)
         if not finite(loss) or loss >= 0:
-            raise ValueError("SWAP_POINT_CONVERSION_FAILED: MT5 swap-point loss is not verified.")
+            raise ValueError("SWAP_POINT_CONVERSION_FAILED: conversione della perdita swap MT5 non verificata.")
         return -loss, {**evidence, "basis": "POINTS_NATIVE_PROFIT"}
     currencies = {
         getattr(mt5, "SYMBOL_SWAP_MODE_CURRENCY_SYMBOL", 2): field(info, "currency_base"),
@@ -83,12 +84,12 @@ def swap_expense(mt5, info, account, side, entry, swap_key):
                 getattr(mt5, "SYMBOL_SWAP_MODE_INTEREST_OPEN", 6)):
         contract = field(info, "trade_contract_size")
         if not finite(contract) or contract <= 0:
-            raise ValueError("SWAP_CONTRACT_UNAVAILABLE: native contract size is invalid.")
+            raise ValueError("SWAP_CONTRACT_UNAVAILABLE: dimensione del contratto MT5 non verificata.")
         # At entry both bases coincide. This is a PAPER cost projection, not a
         # claim about the future rollover price or future broker interest rates.
         amount = expense / 100. * contract * entry / 360.
         cost, conversion = convert_expense(mt5, amount, field(info, "currency_profit"), field(account, "currency"))
         return cost, {**evidence, "basis": "ANNUAL_INTEREST_360_ENTRY_PROJECTION",
                       "price": entry, "contractSize": contract, "conversion": conversion}
-    raise ValueError("SWAP_UNSUPPORTED_MODE: native swap mode " + str(mode)
-                     + " cannot be modelled without changing position lifecycle.")
+    raise ValueError("SWAP_UNSUPPORTED_MODE: modalità swap MT5 " + str(mode)
+                     + " non supportata senza cambiare la gestione del ciclo di vita della posizione.")

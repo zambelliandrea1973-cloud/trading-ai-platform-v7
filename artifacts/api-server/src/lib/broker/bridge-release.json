@@ -1,11 +1,12 @@
 {
-  "release": "1.7.1",
-  "buildId": "sha256:4f81e93de865bbc067cd398ee782272981c35217c504b863e5680d9b915ccc3c",
+  "release": "1.7.2",
+  "buildId": "sha256:9dc2968631d7f658142ad41f298bcfe91e12352f39a281e87d87520040205764",
   "protocol": 2,
   "capabilities": [
     "outbound-lease-v2",
     "continuous-market-broadcast-v1",
     "statistical-h1-h4-risk-readonly-v1",
+    "statistical-swap-currency-interest-v1",
     "account-cash-flows-readonly-v1",
     "numbered-strategies-readonly-v1",
     "berto-variants-demo-v1",
