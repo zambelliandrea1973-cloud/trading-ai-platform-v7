@@ -147,6 +147,7 @@ test("comparison cards explain method windows separately from market hours", asy
     "bsp.fiveBrainsPaused": "In pausa",
     "bsp.fiveBrainsPaperWaitSignal": "In attesa di segnale",
     "bsp.fiveBrainsNoBrokerOrders": "nessun ordine Axi",
+    "bsp.fiveBrainsNotSimulated": "Non simulato",
   };
   const sims = phases.map((phase, i) => ({
     number: i + 2, strategyId: `fixture-${i}`, phase, enabled: true, positions: [],
@@ -156,7 +157,10 @@ test("comparison cards explain method windows separately from market hours", asy
   sims[4].positions = [{ status: "OPEN", riskAmount: 125 }];
   sims[6].lastCycleAt = new Date(Date.parse(at) - 6 * 60 * 1000).toISOString();
   const s = {
-    native: { enabled: true, phase: "WAIT_DATA", lastCycleAt: at, error: "health check failed", orders: [] },
+    native: {
+      enabled: true, phase: "WAIT_DATA", lastCycleAt: at, error: "health check failed", orders: [],
+      positionMetrics: { status: "READY", observedAt: at, currency: "EUR", openPnl: 7 },
+    },
     nativeMetrics: { netProfit: 0, closedTrades: 0 },
     nativeAccount: {
       status: "READY", reason: null, currency: "EUR", observedAt: at,
@@ -232,9 +236,20 @@ test("comparison cards explain method windows separately from market hours", asy
   }
   assert.deepEqual(
     metricLabels(doc.querySelector("[data-testid=card-compare-five-brains]")),
-    metricLabels(doc.querySelector("[data-testid=card-compare-berto-8]")),
+    [
+      "bsp.fiveBrainsLatestCycle",
+      "bsp.fiveBrainsDecision",
+      "bsp.fiveBrainsScore",
+      "bsp.fiveBrainsLearningApplied",
+      "bsp.fiveBrainsSample",
+      "bsp.fiveBrainsWinRate",
+      "bsp.fiveBrainsBerto1Closed",
+      "bsp.fiveBrainsBertoPaperClosed",
+      "bsp.fiveBrainsBaseline",
+      "bsp.fiveBrainsPnl",
+    ],
   );
-  assert.equal(doc.querySelector("[data-testid=text-five-brains-pnl]").textContent, "0.00 EUR");
+  assert.equal(doc.querySelector("[data-testid=text-five-brains-pnl]").textContent, "Non simulato");
   const withAndrea9 = render(React.createElement("li", { "data-testid": "card-compare-andrea9" }, "Andrea9"));
   const cards = Array.from(withAndrea9.querySelector("[data-testid=grid-berto-compare]").children);
   assert.equal(cards.indexOf(withAndrea9.querySelector('[data-testid="card-compare-andrea9"]')),
@@ -255,8 +270,104 @@ test("comparison cards explain method windows separately from market hours", asy
   assert.match(render().querySelector("[data-testid=card-compare-berto-1]").className, /orange/);
   s.native.orders = [{ status: "UNCERTAIN" }];
   assert.match(render().querySelector("[data-testid=card-compare-berto-1]").className, /destructive/);
-  s.nativeAccount.observedAt = s.nativeAccount.strategyObservedAt = new Date(Date.parse(at) - 31000).toISOString();
+  const staleAt = new Date(Date.parse(at) - 31000).toISOString();
+  s.nativeAccount.observedAt = s.nativeAccount.strategyObservedAt = staleAt;
+  s.native.positionMetrics.observedAt = staleAt;
   const stale = render();
   assert.equal(stale.querySelector("[data-testid=text-compare-equity-1]").textContent, "n/a");
   assert.equal(stale.querySelector("[data-testid=text-compare-open-pnl-1]").textContent, "n/a");
+});
+
+test("Five Brains comparison shows real cycle and learning data without simulated P&L in both locales", async (testContext) => {
+  const { I18nProvider, useI18n } = await import("../lib/i18n.tsx");
+  const priorWindow = globalThis.window;
+  testContext.after(() => {
+    if (priorWindow === undefined) delete globalThis.window;
+    else globalThis.window = priorWindow;
+  });
+  const at = "2026-11-05T14:30:00.000Z";
+  const s = {
+    native: { enabled: false, phase: "PAUSED", lastCycleAt: null, orders: [] },
+    nativeMetrics: { netProfit: null, closedTrades: 0 },
+    marketSessions: [],
+  };
+  const f = {
+    date: (value) => value ?? "n/a",
+    money: (value) => value == null ? "n/a" : `${Number(value).toFixed(2)} EUR`,
+    num: (value, suffix = "") => value == null ? "n/a" : `${Number(value).toFixed(2)}${suffix}`,
+  };
+  function LocalizedGrid({ fiveBrains }) {
+    const { t } = useI18n();
+    return React.createElement(BertoComparisonGrid, {
+      s, sims: [], fiveBrains, f, now: Date.parse(at), pending: false,
+      tx: (key, fallback) => t(key) ?? fallback ?? key,
+      onSelect() {}, onStart() {}, onPause() {}, startable: () => true,
+    });
+  }
+  const renderLocale = (locale, fiveBrains) => {
+    globalThis.window = { localStorage: { getItem: () => locale, setItem() {} } };
+    return parseHTML(renderToStaticMarkup(React.createElement(I18nProvider, null,
+      React.createElement(Router, { ssrPath: "/laboratory" },
+        React.createElement(LocalizedGrid, { fiveBrains })),
+    ))).document;
+  };
+  for (const locale of ["it", "en"]) {
+    const labels = locale === "it"
+      ? {
+        notStarted: "Non avviata", noCycle: "Nessun ciclo valutato",
+        notRecorded: "Non registrato", notSimulated: "Non simulato",
+        waitData: "Attivo, in attesa dati Axi DEMO", waiting: "In attesa",
+      }
+      : {
+        notStarted: "Not started", noCycle: "No cycle evaluated",
+        notRecorded: "Not recorded", notSimulated: "Not simulated",
+        waitData: "Active, waiting for Axi DEMO data", waiting: "Waiting",
+      };
+    const initial = renderLocale(locale, {
+      state: "NOT_STARTED", score: null, baselineScore: null, learningApplied: null,
+      sampleSize: null, minimumSampleSize: null, winRatePct: null,
+      berto1Closed: null, berto2to8Closed: null,
+    });
+    const initialCard = initial.querySelector('[data-testid="card-compare-five-brains"]');
+    assert.match(initial.querySelector('[data-testid="status-compare-five-brains"]').textContent, new RegExp(labels.notStarted));
+    assert.equal(initial.querySelector('[data-testid="text-five-brains-cycle"]').textContent, labels.noCycle);
+    assert.equal(initial.querySelector('[data-testid="text-five-brains-decision"]').textContent, labels.notRecorded);
+    assert.equal(initial.querySelector('[data-testid="text-five-brains-learning-sample"]').textContent, labels.notRecorded);
+    assert.equal(initial.querySelector('[data-testid="text-five-brains-pnl"]').textContent, labels.notSimulated);
+    assert.match(initialCard.textContent, /SHADOW/);
+    assert.equal(initial.querySelector('[data-testid="text-five-brains-trades"]'), null);
+
+    const latestCycle = renderLocale(locale, {
+      state: "WAIT_DATA", cycleAt: at, decision: "WAIT", score: 0.62,
+      baselineDecision: "WAIT", baselineScore: 0.5, learningApplied: false,
+      sampleSize: 3, minimumSampleSize: 5, winRatePct: 66.7,
+      berto1Closed: 2, berto2to8Closed: 1,
+      paper: {
+        enabled: true, phase: "WAIT_DATA", initialCapital: 5000, currency: "EUR",
+        balance: 5123, equity: 5123, openPnl: 42, netProfit: 123, netReturnPct: 2.46,
+        maxDrawdownPct: 1, closedTrades: 20, winRatePct: 80, riskAtStop: 50,
+        lastCycleAt: at, position: null,
+      },
+    });
+    const latestCard = latestCycle.querySelector('[data-testid="card-compare-five-brains"]');
+    assert.match(latestCycle.querySelector('[data-testid="status-compare-five-brains"]').textContent, new RegExp(labels.waitData));
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-cycle"]').textContent, at);
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-decision"]').textContent, "WAIT");
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-score"]').textContent, "0.62");
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-learning-applied"]').textContent, labels.waiting);
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-learning-sample"]').textContent, "3 / 5");
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-learning-win-rate"]').textContent, "66.70%");
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-learning-berto1-closed"]').textContent, "2");
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-learning-berto-paper-closed"]').textContent, "1");
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-baseline"]').textContent, "WAIT · 0.50");
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-pnl"]').textContent, labels.notSimulated);
+    assert.match(latestCard.textContent, /SHADOW/);
+    for (const forbidden of ["123.00 EUR", "42.00 EUR", "5123.00 EUR"]) {
+      assert.ok(!latestCard.textContent.includes(forbidden), `card must not display ${forbidden}`);
+    }
+    assert.doesNotMatch(latestCard.textContent, /(?:^|\D)20(?:\D|$)/);
+    for (const metric of ["pct", "open-pnl", "risk", "equity", "capital", "trades"]) {
+      assert.equal(latestCycle.querySelector(`[data-testid="text-five-brains-${metric}"]`), null);
+    }
+  }
 });

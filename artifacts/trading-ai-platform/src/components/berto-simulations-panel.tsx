@@ -38,7 +38,7 @@ type FiveBrainsGridData = {
   score: number | null;
   baselineDecision?: string;
   baselineScore: number | null;
-  learningApplied: boolean;
+  learningApplied: boolean | null;
   sampleSize: number | null;
   minimumSampleSize: number | null;
   winRatePct: number | null;
@@ -115,7 +115,8 @@ export function BertoSimulationsPanel() {
     cycleAt: paper?.lastCycleAt ?? undefined, symbol: "US500",
     decision: text(proposal?.decision), score: numeric(proposal?.finalScore),
     baselineDecision: text(learning?.baselineDecision), baselineScore: numeric(learning?.baselineScore),
-    learningApplied: learning?.applied === true, sampleSize: numeric(learning?.sampleSize),
+    learningApplied: typeof learning?.applied === "boolean" ? learning.applied : null,
+    sampleSize: numeric(learning?.sampleSize),
     minimumSampleSize: numeric(learning?.minimumSampleSize), winRatePct: numeric(learning?.winRatePct),
     berto1Closed: numeric(sourceSummary?.BERTO_1_DEMO?.closedTrades),
     berto2to8Closed: numeric(sourceSummary?.BERTO_2_8_PAPER?.closedTrades),

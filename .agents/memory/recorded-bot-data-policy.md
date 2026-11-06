@@ -13,6 +13,12 @@ When a future LIVE environment is introduced, its operational views must use onl
 
 **How to apply:** Retain explicit source and observation-time labels. A working API or bridge is not evidence that a bot is running. This reporting requirement does not authorize enabling LIVE execution.
 
+For the Five Brains strategy-comparison card, keep the SHADOW label and report its P&L as not simulated until actual Five Brains simulated outcomes are available. Do not substitute its current PAPER balance, equity, or trade counters as comparable results; show BERTO learning data separately.
+
+**Why:** Five Brains may produce cycle proposals and learn from BERTO history before it has its own simulated positions. Showing its PAPER book snapshot beside BERTO performance would imply results that do not exist.
+
+**How to apply:** Keep latest-cycle proposal data and BERTO learning counts distinct from Five Brains' own performance. Reconsider the comparison only when Five Brains outcome records are actually available.
+
 La pagina Mercati deve estrapolare «solo dati e grafici che noi utilizziamo nei nostri trade demo o simulati».
 
 **Why:** L'utente ha limitato esplicitamente il collegamento ai mercati utilizzati dai bot, non a un elenco generico di strumenti.

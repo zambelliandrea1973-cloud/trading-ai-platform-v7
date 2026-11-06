@@ -31,7 +31,7 @@ type Props = {
     score: number | null;
     baselineDecision?: string;
     baselineScore: number | null;
-    learningApplied: boolean;
+    learningApplied: boolean | null;
     sampleSize: number | null;
     minimumSampleSize: number | null;
     winRatePct: number | null;
@@ -144,12 +144,15 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
     : ["WAIT_RISK", "WAIT_REFRESH"].includes(fbPaper.phase) && fbPaper.enabled && !fbStale && !fbHasOpen && fbMarketStatus !== "CLOSED"
       ? paperPhase(fbPaper.phase)
       : tx(bertoCardLabelKey(fbStateInput));
-  const fbTotalPnl = fbPaper?.equity != null && fbPaper.initialCapital != null
-    ? fbPaper.equity - fbPaper.initialCapital : null;
-  const fbTotalPct = fbTotalPnl != null && fbPaper?.initialCapital
-    ? fbTotalPnl / fbPaper.initialCapital * 100 : null;
-  const fbOpenPnl = fbPaper ? fbPaper.openPnl ?? (fbHasOpen ? null : 0) : null;
-  const fbRiskAtStop = fbPaper ? fbPaper.riskAtStop ?? (fbHasOpen ? null : 0) : null;
+  const notRecorded = tx("botDetail.notRecorded");
+  const learningSample = fiveBrains.sampleSize != null && fiveBrains.minimumSampleSize != null
+    ? `${fiveBrains.sampleSize} / ${fiveBrains.minimumSampleSize}` : notRecorded;
+  const learningApplied = fiveBrains.learningApplied == null
+    ? notRecorded
+    : tx(fiveBrains.learningApplied ? "bsp.fiveBrainsLearningApplied" : "bsp.fiveBrainsLearningWaiting");
+  const baseline = fiveBrains.baselineDecision
+    ? `${fiveBrains.baselineDecision}${fiveBrains.baselineScore == null ? "" : ` · ${f.num(fiveBrains.baselineScore)}`}`
+    : notRecorded;
 
   return (
     <ul className="comparison-grid grid grid-cols-1 gap-2 min-[440px]:grid-cols-2 lg:grid-cols-4" data-testid="grid-berto-compare">
@@ -197,7 +200,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         <button type="button" onClick={() => onSelect("FIVE_BRAINS_PAPER")} aria-pressed={fiveBrainsSelected}
           className={`comparison-card-head flex items-start justify-between gap-1 text-left ${fiveBrainsSelected ? "rounded-sm ring-1 ring-foreground/40" : ""}`} data-testid="button-compare-select-five-brains">
           <div className="min-w-0"><p className="mono text-sm font-bold text-foreground">{tx("bsp.fiveBrainsTitle")}</p><p className="truncate text-[10px] text-muted-foreground">{tx("bsp.fiveBrainsCompare")}{fiveBrains.symbol ? ` · ${fiveBrains.symbol}` : ""}</p></div>
-          <Badge tone="teal">{tx("cmp.virtual")}</Badge>
+          <Badge tone="teal">{tx("bsp.fiveBrainsShadow")}</Badge>
         </button>
         <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${fbStatus.text}`} title={fbStatusLabel} data-testid="status-compare-five-brains">
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${fbStatus.dot}`} /><span>{fbStatusLabel}</span>
@@ -212,12 +215,33 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         </div>
         <div className="comparison-card-markets">{marketLine(1, "five-brains")}</div>
         <div className="comparison-card-body" data-testid="body-compare-five-brains">
-        <ComparisonStandardMetrics
-          totalPnl={fbTotalPnl} totalPct={fbTotalPct} openPnl={fbOpenPnl} riskAtStop={fbRiskAtStop}
-          equity={fbPaper?.equity ?? null} capital={fbPaper?.initialCapital ?? null}
-          closedTrades={fbPaper?.closedTrades ?? null} currency={fbPaper?.currency}
-          notStarted={!fbPaper} tx={tx} f={f} testIdPrefix="text-five-brains"
-        />
+          <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5" data-testid="metrics-five-brains">
+            <Cell k={tx("bsp.fiveBrainsLatestCycle")}
+              v={fiveBrains.cycleAt ? f.date(fiveBrains.cycleAt) : tx("bsp.fiveBrainsNoCycle")}
+              testId="text-five-brains-cycle" />
+            <Cell k={tx("bsp.fiveBrainsDecision")} v={fiveBrains.decision ?? notRecorded}
+              testId="text-five-brains-decision" />
+            <Cell k={tx("bsp.fiveBrainsScore")}
+              v={fiveBrains.score == null ? notRecorded : f.num(fiveBrains.score)}
+              testId="text-five-brains-score" />
+            <Cell k={tx("bsp.fiveBrainsLearningApplied")} v={learningApplied}
+              testId="text-five-brains-learning-applied" />
+            <Cell k={tx("bsp.fiveBrainsSample")} v={learningSample}
+              testId="text-five-brains-learning-sample" />
+            <Cell k={tx("bsp.fiveBrainsWinRate")}
+              v={fiveBrains.winRatePct == null ? notRecorded : f.num(fiveBrains.winRatePct, "%")}
+              testId="text-five-brains-learning-win-rate" />
+            <Cell k={tx("bsp.fiveBrainsBerto1Closed")}
+              v={fiveBrains.berto1Closed == null ? notRecorded : String(fiveBrains.berto1Closed)}
+              testId="text-five-brains-learning-berto1-closed" />
+            <Cell k={tx("bsp.fiveBrainsBertoPaperClosed")}
+              v={fiveBrains.berto2to8Closed == null ? notRecorded : String(fiveBrains.berto2to8Closed)}
+              testId="text-five-brains-learning-berto-paper-closed" />
+            <Cell k={tx("bsp.fiveBrainsBaseline")} v={baseline}
+              testId="text-five-brains-baseline" />
+            <Cell k={tx("bsp.fiveBrainsPnl")} v={tx("bsp.fiveBrainsNotSimulated")}
+              testId="text-five-brains-pnl" />
+          </dl>
         </div>
         <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
           {fbPaper?.enabled
