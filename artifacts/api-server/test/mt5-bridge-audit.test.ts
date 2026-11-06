@@ -191,7 +191,8 @@ test("health failures are degraded, audited, and remain PAPER-only", async () =>
   assert.equal(status.health, "degraded");
   assert.equal(status.mode, "paper");
   assert.equal(status.executionEnabled, false);
-  assert.match(status.lastError ?? "", /connection refused/);
+  assert.equal(status.lastError, "MT5 health verification is unavailable.");
+  assert.ok(!JSON.stringify({ status, events: repository.events }).includes("connection refused"));
   assert.equal(repository.events.at(-1)?.event, "health.check_failed");
 });
 

@@ -26,6 +26,26 @@ async function withApi(deps: Dependencies, check: (url: string) => Promise<void>
 const post = (action: unknown) => ({ method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify(action) });
 
+test("owner HTTP response preserves each allowlisted MT5 diagnostic without enabling execution", async () => {
+  for (const healthDiagnostic of ["READ_TIMEOUT", "CLOCK_SKEW", "HEARTBEAT_STALE", "PROTOCOL_INVALID", "HEALTH_UNAVAILABLE"] as const) {
+    await withApi({
+      resolveUser: () => "authenticated-owner", entitled: async () => true,
+      report: async () => ({ ...report, enabled: true, phase: "WAIT_DATA",
+        error: "Safe server text", healthDiagnostic,
+        failureKind: healthDiagnostic === "READ_TIMEOUT" ? "READ_TIMEOUT" : "OTHER" }),
+      start: async () => { assert.fail("GET must never authorize execution"); },
+    }, async url => {
+      const response = await fetch(url);
+      assert.equal(response.status, 200);
+      const body = GetBertoDemoExecutionResponse.parse(await response.json());
+      assert.equal(body.healthDiagnostic, healthDiagnostic);
+      assert.equal(body.failureKind, healthDiagnostic === "READ_TIMEOUT" ? "READ_TIMEOUT" : "OTHER");
+      assert.equal(body.liveEnabled, false);
+      assert.equal(body.enabled, true);
+    });
+  }
+});
+
 test("native control denies anonymous and unentitled requests before reads or broker effects", async () => {
   let touched = 0;
   const deps = { resolveUser: () => undefined, entitled: async () => false,

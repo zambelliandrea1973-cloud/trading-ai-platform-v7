@@ -1200,6 +1200,10 @@ components:
         message: { type: string }
         error: { type: [string, "null"] }
         failureKind: { type: [string, "null"], enum: [READ_TIMEOUT, OTHER, null] }
+        healthDiagnostic:
+          type: [string, "null"]
+          enum: [READ_TIMEOUT, CLOCK_SKEW, HEARTBEAT_STALE, PROTOCOL_INVALID, HEALTH_UNAVAILABLE, null]
+          description: Allowlisted MT5 health failure only; no bridge text or payload.
         failureAt: { type: [string, "null"] }
         lastBrokerReadAt: { type: [string, "null"] }
         positionMetrics: { $ref: "#/components/schemas/BertoNativePositionMetrics" }

@@ -13,7 +13,7 @@
     "test:andrea9": "tsx --test test/andrea9.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_statistical_data.py",
     "test:andrea9-postgres": "tsx --test test/andrea9-postgres.test.ts",
     "test:bridge-release": "tsx --test test/bridge-installation.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_python_preflight.py && python ../../scripts/check-mt5-bridge-release.py",
-    "test:berto-native": "tsx --test test/berto-native-demo.test.ts test/berto-native-runtime.test.ts test/berto-native-routes.test.ts test/berto-native-session-review.test.ts test/berto-quote-recovery.test.ts test/berto-variants.test.ts test/axi-time.test.ts test/mt5-health-clock.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_berto_demo.py",
+    "test:berto-native": "tsx --test test/berto-native-demo.test.ts test/berto-native-runtime.test.ts test/berto-native-routes.test.ts test/berto-native-session-review.test.ts test/berto-quote-recovery.test.ts test/berto-variants.test.ts test/axi-time.test.ts test/mt5-health-clock.test.ts test/mt5-health-report.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_berto_demo.py",
     "test:berto-market-hours": "tsx --test test/berto-market-hours.test.ts",
     "test:berto-account": "tsx --test test/berto-native-account.test.ts test/berto-position-report-http.test.ts test/berto-transport-recovery.test.ts",
     "test:berto-variants-postgres": "tsx --test test/berto-variants-postgres.test.ts",

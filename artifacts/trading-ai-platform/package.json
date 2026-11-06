@@ -8,7 +8,8 @@
     "build": "vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:refresh-status": "tsx --test src/components/simulation-refresh-status.test.mjs"
+    "test:refresh-status": "tsx --test src/components/simulation-refresh-status.test.mjs",
+    "test:mt5-health": "tsx --test src/components/mt5-health-diagnostic.test.mjs src/components/berto-demo-start-policy.test.mjs src/components/bot-detail-model.test.mjs"
   },
   "devDependencies": {
     "@hookform/resolvers": "^3.10.0",

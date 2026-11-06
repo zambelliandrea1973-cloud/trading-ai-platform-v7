@@ -12,6 +12,7 @@ import { Badge, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 import { bertoDemoStartPolicy } from "./berto-demo-start-policy";
+import { Mt5HealthDiagnostic, mt5HealthDiagnosticKey } from "./mt5-health-diagnostic";
 
 const TERMINAL = ["CLOSED", "CANCELLED", "REJECTED", "EXPIRED"];
 const unresolved = (s?: BertoDemoStatus) => !!s?.orders.some((o) => !TERMINAL.includes(o.status.toUpperCase()));
@@ -119,9 +120,11 @@ export function BertoDemoExecutionPanel() {
               <Badge tone={tone}>{label}</Badge>
               <span className="mono text-[11px] text-muted-foreground">{phase}</span>
             </div>
-            {s.message && <p className="mt-2 text-xs text-foreground" data-testid="text-bde-message">{s.message}</p>}
-            {s.error && <p className="mt-2 text-xs text-destructive" role="alert" data-testid="text-bde-api-error">{s.error}</p>}
-            {s.failureKind === "READ_TIMEOUT" && <p className="mt-2 text-xs text-primary">{t("bde.readTimeoutHelp")}</p>}
+            {s.error && mt5HealthDiagnosticKey(s.healthDiagnostic) ? <Mt5HealthDiagnostic code={s.healthDiagnostic} /> : <>
+              {s.message && <p className="mt-2 text-xs text-foreground" data-testid="text-bde-message">{s.message}</p>}
+              {s.error && <p className="mt-2 text-xs text-destructive" role="alert" data-testid="text-bde-api-error">{s.error}</p>}
+              {s.error && s.failureKind === "READ_TIMEOUT" && <InfoButton title={t("bde.sBridgeWait")} testId="button-info-bde-read-timeout"><p>{t("bde.readTimeoutHelp")}</p></InfoButton>}
+            </>}
             <p className="mt-2 text-[11px] text-muted-foreground">{t("bde.lastBrokerRead")}: {fmt(s.lastBrokerReadAt)}{s.failureAt ? ` · ${t("bde.lastFailure")}: ${fmt(s.failureAt)}` : ""}</p>
             <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
               <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{t("bde.lastSync")}</dt><dd className="mono text-foreground" data-testid="text-bde-last-sync">{fmt(s.lastCycleAt)}</dd></div>

@@ -246,6 +246,7 @@ export function buildNativeBertoDetail(
     execution: `${tx("cmp.native")} · Axi DEMO`, state: tx(bertoCardLabelKey(stateInput)),
     stateTone: statusTone(status.badgeTone),
     reason: native.error ?? native.message ?? null, lastCycleAt: native.lastCycleAt,
+    healthDiagnostic: native.error ? native.healthDiagnostic : null,
     currency: native.currency,
     marketStatuses: [marketStatusField("US500", market, tx, f)],
     metrics: [

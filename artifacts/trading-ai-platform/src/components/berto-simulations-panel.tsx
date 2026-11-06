@@ -14,6 +14,7 @@ import {
 import type { BertoSimulationComparison, BertoSimulationControlInput, BertoSimulationPortfolio } from "@workspace/api-client-react";
 import { Badge, Notice, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
+import { Mt5HealthDiagnostic, mt5HealthDiagnosticKey } from "./mt5-health-diagnostic";
 import { useI18n } from "@/lib/i18n";
 import { BertoComparisonGrid } from "@/components/berto-comparison-grid";
 import { SimulationRefreshStatus } from "@/components/simulation-refresh-status";
@@ -322,7 +323,9 @@ export function BertoSimulationsPanel() {
               ))}
             </dl>
             <p className="mt-2 text-[11px] text-muted-foreground">{tx("bsp.nativeDemo")}</p>
-            {s.native.error && <div className="mt-2 flex items-center gap-2 text-[11px] text-destructive" data-testid="text-native-error"><span>{tx("bvp2.failure")}</span><InfoButton title={tx("bsp.technical")} testId="button-info-native-error"><p className="mono break-words">{s.native.error}</p></InfoButton></div>}
+            {s.native.error && (mt5HealthDiagnosticKey(s.native.healthDiagnostic)
+              ? <Mt5HealthDiagnostic code={s.native.healthDiagnostic} />
+              : <div className="mt-2 flex items-center gap-2 text-[11px] text-destructive" data-testid="text-native-error"><span>{tx("bvp2.failure")}</span><InfoButton title={tx("bsp.technical")} testId="button-info-native-error"><p className="mono break-words">{s.native.error}</p></InfoButton></div>)}
           </div>
 
           <div className="min-w-0">

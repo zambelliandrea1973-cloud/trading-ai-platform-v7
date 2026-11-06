@@ -39,6 +39,7 @@ import {
 } from "./outbound-store";
 import { mt5OutboundStore } from "./outbound-postgres-store";
 import { axiServerTimestampToUtc } from "./axi-time";
+import { classifyMt5HealthFailure, Mt5ClockSkewError, Mt5HealthError } from "./mt5-health-diagnostic";
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 const DEFAULT_HEARTBEAT_TTL_MS = 30_000;
@@ -248,12 +249,13 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
       );
       if (!this.isHeartbeatFresh()) {
         this.health = "degraded";
-        this.lastError = "Bridge heartbeat is stale.";
+        const failure = new Mt5HealthError("HEARTBEAT_STALE");
+        this.lastError = failure.message;
         await this.recordAudit("heartbeat.stale", "system", this.lastError);
         return { status: this.status(
             "disconnected",
             "Axi/MT5 bridge heartbeat is stale. Paper mode remains active.",
-          ) };
+          ), failure };
       }
       return { status: this.status(
           "connected",
@@ -262,7 +264,8 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
             : "Axi/MT5 bridge connected. Paper mode remains active; LIVE execution is disabled.",
         ) };
     } catch (error) {
-      const message = safeErrorMessage(error);
+      const failure = classifyMt5HealthFailure(error);
+      const message = failure.message;
       this.lastHealthCheckAt = this.now().toISOString();
       this.lastError = message;
       this.health = "degraded";
@@ -272,7 +275,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
           error instanceof BrokerProtocolError ? "blocked" : "disconnected",
           `Axi/MT5 bridge health check failed. Paper mode remains active. ${message}`,
         ),
-        failure: error,
+        failure,
       };
     }
   }
@@ -456,11 +459,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     if (this.outboundConfig && !this.bridgeVersion) {
       const health = await this.getStatusWithFailure();
       if (!health.status.connected) {
-        const detail = health.status.lastError ?? health.status.message;
-        throw new BrokerUnavailableError(
-          `MT5 bridge health check failed; clock context is unverified. ${detail}`,
-          health.failure,
-        );
+        throw classifyMt5HealthFailure(health.failure);
       }
     }
     // The release label is not a timestamp contract. In particular, 1.1.0
@@ -842,6 +841,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     } catch (error) {
       throw new BrokerUnavailableError(
         `Bridge request failed: ${safeErrorMessage(error)}`,
+        error,
       );
     }
 
@@ -1400,7 +1400,7 @@ function normalizeHealthStatus(
 
 function assertHeartbeatNotInFuture(heartbeatAt: string, now: Date): void {
   if (Date.parse(heartbeatAt) - now.getTime() > MAX_FUTURE_CLOCK_SKEW_MS) {
-    throw new BrokerProtocolError("Bridge heartbeat is too far in the future.");
+    throw new Mt5ClockSkewError();
   }
 }
 

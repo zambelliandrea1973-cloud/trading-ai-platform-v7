@@ -6,6 +6,7 @@ import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { resolveOwnerExecutionDevice } from "./broker/execution-device";
 import { Mt5OutboundService } from "./broker/outbound-store";
 import { bertoReadRecovery, bertoReadFailureEndpoint } from "./berto-transport-recovery";
+import { Mt5HealthError } from "./broker/mt5-health-diagnostic";
 import { deferBertoEntryRead } from "./berto-native-wait";
 import { projectBertoPositionEvidence } from "./berto-native-account";
 import { encodeBertoCommand, type BertoCommand } from "./broker/berto-command";
@@ -494,9 +495,10 @@ export function startBertoDemoScheduler() {
           const readRecovery = bertoReadRecovery(error,
             (run.state as Book & { readTimeoutRetries?: unknown }).readTimeoutRetries);
           const readEndpoint = bertoReadFailureEndpoint(error);
-          const failure = { kind: readEndpoint ? "READ_TIMEOUT" : "OTHER", at: new Date().toISOString() };
+          const healthDiagnostic = error instanceof Mt5HealthError ? error.diagnostic : null;
+          const failure = { kind: readEndpoint ? "READ_TIMEOUT" : "OTHER", healthDiagnostic, at: new Date().toISOString() };
           if (!waiting) logger.warn({ strategyId: run.strategyId, failureKind: failure.kind,
-            readEndpoint: readEndpoint ?? null, retryDelaySeconds: staleQuote ? BERTO_QUOTE_RETRY_SECONDS : readRecovery.quick ? 3 : BERTO_RULES.reconnectDelaySeconds },
+            readEndpoint: readEndpoint ?? null, healthDiagnostic, retryDelaySeconds: staleQuote ? BERTO_QUOTE_RETRY_SECONDS : readRecovery.quick ? 3 : BERTO_RULES.reconnectDelaySeconds },
             "BERTO cycle paused; new entries not authorized");
           const patch = cycleStatePatch({ ...(run.state as Book),
             phase: waiting ? error.phase : staleQuote ? "WAIT_QUOTE" : "WAIT_DATA",

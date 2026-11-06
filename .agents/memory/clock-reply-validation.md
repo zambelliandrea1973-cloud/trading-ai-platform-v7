@@ -14,3 +14,9 @@ Do not replace a failed outbound health check with a generic clock error while d
 **Why:** A timeout was being mislabeled as an unverifiable clock and bypassed the existing short recovery path, while the same generic message also obscured real clock-protocol failures.
 
 **How to apply:** When health validation fails, surface its precise reason and keep nested `OutboundReadTimeoutError` causes available to recovery logic. Never retry a true clock-skew/protocol failure as if it were a transient timeout.
+
+Health diagnostics shown to users or saved as diagnostic audit text must use a closed set of codes and fixed messages, never the bridge's original message or payload. Keep extended IT/EN explanations behind Info.
+
+**Why:** Bridge failures can contain private device/account identifiers or paths. The user explicitly required distinguishing timeout, future heartbeat, expired proof and invalid protocol without exposing that data.
+
+**How to apply:** Retain original causes only inside server-side errors for recovery classification. Do not serialize them, infer reasons from arbitrary bridge text, or put raw bridge text inside an Info dialog as a substitute for sanitization.

@@ -1,6 +1,7 @@
 import { BertoPnlTimeline } from "@/components/berto-pnl-timeline";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import type { ReactNode } from "react";
+import { Mt5HealthDiagnostic, mt5HealthDiagnosticKey } from "./mt5-health-diagnostic";
 
 export type BotDetailPoint = { at: string; netProfit: number };
 export type BotDetailTrade = {
@@ -43,6 +44,7 @@ export type BotDetailModel = {
   state: string;
   stateTone?: "positive" | "negative" | "warning" | "neutral";
   reason: string | null;
+  healthDiagnostic?: string | null;
   lastCycleAt: string | null;
   currency?: string | null;
   marketStatuses?: BotDetailField[];
@@ -212,7 +214,8 @@ export function BotDetailPanel({
               ))}
             </div>
           )}
-          {model.reason && <p className="mt-2 max-w-xl break-words text-[11px] text-muted-foreground">{model.reason}</p>}
+          {mt5HealthDiagnosticKey(model.healthDiagnostic) ? <Mt5HealthDiagnostic code={model.healthDiagnostic} />
+            : model.reason && <p className="mt-2 max-w-xl break-words text-[11px] text-muted-foreground">{model.reason}</p>}
           {model.lastCycleAt && <p className="mt-1 text-[10px] text-muted-foreground">{label("lastCycle", "Last cycle")}: {f.date(model.lastCycleAt)}</p>}
         </div>
       </header>

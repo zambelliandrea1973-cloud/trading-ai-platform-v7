@@ -4,6 +4,7 @@ import { ReviewBertoDemoSessionResponse, type BertoDemoStatus, type BertoDemoFil
 import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { BERTO_MAIN_ID, type BertoProfileId } from "./berto-profiles";
 import { bertoPositionMetrics } from "./berto-native-account";
+import { allowedMt5HealthDiagnostic, MT5_HEALTH_MESSAGES } from "./broker/mt5-health-diagnostic";
 
 export function projectNativeFill(value: Record<string, unknown>): BertoDemoFill {
   const number = (key: string) => {
@@ -56,16 +57,19 @@ export async function getBertoDemoReport(userId: string, strategyId: BertoProfil
   const book = (run?.state ?? {}) as { phase?: string; message?: string; currency?: string; sessionReview?: unknown };
   const evidence = (run?.state ?? {}) as {
     nativeReadObservedAt?: unknown;
-    lastBrokerFailure?: { kind?: unknown; at?: unknown };
+    lastBrokerFailure?: { kind?: unknown; at?: unknown; healthDiagnostic?: unknown };
     nativePositionMetrics?: { observedAt?: unknown };
   };
   const failure = evidence.lastBrokerFailure;
+  const healthDiagnostic = run?.error ? allowedMt5HealthDiagnostic(failure?.healthDiagnostic) : null;
   const review = ReviewBertoDemoSessionResponse.safeParse(book.sessionReview);
   const orders = rows.map(projectNativeOrder);
   const closed = orders.filter(order => order.status === "CLOSED" && order.netProfit !== null);
   return {
     enabled: run?.enabled ?? false, liveEnabled: false, phase: book.phase ?? "NOT_STARTED",
-    message: book.message ?? "Nessuna esecuzione BERTO DEMO avviata.", error: run?.error ?? null,
+    message: book.message ?? "Nessuna esecuzione BERTO DEMO avviata.",
+    error: healthDiagnostic ? MT5_HEALTH_MESSAGES[healthDiagnostic] : run?.error ?? null,
+    healthDiagnostic,
      failureKind: run?.error ? failure?.kind === "READ_TIMEOUT" ? "READ_TIMEOUT" : "OTHER" : null,
      failureAt: run?.error && typeof failure?.at === "string" ? failure.at : null,
      lastBrokerReadAt: typeof evidence.nativeReadObservedAt === "string" ? evidence.nativeReadObservedAt : null,
