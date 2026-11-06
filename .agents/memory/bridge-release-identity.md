@@ -90,9 +90,12 @@ if backup verification fails.
 
 Batch bridge changes until all trading bots have been corrected, then prepare
 one combined Windows bridge update rather than asking for intermediate updates.
+Tell the user when that combined update is ready so they can install it; do not
+start the installation before that notice.
 
 **Why:** the user wants to update the bridge only once, after the bot fixes are
-complete.
+complete, and explicitly asked to be notified when it is ready to install.
 
 **How to apply:** keep necessary bridge changes staged and verified during bot
-work; distribute the combined ZIP only after the bot corrections are complete.
+work; distribute the combined ZIP only after the bot corrections are complete,
+then notify the user before they install it.
