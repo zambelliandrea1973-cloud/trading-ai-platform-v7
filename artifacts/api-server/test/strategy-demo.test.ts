@@ -12,6 +12,7 @@ import {
 import { createStrategyDemoRouter } from "../src/routes/strategy-demo";
 import { adaptFiveBrainsProposal, type BertoLearningContext } from "../src/lib/berto-learning";
 import { evaluateMasterDecision } from "../src/lib/masterDecisionEngine";
+import { deriveFiveBrainsRiskChecks } from "../src/lib/fiveBrainsFeeds";
 
 const sessionCandles: NormalizedM1Candle[] = [
   {
@@ -216,6 +217,8 @@ test("verified Five Brains records a virtual indicative entry only for complete 
   }])) as Parameters<typeof evaluateVerifiedFiveBrainsDemo>[0]["evidence"];
   const snapshot = {
     evidence, ready: true,
+    riskChecks: deriveFiveBrainsRiskChecks({ now: Date.parse("2026-09-29T12:00:00Z"),
+      candles: [], technicalHistoryValid: false }),
     input: { horizon: "intraday" as const, technical: { score: 90, confidence: 90 },
       macroNews: { score: 90, confidence: 90 }, safety: { brokerConnected: true, dataHealth: "OK" as const } },
     market: { symbol: "QQQ", bid: 100, ask: 100.1, observedAt: "2026-09-29T12:00:00Z" },

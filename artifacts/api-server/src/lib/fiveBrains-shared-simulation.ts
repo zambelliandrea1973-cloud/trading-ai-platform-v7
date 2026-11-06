@@ -75,8 +75,29 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
       const adapter = sharedMarketBrokerReader(createDeviceAdapter(row.deviceId),
         { userId: row.userId, deviceId: row.deviceId, accountId: row.accountId, currency: row.currency },
         readMarket, sharedMarketFeed.read, () => new Date(), comparison?.brokerSymbol);
+      const paperHistory = await db.select({ closedAt: ledger.closedAt, evidence: ledger.evidence })
+        .from(ledger).where(and(eq(ledger.userId, row.userId), eq(ledger.strategyId, FIVE_BRAINS_PAPER_ID)))
+        .orderBy(desc(ledger.closedAt)).limit(100);
+      const validatedPaperTrades = paperHistory.flatMap(item => {
+        if (!record(item.evidence)) return [];
+        const closedAt = item.evidence.closedAt;
+        const netProfit = item.evidence.netProfit;
+        return typeof closedAt === "string" && Number.isFinite(Date.parse(closedAt))
+          && Date.parse(closedAt) === item.closedAt.getTime()
+          && typeof netProfit === "number" && Number.isFinite(netProfit)
+          ? [{ closedAt, netProfit }] : [];
+      });
       const feeds = await collectFiveBrainsFeeds({ accountId: row.accountId, symbol: "US500",
-        comparisonSymbol: "NAS100", horizon: "intraday", newsPolicy: "PAPER_SINGLE_SOURCE" }, adapter, Date.now());
+        comparisonSymbol: "NAS100", horizon: "intraday", newsPolicy: "PAPER_SINGLE_SOURCE",
+        paperRisk: {
+          observedAt: new Date().toISOString(),
+          lastCycleAt: row.lastCycleAt?.toISOString() ?? null,
+          maxDrawdownPct: record(row.state) && typeof row.state.maxDrawdownPct === "number"
+            ? row.state.maxDrawdownPct : null,
+          closedTrades: validatedPaperTrades,
+          historyValid: validatedPaperTrades.length === paperHistory.length,
+        },
+      }, adapter, Date.now());
       const learning = await loadBertoLearningContext(row.userId, "US500", new Date().toISOString());
       const evaluated = feeds.ready && feeds.market ? evaluateFiveBrainsDemo({ ...feeds.input,
         market: { symbol: feeds.market.symbol, observedAt: feeds.market.observedAt,
@@ -85,6 +106,7 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
       runtime = { attemptedAt, evaluatedAt: new Date().toISOString(),
         newsPolicy: "PAPER_SINGLE_SOURCE",
         ready: feeds.ready && evaluated?.state === "EVALUATED", evidence: feeds.evidence,
+        riskChecks: feeds.riskChecks,
         proposal: result.proposal, bertoLearning: result.bertoLearning,
         reason: evaluated?.reason ?? Object.entries(feeds.evidence).filter(([, v]) => v.health !== "OK")
           .map(([name, v]) => `${name}: ${v.detail ?? v.health}`).join(" | ") };

@@ -37,6 +37,7 @@ type Props = {
     winRatePct: number | null;
     berto1Closed: number | null;
     berto2to8Closed: number | null;
+    riskChecks?: unknown;
     paper?: {
       enabled: boolean;
       phase: string;
@@ -153,6 +154,30 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   const baseline = fiveBrains.baselineDecision
     ? `${fiveBrains.baselineDecision}${fiveBrains.baselineScore == null ? "" : ` · ${f.num(fiveBrains.baselineScore)}`}`
     : notRecorded;
+  const riskKeys = [
+    ["drawdownPct", "bsp.riskDrawdown", "%", 60_000],
+    ["consecutiveLosses", "bsp.riskLossStreak", "", 60_000],
+    ["volatilityShockMultiple", "bsp.riskVolatilityShock", "×", 15 * 60_000],
+    ["spreadMultiple", "bsp.riskSpreadAnomaly", "×", 60_000],
+    ["slippageMultiple", "bsp.riskSlippageAnomaly", "×", 60_000],
+    ["portfolioCorrelation", "bsp.riskPortfolioCorrelation", "", 60_000],
+  ] as const;
+  const riskSource = fiveBrains.riskChecks && typeof fiveBrains.riskChecks === "object"
+    ? fiveBrains.riskChecks as Record<string, unknown> : {};
+  const riskReasonKeys: Record<string, string> = {
+    VERIFIED_FRESH_SOURCE: "bsp.riskReasonVerified",
+    PAPER_DRAWDOWN_NOT_FRESH: "bsp.riskReasonPaperDrawdownStale",
+    NO_VERIFIED_PAPER_DRAWDOWN: "bsp.riskReasonNoPaperDrawdown",
+    NO_VERIFIED_PAPER_CLOSED_TRADES: "bsp.riskReasonNoPaperTradeHistory",
+    NO_VERIFIED_PAPER_LOSS_HISTORY: "bsp.riskReasonNoPaperTradeHistory",
+    RISK_CHECK_EXPIRED: "bsp.riskReasonExpired",
+    RISK_CHECK_INVALID: "bsp.riskReasonInvalid",
+    INSUFFICIENT_OR_STALE_NATIVE_M1: "bsp.riskReasonNoFreshM1",
+    NO_VERIFIED_HISTORICAL_SPREAD_BASELINE: "bsp.riskReasonNoSpreadBaseline",
+    PAPER_HAS_NO_BROKER_FILL_SLIPPAGE: "bsp.riskReasonPaperNoSlippage",
+    FIVE_BRAINS_PAPER_HAS_AT_MOST_ONE_OPEN_POSITION: "bsp.riskReasonNoCorrelatedPosition",
+    NO_RISK_CHECK_RECORDED: "bsp.riskReasonNotRecorded",
+  };
 
   return (
     <ul className="comparison-grid grid grid-cols-1 gap-2 min-[440px]:grid-cols-2 lg:grid-cols-4" data-testid="grid-berto-compare">
@@ -242,6 +267,46 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
             <Cell k={tx("bsp.fiveBrainsPnl")} v={tx("bsp.fiveBrainsNotSimulated")}
               testId="text-five-brains-pnl" />
           </dl>
+          <div className="mt-2 rounded-md border border-border/70 p-2" data-testid="five-brains-risk-controls">
+            <p className="text-[10px] font-semibold text-foreground">{tx("bsp.riskControlsTitle")}</p>
+            <ul className="mt-1 space-y-1">
+              {riskKeys.map(([key, label, suffix, maxAgeMs]) => {
+                const raw = riskSource[key] && typeof riskSource[key] === "object"
+                  ? riskSource[key] as Record<string, unknown> : {};
+                const knownStatus = raw.status === "AVAILABLE" || raw.status === "UNAVAILABLE"
+                  || raw.status === "NOT_APPLICABLE";
+                const rawStatus = knownStatus ? raw.status : "UNAVAILABLE";
+                const observedAt = typeof raw.observedAt === "string" ? raw.observedAt : null;
+                const observedMs = observedAt ? Date.parse(observedAt) : NaN;
+                const hasValue = typeof raw.value === "number" && Number.isFinite(raw.value);
+                const expired = rawStatus === "AVAILABLE" && (!hasValue || !Number.isFinite(observedMs)
+                  || observedMs > now + 1_000 || now - observedMs > maxAgeMs);
+                const status = expired ? "UNAVAILABLE" : rawStatus;
+                const value = !expired && hasValue
+                  ? suffix === "" && key === "consecutiveLosses" ? String(raw.value) : f.num(raw.value, suffix)
+                  : notRecorded;
+                const reason = expired ? (hasValue ? "RISK_CHECK_EXPIRED" : "RISK_CHECK_INVALID")
+                  : knownStatus && typeof raw.reason === "string" ? raw.reason : "NO_RISK_CHECK_RECORDED";
+                const reasonKey = riskReasonKeys[reason] ?? "bsp.riskReasonNotRecorded";
+                const checkedAt = typeof raw.checkedAt === "string" ? raw.checkedAt : null;
+                const tone = status === "AVAILABLE" ? "positive" : status === "UNAVAILABLE" ? "amber" : "neutral";
+                return <li key={key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 text-[10px]"
+                  data-testid={`five-brains-risk-${key}`}>
+                  <span className="font-medium text-foreground">{tx(label)}</span>
+                  <span className="flex items-center gap-1.5">
+                    {status === "AVAILABLE" ? <span className="text-muted-foreground">{value}</span> : null}
+                    <Badge tone={tone}>{tx(`bsp.riskStatus.${status}`)}</Badge>
+                  </span>
+                  <span className="col-span-2 text-muted-foreground">
+                    {tx(reasonKey)}
+                    {checkedAt ? ` · ${tx("bsp.riskCheckedAt")} ${f.date(checkedAt)}` : ""}
+                    {observedAt ? ` · ${tx("cmp.marketAsOf")} ${f.date(observedAt)}` : ""}
+                  </span>
+                </li>;
+              })}
+            </ul>
+            <p className="mt-1 text-[10px] text-muted-foreground">{tx("bsp.riskMissingRule")}</p>
+          </div>
         </div>
         <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
           {fbPaper?.enabled

@@ -22,6 +22,7 @@ export type SafetyContext = {
   portfolioCorrelation?: number | null;
   minutesToHighImpactEvent?: number | null;
   riskScore?: number | null; // 0 = low risk, 100 = extreme risk
+  unavailableRiskControls?: number | null;
 };
 
 export type MasterDecisionInput = {
@@ -84,6 +85,11 @@ function evaluateSafety(safety: SafetyContext | null | undefined) {
     softGuards.push("Feed degradato: size ridotta.");
     sizeMultiplier *= 0.65;
     scorePenalty += 3;
+  }
+  if (valid(safety.unavailableRiskControls) && safety.unavailableRiskControls > 0) {
+    softGuards.push("Controlli rischio essenziali non disponibili: size PAPER dimezzata.");
+    sizeMultiplier *= 0.5;
+    scorePenalty += 2;
   }
   if (valid(safety.dailyLossPct) && safety.dailyLossPct >= 2) {
     softGuards.push("Perdita giornaliera elevata: size ridotta.");
@@ -243,6 +249,10 @@ export function evaluateMasterDecision(input: MasterDecisionInput): MasterDecisi
     sizeMultiplier = Math.max(sizeMultiplier, 0.5);
   }
 
+  // A strong score cannot undo the explicit cap applied for unavailable risk evidence.
+  if (valid(input.safety?.unavailableRiskControls) && input.safety.unavailableRiskControls > 0) {
+    sizeMultiplier = Math.min(sizeMultiplier, 0.5);
+  }
   sizeMultiplier = Math.min(1, Math.max(0, Number(sizeMultiplier.toFixed(2))));
 
   return {

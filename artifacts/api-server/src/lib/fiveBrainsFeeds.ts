@@ -30,6 +30,18 @@ export type FeedEvidence = {
   newsPolicy?: FiveBrainsNewsPolicy;
   singleSourceAcceptedCount?: number;
 };
+export type FiveBrainsRiskCheck = {
+  status: "AVAILABLE" | "UNAVAILABLE" | "NOT_APPLICABLE";
+  value: number | null;
+  source: string | null;
+  checkedAt: string;
+  observedAt: string | null;
+  reason: string;
+};
+export type FiveBrainsRiskChecks = Record<
+  "drawdownPct" | "consecutiveLosses" | "volatilityShockMultiple" | "spreadMultiple" | "slippageMultiple" | "portfolioCorrelation",
+  FiveBrainsRiskCheck
+>;
 type FeedName = "technical" | "macroCalendar" | "news" | "fundamentals" | "statistical" | "account";
 export type FiveBrainsProviderReadiness = {
   providers: Record<"macroCalendar" | "fundamentals" | "news" | "nativeM1" | "statistical" | "account", {
@@ -51,7 +63,15 @@ export type FeedSnapshot = {
   input: MasterDecisionInput;
   market: { symbol: string; observedAt: string; bid: number; ask: number } | null;
   evidence: Record<FeedName, FeedEvidence>;
+  riskChecks: FiveBrainsRiskChecks;
   ready: boolean;
+};
+export type FiveBrainsPaperRiskContext = {
+  observedAt: string;
+  lastCycleAt: string | null;
+  maxDrawdownPct: number | null;
+  closedTrades: { closedAt: string; netProfit: number }[];
+  historyValid: boolean;
 };
 type RemoteFeed = { symbol?: string; observedAt: string | null; sourceUrl: string; [key: string]: unknown };
 type MacroEvent = { at: string; impact?: "HIGH" | "MEDIUM" | "LOW"; title?: string };
@@ -343,9 +363,105 @@ function correlation(a: NormalizedM1Candle[], b: NormalizedM1Candle[]): { value:
     : null;
 }
 
+function unavailableRiskCheck(
+  checkedAt: string,
+  reason: string,
+): FiveBrainsRiskCheck {
+  return { status: "UNAVAILABLE", value: null, source: null, checkedAt, observedAt: null, reason };
+}
+
+function availableRiskCheck(
+  value: number,
+  source: string,
+  checkedAt: string,
+  observedAt: string,
+): FiveBrainsRiskCheck {
+  return { status: "AVAILABLE", value, source, checkedAt, observedAt, reason: "VERIFIED_FRESH_SOURCE" };
+}
+
+function deriveVolatilityShock(candles: NormalizedM1Candle[]): number | null {
+  if (candles.length < 30) return null;
+  const selected = candles.slice(-30);
+  const ranges = selected.slice(1).map((candle, index) => {
+    const previousClose = selected[index]!.close;
+    return Math.max(candle.high - candle.low, Math.abs(candle.high - previousClose),
+      Math.abs(candle.low - previousClose));
+  });
+  const baseline = ranges.slice(-25, -5);
+  const current = ranges.slice(-5);
+  if (baseline.length !== 20 || current.length !== 5) return null;
+  const baselineAverage = baseline.reduce((sum, range) => sum + range, 0) / baseline.length;
+  const currentAverage = current.reduce((sum, range) => sum + range, 0) / current.length;
+  return baselineAverage > 0 && Number.isFinite(currentAverage)
+    ? Number((currentAverage / baselineAverage).toFixed(4)) : null;
+}
+
+export function deriveFiveBrainsRiskChecks(input: {
+  now: number;
+  candles: NormalizedM1Candle[];
+  technicalHistoryValid: boolean;
+  paperRisk?: FiveBrainsPaperRiskContext;
+}): FiveBrainsRiskChecks {
+  const checkedAt = new Date(input.now).toISOString();
+  const paper = input.paperRisk;
+  const paperObservedAt = paper ? Date.parse(paper.observedAt) : NaN;
+  const paperCurrent = Number.isFinite(paperObservedAt) && paperObservedAt <= input.now + 1_000
+    && input.now - paperObservedAt <= 60_000;
+  const paperCycleAt = paper?.lastCycleAt ? Date.parse(paper.lastCycleAt) : NaN;
+  const paperCycleCurrent = Number.isFinite(paperCycleAt) && paperCycleAt <= input.now + 1_000
+    && input.now - paperCycleAt <= 60_000;
+
+  const drawdownPct = paperCurrent && paperCycleCurrent && paper
+    && typeof paper.maxDrawdownPct === "number" && Number.isFinite(paper.maxDrawdownPct)
+    && paper.maxDrawdownPct >= 0 && paper.maxDrawdownPct <= 100
+    ? availableRiskCheck(paper.maxDrawdownPct, "FIVE_BRAINS_PAPER_BOOK", checkedAt, paper.lastCycleAt!)
+    : unavailableRiskCheck(checkedAt, paper
+      ? "PAPER_DRAWDOWN_NOT_FRESH" : "NO_VERIFIED_PAPER_DRAWDOWN");
+
+  let consecutiveLosses = unavailableRiskCheck(checkedAt, paper
+    ? "NO_VERIFIED_PAPER_CLOSED_TRADES" : "NO_VERIFIED_PAPER_LOSS_HISTORY");
+  if (paperCurrent && paper?.historyValid && paper.closedTrades.length > 0) {
+    const trades = [...paper.closedTrades].sort((a, b) => Date.parse(b.closedAt) - Date.parse(a.closedAt));
+    const validHistory = trades.every(trade => Number.isFinite(Date.parse(trade.closedAt))
+      && Date.parse(trade.closedAt) <= input.now && Number.isFinite(trade.netProfit));
+    if (validHistory) {
+      let losses = 0;
+      for (const trade of trades) {
+        if (trade.netProfit >= 0) break;
+        losses += 1;
+      }
+      consecutiveLosses = availableRiskCheck(losses, "FIVE_BRAINS_PAPER_CLOSED_TRADES", checkedAt, paper!.observedAt);
+    }
+  }
+
+  const shock = input.technicalHistoryValid ? deriveVolatilityShock(input.candles) : null;
+  const latestCandleAt = input.candles.at(-1)?.timestamp;
+  const shockTime = latestCandleAt ? Date.parse(latestCandleAt) : NaN;
+  const volatilityShockMultiple = shock !== null && Number.isFinite(shockTime)
+    && shockTime <= input.now && input.now - shockTime <= 15 * 60_000
+    ? availableRiskCheck(shock, "AXI_MT5_NATIVE_M1", checkedAt, latestCandleAt!)
+    : unavailableRiskCheck(checkedAt, "INSUFFICIENT_OR_STALE_NATIVE_M1");
+
+  return {
+    drawdownPct,
+    consecutiveLosses,
+    volatilityShockMultiple,
+    spreadMultiple: unavailableRiskCheck(checkedAt, "NO_VERIFIED_HISTORICAL_SPREAD_BASELINE"),
+    slippageMultiple: unavailableRiskCheck(checkedAt, "PAPER_HAS_NO_BROKER_FILL_SLIPPAGE"),
+    portfolioCorrelation: {
+      status: "NOT_APPLICABLE",
+      value: null,
+      source: null,
+      checkedAt,
+      observedAt: null,
+      reason: "FIVE_BRAINS_PAPER_HAS_AT_MOST_ONE_OPEN_POSITION",
+    },
+  };
+}
+
 export async function collectFiveBrainsFeeds(
   request: { accountId: string; symbol: string; comparisonSymbol: string; horizon: MasterDecisionInput["horizon"];
-    newsPolicy?: FiveBrainsNewsPolicy },
+    newsPolicy?: FiveBrainsNewsPolicy; paperRisk?: FiveBrainsPaperRiskContext },
   broker: BrokerReader = mt5BridgeAdapter,
   now = Date.now(),
   newsReader: typeof getNewsSnapshot = getNewsSnapshot,
@@ -472,19 +588,41 @@ export async function collectFiveBrainsFeeds(
   const positions = positionsResult.status === "fulfilled" ? positionsResult.value : null;
   const history = historyResult.status === "fulfilled" ? historyResult.value : null;
   const status = statusResult.status === "fulfilled" ? statusResult.value : null;
-  const accountValid = account && account.externalAccountId === accountId && validPrice(account.balance) &&
+  const accountFreshness = account?.observedAt
+    ? currentEvidence("AXI_MT5_ACCOUNT", checkedAt, account.observedAt, 60_000, now).health === "OK"
+    : false;
+  const accountValid = account && account.externalAccountId === accountId && accountFreshness
+    && account.accountEnvironment === "DEMO" && account.terminalType === "MT5"
+    && account.accountIdentityVerified === true && validPrice(account.balance) &&
     validPrice(account.equity) && typeof account.margin === "number" && Number.isFinite(account.margin) &&
     account.margin >= 0 && positions && history && status?.connected === true;
-  evidence.account = accountValid ? { source: "AXI_MT5_ACCOUNT", checkedAt, observedAt: checkedAt, health: "OK" }
-    : unavailable("AXI_MT5_ACCOUNT", checkedAt, "Connected, bound account, positions and history required");
+  evidence.account = accountValid ? { source: "AXI_MT5_ACCOUNT", checkedAt, observedAt: account!.observedAt!, health: "OK" }
+    : unavailable("AXI_MT5_ACCOUNT", checkedAt, "Fresh bound MT5 account, positions and history required");
   const closedPnl = history?.filter((entry) => entry.status === "closed" && entry.closedAt &&
-    Date.parse(entry.closedAt) >= startOfUtcDay.getTime() && typeof entry.profit === "number")
+    Date.parse(entry.closedAt) >= startOfUtcDay.getTime() && Date.parse(entry.closedAt) <= now
+    && typeof entry.profit === "number" && Number.isFinite(entry.profit)
+    && (!entry.currency || entry.currency === account?.currency))
     .reduce((sum, entry) => sum + (entry.profit ?? 0), 0) ?? 0;
+  const riskChecks = deriveFiveBrainsRiskChecks({
+    now, candles, technicalHistoryValid: validHistory, paperRisk: request.paperRisk,
+  });
+  const unavailableRiskControls = Object.values(riskChecks)
+    .filter(check => check.status === "UNAVAILABLE").length;
   input.safety = { ...input.safety, brokerConnected: !!accountValid,
     dataHealth: evidence.technical.health === "OK" ? "OK" : "STALE",
     ...(accountValid ? { dailyLossPct: Math.max(0, -(closedPnl + Math.min(0, account.equity - account.balance)) / account.balance * 100),
       riskScore: Math.min(100, Math.max(0, account.margin! / account.equity * 100)) } : {}) };
+  input.safety = {
+    ...input.safety,
+    ...(riskChecks.drawdownPct.status === "AVAILABLE" ? { drawdownPct: riskChecks.drawdownPct.value } : {}),
+    ...(riskChecks.consecutiveLosses.status === "AVAILABLE"
+      ? { consecutiveLosses: riskChecks.consecutiveLosses.value } : {}),
+    ...(riskChecks.volatilityShockMultiple.status === "AVAILABLE"
+      ? { volatilityShockMultiple: riskChecks.volatilityShockMultiple.value } : {}),
+    unavailableRiskControls,
+  };
   return { input, market, evidence,
+    riskChecks,
     ready: !!market && (["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"] as FeedName[])
       .every((name) => evidence[name].health === "OK") };
 }

@@ -41,5 +41,6 @@
 - [Native account reporting](native-account-reporting.md) — separate whole-account Axi values from BERTO performance, and current transport failures from historical rejections.
 - [Recorded bot data](recorded-bot-data-policy.md) — replace demo figures with recorded DEMO/PAPER bot outputs; future LIVE reporting must never fall back to DEMO/PAPER.
 - [Five Brains evaluation cadence](five-brains-evaluation-cadence.md) — refresh successful assessments on expiry; preserve strict signal validity and slower retries for unavailable inputs.
+- [Five Brains risk evidence](five-brains-risk-evidence.md) — risk checks use fresh MT5/PAPER evidence; missing essential measurements halve PAPER size rather than becoming zeroes.
 - [Scheduled-window metrics](scheduled-window-metrics.md) — count only explicit attempted windows; distinguish WAIT_DATA, evaluation errors, and legacy unclassified outcomes.
 - [Dependency override safety](dependency-override-safety.md) — scope vulnerability overrides to patched versions within dependents’ supported majors; audit fix may select newer majors.

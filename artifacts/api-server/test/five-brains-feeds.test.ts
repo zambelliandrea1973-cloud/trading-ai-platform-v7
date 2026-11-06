@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { completedM1Window } from "../src/lib/broker/completed-m1-window";
-import { collectFiveBrainsFeeds, getFiveBrainsFeedReadiness } from "../src/lib/fiveBrainsFeeds";
+import { collectFiveBrainsFeeds, deriveFiveBrainsRiskChecks, getFiveBrainsFeedReadiness } from "../src/lib/fiveBrainsFeeds";
 import { evaluateVerifiedFiveBrainsDemo } from "../src/lib/strategyDemo";
 import { fetchNewsSource, snapshotFrom } from "../src/routes/trading";
 import type { NormalizedM1Candle } from "../src/lib/broker/contract";
@@ -47,6 +47,49 @@ function candles(symbol: string): NormalizedM1Candle[] {
       open: close, close, high: close + 0.1, low: close - 0.1 };
   });
 }
+
+test("Five Brains risk checks use fresh PAPER records and continuous native M1, never synthetic zeroes", () => {
+  const paperRisk = {
+    observedAt: new Date(now).toISOString(),
+    lastCycleAt: new Date(now - 5_000).toISOString(),
+    maxDrawdownPct: 7.5,
+    closedTrades: [
+      { closedAt: new Date(now - 2_000).toISOString(), netProfit: -20 },
+      { closedAt: new Date(now - 4_000).toISOString(), netProfit: -10 },
+      { closedAt: new Date(now - 6_000).toISOString(), netProfit: 25 },
+    ],
+    historyValid: true,
+  };
+  const history = candles("US500").slice(-30).map((candle, index, all) => index >= all.length - 5
+    ? { ...candle, high: candle.close + 1, low: candle.close - 1 }
+    : candle);
+  const checks = deriveFiveBrainsRiskChecks({
+    now, candles: history, technicalHistoryValid: true, paperRisk,
+  });
+  assert.equal(checks.drawdownPct.status, "AVAILABLE");
+  assert.equal(checks.drawdownPct.value, 7.5);
+  assert.equal(checks.consecutiveLosses.value, 2);
+  assert.ok((checks.volatilityShockMultiple.value ?? 0) > 2);
+  assert.equal(checks.spreadMultiple.status, "UNAVAILABLE");
+  assert.equal(checks.spreadMultiple.value, null);
+  assert.equal(checks.slippageMultiple.status, "UNAVAILABLE");
+  assert.equal(checks.slippageMultiple.value, null);
+  assert.equal(checks.portfolioCorrelation.status, "NOT_APPLICABLE");
+
+  const stale = deriveFiveBrainsRiskChecks({
+    now, candles: history, technicalHistoryValid: true,
+    paperRisk: { ...paperRisk, lastCycleAt: new Date(now - 61_000).toISOString() },
+  });
+  assert.equal(stale.drawdownPct.status, "UNAVAILABLE");
+  assert.equal(stale.drawdownPct.value, null);
+
+  const absent = deriveFiveBrainsRiskChecks({ now, candles: history, technicalHistoryValid: true });
+  assert.equal(absent.drawdownPct.status, "UNAVAILABLE");
+  assert.equal(absent.drawdownPct.value, null);
+  assert.equal(absent.consecutiveLosses.status, "UNAVAILABLE");
+  assert.equal(absent.consecutiveLosses.value, null);
+  assert.equal(absent.volatilityShockMultiple.status, "AVAILABLE");
+});
 
 test("publisher RSS explicitly identifies QQQ/SPY without treating generic index headlines as ETF news", async () => {
   const result = await fetchNewsSource(source, "en", async () => new Response(rss));
@@ -225,7 +268,9 @@ test("SEC Company Facts validates ticker, CIK and issuer identity and derives on
       },
       getQuotes: async (symbols: string[]) => [{ symbol: symbols[0]!, bid: 103.4, ask: 103.5,
         timestamp: new Date(now - 10_000).toISOString() }],
-      getAccountSnapshot: async () => ({ externalAccountId: "axi-123", balance: 10_000, equity: 10_000, margin: 100, currency: "USD" }),
+      getAccountSnapshot: async () => ({ externalAccountId: "axi-123", balance: 10_000, equity: 10_000,
+        margin: 100, currency: "USD", observedAt: new Date(now).toISOString(),
+        accountEnvironment: "DEMO" as const, terminalType: "MT5" as const, accountIdentityVerified: true }),
       getPositions: async () => [],
       getHistory: async () => [],
       getStatus: async () => ({ connected: true }),
@@ -347,7 +392,9 @@ test("collector validates company-gateway values but leaves QQQ fundamentals exp
         return candles(request.symbol);
       },
       getQuotes: async (symbols: string[]) => [{ symbol: symbols[0]!, bid: 103.4, ask: 103.5, timestamp: new Date(now - 10_000).toISOString() }],
-      getAccountSnapshot: async () => ({ externalAccountId: "axi-123", balance: 10_000, equity: 10_000, margin: 100, currency: "USD" }),
+      getAccountSnapshot: async () => ({ externalAccountId: "axi-123", balance: 10_000, equity: 10_000,
+        margin: 100, currency: "USD", observedAt: new Date(now).toISOString(),
+        accountEnvironment: "DEMO" as const, terminalType: "MT5" as const, accountIdentityVerified: true }),
       getPositions: async () => [],
       getHistory: async () => [],
       getStatus: async () => ({ connected: true }),

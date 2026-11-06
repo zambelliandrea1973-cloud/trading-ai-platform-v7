@@ -85,6 +85,20 @@ test("high impact event reduces size but does not automatically veto", () => {
   assert.ok(result.sizeMultiplier <= 0.5);
 });
 
+test("missing essential risk measurements halve PAPER size without inventing values", () => {
+  const result = evaluateMasterDecision({
+    horizon: "intraday",
+    technical: { score: 95, confidence: 100 },
+    macroNews: { score: 90, confidence: 100 },
+    fundamentals: strongFundamentals,
+    statistical: strongStatistical,
+    safety: { brokerConnected: true, dataHealth: "OK", unavailableRiskControls: 2 },
+  });
+  assert.equal(result.decision, "BUY");
+  assert.equal(result.sizeMultiplier, 0.5);
+  assert.match(result.softGuards.join(" "), /controlli rischio essenziali non disponibili/i);
+});
+
 test("verified-feed path fails closed when a source is stale or missing", () => {
   const evidence = Object.fromEntries(["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"]
     .map((name) => [name, { source: name, observedAt: new Date().toISOString(), checkedAt: new Date().toISOString(), health: "OK" }]));

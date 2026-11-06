@@ -203,7 +203,11 @@ function isolatedCollection(symbol: string, at: number, bid: number, onAccountRe
     getQuotes: async () => [{ symbol, bid, ask: bid + 1, timestamp: new Date(at).toISOString() }],
     getAccountSnapshot: async () => {
       onAccountRead();
-      return { externalAccountId: accountId, balance: 1000, equity: 1000, margin: bid, currency: "EUR" };
+      return {
+        externalAccountId: accountId, balance: 1000, equity: 1000, margin: bid, currency: "EUR",
+        observedAt: new Date(at).toISOString(), accountEnvironment: "DEMO" as const,
+        terminalType: "MT5" as const, accountIdentityVerified: true,
+      };
     },
     getPositions: async () => [], getHistory: async () => [], getStatus: async () => ({ connected: true }),
   } as unknown as Parameters<typeof collectFiveBrainsFeeds>[1];

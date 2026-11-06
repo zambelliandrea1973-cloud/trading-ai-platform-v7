@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { parseIndexReport, supportsPublicIndexFundamentals } from "../src/lib/fiveBrainsIndexFundamentals";
 import { evaluateFundamentals } from "../src/lib/fundamentalBrain";
 import { createFiveBrainsCycleProvider } from "../src/lib/fiveBrainsCycleProvider";
-import type { collectFiveBrainsFeeds, FeedSnapshot } from "../src/lib/fiveBrainsFeeds";
+import { deriveFiveBrainsRiskChecks, type collectFiveBrainsFeeds, type FeedSnapshot } from "../src/lib/fiveBrainsFeeds";
 import type { mt5BridgeAdapter } from "../src/lib/broker/mt5-bridge-adapter";
 import { collectFiveBrainsFeeds as collectRealFeeds } from "../src/lib/fiveBrainsFeeds";
 
@@ -74,6 +74,7 @@ function snapshot(ready: boolean): FeedSnapshot {
   const common = { source: "MT5_NATIVE_M1", observedAt: current, checkedAt: new Date(now).toISOString(), health: "OK" as const };
   return {
     ready, market: { symbol: "US500", observedAt: current, bid: 7843, ask: 7844 },
+    riskChecks: deriveFiveBrainsRiskChecks({ now, candles: [], technicalHistoryValid: false }),
     input: { horizon: "intraday", technical: { score: 60, confidence: 65 },
       macroNews: { score: 50, confidence: 50 }, fundamentals: { price: 7843.5, ...parsed.metrics },
       statistical: { correlation: 0.5, directionalBias: "NEUTRAL" },
@@ -159,7 +160,11 @@ test("the real collector accepts the public index report rather than rejecting i
         open: 7800 + i * i / 100, high: 7900, low: 7700, close: 7801 + i * i / 100, volume: 1,
       })),
       getQuotes: async () => [{ symbol: "US500", bid: 7843, ask: 7844, timestamp: new Date(now - 1000).toISOString() }],
-      getAccountSnapshot: async () => ({ externalAccountId: "test-demo", balance: 5000, equity: 5000, margin: 10, currency: "EUR" }),
+      getAccountSnapshot: async () => ({
+        externalAccountId: "test-demo", balance: 5000, equity: 5000, margin: 10, currency: "EUR",
+        observedAt: new Date(now).toISOString(), accountEnvironment: "DEMO" as const,
+        terminalType: "MT5" as const, accountIdentityVerified: true,
+      }),
       getPositions: async () => [], getHistory: async () => [], getStatus: async () => ({ connected: true }),
     } as unknown as Parameters<typeof collectRealFeeds>[1];
     const newsReader = (async () => ({

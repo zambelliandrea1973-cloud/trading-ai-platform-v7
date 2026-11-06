@@ -49,7 +49,10 @@ export function createFiveBrainsCycleProvider(
           sourceId: evidence.map(item => item.sourceUrl ?? item.source).join("+"),
           ...(publishedAt ? { publishedAt } : {}),
           verified: snapshot.ready,
-          evidence: JSON.stringify(evidence),
+          evidence: JSON.stringify({
+            feeds: evidence,
+            ...(name === "safety" ? { riskChecks: snapshot.riskChecks } : {}),
+          }),
         },
       };
     }

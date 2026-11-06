@@ -44,6 +44,7 @@ type FiveBrainsGridData = {
   winRatePct: number | null;
   berto1Closed: number | null;
   berto2to8Closed: number | null;
+  riskChecks?: unknown;
   paper?: {
     enabled: boolean;
     phase: string;
@@ -120,6 +121,7 @@ export function BertoSimulationsPanel() {
     minimumSampleSize: numeric(learning?.minimumSampleSize), winRatePct: numeric(learning?.winRatePct),
     berto1Closed: numeric(sourceSummary?.BERTO_1_DEMO?.closedTrades),
     berto2to8Closed: numeric(sourceSummary?.BERTO_2_8_PAPER?.closedTrades),
+    riskChecks: runtime?.riskChecks,
     paper: paper ? { ...paper, reason: paper.reason ?? undefined } : undefined,
   };
   const sims = [...(s?.simulations ?? [])].sort((a, b) => a.number - b.number);
