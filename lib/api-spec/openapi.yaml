@@ -991,6 +991,18 @@ components:
             riskAmount: { type: number }
             openedAt: { type: string }
             openPnl: { type: number }
+    BertoNativePositionMetrics:
+      type: object
+      description: Complete strategy-scoped Axi DEMO MT5 position snapshot. Open profit excludes unprovided swap, commissions and fees; never account equity minus balance.
+      required: [status, source, observedAt, expiresAt, currency, openPnl, openPositions]
+      properties:
+        status: { type: string, enum: [READY, STALE, UNAVAILABLE] }
+        source: { type: string, enum: [AXI_DEMO_MT5] }
+        observedAt: { type: [string, "null"] }
+        expiresAt: { type: [string, "null"] }
+        currency: { type: [string, "null"] }
+        openPnl: { type: [number, "null"] }
+        openPositions: { type: [number, "null"] }
     BertoNativeAccountMetrics:
       type: object
       required: [status, reason, currency, observedAt, balance, equity, margin, freeMargin, strategyOpenPnl, strategyObservedAt]
@@ -1190,6 +1202,7 @@ components:
         failureKind: { type: [string, "null"], enum: [READ_TIMEOUT, OTHER, null] }
         failureAt: { type: [string, "null"] }
         lastBrokerReadAt: { type: [string, "null"] }
+        positionMetrics: { $ref: "#/components/schemas/BertoNativePositionMetrics" }
         activatedAt: { type: [string, "null"] }
         lastCycleAt: { type: [string, "null"] }
         currency: { type: [string, "null"] }

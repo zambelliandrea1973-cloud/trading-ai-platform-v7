@@ -3,6 +3,7 @@ import { db, bertoDemoRunsTable, bertoDemoOrdersTable } from "@workspace/db";
 import { ReviewBertoDemoSessionResponse, type BertoDemoStatus, type BertoDemoFill } from "@workspace/api-zod";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { BERTO_MAIN_ID, type BertoProfileId } from "./berto-profiles";
+import { bertoPositionMetrics } from "./berto-native-account";
 
 export function projectNativeFill(value: Record<string, unknown>): BertoDemoFill {
   const number = (key: string) => {
@@ -70,6 +71,7 @@ export async function getBertoDemoReport(userId: string, strategyId: BertoProfil
      lastBrokerReadAt: typeof evidence.nativeReadObservedAt === "string" ? evidence.nativeReadObservedAt : null,
     activatedAt: run?.activatedAt.toISOString() ?? null, lastCycleAt: run?.lastCycleAt?.toISOString() ?? null,
     currency: book.currency ?? null, closedTrades: closed.length,
+    positionMetrics: bertoPositionMetrics(run?.state, run?.accountId, strategyId, book.currency),
     netProfit: closed.length ? Number(closed.reduce((sum, order) => sum + order.netProfit!, 0).toFixed(8)) : null,
     orders, ...(review.success ? { sessionReview: review.data } : {}),
   };

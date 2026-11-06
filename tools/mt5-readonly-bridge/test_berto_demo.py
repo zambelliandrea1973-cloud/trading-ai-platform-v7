@@ -132,6 +132,25 @@ class SafetyTests(unittest.TestCase):
             for field in ("positions", "orders", "deals", "historyOrders"):
                 self.assertEqual([row["ticket"] for row in state[field]], [ticket])
 
+    def test_open_profit_snapshot_excludes_manual_other_magic_comment_and_symbol(self):
+        def position(ticket, magic, symbol, comment, profit):
+            return Obj(ticket=ticket, identifier=ticket, magic=magic, symbol=symbol,
+                       comment=comment, profit=profit)
+        self.mt5.positions = [
+            position(11, MAGIC, "US500.cash", "BERTO_" + "a" * 24, 7),
+            position(12, MAGIC, "US500.cash", "BERTO_" + "b" * 24, -2),
+            position(21, 0, "US500.cash", "manual", 100),
+            position(22, 0, "US500.cash", "BERTO_" + "a" * 24, 200),
+            position(23, MAGIC, "US500.cash", "another_bot", 300),
+            position(24, MAGIC, "OTHER", "BERTO_" + "a" * 24, 400),
+            position(25, PROFILES["BERTO_VARIANT_2"][0], "US500.cash", "BERTOV2_" + "c" * 24, 500),
+        ]
+        snapshot = native_state(self.service)
+        self.assertEqual([row["ticket"] for row in snapshot["positions"]], [11, 12])
+        self.assertEqual(sum(row["profit"] for row in snapshot["positions"]), 5)
+        self.mt5.positions = []
+        self.assertEqual(native_state(self.service)["positions"], [])
+
     def test_variant2_keeps_live_stale_tick_occupied_symbol_and_unknown_profile_guards(self):
         with self.assertRaises(BridgeError):
             self.send(self.intent(strategyId="UNKNOWN"))

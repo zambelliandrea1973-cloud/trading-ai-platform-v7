@@ -10,7 +10,7 @@ import { clock, assertGuideBars, type GuideBar } from "./guide-strategies";
 import { getBertoDemoReport } from "./berto-demo-report";
 import { bertoVariantMetrics } from "./berto-variant-metrics";
 import { createDeviceAdapter, resolveOwnerExecutionDevice } from "./broker/execution-device";
-import { createBertoAccountReader } from "./berto-native-account";
+import { bertoPositionMetrics, createBertoAccountReader } from "./berto-native-account";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { sharedMarketFeed, startSharedMarketFeed } from "./shared-market-feed-service";
 import { createSampleDrivenRunner, paperConsumerRetryAt } from "./sample-driven-runner";
@@ -76,6 +76,9 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
     Date.now() - device.lastSeenAt.getTime() <= 30000 && device.lastSeenAt.getTime() <= Date.now() + 5000;
   const nativeAccount = await readNativeAccount({ userId, deviceId: device?.deviceId,
     accountId: main?.accountId, online: sourceOnline, state: main?.state });
+  // Account reads may await the bridge: qualify freshness again at response time.
+  native.positionMetrics = bertoPositionMetrics(main?.state, main?.accountId,
+    "BERTO_GOLDEN_SETUP", state?.currency);
   const simulations: BertoSimulationPortfolio[] = PAPER_IDS.map(id => {
     const row = saved.find(r => r.strategyId === id), method = simulationMethod(id);
     const book = row?.state as PaperBook | undefined;

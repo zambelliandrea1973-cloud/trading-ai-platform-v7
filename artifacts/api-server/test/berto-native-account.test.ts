@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createBertoAccountReader, projectBertoPositionEvidence } from "../src/lib/berto-native-account";
+import { bertoPositionMetrics, createBertoAccountReader, projectBertoPositionEvidence } from "../src/lib/berto-native-account";
 import { cycleStatePatch } from "../src/lib/berto-demo-review";
 import { bertoReadFailureEndpoint } from "../src/lib/berto-transport-recovery";
 import { OutboundReadTimeoutError, OutboundRequestError } from "../src/lib/broker/outbound-store";
@@ -15,6 +15,35 @@ const account = (): AccountSnapshot => ({
 const input = { userId: "owner", deviceId: "pc", accountId: "123", online: true };
 const evidence = (profit = 7) => projectBertoPositionEvidence({
   accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(), positions: [{ profit }],
+});
+
+test("native position report distinguishes verified empty, stale and absent snapshots", () => {
+  const metrics = (value: unknown, time = at) => bertoPositionMetrics(
+    { nativePositionMetrics: value }, "123", "BERTO_GOLDEN_SETUP", "EUR", time);
+  assert.equal(metrics(undefined).status, "UNAVAILABLE");
+  assert.equal(metrics(undefined).openPnl, null);
+  const empty = projectBertoPositionEvidence({
+    accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(), positions: [],
+  });
+  assert.equal(metrics(empty).openPositions, 0);
+  assert.equal(metrics(empty).openPnl, 0);
+  assert.equal(metrics(evidence(-8)).openPnl, -8);
+  const stale = metrics(evidence(), at + 30_001);
+  assert.equal(stale.status, "STALE");
+  assert.equal(stale.openPnl, null);
+  assert.equal(stale.openPositions, null);
+  assert.equal(stale.observedAt, new Date(at).toISOString());
+  assert.equal(stale.expiresAt, new Date(at + 30_000).toISOString());
+  assert.equal(metrics(evidence(), at + 30_000).status, "READY");
+  for (const patch of [
+    { strategyId: "BERTO_VARIANT_2" }, { accountId: "other" }, { currency: "USD" },
+    { observedAt: new Date(at + 1001).toISOString() }, { observedAt: "invalid" },
+    { openPnl: NaN }, { openPositions: undefined }, { openPositions: -1 }, { openPositions: 0 },
+    { strategyId: undefined }, // Legacy aggregates lack the new completeness proof.
+  ]) {
+    assert.equal(metrics({ ...evidence(), ...patch }).status, "UNAVAILABLE");
+    assert.equal(metrics({ ...evidence(), ...patch }).openPnl, null);
+  }
 });
 
 test("Axi read-only account metrics stay separate from BERTO-only open P&L and survive API validation", async () => {

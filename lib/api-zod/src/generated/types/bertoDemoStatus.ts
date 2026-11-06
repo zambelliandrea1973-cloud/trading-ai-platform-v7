@@ -8,6 +8,7 @@
 import type { BertoDemoOrder } from './bertoDemoOrder';
 import type { BertoDemoReview } from './bertoDemoReview';
 import type { BertoDemoStatusFailureKind } from './bertoDemoStatusFailureKind';
+import type { BertoNativePositionMetrics } from './bertoNativePositionMetrics';
 
 export interface BertoDemoStatus {
   enabled: boolean;
@@ -22,6 +23,7 @@ export interface BertoDemoStatus {
   failureAt?: string | null;
   /** @nullable */
   lastBrokerReadAt?: string | null;
+  positionMetrics?: BertoNativePositionMetrics;
   /** @nullable */
   activatedAt: string | null;
   /** @nullable */

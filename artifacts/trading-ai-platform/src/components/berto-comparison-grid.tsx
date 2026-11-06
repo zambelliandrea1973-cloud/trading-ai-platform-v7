@@ -83,7 +83,10 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   const recent = (at: string | null | undefined) => !!at &&
     now - Date.parse(at) >= -1000 && now - Date.parse(at) <= 30000;
   const accountFresh = account?.status === "READY" && recent(account.observedAt);
-  const openPnl = recent(account?.strategyObservedAt) ? account?.strategyOpenPnl ?? null : null;
+  const positions = s.native.positionMetrics;
+  const positionStatus = positions?.status === "READY" && !recent(positions.observedAt)
+    ? "STALE" : positions?.status ?? "UNAVAILABLE";
+  const openPnl = positionStatus === "READY" ? positions?.openPnl ?? null : null;
   const nativeStale = s.native.enabled && (!s.native.lastCycleAt ||
     now - new Date(s.native.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS);
   const marketSessions = new Map(s.marketSessions.map((session) => [session.number, session]));
@@ -168,12 +171,20 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
           <Cell k={tx("cmp.realizedPnl")} v={f.money(nm.netProfit, s.native.currency)} cls={comparisonMetricTone(nm.netProfit)} testId="text-compare-pnl-1" />
           <Cell k={tx("cmp.realizedPct")} v={f.num(nm.netReturnPct, "%")} cls={comparisonMetricTone(nm.netReturnPct)} />
-          <Cell k={tx("cmp.openPnl")} v={f.money(openPnl, account?.currency ?? s.native.currency)} cls={comparisonMetricTone(openPnl)} testId="text-compare-open-pnl-1" />
+          <Cell k={tx("cmp.openPnl")} v={f.money(openPnl, positions?.currency ?? s.native.currency)} cls={comparisonMetricTone(openPnl)} testId="text-compare-open-pnl-1" />
           <div aria-hidden="true" />
           <Cell k={tx("cmp.accountEquity")} v={f.money(accountFresh ? account?.equity ?? null : null, account?.currency ?? undefined)} testId="text-compare-equity-1" />
           <Cell k={tx("bsp.capital")} v={f.money(nm.initialCapital, s.native.currency)} />
           <Cell k={tx("cmp.trades")} v={String(nm.closedTrades)} />
         </dl>
+        <p className="mt-2 text-[10px] text-muted-foreground" data-testid="text-compare-position-freshness-1">
+          <span>{tx("cmp.openPnl")}: {tx(`cmp.positionStatus.${positionStatus}`)}</span>
+          <span className="block">{tx("cmp.marketAsOf")} {f.date(positions?.observedAt ?? null)}</span>
+        </p>
+        <p className="mt-1 text-[10px] text-muted-foreground" data-testid="text-compare-account-freshness-1">
+          <span>{tx("cmp.accountEquity")}: {tx(`cmp.positionStatus.${accountFresh ? "READY" : "UNAVAILABLE"}`)}</span>
+          <span className="block">{tx("cmp.marketAsOf")} {f.date(account?.observedAt ?? null)}</span>
+        </p>
         </div>
         <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
           <Link href="/axi-demo" className="flex min-h-8 flex-1 items-center justify-center rounded-md border border-accent/40 px-2 text-[11px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link>

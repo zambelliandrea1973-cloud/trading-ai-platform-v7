@@ -1,8 +1,9 @@
-import type { BertoNativeAccountMetrics } from "@workspace/api-zod";
+import type { BertoNativeAccountMetrics, BertoNativePositionMetrics } from "@workspace/api-zod";
 import type { AccountSnapshot } from "./broker/contract";
 
 type PositionEvidence = {
   accountId: string; currency: string; observedAt: string; openPnl: number;
+  strategyId: string; openPositions: number;
 };
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -13,13 +14,34 @@ const fresh = (v: unknown, now: number) => typeof v === "string" &&
 /** Bridge berto/state contains only positions matching BERTO's magic, symbol and comment. */
 export function projectBertoPositionEvidence(value: {
   accountId: string; currency: string; observedAt: string; positions: Record<string, unknown>[];
+  strategyId?: string;
 }): PositionEvidence | null {
   if (!value.currency || !Number.isFinite(Date.parse(value.observedAt)) ||
-    value.positions.some(position => !finite(position.profit))) return null;
+    value.positions.some(position => !record(position) || !finite(position.profit))) return null;
   const openPnl = value.positions.reduce((sum, position) => sum + (position.profit as number), 0);
   if (!Number.isFinite(openPnl)) return null;
   return { accountId: value.accountId, currency: value.currency, observedAt: value.observedAt,
+    strategyId: value.strategyId ?? "BERTO_GOLDEN_SETUP", openPositions: value.positions.length,
     openPnl: Number(openPnl.toFixed(8)) };
+}
+
+/** Only persisted, validated berto/state snapshots qualify, never whole-account readings. */
+export function bertoPositionMetrics(state: unknown, accountId: string | undefined,
+  strategyId = "BERTO_GOLDEN_SETUP", currency?: string, now = Date.now()): BertoNativePositionMetrics {
+  const empty: BertoNativePositionMetrics = { status: "UNAVAILABLE", source: "AXI_DEMO_MT5",
+    observedAt: null, expiresAt: null, currency: null, openPnl: null, openPositions: null };
+  const position = record(state) && record(state.nativePositionMetrics) ? state.nativePositionMetrics : null;
+  if (!position || !accountId || position.accountId !== accountId || position.strategyId !== strategyId ||
+    typeof position.currency !== "string" || !position.currency || (currency && currency !== position.currency) ||
+    !finite(position.openPnl) || !finite(position.openPositions) ||
+    !Number.isSafeInteger(position.openPositions) || position.openPositions < 0 ||
+    (position.openPositions === 0 && position.openPnl !== 0) ||
+    typeof position.observedAt !== "string" || !Number.isFinite(Date.parse(position.observedAt)) ||
+    Date.parse(position.observedAt) > now + 1000) return empty;
+  const times = { observedAt: position.observedAt,
+    expiresAt: new Date(Date.parse(position.observedAt) + 30_000).toISOString(), currency: position.currency };
+  if (!fresh(position.observedAt, now)) return { ...empty, ...times, status: "STALE" };
+  return { ...empty, ...times, status: "READY", openPnl: position.openPnl, openPositions: position.openPositions };
 }
 
 export function createBertoAccountReader(
@@ -37,11 +59,11 @@ export function createBertoAccountReader(
       strategyOpenPnl: null, strategyObservedAt: null,
     };
     const state = record(input.state) ? input.state : {};
-    const position = record(state.nativePositionMetrics) ? state.nativePositionMetrics : undefined;
-    if (position && position.accountId === input.accountId && finite(position.openPnl) &&
-      typeof position.currency === "string" && fresh(position.observedAt, now())) {
+    const position = bertoPositionMetrics(state, input.accountId, "BERTO_GOLDEN_SETUP",
+      typeof state.currency === "string" ? state.currency : undefined, now());
+    if (position.status === "READY") {
       base.strategyOpenPnl = position.openPnl;
-      base.strategyObservedAt = position.observedAt as string;
+      base.strategyObservedAt = position.observedAt;
       base.currency = position.currency;
     }
     if (!input.deviceId || !input.accountId || !input.online) {

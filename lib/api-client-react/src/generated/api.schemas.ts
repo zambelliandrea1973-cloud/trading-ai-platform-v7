@@ -155,6 +155,40 @@ export const BertoDemoStatusFailureKind = {
   OTHER: 'OTHER',
 } as const;
 
+export type BertoNativePositionMetricsStatus = typeof BertoNativePositionMetricsStatus[keyof typeof BertoNativePositionMetricsStatus];
+
+
+export const BertoNativePositionMetricsStatus = {
+  READY: 'READY',
+  STALE: 'STALE',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+export type BertoNativePositionMetricsSource = typeof BertoNativePositionMetricsSource[keyof typeof BertoNativePositionMetricsSource];
+
+
+export const BertoNativePositionMetricsSource = {
+  AXI_DEMO_MT5: 'AXI_DEMO_MT5',
+} as const;
+
+/**
+ * Complete strategy-scoped Axi DEMO MT5 position snapshot. Open profit excludes unprovided swap, commissions and fees; never account equity minus balance.
+ */
+export interface BertoNativePositionMetrics {
+  status: BertoNativePositionMetricsStatus;
+  source: BertoNativePositionMetricsSource;
+  /** @nullable */
+  observedAt: string | null;
+  /** @nullable */
+  expiresAt: string | null;
+  /** @nullable */
+  currency: string | null;
+  /** @nullable */
+  openPnl: number | null;
+  /** @nullable */
+  openPositions: number | null;
+}
+
 export interface BertoDemoFill {
   ticket: string;
   orderId: string;
@@ -237,6 +271,7 @@ export interface BertoDemoStatus {
   failureAt?: string | null;
   /** @nullable */
   lastBrokerReadAt?: string | null;
+  positionMetrics?: BertoNativePositionMetrics;
   /** @nullable */
   activatedAt: string | null;
   /** @nullable */
