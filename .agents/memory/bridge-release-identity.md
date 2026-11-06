@@ -87,3 +87,12 @@ program version can be recovered without manual file-copy steps.
 **How to apply:** include the verified backup behavior in the single ZIP update
 flow, retain backups until the user removes them, and abort before replacement
 if backup verification fails.
+
+Batch bridge changes until all trading bots have been corrected, then prepare
+one combined Windows bridge update rather than asking for intermediate updates.
+
+**Why:** the user wants to update the bridge only once, after the bot fixes are
+complete.
+
+**How to apply:** keep necessary bridge changes staged and verified during bot
+work; distribute the combined ZIP only after the bot corrections are complete.
