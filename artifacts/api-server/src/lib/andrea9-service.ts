@@ -53,7 +53,7 @@ export function validateAndrea9Snapshot(raw: unknown, scope: Scope, now: number)
 type Market = ReturnType<typeof validateAndrea9Snapshot>;
 type Portfolio = typeof portfolios.$inferSelect;
 export const Andrea9Control = z.object({
-  action: z.enum(["start", "pause", "configure"]),
+  action: z.enum(["start", "pause", "configure", "close"]),
   params: Andrea9Parameters.partial().optional(),
 }).strict().refine(v => v.action === "configure" || v.params === undefined, "Parametri modificabili solo in configurazione.");
 
@@ -61,6 +61,25 @@ export async function controlAndrea9(user: string, input: z.infer<typeof Andrea9
   deps = { source, entitled: hasStrategyEntitlement }) {
   const oldRows = await db.select().from(portfolios).where(and(eq(portfolios.userId, user), eq(portfolios.strategyId, ANDREA9_ID)));
   if (onlyIfMissing && oldRows.length) return;
+  if (input.action === "close") {
+    await db.transaction(async tx => {
+      const [row] = await tx.select().from(portfolios).where(and(eq(portfolios.userId, user),
+        eq(portfolios.strategyId, ANDREA9_ID))).for("update");
+      if (!row) throw new Error("Andrea9 non ha una posizione disponibile da chiudere.");
+      const state = row.state as Book & { manualCloseRequestedAt?: string };
+      if (!state.position) throw new Error("Non risulta una posizione Andrea9 attiva da chiudere.");
+      if (state.manualCloseRequestedAt) return;
+      await tx.update(portfolios).set({
+        enabled: false,
+        state: { ...state, manualCloseRequestedAt: new Date().toISOString() },
+        phase: "CLOSING",
+        reason: "Chiusura PAPER richiesta; attendo un tick Axi recente e verificato. Andrea9 è sospeso.",
+        leaseOwner: null,
+        leaseUntil: null,
+      }).where(eq(portfolios.id, row.id));
+    });
+    return;
+  }
   if (input.action === "pause") {
     await db.update(portfolios).set({ enabled: false, phase: oldRows[0] && (oldRows[0].state as Book).position ? "PAUSING" : "PAUSED",
       reason: "Nessun nuovo ingresso; la posizione già aperta continua a essere gestita.", leaseOwner: null, leaseUntil: null })
@@ -74,6 +93,10 @@ export async function controlAndrea9(user: string, input: z.infer<typeof Andrea9
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${user}), 1095648585)`);
     const [old] = await tx.select().from(portfolios).where(and(eq(portfolios.userId, user), eq(portfolios.strategyId, ANDREA9_ID))).for("update");
     if (old && onlyIfMissing) return;
+    if (input.action === "start" && old &&
+      typeof (old.state as Book & { manualCloseRequestedAt?: unknown }).manualCloseRequestedAt === "string") {
+      throw new Error("Attendi la conferma della chiusura prima di riavviare Andrea9.");
+    }
     if (old && (old.accountId !== main.accountId || old.deviceId !== device.deviceId || old.currency !== "EUR" || old.initialCapital !== 5000)) {
       throw new Error("Sorgente Andrea9 cambiata: nessuna migrazione o reintegro automatico.");
     }
@@ -146,13 +169,14 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
   source, inventory: sharedFeed.inventory, read: (deviceId: string, path: string) => sharedMarketFeed.read(deviceId, path, "ANDREA9"),
   entitled: hasStrategyEntitlement, now: () => new Date(),
 }) {
-  const book = structuredClone(row.state as Book), events: Event[] = [];
+  const closeRequested = typeof (row.state as Book & { manualCloseRequestedAt?: unknown }).manualCloseRequestedAt === "string";
+  const book = structuredClone(row.state as Book & { manualCloseRequestedAt?: string }), events: Event[] = [];
   const { device, main } = await deps.source(row.userId);
   if (!main || main.accountId !== row.accountId || device.deviceId !== row.deviceId ||
     !device.lastSeenAt || deps.now().getTime() - device.lastSeenAt.getTime() > 30000 ||
     device.lastSeenAt.getTime() > deps.now().getTime() + 1000) throw new Error("WAIT_CONNECTION: sorgente Axi di Andrea9 non online o cambiata.");
-  if (!await deps.entitled(row.userId, "BERTO_GOLDEN_SETUP")) throw new Error("Permesso BERTO richiesto.");
-  if (row.enabled && !book.position &&
+  if (!await deps.entitled(row.userId, "BERTO_GOLDEN_SETUP") && !closeRequested) throw new Error("Permesso BERTO richiesto.");
+  if (!closeRequested && row.enabled && !book.position &&
     ["US500", "NASDAQ"].every(symbol => shouldDeferAxiEntryReads(symbol, false, deps.now()))) {
     const reason = ["US500", "NASDAQ"].map(symbol => axiClosedSessionReason(symbol)).join(" ");
     for (const symbol of ["US500", "NASDAQ"]) book.diagnostics[symbol] = { reason };
@@ -200,7 +224,8 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
   }
   if (book.position) {
     const m = markets.get(book.position.symbol);
-    if (m) events.push(...manageAndrea9(book, { ...m, now, symbol: book.position.symbol, value: m.pointValue }));
+    if (m) events.push(...manageAndrea9(book, { ...m, now, symbol: book.position.symbol, value: m.pointValue,
+      forceClose: closeRequested, quoteAt: m.quoteAt }));
   }
   // One position for the whole strategy, not one independently for each instrument.
   if (row.enabled && !book.position) for (const [symbol, m] of markets) {
@@ -259,7 +284,9 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
     if (book.position) break;
   }
   if (!book.position || markets.has(book.position.symbol)) markAndrea9(book, now);
-  const reason = Object.entries(book.diagnostics).map(([s, a]) => `${s}: ${a.reason}`).join(" | ");
+  const manuallyClosed = events.some(e => e.type === "CLOSE" && e.detail.reason === "MANUAL_CLOSE");
+  const reason = manuallyClosed ? "Posizione PAPER chiusa su quotazione Axi verificata; Andrea9 è sospeso."
+    : Object.entries(book.diagnostics).map(([s, a]) => `${s}: ${a.reason}`).join(" | ");
   const checkedSymbols = book.position ? [book.position.symbol] : ["US500", "NASDAQ"];
   const allCheckedMarketsClosed = checkedSymbols.every(symbol =>
     typeof book.diagnostics[symbol]?.reason === "string" && book.diagnostics[symbol]!.reason!.startsWith("WAIT_SESSION"));
@@ -306,8 +333,10 @@ export function startAndrea9Scheduler() {
           if (state?.phase === "WAIT_CAPABILITY") unsupportedUntil.set(row.deviceId, Date.now() + 300000);
         } catch (error) {
           const reason = error instanceof Error ? error.message : "Dati Andrea9 indisponibili.";
-          await db.update(portfolios).set({ phase: reason.startsWith("WAIT_RECONCILIATION") ? "WAIT_RECONCILIATION" : "WAIT_DATA",
-            reason, lastCycleAt: new Date(), leaseOwner: null,
+          const closePending = typeof (row.state as Book & { manualCloseRequestedAt?: unknown }).manualCloseRequestedAt === "string";
+          await db.update(portfolios).set({ phase: closePending ? "CLOSING"
+            : reason.startsWith("WAIT_RECONCILIATION") ? "WAIT_RECONCILIATION" : "WAIT_DATA",
+            reason: closePending ? `Chiusura in attesa: ${reason}` : reason, lastCycleAt: new Date(), leaseOwner: null,
             leaseUntil: paperConsumerRetryAt(reason, Date.now()) })
             .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease)));
         }

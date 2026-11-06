@@ -93,6 +93,7 @@ export function readBook(value: unknown): FiveBrainsPaperBook {
     grossLoss: value.grossLoss as number,
     position,
     lastCycleAt: typeof value.lastCycleAt === "string" ? value.lastCycleAt : null,
+    ...(typeof value.manualCloseRequestedAt === "string" ? { manualCloseRequestedAt: value.manualCloseRequestedAt } : {}),
   };
 }
 
@@ -285,17 +286,20 @@ export async function runFiveBrainsPaperCycle(input: {
     const book = readBook(current.state);
     if (input.lease && (current.leaseOwner !== input.lease || !current.leaseUntil ||
       current.leaseUntil.getTime() <= Date.now())) throw new Error("Lease PAPER Five Brains scaduta.");
-    if (current.lastCycleAt && current.lastCycleAt.getTime() >= cycleDate.getTime()) {
+    const closePending = typeof (current.state as Record<string, unknown>).manualCloseRequestedAt === "string";
+    if (!closePending && current.lastCycleAt && current.lastCycleAt.getTime() >= cycleDate.getTime()) {
       return summary(current, book);
     }
     // Pause prevents new entries, while verified exits and protective stops still run.
-    const signal = current.enabled || book.position ? input.signal : { ...input.signal, ready: false };
-    const advanced = advanceFiveBrainsPaper({ book, market, signal, cycleAt: input.cycleAt });
+    const signal = closePending ? { ready: false }
+      : current.enabled || book.position ? input.signal : { ...input.signal, ready: false };
+    const advanced = advanceFiveBrainsPaper({ book, market, signal, cycleAt: input.cycleAt, manualClose: closePending });
     const [updated] = await tx.update(bertoSimulationsTable).set({
       state: { ...advanced.book, runtime: input.runtime ?? (isRecord(current.state) ? current.state.runtime : undefined) },
       brokerSymbol,
-      phase: current.enabled ? advanced.phase : advanced.book.position ? "PAUSING" : "PAUSED",
-      reason: current.enabled ? advanced.reason : "Simulazione in pausa; nessun nuovo ingresso. Storico conservato.",
+      phase: closePending ? "PAUSED" : current.enabled ? advanced.phase : advanced.book.position ? "PAUSING" : "PAUSED",
+      reason: closePending ? advanced.reason
+        : current.enabled ? advanced.reason : "Simulazione in pausa; nessun nuovo ingresso. Storico conservato.",
       lastCycleAt: cycleDate,
       leaseOwner: null,
       leaseUntil: null,

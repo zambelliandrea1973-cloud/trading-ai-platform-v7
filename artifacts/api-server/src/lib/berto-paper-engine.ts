@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { BertoSimulationTrade } from "@workspace/api-zod";
 import { evaluateGuide, clock, GuideExpectedWait, type GuideBook, type GuideBar, type GuideSignal, type GuideInput } from "./guide-strategies";
+import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 import { isGuideMethod, type GuideMethodId } from "./berto-profiles";
 import { BERTO_VARIANT_2_SETTINGS } from "./berto-profiles";
 import { createBertoDailyPlan, evaluateFirstTouch, type BertoLevelState, type QqqDailyCandle } from "./bertoGoldenSetup";
@@ -32,9 +33,11 @@ export type PaperPosition = {
 export type PaperBook = GuideBook & {
   positions: PaperPosition[]; cash: number; equity: number; peak: number; maxDrawdown: number;
   lastBar?: string; breakout?: BertoLevelState[]; breakoutDate?: string; activeFrom?: string;
+  manualCloseRequestedAt?: string;
 };
 export type PaperMarket = Omit<GuideInput, "id" | "book" | "balance" | "equity" | "hasExposure"> & {
   pointValue: number; minimumLot: number; maximumLot: number; lotStep: number;
+  quoteAt?: string;
   qqqCandle?: QqqDailyCandle;
 };
 export function initialPaperBook(capital: number): PaperBook {
@@ -45,7 +48,7 @@ export function initialPaperBook(capital: number): PaperBook {
 /** Deterministic, persisted paper ledger. It has no execution transport. */
 export function advancePaper(input: {
   id: PaperId; owner: string; enabled: boolean; book: PaperBook; market: PaperMarket;
-  commission: number; slippage: number;
+  commission: number; slippage: number; manualClose?: boolean;
 }): { book: PaperBook; trades: PaperTrade[]; message: string; ready: boolean;
   waitPhase?: "WAIT_SESSION" | "WAIT_FIRST_CANDLE" } {
   const { id, market: m } = input, now = m.now.toISOString(), book = structuredClone(input.book);
@@ -103,6 +106,30 @@ export function advancePaper(input: {
       ...(p.profitProtection ? { profitProtection: structuredClone(p.profitProtection) } : {}) });
     book.cash = rnd(book.cash + netProfit);
     book.positions = book.positions.filter(x => x.id !== p.id);
+  }
+  if (input.manualClose) {
+    const openPositions = book.positions.filter(position => position.status === "OPEN");
+    const quoteAt = Date.parse(m.quoteAt ?? "");
+    if (openPositions.length && (!Number.isFinite(quoteAt) || m.now.getTime() - quoteAt < -1000 ||
+      m.now.getTime() - quoteAt > AXI_MAX_QUOTE_AGE_MS)) {
+      throw new Error(`WAIT_QUOTE: chiusura PAPER in attesa di un prezzo verificato entro ${AXI_MAX_QUOTE_AGE_MS / 1000} secondi.`);
+    }
+    for (const p of [...book.positions]) {
+      if (p.status === "OPEN") {
+        if (!p.openedAt || quoteAt <= Date.parse(p.openedAt)) {
+          throw new Error("WAIT_QUOTE: serve una quotazione successiva all'apertura della posizione.");
+        }
+        close(p, p.side === "buy" ? m.bid : m.ask, m.quoteAt!, "MANUAL_CLOSE");
+      } else {
+        // A simulated pending entry has no broker order to send or cancel.
+        book.positions = book.positions.filter(position => position.id !== p.id);
+      }
+    }
+    delete book.manualCloseRequestedAt;
+    book.equity = markedEquity();
+    book.peak = Math.max(book.peak, book.equity);
+    book.maxDrawdown = Math.max(book.maxDrawdown, book.peak > 0 ? (book.peak - book.equity) / book.peak * 100 : 0);
+    return { book, trades, message: "Posizione PAPER chiusa al prezzo Axi verificato; bot sospeso.", ready: true };
   }
   function fill(p: PaperPosition, price: number, at: string) {
     p.status = "OPEN"; p.entry = rnd(price + signOf(p.side) * input.slippage);

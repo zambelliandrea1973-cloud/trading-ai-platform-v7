@@ -4,6 +4,7 @@ import type { BertoMarketSession, BertoSimulationComparison, BertoSimulationPort
 import { Badge } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
+import { ManualCloseButton } from "@/components/manual-close-button";
 import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus, isBertoScheduledWait } from "./berto-card-status";
 import {
   ComparisonMetricCell as Cell,
@@ -73,10 +74,11 @@ type Props = {
   onSelect: (id: string) => void;
   onStart: (id: string) => void;
   onPause: (id: string) => void;
+  onClose: (id: string) => void;
   startable: (x: BertoSimulationPortfolio) => boolean;
 };
 
-export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pending, now, extraCards, onSelect, onStart, onPause, startable }: Props) {
+export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pending, now, extraCards, onSelect, onStart, onPause, onClose, startable }: Props) {
   const nm = s.nativeMetrics;
   const account = s.nativeAccount;
   const nativeSelected = selected === "BERTO_GOLDEN_SETUP";
@@ -215,6 +217,13 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         </p>
         </div>
         <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
+          {nativeHasOpen && <ManualCloseButton testId="button-compare-close-berto-1" pending={pending}
+            closing={["CLOSING", "PAUSING"].includes(s.native.phase.toUpperCase())}
+            className={`${btn} border border-destructive/50 text-destructive`}
+            actionLabel={tx("bsp.closePosition")} closingLabel={tx("bsp.closing")}
+            title={tx("bsp.closeDialogTitle")} description={tx("bsp.closeNativeBody")}
+            confirmLabel={tx("bsp.confirmClose")} cancelLabel={tx("bsp.cancel")}
+            onConfirm={() => onClose("BERTO_GOLDEN_SETUP")} />}
           <Link href="/axi-demo" className="flex min-h-8 flex-1 items-center justify-center rounded-md border border-accent/40 px-2 text-[11px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link>
           <button type="button" onClick={() => onSelect("BERTO_GOLDEN_SETUP")} aria-pressed={nativeSelected}
             className={`${btn} border border-border text-foreground`} data-testid="button-compare-detail-native">{tx("cmp.detail")}</button>
@@ -278,12 +287,13 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
                 const rawStatus = knownStatus ? raw.status : "UNAVAILABLE";
                 const observedAt = typeof raw.observedAt === "string" ? raw.observedAt : null;
                 const observedMs = observedAt ? Date.parse(observedAt) : NaN;
-                const hasValue = typeof raw.value === "number" && Number.isFinite(raw.value);
+                const numericValue = typeof raw.value === "number" && Number.isFinite(raw.value) ? raw.value : null;
+                const hasValue = numericValue !== null;
                 const expired = rawStatus === "AVAILABLE" && (!hasValue || !Number.isFinite(observedMs)
                   || observedMs > now + 1_000 || now - observedMs > maxAgeMs);
                 const status = expired ? "UNAVAILABLE" : rawStatus;
                 const value = !expired && hasValue
-                  ? suffix === "" && key === "consecutiveLosses" ? String(raw.value) : f.num(raw.value, suffix)
+                  ? suffix === "" && key === "consecutiveLosses" ? String(numericValue) : f.num(numericValue, suffix)
                   : notRecorded;
                 const reason = expired ? (hasValue ? "RISK_CHECK_EXPIRED" : "RISK_CHECK_INVALID")
                   : knownStatus && typeof raw.reason === "string" ? raw.reason : "NO_RISK_CHECK_RECORDED";
@@ -309,10 +319,17 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           </div>
         </div>
         <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
+          {fbPaper?.position && <ManualCloseButton testId="button-compare-close-five-brains" pending={pending}
+            closing={fbPaper.phase === "CLOSING"}
+            className={`${btn} border border-destructive/50 text-destructive`}
+            actionLabel={tx("bsp.closePosition")} closingLabel={tx("bsp.closing")}
+            title={tx("bsp.closeDialogTitle")} description={tx("bsp.closePaperBody")}
+            confirmLabel={tx("bsp.confirmClose")} cancelLabel={tx("bsp.cancel")}
+            onConfirm={() => onClose("FIVE_BRAINS_PAPER")} />}
           {fbPaper?.enabled
             ? <button type="button" disabled={pending} onClick={() => onPause("FIVE_BRAINS_PAPER")}
                 className={`${btn} border border-destructive/50 text-destructive`} data-testid="button-compare-five-brains-control">{tx("bsp.pause")}</button>
-            : <button type="button" disabled={pending} onClick={() => onStart("FIVE_BRAINS_PAPER")}
+            : <button type="button" disabled={pending || fbPaper?.phase === "CLOSING"} onClick={() => onStart("FIVE_BRAINS_PAPER")}
                 className={`${btn} bg-primary text-primary-foreground`} data-testid="button-compare-five-brains-control">{tx("bsp.start")}</button>}
           <button type="button" onClick={() => onSelect("FIVE_BRAINS_PAPER")}
             className={`${btn} border border-border text-foreground`} data-testid="button-compare-detail-five-brains">{tx("cmp.detail")}</button>
@@ -360,6 +377,13 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
             <p className={`mt-2 text-[10px] ${showStale ? "text-primary" : "text-muted-foreground"}`}>{tx("cmp.lastCycle")}: {f.date(x.lastCycleAt)}{showStale ? ` · ${tx("cmp.stale")}` : ""}</p>
             </div>
             <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
+              {(hasOpen || hasPending) && <ManualCloseButton testId={`button-compare-close-${x.number}`}
+                pending={pending} closing={x.phase === "CLOSING"}
+                className={`${btn} border border-destructive/50 text-destructive`}
+                actionLabel={tx("bsp.closePosition")} closingLabel={tx("bsp.closing")}
+                title={tx("bsp.closeDialogTitle")} description={tx("bsp.closePaperBody")}
+                confirmLabel={tx("bsp.confirmClose")} cancelLabel={tx("bsp.cancel")}
+                onConfirm={() => onClose(x.strategyId)} />}
               {x.enabled
                 ? <button type="button" disabled={pending} onClick={() => onPause(x.strategyId)} className={`${btn} border border-destructive/50 text-destructive`} data-testid={`button-compare-pause-${x.number}`}>{tx("bsp.pause")}</button>
                 : <button type="button" disabled={pending || !startable(x)} onClick={() => onStart(x.strategyId)} className={`${btn} bg-primary text-primary-foreground`} data-testid={`button-compare-start-${x.number}`}>{tx("bsp.start")}</button>}

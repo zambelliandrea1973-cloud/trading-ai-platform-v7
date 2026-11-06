@@ -523,7 +523,7 @@ paths:
         "503": { description: Report temporarily unavailable }
     post:
       operationId: controlAndrea9
-      summary: Start, pause or configure Andrea9 without sending Axi orders
+      summary: Start, pause, close or configure Andrea9 without sending Axi orders
       requestBody:
         required: true
         content:
@@ -542,7 +542,7 @@ paths:
   /strategy-demo/berto-simulations/{strategyId}:
     post:
       operationId: controlBertoSimulation
-      summary: Start, pause or bind a paper portfolio without creating Axi orders
+      summary: Start, pause, manually close or bind a paper portfolio without creating Axi orders
       parameters:
         - name: strategyId
           in: path
@@ -782,7 +782,7 @@ components:
       additionalProperties: false
       required: [action]
       properties:
-        action: { type: string, enum: [start, pause, configure] }
+        action: { type: string, enum: [start, pause, configure, close] }
         initialCapital: { type: number, minimum: 1, maximum: 10000000 }
         brokerSymbol: { type: string, minLength: 1, maxLength: 64 }
         commissionPerLot: { type: number, minimum: 0, maximum: 10000 }
@@ -875,7 +875,7 @@ components:
       type: object
       required: [action]
       properties:
-        action: { type: string, enum: [start, pause, configure] }
+        action: { type: string, enum: [start, pause, configure, close] }
         params:
           type: object
           additionalProperties: { type: number }

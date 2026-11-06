@@ -5,7 +5,7 @@ import { db, bertoSimulationsTable as portfolios, bertoSimulationTradesTable as 
 import type { BertoSimulationComparison, BertoSimulationPortfolio, BertoSimulationTrade } from "@workspace/api-zod";
 import { GUIDE_METHODS, isGuideMethod } from "./berto-profiles";
 import { PAPER_IDS, paperId, initialPaperBook, advancePaper, paperStatistics,
-  type PaperBook, type PaperId, type PaperMarket } from "./berto-paper-engine";
+  type PaperBook, type PaperId, type PaperMarket, type PaperPosition } from "./berto-paper-engine";
 import { clock, assertGuideBars, type GuideBar } from "./guide-strategies";
 import { getBertoDemoReport } from "./berto-demo-report";
 import { bertoVariantMetrics } from "./berto-variant-metrics";
@@ -109,10 +109,46 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
       "SWAP_LIQUIDITY_MARGIN_NOT_MODELED", "NO_AUTOMATIC_LIVE", "NATIVE_PERIOD_DIFFERS", "PAUSE_PRESERVES_HISTORY"] };
 }
 
-export type SimulationControl = { action: "start" | "pause" | "configure"; initialCapital?: number;
+export type SimulationControl = { action: "start" | "pause" | "configure" | "close"; initialCapital?: number;
   brokerSymbol?: string; commissionPerLot?: number; slippagePoints?: number };
+async function requestPaperClose(userId: string, id: string) {
+  await db.transaction(async tx => {
+    const [row] = await tx.select().from(portfolios).where(and(eq(portfolios.userId, userId),
+      eq(portfolios.strategyId, id))).for("update");
+    if (!row) throw new Error("La posizione del bot non è disponibile.");
+    const state = row.state as { positions?: PaperPosition[]; position?: unknown; manualCloseRequestedAt?: unknown };
+    const positions = Array.isArray(state.positions) ? state.positions : [];
+    const hasPosition = id === FIVE_BRAINS_PAPER_ID
+      ? state.position != null
+      : positions.some(position =>
+        position.status === "OPEN" || position.status === "PENDING");
+    if (!hasPosition) throw new Error("Non risulta una posizione attiva da chiudere.");
+    if (id !== FIVE_BRAINS_PAPER_ID && positions.length && positions.every(position => position.status === "PENDING")) {
+      const nextState = { ...state, positions: [] };
+      delete nextState.manualCloseRequestedAt;
+      await tx.update(portfolios).set({ enabled: false, state: nextState, phase: "PAUSED",
+        reason: "Ingressi PAPER pendenti annullati; il bot è sospeso.", leaseOwner: null, leaseUntil: null })
+        .where(eq(portfolios.id, row.id));
+      return;
+    }
+    if (typeof state.manualCloseRequestedAt === "string") return;
+    await tx.update(portfolios).set({
+      enabled: false,
+      state: { ...state, manualCloseRequestedAt: new Date().toISOString() },
+      phase: "CLOSING",
+      reason: "Chiusura manuale richiesta; attendo un prezzo Axi recente e verificato. Il bot è sospeso.",
+    }).where(eq(portfolios.id, row.id));
+  });
+}
+
 export async function controlSimulation(userId: string, id: string, input: SimulationControl) {
   if (id !== "ALL" && id !== FIVE_BRAINS_PAPER_ID && !paperId(id)) throw new Error("Strategia simulata sconosciuta.");
+  if (input.action === "close") {
+    if (id === "ALL") throw new Error("Chiudi una posizione alla volta, dal relativo bot.");
+    await requestPaperClose(userId, id);
+    wakePaperScheduler?.();
+    return;
+  }
   // Preserve BERTO bulk configuration/capital semantics. ALL pause also stops
   // new Five Brains entries; its independent capital is never rewritten.
   const ids = id === "ALL" ? [...PAPER_IDS, ...(input.action === "pause" ? [FIVE_BRAINS_PAPER_ID, "STATISTICAL_MEAN_REVERSION_V1"] : [])] : [id];
@@ -160,6 +196,10 @@ export async function controlSimulation(userId: string, id: string, input: Simul
     for (const method of ids) {
       if (!paperId(method)) continue;
       const [old] = await tx.select().from(portfolios).where(and(eq(portfolios.userId, userId), eq(portfolios.strategyId, method)));
+      if (input.action === "start" && old &&
+        typeof (old.state as PaperBook).manualCloseRequestedAt === "string") {
+        throw new Error("Attendi la conferma della chiusura prima di riavviare la simulazione.");
+      }
       if (input.action === "configure" && old && (old.enabled || (old.state as PaperBook).positions.length)) {
         throw new Error("Sospendi la simulazione e attendi la chiusura delle sue posizioni prima di cambiare configurazione.");
       }
@@ -219,17 +259,21 @@ export function validatePaperSnapshot(raw: unknown, accountId: string, currency:
   }
   const latest = bars.m1.at(-1);
   if (!latest || now.getTime() - Date.parse(latest.timestamp) > 120000) throw new Error("M1 corrente non disponibile.");
-  return { ...s, ...bars, closedThrough: new Date((Math.min(Math.floor(quote / 60000), Math.floor(now.getTime() / 60000)) - 1) * 60000).toISOString() };
+  return { ...s, ...bars, quoteAt: new Date(quote).toISOString(),
+    closedThrough: new Date((Math.min(Math.floor(quote / 60000), Math.floor(now.getTime() / 60000)) - 1) * 60000).toISOString() };
 }
 export async function runSimulation(row: Portfolio, lease: string, readMarket?: () => Promise<unknown>) {
   if (!paperId(row.strategyId)) throw new Error("Metodo sconosciuto.");
   const device = await mt5OutboundStore.getDevice(row.deviceId);
   if (!device || device.clerkUserId !== row.userId || device.status !== "paired") throw new Error("Bridge non più associato.");
-  if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP")) throw new Error("Permesso BERTO richiesto.");
+  const closeRequested = typeof (row.state as PaperBook).manualCloseRequestedAt === "string";
+  if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP") && !closeRequested) {
+    throw new Error("Permesso BERTO richiesto.");
+  }
   const now = new Date();
   const cal = resolveNyseSessions(clock(now, "America/New_York").date);
   let qqq, usa, qqqReason: string | undefined;
-  if (cal.state === "READY") {
+  if (!closeRequested && cal.state === "READY") {
     usa = { openAt: cal.current.openAt!, exitAt: cal.current.forcedExitAt!, halfDay: cal.current.kind === "HALF_DAY" };
     if (["BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ"].includes(row.strategyId)) {
       const answer = await qqqSource.getPreviousDaily({ sessionDate: cal.current.date, previousSessionDate: cal.previous.date,
@@ -250,15 +294,29 @@ export async function runSimulation(row: Portfolio, lease: string, readMarket?: 
   // Recheck freshness after the potentially slow provider request.
   validatePaperSnapshot(snapshot, row.accountId, row.currency, market.now);
   const advanced = advancePaper({ id: row.strategyId, owner: row.userId, enabled: row.enabled,
-    book: row.state as PaperBook, market, commission: row.commissionPerLot, slippage: row.slippagePoints });
+    book: row.state as PaperBook, market, commission: row.commissionPerLot, slippage: row.slippagePoints,
+    manualClose: closeRequested });
   await db.transaction(async tx => {
-    const updated = await tx.update(portfolios).set({ state: advanced.book, lastCycleAt: new Date(),
+    const [current] = await tx.select().from(portfolios).where(and(eq(portfolios.id, row.id),
+      eq(portfolios.leaseOwner, lease), sql`${portfolios.leaseUntil} > now()`)).for("update");
+    if (!current) return;
+    const currentBook = current.state as PaperBook;
+    const currentCloseRequested = typeof currentBook.manualCloseRequestedAt === "string";
+    const committed = currentCloseRequested
+      ? advancePaper({ id: row.strategyId as PaperId, owner: row.userId, enabled: false, book: currentBook,
+          market: { ...market, now: new Date() }, commission: current.commissionPerLot,
+          slippage: current.slippagePoints, manualClose: true })
+      : advanced;
+    const updated = await tx.update(portfolios).set({ state: committed.book, lastCycleAt: new Date(),
       brokerSymbol: row.brokerSymbol ?? snapshot.brokerSymbol,
-      phase: row.enabled ? advanced.waitPhase ?? (advanced.ready ? "MONITORING" : "WAIT_DATA") : advanced.book.positions.length ? "PAUSING" : "PAUSED",
-      reason: !advanced.ready && !advanced.waitPhase && qqqReason ? qqqReason : advanced.message, leaseOwner: null, leaseUntil: null })
-      .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease), sql`${portfolios.leaseUntil} > now()`)).returning();
+      phase: currentCloseRequested ? committed.book.positions.length ? "CLOSING" : "PAUSED"
+        : current.enabled ? committed.waitPhase ?? (committed.ready ? "MONITORING" : "WAIT_DATA")
+          : committed.book.positions.length ? "PAUSING" : "PAUSED",
+      reason: !committed.ready && !committed.waitPhase && qqqReason ? qqqReason : committed.message,
+      leaseOwner: null, leaseUntil: null })
+      .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease))).returning();
     if (!updated.length) return;
-    for (const trade of advanced.trades) await tx.insert(trades).values({ id: trade.id, userId: row.userId,
+    for (const trade of committed.trades) await tx.insert(trades).values({ id: trade.id, userId: row.userId,
       strategyId: row.strategyId, closedAt: new Date(trade.closedAt), evidence: trade }).onConflictDoNothing();
   });
 }
@@ -329,13 +387,15 @@ export function startSimulationScheduler() {
         const symbol = candidate.strategyId === FIVE_BRAINS_PAPER_ID
           ? "US500" : simulationMethod(candidate.strategyId as PaperId).symbol;
         const state = candidate.state as { position?: unknown; positions?: unknown[] };
+        const closePending = typeof (candidate.state as { manualCloseRequestedAt?: unknown }).manualCloseRequestedAt === "string";
         const hasOpenPosition = candidate.strategyId === FIVE_BRAINS_PAPER_ID
           ? Boolean(state.position)
           : Array.isArray(state.positions) && state.positions.length > 0;
         const deferral = getPaperReadDeferral(candidate.strategyId, symbol, hasOpenPosition, now);
         if (deferral) {
           const leaseUntil = new Date(Math.max(deferral.wakeAt.getTime(), now.getTime() + 1000));
-          await db.update(portfolios).set({ phase: "WAIT_SESSION", reason: deferral.reason,
+          await db.update(portfolios).set({ phase: closePending ? "CLOSING" : "WAIT_SESSION",
+            reason: closePending ? `Chiusura in attesa: ${deferral.reason}` : deferral.reason,
             leaseOwner: null, leaseUntil })
             .where(and(eq(portfolios.id, candidate.id),
               or(isNull(portfolios.leaseOwner), lte(portfolios.leaseUntil, now))));
@@ -378,16 +438,20 @@ export function startSimulationScheduler() {
             if (!main || main.accountId !== row.accountId || device.deviceId !== row.deviceId) {
               throw new Error("Sorgente PAPER Five Brains diversa dal collegamento BERTO verificato.");
             }
-            if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP")) throw new Error("Permesso simulazioni BERTO richiesto.");
+            const closePending = typeof (row.state as { manualCloseRequestedAt?: unknown }).manualCloseRequestedAt === "string";
+            if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP") && !closePending) {
+              throw new Error("Permesso simulazioni BERTO richiesto.");
+            }
             await runSharedFiveBrains(row, lease, () => readMarket(row));
           } else await runSimulation(row, lease, () => readMarket(row));
         }
         catch (error) {
           const message = error instanceof Error ? error.message : "Dati non disponibili.";
+          const closePending = typeof (row.state as { manualCloseRequestedAt?: unknown }).manualCloseRequestedAt === "string";
           const retryAt = paperConsumerRetryAt(message, Date.now());
-          await db.update(portfolios).set({ phase: message.startsWith("WAIT_MAPPING") ? "WAIT_MAPPING" :
+          await db.update(portfolios).set({ phase: closePending ? "CLOSING" : message.startsWith("WAIT_MAPPING") ? "WAIT_MAPPING" :
             message.startsWith("WAIT_QUOTE") ? "WAIT_QUOTE" : "WAIT_DATA",
-            reason: message, lastCycleAt: new Date(), leaseOwner: null,
+            reason: closePending ? `Chiusura in attesa: ${message}` : message, lastCycleAt: new Date(), leaseOwner: null,
             leaseUntil: retryAt })
             .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease)));
           if (retryAt) scheduleWakeAt(retryAt.getTime());

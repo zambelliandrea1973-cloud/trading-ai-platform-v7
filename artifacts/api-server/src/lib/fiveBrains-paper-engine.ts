@@ -40,6 +40,7 @@ export type FiveBrainsPaperBook = {
   grossLoss: number;
   position: FiveBrainsPaperPosition | null;
   lastCycleAt: string | null;
+  manualCloseRequestedAt?: string;
 };
 
 export type FiveBrainsPaperMarket = {
@@ -120,6 +121,7 @@ export function advanceFiveBrainsPaper(input: {
   market: FiveBrainsPaperMarket;
   signal: FiveBrainsPaperSignal;
   cycleAt: string;
+  manualClose?: boolean;
 }): { book: FiveBrainsPaperBook; trades: BertoSimulationTrade[]; phase: string; reason: string; atrM5: number | null } {
   const { market, signal } = input;
   const book = structuredClone(input.book);
@@ -182,6 +184,24 @@ export function advanceFiveBrainsPaper(input: {
   };
 
   const position = book.position;
+  if (input.manualClose) {
+    if (position) {
+      if (quoteMs <= Date.parse(position.openedAt)) {
+        throw new Error("WAIT_QUOTE: serve un prezzo Axi successivo all'apertura della posizione.");
+      }
+      close(position, position.side === "buy" ? market.bid : market.ask, market.quoteAt, "MANUAL_CLOSE");
+    }
+    delete book.manualCloseRequestedAt;
+    book.equity = roundMoney(book.cash);
+    book.peakEquity = Math.max(book.peakEquity, book.equity);
+    if (book.peakEquity > 0) {
+      book.maxDrawdownPct = Math.max(book.maxDrawdownPct,
+        Number(((book.peakEquity - book.equity) / book.peakEquity * 100).toFixed(2)));
+    }
+    book.lastCycleAt = input.cycleAt;
+    return { book, trades, phase: "PAUSED",
+      reason: "Posizione PAPER chiusa al prezzo Axi verificato; bot sospeso.", atrM5: atr };
+  }
   // An entry quote cannot also be reused as exit evidence. Require a strictly
   // later verified quote before processing either candle stops or signal exits.
   if (position && quoteMs > Date.parse(position.openedAt)) {

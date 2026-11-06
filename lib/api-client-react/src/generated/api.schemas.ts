@@ -458,6 +458,7 @@ export const BertoSimulationControlInputAction = {
   start: 'start',
   pause: 'pause',
   configure: 'configure',
+  close: 'close',
 } as const;
 
 export interface BertoSimulationControlInput {
@@ -595,6 +596,7 @@ export const Andrea9ControlInputAction = {
   start: 'start',
   pause: 'pause',
   configure: 'configure',
+  close: 'close',
 } as const;
 
 export type Andrea9ControlInputParams = {[key: string]: number};

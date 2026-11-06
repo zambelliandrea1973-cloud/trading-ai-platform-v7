@@ -88,6 +88,29 @@ test("Paper stop takes priority in an ambiguous minute; gaps and costs reduce eq
     value: 1, m1: [bar], h1: bars(4, 3600000) }), [], "A closed position cannot close twice");
 });
 
+test("Andrea9 manual close uses a later fresh quote, records modeled costs and clears the pending request", () => {
+  const book = initialAndrea9(new Date(at - 3600000).toISOString());
+  book.position = position();
+  Object.assign(book, { manualCloseRequestedAt: new Date(at - 5000).toISOString() });
+  const quoteAt = new Date(at - 1000).toISOString();
+  const events = manageAndrea9(book, { now: new Date(at).toISOString(), symbol: "US500",
+    bid: 100.5, ask: 100.6, value: 1, m1: [], h1: [], forceClose: true, quoteAt });
+  assert.equal(events[0]?.type, "CLOSE");
+  assert.equal(events[0]?.detail.reason, "MANUAL_CLOSE");
+  assert.equal(events[0]?.detail.exit, 100.45);
+  assert.equal(book.position, null);
+  assert.equal(book.cash, 5000.25);
+  assert.equal(book.equity, book.cash);
+  assert.equal((book as typeof book & { manualCloseRequestedAt?: string }).manualCloseRequestedAt, undefined);
+
+  const stale = initialAndrea9(new Date(at - 3600000).toISOString());
+  stale.position = position();
+  assert.throws(() => manageAndrea9(stale, { now: new Date(at).toISOString(), symbol: "US500",
+    bid: 100.5, ask: 100.6, value: 1, m1: [], h1: [], forceClose: true,
+    quoteAt: new Date(at - 11000).toISOString() }), /WAIT_QUOTE/);
+  assert.ok(stale.position, "an unverified exit cannot erase the PAPER exposure");
+});
+
 test("Time exit is based on actual closed H1 counts and missing M1 coverage preserves the book", () => {
   const book = initialAndrea9(new Date(at - 7200000).toISOString()); book.position = position();
   book.position.heldBars = 47;

@@ -2385,7 +2385,7 @@ export const getControlAndrea9Url = () => {
 }
 
 /**
- * @summary Start, pause or configure Andrea9 without sending Axi orders
+ * @summary Start, pause, close or configure Andrea9 without sending Axi orders
  */
 export const controlAndrea9 = async (andrea9ControlInput: Andrea9ControlInput, options?: Parameters<typeof customFetch>[1]): Promise<Andrea9Report> => {
 
@@ -2451,7 +2451,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ControlAndrea9MutationVariables = {data: BodyType<Andrea9ControlInput>}
 
     /**
- * @summary Start, pause or configure Andrea9 without sending Axi orders
+ * @summary Start, pause, close or configure Andrea9 without sending Axi orders
  */
 export const useControlAndrea9 = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlAndrea9>>, TError,ControlAndrea9MutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -2473,7 +2473,7 @@ export const getControlBertoSimulationUrl = (strategyId: string,) => {
 }
 
 /**
- * @summary Start, pause or bind a paper portfolio without creating Axi orders
+ * @summary Start, pause, manually close or bind a paper portfolio without creating Axi orders
  */
 export const controlBertoSimulation = async (strategyId: string,
     bertoSimulationControlInput: BertoSimulationControlInput, options?: Parameters<typeof customFetch>[1]): Promise<BertoSimulationComparison> => {
@@ -2540,7 +2540,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ControlBertoSimulationMutationVariables = {strategyId: string;data: BodyType<BertoSimulationControlInput>}
 
     /**
- * @summary Start, pause or bind a paper portfolio without creating Axi orders
+ * @summary Start, pause, manually close or bind a paper portfolio without creating Axi orders
  */
 export const useControlBertoSimulation = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBertoSimulation>>, TError,ControlBertoSimulationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}

@@ -1621,10 +1621,10 @@ export const GetAndrea9Response = zod.object({
 
 
 /**
- * @summary Start, pause or configure Andrea9 without sending Axi orders
+ * @summary Start, pause, close or configure Andrea9 without sending Axi orders
  */
 export const ControlAndrea9Body = zod.object({
-  "action": zod.enum(['start', 'pause', 'configure']),
+  "action": zod.enum(['start', 'pause', 'configure', 'close']),
   "params": zod.record(zod.string(), zod.number()).optional()
 })
 
@@ -1666,7 +1666,7 @@ export const ControlAndrea9Response = zod.object({
 
 
 /**
- * @summary Start, pause or bind a paper portfolio without creating Axi orders
+ * @summary Start, pause, manually close or bind a paper portfolio without creating Axi orders
  */
 export const ControlBertoSimulationParams = zod.object({
   "strategyId": zod.coerce.string()
@@ -1685,7 +1685,7 @@ export const controlBertoSimulationBodySlippagePointsMax = 100;
 
 
 export const ControlBertoSimulationBody = zod.object({
-  "action": zod.enum(['start', 'pause', 'configure']),
+  "action": zod.enum(['start', 'pause', 'configure', 'close']),
   "initialCapital": zod.number().min(1).max(controlBertoSimulationBodyInitialCapitalMax).optional(),
   "brokerSymbol": zod.string().min(1).max(controlBertoSimulationBodyBrokerSymbolMax).optional(),
   "commissionPerLot": zod.number().min(controlBertoSimulationBodyCommissionPerLotMin).max(controlBertoSimulationBodyCommissionPerLotMax).optional(),

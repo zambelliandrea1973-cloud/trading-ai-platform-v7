@@ -13,4 +13,5 @@ export const BertoSimulationControlInputAction = {
   start: 'start',
   pause: 'pause',
   configure: 'configure',
+  close: 'close',
 } as const;

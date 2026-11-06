@@ -25,7 +25,7 @@ export function createAndrea9Router(deps = { owner, entitled: hasStrategyEntitle
     const apiInput = ControlAndrea9Body.strict().safeParse(req.body);
     const input = apiInput.success ? Andrea9Control.safeParse(apiInput.data) : apiInput;
     if (!input.success) { res.status(400).json({ error: "Parametri Andrea9 non validi; rischio massimo 0,5% e LIVE non disponibile." }); return; }
-    if (input.data.action !== "pause" && !await deps.entitled(user, "BERTO_GOLDEN_SETUP")) {
+    if (!["pause", "close"].includes(input.data.action) && !await deps.entitled(user, "BERTO_GOLDEN_SETUP")) {
       res.status(403).json({ error: "Permesso simulazioni BERTO richiesto." }); return;
     }
     try {

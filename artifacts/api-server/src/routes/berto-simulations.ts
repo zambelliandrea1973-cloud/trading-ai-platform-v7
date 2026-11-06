@@ -31,7 +31,7 @@ export function createBertoSimulationsRouter(deps = {
     if (!user) { res.status(401).json({ error: "Accesso richiesto." }); return; }
     const input = ControlBertoSimulationBody.strict().safeParse(req.body);
     if (!input.success) { res.status(400).json({ error: "Configurazione simulazione non valida." }); return; }
-    if (input.data.action !== "pause" && !await deps.entitled(user, "BERTO_GOLDEN_SETUP")) {
+    if (!["pause", "close"].includes(input.data.action) && !await deps.entitled(user, "BERTO_GOLDEN_SETUP")) {
       res.status(403).json({ error: "Permesso BERTO richiesto." }); return;
     }
     try {

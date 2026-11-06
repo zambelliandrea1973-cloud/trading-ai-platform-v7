@@ -98,6 +98,35 @@ test("commission and slippage are charged explicitly in simulated results", () =
   assert.equal(result.trades[0]!.exit, 93.5); assert.equal(result.trades[0]!.costs, 4);
   assert.equal(result.book.cash, 9989.5);
 });
+test("manual PAPER close records the verified bid, costs the exit and pauses without broker execution", () => {
+  const book = initialPaperBook(10000);
+  book.positions = [position()];
+  book.manualCloseRequestedAt = "2026-10-20T10:00:00.000Z";
+  const result = advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled: false, book,
+    market: market({ now: new Date("2026-10-20T10:01:03Z"), bid: 104, ask: 105,
+      quoteAt: "2026-10-20T10:01:00.000Z" }), commission: 2, slippage: .5, manualClose: true });
+  assert.equal(result.book.positions.length, 0);
+  assert.equal(result.trades.length, 1);
+  assert.equal(result.trades[0]!.reason, "MANUAL_CLOSE");
+  assert.equal(result.trades[0]!.exit, 103.5);
+  assert.equal(result.trades[0]!.costs, 4);
+  assert.equal(result.book.cash, 9999.5);
+  assert.equal(result.book.manualCloseRequestedAt, undefined);
+  assert.match(result.message, /bot sospeso/);
+});
+test("manual PAPER close refuses stale quotes and can cancel a pending internal entry without a quote", () => {
+  const book = initialPaperBook(10000);
+  book.positions = [position()];
+  assert.throws(() => advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled: false, book,
+    market: market({ now: new Date("2026-10-20T10:01:03Z"), quoteAt: "2026-10-20T10:00:00Z" }),
+    commission: 0, slippage: 0, manualClose: true }), /WAIT_QUOTE/);
+  const pendingBook = initialPaperBook(10000);
+  pendingBook.positions = [position({ status: "PENDING" })];
+  const canceled = advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled: false, book: pendingBook,
+    market: market({ quoteAt: undefined }), commission: 0, slippage: 0, manualClose: true });
+  assert.deepEqual(canceled.book.positions, []);
+  assert.deepEqual(canceled.trades, []);
+});
 test("open-trade P&L starts at entry, records minute marks, and preserves the close in its history", () => {
   const firstBook = initialPaperBook(10000);
   firstBook.positions = [position({ pnlHistory: [{ at: "2026-10-20T09:00:00Z", netProfit: 0 }] })];

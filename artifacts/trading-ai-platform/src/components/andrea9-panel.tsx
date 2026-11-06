@@ -7,6 +7,7 @@ import { useI18n } from "@/lib/i18n";
 import { InfoButton } from "@/components/info-button";
 import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
 import { ComparisonStandardMetrics, comparisonMetricTone } from "@/components/comparison-standard-metrics";
+import { ManualCloseButton } from "@/components/manual-close-button";
 
 export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }: {
   selected?: boolean;
@@ -48,7 +49,7 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
   };
   const cardStatus = bertoCardStatus(stateInput);
   const statusLabel = !r ? "—" : t(bertoCardLabelKey(stateInput) as Parameters<typeof t>[0]);
-  const change = async (action: "start" | "pause") => {
+  const change = async (action: "start" | "pause" | "close") => {
     setError(undefined);
     try {
       const result = await ctl.mutateAsync({ data: { action } });
@@ -101,7 +102,14 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
     {error && <p className="mt-2 text-xs text-negative" role="alert">{error}</p>}
     </div>
     <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
-      <button className={`${btn} bg-primary text-primary-foreground`} onClick={() => change("start")} disabled={ctl.isPending || !r || r.enabled} data-testid="andrea9-start">{t("a9.start")}</button>
+      {hasPosition && <ManualCloseButton testId="andrea9-close-position" pending={ctl.isPending}
+        closing={r?.phase === "CLOSING"} className={`${btn} border border-destructive/50 text-destructive`}
+        actionLabel={t("bsp.closePosition")} closingLabel={t("bsp.closing")}
+        title={t("bsp.closeDialogTitle")} description={t("bsp.closePaperBody")}
+        confirmLabel={t("bsp.confirmClose")} cancelLabel={t("bsp.cancel")}
+        onConfirm={() => { void change("close"); }} />}
+      <button className={`${btn} bg-primary text-primary-foreground`} onClick={() => change("start")}
+        disabled={ctl.isPending || !r || r.enabled || r.phase === "CLOSING"} data-testid="andrea9-start">{t("a9.start")}</button>
       <button className={`${btn} border border-destructive/50 text-destructive`} onClick={() => change("pause")} disabled={ctl.isPending || !r?.enabled} data-testid="andrea9-pause">{t("a9.pause")}</button>
       <button className={`${btn} border border-border text-foreground`} onClick={onSelect} aria-pressed={selected} data-testid="button-compare-detail-andrea9">{t("cmp.detail")}</button>
     </div>

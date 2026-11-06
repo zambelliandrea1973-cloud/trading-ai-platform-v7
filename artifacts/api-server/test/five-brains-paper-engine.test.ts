@@ -96,6 +96,32 @@ test("Five Brains PAPER closes on an opposite verified signal and records virtua
   assert.ok((closed.trades[0]?.netProfit ?? 0) > 0);
 });
 
+test("manual Five Brains close records a later verified price and leaves the bot paused", () => {
+  const start = Date.now();
+  const openedMarket = market(start);
+  const opened = advanceFiveBrainsPaper({
+    book: initialFiveBrainsPaperBook(),
+    market: openedMarket,
+    signal: signal("BUY"),
+    cycleAt: openedMarket.quoteAt,
+  });
+  opened.book.manualCloseRequestedAt = new Date(start).toISOString();
+  const later = Date.now() + 1000;
+  const exitMarket = market(later, 100.5, 100.7);
+  const closed = advanceFiveBrainsPaper({
+    book: opened.book,
+    market: exitMarket,
+    signal: { ready: false },
+    cycleAt: new Date(later + 100).toISOString(),
+    manualClose: true,
+  });
+  assert.equal(closed.phase, "PAUSED");
+  assert.equal(closed.book.position, null);
+  assert.equal(closed.book.manualCloseRequestedAt, undefined);
+  assert.equal(closed.trades[0]?.reason, "MANUAL_CLOSE");
+  assert.ok((closed.trades[0]?.netProfit ?? 0) > 0);
+});
+
 test("Five Brains PAPER requires a quote strictly later than entry before closing", () => {
   const start = Date.now();
   const entryMarket = market(start);

@@ -13,4 +13,5 @@ export const Andrea9ControlInputAction = {
   start: 'start',
   pause: 'pause',
   configure: 'configure',
+  close: 'close',
 } as const;

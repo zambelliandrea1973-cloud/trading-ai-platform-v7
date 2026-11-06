@@ -4,8 +4,10 @@ import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   getGetAndrea9QueryKey,
+  getGetBertoDemoExecutionQueryKey,
   getGetBertoSimulationsQueryKey,
   getGetStrategyOperationalStatusQueryKey,
+  useControlBertoDemoExecution,
   useControlBertoSimulation,
   useGetAndrea9,
   useGetBertoSimulations,
@@ -92,12 +94,14 @@ export function BertoSimulationsPanel() {
   };
   const qc = useQueryClient();
   const queryKey = [...getGetBertoSimulationsQueryKey(), user?.id];
+  const nativeDemoQueryKey = [...getGetBertoDemoExecutionQueryKey(), user?.id];
   const q = useGetBertoSimulations({ query: { queryKey, enabled: !!user?.id, refetchInterval: 10000 } });
   const andreaQueryKey = [...getGetAndrea9QueryKey(), user?.id];
   const andreaQuery = useGetAndrea9({ query: {
     queryKey: andreaQueryKey, enabled: !!user?.id, refetchInterval: 10000, retry: false,
   } });
   const ctl = useControlBertoSimulation();
+  const nativeCtl = useControlBertoDemoExecution();
   const [sel, setSel] = useState<string>();
   const [confirm, setConfirm] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
@@ -148,8 +152,25 @@ export function BertoSimulationsPanel() {
       onError: (e) => { setMsg({ ok: false, text: `${tx("bsp.errPrefix")}: ${errText(e)}` }); setConfirm(null); },
     });
   };
+  const closeBot = (strategyId: string) => {
+    if (strategyId !== "BERTO_GOLDEN_SETUP") {
+      send(strategyId, { action: "close" });
+      return;
+    }
+    nativeCtl.mutate({ data: { action: "stop" } }, {
+      onSuccess: (result) => {
+        qc.setQueryData(nativeDemoQueryKey, result);
+        void qc.invalidateQueries({ queryKey: nativeDemoQueryKey });
+        void qc.invalidateQueries({ queryKey });
+        void qc.invalidateQueries({ queryKey: getGetStrategyOperationalStatusQueryKey() });
+        setMsg({ ok: true, text: tx("bsp.updated") });
+      },
+      onError: (error) => setMsg({ ok: false, text: `${tx("bsp.errPrefix")}: ${errText(error)}` }),
+    });
+  };
   const configure = (c: ConfigInput) => p && send(p.strategyId, { action: "configure", ...c });
-  const startable = (x: BertoSimulationPortfolio) => !x.enabled && !(needsSymbol(x) && !x.brokerSymbol);
+  const startable = (x: BertoSimulationPortfolio) => !x.enabled && x.phase !== "CLOSING" &&
+    !(needsSymbol(x) && !x.brokerSymbol);
   const confirmTargets = confirm === "ALL" ? sims : sims.filter((x) => x.strategyId === confirm);
   const warns = (xs: BertoSimulationPortfolio[]) => [
     xs.some((x) => /USDJPY/i.test(x.strategyId + x.symbol)) && tx("bsp.warnUsdjpy"),
@@ -296,13 +317,14 @@ export function BertoSimulationsPanel() {
             {capMismatch && <Notice><span>{tx("bsp.capitalMismatch")}</span></Notice>}
             {confirmBox}
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
-            <BertoComparisonGrid s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId} pending={ctl.isPending} now={now} startable={startable}
+            <BertoComparisonGrid s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
+              pending={ctl.isPending || nativeCtl.isPending} now={now} startable={startable}
               extraCards={<Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
                 marketSessions={s.marketSessions}
                 onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} />}
               onSelect={selectBot}
               onStart={(id) => id === "FIVE_BRAINS_PAPER" ? send(id, { action: "start" }) : setConfirm(id)}
-              onPause={(id) => send(id, { action: "pause" })} />
+              onPause={(id) => send(id, { action: "pause" })} onClose={closeBot} />
             <p className="text-[10px] text-muted-foreground">{tx("cmp.footnote")}</p>
           </div>
 

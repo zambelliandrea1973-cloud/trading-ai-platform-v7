@@ -26,6 +26,9 @@ export async function configureSharedFiveBrains(input: {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${input.userId}), 1191977125)`);
     const [old] = await tx.select().from(portfolios).where(and(eq(portfolios.userId, input.userId),
       eq(portfolios.strategyId, FIVE_BRAINS_PAPER_ID))).for("update");
+    if (input.enabled && old && typeof (old.state as Record<string, unknown>).manualCloseRequestedAt === "string") {
+      throw new Error("Attendi la conferma della chiusura prima di riavviare Five Brains.");
+    }
     // Resume older idle books after the owner's request, but preserve a new explicit pause.
     if (input.onlyIfMissing && !shouldAutoStartFiveBrains(old)) return;
     if (old && (old.accountId !== input.accountId || old.deviceId !== input.deviceId || old.currency !== "EUR" ||
@@ -65,6 +68,14 @@ export function sharedFiveBrainsSignal(runtime: Record<string, unknown>, enabled
 
 /** Called by the same leased, continuous PAPER worker as BERTO 2–8. */
 export async function runSharedFiveBrains(row: Portfolio, lease: string, readMarket: () => Promise<unknown>) {
+  const state = row.state as Record<string, unknown>;
+  if (typeof state.manualCloseRequestedAt === "string") {
+    const runtime = record(state.runtime) ? state.runtime : undefined;
+    await runFiveBrainsPaperCycle({ userId: row.userId, accountId: row.accountId, symbol: "US500",
+      accountCurrency: row.currency, cycleAt: new Date().toISOString(), lease, runtime, readMarket,
+      signal: { ready: false } });
+    return;
+  }
   let runtime = record(row.state) && record(row.state.runtime) ? row.state.runtime : {};
   if (shouldRefreshFiveBrains(runtime, Date.now())) {
     const attemptedAt = new Date().toISOString();

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 
 export const ANDREA9_ID = "STATISTICAL_MEAN_REVERSION_V1";
 export const Andrea9Parameters = z.object({
@@ -121,7 +122,8 @@ export function event(at: string, type: string, symbol: string, detail: Record<s
 }
 /** Conservative financing estimate: charge three negative swap units per elapsed calendar day; never assume swap credits. */
 const swapCost = (p: Position, at: string) => Math.floor(Math.max(0, Date.parse(at) - Date.parse(p.openedAt)) / 86_400_000) * 3 * p.swapPerDay * p.volume;
-export function manageAndrea9(book: Book, input: { now: string; symbol: string; bid: number; ask: number; value: number; m1: Bar[]; h1: Bar[] }) {
+export function manageAndrea9(book: Book, input: { now: string; symbol: string; bid: number; ask: number; value: number;
+  m1: Bar[]; h1: Bar[]; forceClose?: boolean; quoteAt?: string }) {
   const events: Event[] = [], p = book.position;
   if (!p || p.symbol !== input.symbol) return events;
   const direction = p.side === "buy" ? 1 : -1, spread = Math.max(p.spread, input.ask - input.bid);
@@ -131,7 +133,9 @@ export function manageAndrea9(book: Book, input: { now: string; symbol: string; 
     (!p.lastH1 || b.timestamp > p.lastH1));
   const deadlineBar = held[Math.max(0, book.params.maxHoldingBars - p.heldBars - 1)];
   const deadline = deadlineBar ? Date.parse(deadlineBar.timestamp) + 3_600_000 : null;
-  if (input.m1.length && Date.parse(input.m1[0]!.timestamp) > from + 60_000) throw new Error("WAIT_RECONCILIATION: storico M1 insufficiente dopo l’interruzione; posizione e capitale conservati.");
+  if (!input.forceClose && input.m1.length && Date.parse(input.m1[0]!.timestamp) > from + 60_000) {
+    throw new Error("WAIT_RECONCILIATION: storico M1 insufficiente dopo l’interruzione; posizione e capitale conservati.");
+  }
   const close = (price: number, at: string, reason: string) => {
     const exit = price - direction * p.slippage;
     const costs = p.commission * p.volume * 2 + swapCost(p, at);
@@ -139,6 +143,18 @@ export function manageAndrea9(book: Book, input: { now: string; symbol: string; 
     events.push(event(at, "CLOSE", p.symbol, { ...p, exit, costs, netProfit, reason }));
     book.cash = round(book.cash + netProfit); book.position = null;
   };
+  if (input.forceClose) {
+    const quoteAt = Date.parse(input.quoteAt ?? "");
+    const now = Date.parse(input.now);
+    if (!Number.isFinite(quoteAt) || quoteAt <= Date.parse(p.openedAt) ||
+      now - quoteAt < -1000 || now - quoteAt > AXI_MAX_QUOTE_AGE_MS) {
+      throw new Error("WAIT_QUOTE: serve un tick Axi recente e successivo all'apertura della posizione.");
+    }
+    close(p.side === "buy" ? input.bid : input.ask, input.quoteAt!, "MANUAL_CLOSE");
+    delete (book as Book & { manualCloseRequestedAt?: string }).manualCloseRequestedAt;
+    markAndrea9(book, input.now);
+    return events;
+  }
   for (const bar of input.m1.filter(b => Date.parse(b.timestamp) >= from)) {
     if (deadline !== null && Date.parse(bar.timestamp) >= deadline) {
       close(bar.open + (direction < 0 ? spread : 0), bar.timestamp, "TIME_EXIT_H1"); break;
