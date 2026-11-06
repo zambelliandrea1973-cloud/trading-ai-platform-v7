@@ -37,7 +37,7 @@ For Five Brains PAPER positions, close on a verified opposite directional signal
 
 **Why:** The user selected the opposite signal or HOLD for the independent Five Brains simulation.
 
-**How to apply:** Close a virtual BUY on a later verified SELL, a virtual SELL on a later verified BUY, or either side on a valid HOLD/WAIT. Missing, stale or invalid inputs only pause signal-based exits; never send broker orders.
+**How to apply:** Close a virtual BUY on a later verified SELL, a virtual SELL on a later verified BUY, or either side on a valid HOLD/WAIT. The exit quote must be strictly later than the entry quote; never reuse the entry timestamp as stop or signal-exit evidence. Missing, stale or invalid inputs only pause signal-based exits; never send broker orders.
 
 Five Brains PAPER has separate €5,000 virtual capital, a 2% maximum risk per trade and an initial stop at 1× ATR(14) M5; this replaces the earlier BERTO 3-derived risk policy.
 

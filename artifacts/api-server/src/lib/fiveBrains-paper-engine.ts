@@ -182,7 +182,9 @@ export function advanceFiveBrainsPaper(input: {
   };
 
   const position = book.position;
-  if (position) {
+  // An entry quote cannot also be reused as exit evidence. Require a strictly
+  // later verified quote before processing either candle stops or signal exits.
+  if (position && quoteMs > Date.parse(position.openedAt)) {
     const bars = market.m1.filter(validBar).sort((a, b) => a.time - b.time);
     for (const bar of bars) {
       if (bar.time <= position.lastProcessedM1 || bar.time * 1000 + 60_000 > quoteMs ||
@@ -204,11 +206,11 @@ export function advanceFiveBrainsPaper(input: {
       if (currentStopHit) close(position, position.side === "buy" ? market.bid : market.ask, market.quoteAt, "ATR14_M5_STOP");
     }
     if (book.position && signal.ready) {
-      const decision = signal.decision ?? "WAIT";
+      const decision = signal.decision;
       const opposite = position.side === "buy" ? decision === "SELL" : decision === "BUY";
       if (opposite) {
         close(position, position.side === "buy" ? market.bid : market.ask, market.quoteAt, "OPPOSITE_SIGNAL");
-      } else if (decision === "WAIT" || decision === "NO_TRADE" || signal.hardVeto) {
+      } else if (decision === "WAIT" || decision === "NO_TRADE") {
         close(position, position.side === "buy" ? market.bid : market.ask, market.quoteAt, "SIGNAL_HOLD");
       }
     }

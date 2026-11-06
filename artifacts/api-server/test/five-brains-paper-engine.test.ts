@@ -96,6 +96,55 @@ test("Five Brains PAPER closes on an opposite verified signal and records virtua
   assert.ok((closed.trades[0]?.netProfit ?? 0) > 0);
 });
 
+test("Five Brains PAPER requires a quote strictly later than entry before closing", () => {
+  const start = Date.now();
+  const entryMarket = market(start);
+  const opened = advanceFiveBrainsPaper({
+    book: initialFiveBrainsPaperBook(),
+    market: entryMarket,
+    signal: signal("BUY"),
+    cycleAt: entryMarket.quoteAt,
+  });
+  const sameQuote = advanceFiveBrainsPaper({
+    book: opened.book,
+    market: { ...entryMarket, bid: 98, ask: 98.2 },
+    signal: signal("SELL"),
+    cycleAt: new Date(start + 1000).toISOString(),
+  });
+  assert.ok(sameQuote.book.position);
+  assert.equal(sameQuote.trades.length, 0);
+
+  const laterMarket = market(start + 1000, 100.5, 100.7);
+  const closed = advanceFiveBrainsPaper({
+    book: sameQuote.book,
+    market: laterMarket,
+    signal: signal("SELL"),
+    cycleAt: new Date(start + 1100).toISOString(),
+  });
+  assert.equal(closed.book.position, null);
+  assert.equal(closed.trades[0]?.reason, "OPPOSITE_SIGNAL");
+});
+
+test("Five Brains PAPER does not treat a ready proposal without a decision as HOLD", () => {
+  const start = Date.now();
+  const entryMarket = market(start);
+  const opened = advanceFiveBrainsPaper({
+    book: initialFiveBrainsPaperBook(),
+    market: entryMarket,
+    signal: signal("BUY"),
+    cycleAt: entryMarket.quoteAt,
+  });
+  const laterMarket = market(start + 1000, 100.5, 100.7);
+  const incomplete = advanceFiveBrainsPaper({
+    book: opened.book,
+    market: laterMarket,
+    signal: { ready: true, sizeMultiplier: 1 },
+    cycleAt: new Date(start + 1100).toISOString(),
+  });
+  assert.ok(incomplete.book.position);
+  assert.equal(incomplete.trades.length, 0);
+});
+
 test("single-source PAPER entries retain their policy in closed history without changing the 2% risk limit", () => {
   const now = Date.now();
   const first = market(now);
