@@ -42,7 +42,7 @@ test("temporary read interruptions retry automatically without retrying authoriz
   assert.equal(bertoReadFailureKind(new OutboundReadHttpError("berto/execute", 410)), "OTHER");
 });
 
-test("a read HTTP 410 keeps its endpoint and upstream status, with no automatic command replay", async () => {
+test("a read HTTP 410 keeps its endpoint and upstream status after one bounded fresh read", async () => {
   let enqueued = 0;
   const now = new Date();
   const store = {
@@ -55,7 +55,7 @@ test("a read HTTP 410 keeps its endpoint and upstream status, with no automatic 
   await assert.rejects(new Mt5OutboundService(store, () => now).request("pc", "berto/state", 10000),
     (error: unknown) => error instanceof OutboundReadHttpError &&
       error.endpoint === "berto/state" && error.bridgeStatusCode === 410);
-  assert.equal(enqueued, 1);
+  assert.equal(enqueued, 2, "one fresh read only; a second refusal cannot cause a retry flood");
 });
 
 function delayedRead(delay: number) {

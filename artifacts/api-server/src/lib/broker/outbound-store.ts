@@ -123,7 +123,7 @@ export class OutboundReadHttpError extends OutboundRequestError {
 
 export class OutboundReadTimeoutError extends OutboundRequestError {
   readonly endpoint: string;
-  constructor(path: string, expired = false) {
+  constructor(path: string, readonly expired = false) {
     super(expired ? "Outbound bridge command expired." : "Outbound bridge response timed out.", 503);
     this.name = "OutboundReadTimeoutError";
     this.endpoint = path.split("?")[0]!;
@@ -290,14 +290,40 @@ export class Mt5OutboundService {
       MAX_COMMAND_WAIT_MS,
     );
     if (!bertoExecution) {
-      // Exact device/path/budget isolation: never merge symbols, strategies,
-      // owners, or callers with different transport deadlines.
-      return coalesceQueuedRead(
-        this.store,
-        JSON.stringify([deviceId, path, boundedTimeout]),
-        this.now,
-        () => this.startRequest(deviceId, path, boundedTimeout, false),
-      );
+      const started = performance.now();
+      const deadline = this.now().getTime() + boundedTimeout;
+      const remaining = () => Math.floor(Math.min(deadline - this.now().getTime(),
+        boundedTimeout - (performance.now() - started)));
+      const read = async () => {
+        // A joined queued read keeps its original expiry. If it expires before
+        // this caller's deadline, abandon it and obtain one new sample, using
+        // only the caller's REMAINING budget. Never replay an execution command.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const budget = attempt === 0 ? boundedTimeout : remaining();
+          if (budget <= 0) throw new OutboundReadTimeoutError(path);
+          const attemptStarted = { wall: this.now(), monotonic: performance.now() };
+          try {
+            return await coalesceQueuedRead(
+              this.store,
+              JSON.stringify([deviceId, path, budget]),
+              this.now,
+              () => this.startRequest(deviceId, path, budget, false, attemptStarted),
+            );
+          } catch (error) {
+            const expired = error instanceof OutboundReadTimeoutError ||
+              error instanceof OutboundReadHttpError && error.bridgeStatusCode === 410;
+            if (attempt !== 0 || !expired || remaining() <= 0) throw error;
+          }
+        }
+        throw new OutboundReadTimeoutError(path);
+      };
+      // The deadline also covers waiting for coalescing/DB lookups, not just
+      // the final dispatched request. A stalled old lookup must not hold us open.
+      return new Promise<unknown>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new OutboundReadTimeoutError(path)), boundedTimeout);
+        read().then(value => { clearTimeout(timer); resolve(value); },
+          error => { clearTimeout(timer); reject(error); });
+      });
     }
     // Orders/protection/close/cancel remain independent and are never retried
     // or coalesced by this transport optimization.
@@ -309,10 +335,15 @@ export class Mt5OutboundService {
     path: string,
     boundedTimeout: number,
     bertoExecution: boolean,
+    readStarted?: { wall: Date; monotonic: number },
   ): PendingOutboundRead {
-    const monotonicStarted = performance.now();
-    const createdAt = this.now();
+    const monotonicStarted = readStarted?.monotonic ?? performance.now();
+    const createdAt = readStarted?.wall ?? this.now();
     const deadline = createdAt.getTime() + boundedTimeout;
+    if (readStarted && (this.now().getTime() >= deadline ||
+      performance.now() - monotonicStarted >= boundedTimeout)) {
+      throw new OutboundReadTimeoutError(path);
+    }
     const executionExpiresAt = new Date(
       createdAt.getTime() + (bertoExecution ? COMMAND_TTL_MS : boundedTimeout),
     );

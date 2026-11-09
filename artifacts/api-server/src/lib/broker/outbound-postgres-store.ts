@@ -176,6 +176,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
       .set({ status: "expired" })
       .where(
         and(
+          eq(mt5OutboundCommandsTable.deviceId, deviceId),
           lte(mt5OutboundCommandsTable.expiresAt, now),
           eq(mt5OutboundCommandsTable.status, "queued"),
         ),
@@ -186,6 +187,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
       .update(mt5OutboundCommandsTable)
       .set({ status: "expired" })
       .where(and(
+        eq(mt5OutboundCommandsTable.deviceId, deviceId),
         eq(mt5OutboundCommandsTable.status, "claimed"),
         or(
           lte(mt5OutboundCommandsTable.resultCollectionUntil, now),
@@ -198,6 +200,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
       .delete(mt5OutboundCommandsTable)
       .where(
         and(
+          eq(mt5OutboundCommandsTable.deviceId, deviceId),
           lt(mt5OutboundCommandsTable.createdAt, retentionCutoff),
           or(
             eq(mt5OutboundCommandsTable.status, "completed"),

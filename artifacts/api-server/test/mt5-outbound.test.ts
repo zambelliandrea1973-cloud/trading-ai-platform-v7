@@ -394,7 +394,7 @@ test("failed shared reads are not cached and a later retry enqueues a new comman
   assert.deepEqual(await retry, { account: { balance: 10 } });
 });
 
-test("joining queued reads never extends the original deadline or hides timeout errors", async () => {
+test("an expired joined read is skipped for one new sample within the newer caller's original budget", async () => {
   const { store, device } = await queuedReadFixture();
   let now = initialTime;
   const service = new Mt5OutboundService(store, () => now, flushReads);
@@ -403,17 +403,47 @@ test("joining queued reads never extends the original deadline or hides timeout 
   await flushReads();
   now = new Date(initialTime.getTime() + 900);
   const second = service.request(device.deviceId, "health", 1000);
-  const joined = Promise.allSettled([second]);
   await flushReads();
   assert.equal(store.commands.size, 1);
   now = new Date(initialTime.getTime() + 1001);
-  for (const results of [await settled, await joined]) {
-    assert.equal(results[0]!.status, "rejected");
-    const error = (results[0] as PromiseRejectedResult).reason;
-    assert.equal(error.name, "OutboundReadTimeoutError");
-    assert.equal(error.endpoint, "health");
-  }
-  assert.equal([...store.commands.values()][0]!.status, "expired");
+  const results = await settled;
+  assert.equal(results[0]!.status, "rejected");
+  const error = (results[0] as PromiseRejectedResult).reason;
+  assert.equal(error.name, "OutboundReadTimeoutError");
+  assert.equal(error.endpoint, "health");
+  await flushReads();
+  assert.equal(store.commands.size, 2);
+  const [old, fresh] = [...store.commands.values()];
+  assert.equal(old!.status, "expired");
+  assert.equal(old!.expiresAt.getTime(), initialTime.getTime() + 1000);
+  assert.ok(fresh!.expiresAt.getTime() <= initialTime.getTime() + 1900,
+    "the fresh sample must not extend the newer caller's original deadline");
+  const command = (await service.poll(device.deviceId)).commands[0]!;
+  assert.equal(command.id, fresh!.id);
+  await service.acceptResult({ deviceId: device.deviceId, commandId: command.id,
+    claimToken: command.claimToken!, statusCode: 200, body: { sample: "new-usable-quote" } });
+  assert.deepEqual(await second, { sample: "new-usable-quote" });
+});
+
+test("a coalescing lookup that outlives the caller cannot enqueue an abandoned read", { timeout: 1000 }, async () => {
+  const { store, device } = await queuedReadFixture();
+  let now = initialTime;
+  const service = new Mt5OutboundService(store, () => now, flushReads);
+  const first = Promise.allSettled([service.request(device.deviceId, "health", 50)]);
+  await flushReads();
+  const originalGet = store.getCommand.bind(store);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  store.getCommand = async id => { await gate; return originalGet(id); };
+  const second = Promise.allSettled([service.request(device.deviceId, "health", 50)]);
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(a[0]!.status, "rejected");
+  assert.equal(b[0]!.status, "rejected");
+  now = new Date(initialTime.getTime() + 51);
+  release();
+  await flushReads();
+  await flushReads();
+  assert.equal(store.commands.size, 1, "no new queue entry after this caller's deadline");
 });
 
 test("a read joined through persistence cannot extend the stored command deadline", async () => {

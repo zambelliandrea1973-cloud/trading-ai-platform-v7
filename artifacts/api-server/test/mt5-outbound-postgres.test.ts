@@ -134,6 +134,63 @@ test("database lock delays do not reject an in-lease receipt or make it fresh", 
   }
 });
 
+test("old requests on another PC cannot block enqueue or be cleaned by the active PC", {
+  skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
+}, async () => {
+  const ids = [randomUUID(), randomUUID()];
+  const now = new Date();
+  const old = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+  const store = new PostgresMt5OutboundStore();
+  let release: (() => void) | undefined;
+  let holder: Promise<unknown> | undefined;
+  let pending: Promise<unknown> | undefined;
+  try {
+    await db.insert(mt5OutboundDevicesTable).values(ids.map(id => ({
+      id, clerkUserId: `scope-fixture-${id}`, tokenHash: "isolated-fixture", status: "paired",
+    })));
+    await db.insert(mt5OutboundCommandsTable).values(
+      ids.flatMap(deviceId => ["queued", "claimed", "completed"].map(status => ({
+        id: randomUUID(), deviceId, path: "health", status, createdAt: old,
+        expiresAt: old, callerDeadlineAt: old,
+        ...(status === "claimed" ? { claimedAt: old, resultCollectionUntil: old } : {}),
+      }))),
+    );
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let locked!: () => void;
+    const ready = new Promise<void>(resolve => { locked = resolve; });
+    holder = db.transaction(async tx => {
+      await tx.execute(sql`SELECT id FROM mt5_outbound_commands WHERE device_id = ${ids[1]} FOR UPDATE`);
+      locked();
+      await gate;
+    });
+    await ready;
+    pending = store.enqueue(ids[0]!, "berto/state", new Date(now.getTime() + 10000), now,
+      new Date(now.getTime() + 10000), 10000);
+    const outcome = await Promise.race([
+      pending.then(() => "enqueued"),
+      new Promise<string>(resolve => setTimeout(() => resolve("blocked-by-foreign-pc"), 1500)),
+    ]);
+    release!();
+    await holder;
+    await pending;
+    assert.equal(outcome, "enqueued");
+    const foreign = await db.select().from(mt5OutboundCommandsTable)
+      .where(eq(mt5OutboundCommandsTable.deviceId, ids[1]!));
+    assert.deepEqual(foreign.map(row => row.status).sort(), ["claimed", "completed", "queued"],
+      "enqueue must not inspect/update/delete another PC's stale rows");
+    const own = await db.select().from(mt5OutboundCommandsTable)
+      .where(eq(mt5OutboundCommandsTable.deviceId, ids[0]!));
+    assert.equal(own.length, 1, "own expired retention is still cleaned");
+    assert.equal(own[0]!.path, "berto/state");
+  } finally {
+    release?.();
+    await holder;
+    await pending;
+    await db.delete(mt5OutboundCommandsTable).where(inArray(mt5OutboundCommandsTable.deviceId, ids));
+    await db.delete(mt5OutboundDevicesTable).where(inArray(mt5OutboundDevicesTable.id, ids));
+  }
+});
+
 test("independent API stores atomically share only identical queued reads with the original deadline", {
   skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
 }, async () => {

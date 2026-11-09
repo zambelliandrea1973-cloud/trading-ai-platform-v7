@@ -127,3 +127,18 @@ perdere ingressi e senza falsare la valutazione dei bot.
 **How to apply:** Promuovere solo letture statistiche in sola lettura già invecchiate
 in coda. Lasciare davanti comandi di esecuzione, stato BERTO e posizioni; non
 alterare FIFO a parità di priorità, scadenze o freschezza dei dati.
+
+L'utente richiede di tralasciare le letture scadute e concentrarsi su dati nuovi
+utilizzabili per gli ingressi e la gestione delle posizioni aperte, senza consumare
+risorse inseguendo segnali inutilizzabili.
+
+**Why:** L'utente ha contestato gli avvisi quasi permanenti di dati incompleti
+e ha chiesto un recupero operativo, non soltanto nuove etichette.
+
+**How to apply:** Non estendere una scadenza vecchia per recuperare una lettura.
+Un campione sostitutivo deve usare solo il budget residuo della richiesta attuale,
+compresa l'attesa delle verifiche di accorpamento al database. Non creare lavoro
+abbandonato dopo la scadenza del chiamante. Isolare la manutenzione della coda
+per dispositivo, affinché le vecchie richieste di un PC inattivo non blocchino
+quello operativo. Queste ottimizzazioni non autorizzano a scartare prove di
+esecuzione o a reinviare ordini incerti; non promettere risultati di trading.
