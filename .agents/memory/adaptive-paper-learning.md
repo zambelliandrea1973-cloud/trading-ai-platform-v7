@@ -14,3 +14,9 @@ The user explicitly chose adaptive risk as well as adaptive entry parameters for
 **Why:** When asked whether to keep risk limits fixed during learning, the user selected «Anche rischio adattivo».
 
 **How to apply:** Include evidence-based risk adjustment in the requested scope, with explicit maximum ceilings. This is not permission for unbounded risk, automatic broker orders or LIVE execution.
+
+Learning must evaluate the individual rules of BERTO bots currently running in simulation, identifying rules with better profitability and smaller losses and adapting risk from those results. It is not merely an aggregate BUY/SELL win-rate adjustment or a display of each bot's total profit.
+
+**Why:** The user clarified «l'apprendimento serve proprio ad adattare anche il rischio in base ai risultati ottenuti dalle singole regole dei berto attualmente in simulazione decidendo quale regole sono più profittevoli e con minori perdite possibili».
+
+**How to apply:** Preserve rule-level attribution and distinguish evidence about an entire strategy from evidence about an individual rule. Do not claim rule-level learning exists when only whole-bot outcomes are available. The unanswered risk-ceiling question does not establish approval of the proposed percentages.
