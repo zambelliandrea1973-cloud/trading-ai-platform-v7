@@ -13,6 +13,7 @@ import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 import { bertoDemoStartPolicy } from "./berto-demo-start-policy";
 import { Mt5HealthDiagnostic, mt5HealthDiagnosticKey } from "./mt5-health-diagnostic";
+import { BertoOrderReason, bertoOutcomeKey, isBertoReadRecovering } from "./berto-outcome";
 
 const TERMINAL = ["CLOSED", "CANCELLED", "REJECTED", "EXPIRED"];
 const unresolved = (s?: BertoDemoStatus) => !!s?.orders.some((o) => !TERMINAL.includes(o.status.toUpperCase()));
@@ -87,7 +88,7 @@ export function BertoDemoExecutionPanel() {
   let label = t("bde.sActive"); let tone: "positive" | "amber" | "negative" | "neutral" = "positive";
   if (s) {
     if (up.includes("UNCERTAIN") || s.orders.some(o => o.status === "UNCERTAIN")) { label = t("bde.sUncertain"); tone = "negative"; }
-    else if (s.error && s.failureKind === "READ_TIMEOUT" && up === "WAIT_DATA") { label = t("bde.sBridgeWait"); tone = "amber"; }
+    else if (isBertoReadRecovering(s)) { label = t("outcome.recovering"); tone = "amber"; }
     else if (s.error || up.includes("ERROR")) { label = t("bde.sError"); tone = "negative"; }
     else if (up.includes("PAUSING")) { label = t("bde.sPausing"); tone = "amber"; }
     else if (up.includes("RECONCIL")) { label = t("bde.sReconciling"); tone = "amber"; }
@@ -122,8 +123,8 @@ export function BertoDemoExecutionPanel() {
             </div>
             {s.error && mt5HealthDiagnosticKey(s.healthDiagnostic) ? <Mt5HealthDiagnostic code={s.healthDiagnostic} /> : <>
               {s.message && <p className="mt-2 text-xs text-foreground" data-testid="text-bde-message">{s.message}</p>}
-              {s.error && <p className="mt-2 text-xs text-destructive" role="alert" data-testid="text-bde-api-error">{s.error}</p>}
-              {s.error && s.failureKind === "READ_TIMEOUT" && <InfoButton title={t("bde.sBridgeWait")} testId="button-info-bde-read-timeout"><p>{t("bde.readTimeoutHelp")}</p></InfoButton>}
+              {s.error && !isBertoReadRecovering(s) && <p className="mt-2 text-xs text-destructive" role="alert" data-testid="text-bde-api-error">{s.error}</p>}
+              {isBertoReadRecovering(s) && <InfoButton title={t("outcome.recovering")} testId="button-info-bde-read-timeout"><p>{t("bde.readTimeoutHelp")}</p><p className="mono break-words">{s.error}</p></InfoButton>}
             </>}
             <p className="mt-2 text-[11px] text-muted-foreground">{t("bde.lastBrokerRead")}: {fmt(s.lastBrokerReadAt)}{s.failureAt ? ` · ${t("bde.lastFailure")}: ${fmt(s.failureAt)}` : ""}</p>
             <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
@@ -169,11 +170,11 @@ export function BertoDemoExecutionPanel() {
                   return (
                     <li key={o.id} className="rounded-md border border-border bg-background/35 p-3" data-testid={`row-bde-order-${o.id}`}>
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="mono text-[11px] text-foreground">{o.level} · {o.status}</span>
+                        <span className="mono text-[11px] text-foreground">{o.level} · {t(bertoOutcomeKey(o))}</span>
                         <span className="mono text-[11px] text-muted-foreground">{t("bde.net")}: {num(o.netProfit, s.currency)}</span>
                         <button type="button" aria-expanded={isOpen} onClick={() => setOpen((p) => ({ ...p, [o.id]: !p[o.id] }))} data-testid={`button-bde-toggle-${o.id}`} className="rounded-md border border-border px-2 py-1 text-[11px] font-semibold text-foreground">{isOpen ? t("bde.hide") : t("bde.details")}</button>
                       </div>
-                      {o.error && <p className="mt-1 text-xs text-destructive">{o.error === "Terminal/account automated trading permission is disabled." ? t("bde.automationDisabled") : o.error === "Native broker preflight rejected the BERTO request." ? t("bde.preflightRejected") : o.error}</p>}
+                      <BertoOrderReason order={o} />
                       {isOpen && (
                         <div className="mt-2 overflow-x-auto" data-testid={`table-bde-fills-${o.id}`}>
                           <p className="mono mb-1 text-[11px] text-muted-foreground">{t("bde.broker")}: {o.brokerOrderId ?? dash} · {t("bde.pos")}: {o.positionId ?? dash} · {fmt(o.updatedAt)}</p>

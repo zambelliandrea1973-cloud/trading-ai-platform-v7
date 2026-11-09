@@ -113,6 +113,14 @@ export class OutboundRequestError extends Error {
 }
 
 /** Only read failures qualify for quicker recovery; an uncertain order never does. */
+export class OutboundReadHttpError extends OutboundRequestError {
+  readonly endpoint: string;
+  constructor(path: string, public readonly bridgeStatusCode: number) {
+    super(`Bridge read endpoint returned HTTP ${bridgeStatusCode}.`, 503);
+    this.endpoint = path.split("?")[0]!;
+  }
+}
+
 export class OutboundReadTimeoutError extends OutboundRequestError {
   readonly endpoint: string;
   constructor(path: string, expired = false) {
@@ -368,8 +376,9 @@ export class Mt5OutboundService {
           throw new OutboundRequestError("Device returned an incomplete command result.", 502);
         }
         if (result.statusCode < 200 || result.statusCode >= 300) {
+          if (!bertoExecution) throw new OutboundReadHttpError(path, result.statusCode);
           throw new OutboundRequestError(
-            `Bridge read endpoint returned HTTP ${result.statusCode}.`,
+            `Bridge execution endpoint returned HTTP ${result.statusCode}; outcome requires reconciliation.`,
             503,
           );
         }

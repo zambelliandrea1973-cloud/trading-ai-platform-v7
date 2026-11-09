@@ -14,5 +14,6 @@ export type BertoDemoStatusFailureKind = typeof BertoDemoStatusFailureKind[keyof
 
 export const BertoDemoStatusFailureKind = {
   READ_TIMEOUT: 'READ_TIMEOUT',
+  READ_INTERRUPTION: 'READ_INTERRUPTION',
   OTHER: 'OTHER',
 } as const;

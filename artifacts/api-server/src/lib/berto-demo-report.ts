@@ -6,6 +6,7 @@ import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { BERTO_MAIN_ID, type BertoProfileId } from "./berto-profiles";
 import { bertoPositionMetrics } from "./berto-native-account";
 import { allowedMt5HealthDiagnostic, MT5_HEALTH_MESSAGES } from "./broker/mt5-health-diagnostic";
+import { bertoOrderOutcome } from "./berto-order-outcome";
 
 export function projectNativeFill(value: Record<string, unknown>): BertoDemoFill {
   const number = (key: string) => {
@@ -44,6 +45,7 @@ export function projectNativeOrder(row: typeof bertoDemoOrdersTable.$inferSelect
     typeof receipt.retcode === "number" && Number.isFinite(receipt.retcode) ? `MT5 retcode: ${receipt.retcode}` : null,
   ].filter(Boolean).join(" · ") : "";
   return { id: row.id, accountId: row.accountId, status: row.status, level: row.level, brokerOrderId: row.brokerOrderId,
+    outcomeKind: bertoOrderOutcome(row.status, typeof receipt.reason === "string" ? receipt.reason : row.error),
     positionId: row.positionId, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
      error: row.error ?? (rejection || null), fills, netProfit: row.status === "CLOSED" && hasCompleteClosureEvidence(fills) ? nativeNetProfit(fills) : null };
 }
@@ -71,7 +73,8 @@ export async function getBertoDemoReport(userId: string, strategyId: BertoProfil
     message: book.message ?? "Nessuna esecuzione BERTO DEMO avviata.",
     error: healthDiagnostic ? MT5_HEALTH_MESSAGES[healthDiagnostic] : run?.error ?? null,
     healthDiagnostic, dataHealth: readBotDataHealth(run?.state),
-     failureKind: run?.error ? failure?.kind === "READ_TIMEOUT" ? "READ_TIMEOUT" : "OTHER" : null,
+     failureKind: run?.error ? failure?.kind === "READ_TIMEOUT" ? "READ_TIMEOUT" :
+       failure?.kind === "READ_INTERRUPTION" ? "READ_INTERRUPTION" : "OTHER" : null,
      failureAt: run?.error && typeof failure?.at === "string" ? failure.at : null,
      lastBrokerReadAt: typeof evidence.nativeReadObservedAt === "string" ? evidence.nativeReadObservedAt : null,
     activatedAt: run?.activatedAt.toISOString() ?? null, lastCycleAt: run?.lastCycleAt?.toISOString() ?? null,

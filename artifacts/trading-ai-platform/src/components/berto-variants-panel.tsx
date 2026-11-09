@@ -10,6 +10,7 @@ import { Badge, Notice, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 import { BertoHistoryComparison } from "@/components/berto-history-comparison";
+import { BertoOrderReason, bertoOutcomeKey, bertoOutcomeTone, isBertoReadRecovering } from "./berto-outcome";
 
 type VariantId = Parameters<typeof controlBertoVariant>[0];
 const DEFAULT_ID: VariantId = "BERTO_VARIANT_2";
@@ -118,10 +119,10 @@ export function BertoVariantsPanel() {
             <li key={o.id} className="rounded-md bg-secondary/30 px-3 py-2 text-[11px]" data-testid={`row-variant-order-${id}-${o.id}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="mono text-foreground">{c.level} {o.level} · {c.ticket} {o.brokerOrderId ?? c.na}</span>
-                <Badge tone={o.error ? "negative" : "neutral"}>{o.status}</Badge>
+                <Badge tone={bertoOutcomeTone(o)}>{t(bertoOutcomeKey(o))}</Badge>
               </div>
               <p className="mt-1 text-muted-foreground">{date(o.createdAt)} · {o.fills.length} {c.fills} · {money(o.netProfit, b.report.currency)}</p>
-              {o.error && <p className="mt-1 text-destructive">{o.error}</p>}
+              <BertoOrderReason order={o} />
             </li>
           ))}
         </ul>
@@ -156,7 +157,7 @@ export function BertoVariantsPanel() {
                   className={`flex min-w-0 items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors ${active ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:border-primary/50"} ${isMain ? "cursor-default opacity-70" : ""}`}>
                   <span className="mono font-bold">{numOf(b)}</span>
                   <span className="truncate font-semibold">{b.symbol ?? b.label}</span>
-                  <span className={`h-1.5 w-1.5 rounded-full ${b.report.enabled ? "bg-positive" : b.report.error ? "bg-destructive" : "bg-muted-foreground/40"}`} aria-hidden="true" />
+                  <span className={`h-1.5 w-1.5 rounded-full ${isBertoReadRecovering(b.report) ? "bg-primary" : b.report.error ? "bg-destructive" : b.report.enabled ? "bg-positive" : "bg-muted-foreground/40"}`} aria-hidden="true" />
                 </button>
               );
             })}
@@ -174,7 +175,7 @@ export function BertoVariantsPanel() {
                     return (
                       <tr key={b.strategyId} className={`border-t border-border ${b.strategyId === selId ? "bg-primary/5" : ""}`} data-testid={`row-variant-compare-${b.strategyId}`}>
                         <td className="px-2 py-2"><span className="mono font-bold text-foreground">{numOf(b)}</span> <span className="text-foreground">{b.label}</span>{b.symbol && <span className="mono block text-[10px] text-muted-foreground">{b.symbol}</span>}</td>
-                        <td className="px-2 py-2"><Badge tone={b.report.enabled ? "positive" : b.report.error ? "negative" : "neutral"}>{phaseLabel(b.report.phase)}</Badge></td>
+                        <td className="px-2 py-2"><Badge tone={isBertoReadRecovering(b.report) ? "amber" : b.report.error ? "negative" : b.report.enabled ? "positive" : "neutral"}>{isBertoReadRecovering(b.report) ? t("outcome.recovering") : phaseLabel(b.report.phase)}</Badge></td>
                         <td className="mono px-2 py-2">{b.settings.riskPercent}%{b.riskBasis === "LEVEL_GROUP" && <span className="block text-[10px] text-muted-foreground">{t("bvp2.basis.LEVEL_GROUP")}</span>}</td>
                         <td className="mono px-2 py-2">{m.closedTrades}</td>
                         <td className="mono px-2 py-2">{money(m.netProfit, null)}</td>
@@ -275,7 +276,7 @@ export function BertoVariantsPanel() {
                   <div className="flex justify-between"><span className="font-semibold text-foreground">{c.s3}</span><Badge tone={v.report.enabled ? "positive" : "neutral"}>{v.report.enabled ? c.enabled : c.disabled}</Badge></div>
                   <p className="mt-1 text-[11px] text-muted-foreground">{c.phase}: <span className="mono">{phaseLabel(v.report.phase)}</span>{v.report.activatedAt ? ` · ${c.activated} ${date(v.report.activatedAt)}` : ""}</p>
                   {v.report.message && <div className="mt-1 flex min-w-0 items-start gap-2 text-[11px] text-muted-foreground"><p className="min-w-0 flex-1">{isPhase(v.report.phase) ? t(`bvp.message.${v.report.phase}`) : v.report.message}</p><InfoButton title={t("bvp.technicalInfo")} testId="button-info-variant-native-message"><p className="break-words">{v.report.message}</p></InfoButton></div>}
-                  {v.report.error && <div className="mt-1 flex items-start gap-2 text-[11px] text-destructive" data-testid="text-variant-native-error"><span className="font-semibold">{t("bvp2.failure")}:</span><span className="min-w-0 flex-1 break-words">{v.report.error}</span></div>}
+                  {v.report.error && <div className={`mt-1 flex items-start gap-2 text-[11px] ${isBertoReadRecovering(v.report) ? "text-amber" : "text-destructive"}`} data-testid="text-variant-native-error"><span className="font-semibold">{t(isBertoReadRecovering(v.report) ? "outcome.recovering" : "bvp2.failure")}</span><InfoButton title={t("bsp.technical")} testId="variant-failure-info"><p className="break-words">{v.report.error}</p></InfoButton></div>}
                   {sameAccount && <div className="mt-2"><Notice tone="negative"><span>{t("bvp2.conflictAccount")}: {others.filter((o) => o.accountId === v.accountId).map((o) => `${numOf(o)} ${o.label}`).join(", ")}</span></Notice></div>}
                   {sameDevice && <div className="mt-2"><Notice tone="negative"><span>{t("bvp2.conflictDevice")}: {others.filter((o) => o.deviceId === v.deviceId).map((o) => `${numOf(o)} ${o.label}`).join(", ")}</span></Notice></div>}
                   {!v.connectionVerifiedAt && <p className="mt-2 text-[11px] text-muted-foreground">{c.startNeed}</p>}

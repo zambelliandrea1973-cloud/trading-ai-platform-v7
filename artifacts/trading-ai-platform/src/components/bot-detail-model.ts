@@ -12,6 +12,7 @@ import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
 import { botHealthFields } from "./bot-data-health";
 import { berto10TradeContext } from "./berto10-trade-context";
+import { bertoOutcomeKey, isBertoReadRecovering } from "./berto-outcome";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -85,7 +86,7 @@ function simulationOrder(order: BertoDemoOrder, currency: string | null): BotDet
   const orderId = order.positionId ?? order.brokerOrderId ?? order.id;
   const costs = order.fills.reduce((sum, fill) => sum + fill.commission + fill.swap + fill.fee, 0);
   return {
-    id: order.id, status: order.status, currency,
+    id: order.id, status: order.status, statusLabelKey: bertoOutcomeKey(order), currency,
     reference: `${order.level} · ${orderId}`,
     volume: volume > 0 ? volume : null,
     entry: avgPrice(entries), exit: avgPrice(exits),
@@ -203,7 +204,7 @@ export function buildNativeBertoDetail(
     dataHealth: native.dataHealth, now,
     phase: native.phase, enabled: native.enabled,
     stale: native.enabled && (!native.lastCycleAt || now - Date.parse(native.lastCycleAt) > BERTO_STATUS_STALE_MS),
-    error: !!native.error && native.failureKind !== "READ_TIMEOUT",
+    error: !!native.error && !isBertoReadRecovering(native),
     hasOpen,
     hasPending: native.orders.some(order => ["SUBMITTING", "UNCERTAIN", "PENDING"].includes(order.status.toUpperCase())),
     marketStatus,
@@ -260,7 +261,7 @@ export function buildNativeBertoDetail(
     id: "BERTO_GOLDEN_SETUP", title: `BERTO 1 · ${tx("bsp.name.1")}`,
     execution: `${tx("cmp.native")} · Axi DEMO`, state: tx(bertoCardLabelKey(stateInput)),
     stateTone: statusTone(status.badgeTone),
-    reason: native.error ?? native.message ?? null, lastCycleAt: native.lastCycleAt,
+    reason: isBertoReadRecovering(native) ? tx("outcome.recovering") : native.error ?? native.message ?? null, lastCycleAt: native.lastCycleAt,
     healthDiagnostic: native.error ? native.healthDiagnostic : null,
     currency: native.currency,
     marketStatuses: [marketStatusField("US500", market, tx, f)],

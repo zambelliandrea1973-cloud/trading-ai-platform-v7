@@ -1384,6 +1384,10 @@ components:
       properties:
         id: { type: string }
         status: { type: string }
+        outcomeKind:
+          type: string
+          enum: [NORMAL, RISK_BLOCK, SESSION_WAIT, PRECONDITION_BLOCK, BROKER_REJECTION, TECHNICAL_ERROR, UNCERTAIN]
+          description: Classifies the recorded outcome without changing the execution ledger status.
         level: { type: string }
         brokerOrderId: { type: [string, "null"] }
         positionId: { type: [string, "null"] }
@@ -1412,7 +1416,7 @@ components:
         phase: { type: string }
         message: { type: string }
         error: { type: [string, "null"] }
-        failureKind: { type: [string, "null"], enum: [READ_TIMEOUT, OTHER, null] }
+        failureKind: { type: [string, "null"], enum: [READ_TIMEOUT, READ_INTERRUPTION, OTHER, null] }
         healthDiagnostic:
           type: [string, "null"]
           enum: [READ_TIMEOUT, CLOCK_SKEW, HEARTBEAT_STALE, PROTOCOL_INVALID, HEALTH_UNAVAILABLE, null]

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bertoReadRecovery } from "../src/lib/berto-transport-recovery";
+import { bertoReadRecovery, bertoReadFailureKind } from "../src/lib/berto-transport-recovery";
 import { BrokerUnavailableError } from "../src/lib/broker/contract";
-import { Mt5OutboundService, OutboundReadTimeoutError, OutboundRequestError,
+import { Mt5OutboundService, OutboundReadTimeoutError, OutboundRequestError, OutboundReadHttpError,
   type Mt5OutboundStore } from "../src/lib/broker/outbound-store";
 
 test("only two failed native reads get a quick retry, then normal backoff resumes", () => {
@@ -24,6 +24,38 @@ test("uncertain orders, generic failures, protocol rejection and background read
     new BrokerUnavailableError("Native account not verified"),
     new OutboundReadTimeoutError("simulation/market-data?symbol=US500"),
   ]) assert.deepEqual(bertoReadRecovery(error, 1), { attempts: 0, quick: false });
+});
+
+test("temporary read interruptions retry automatically without retrying authorization or execution", () => {
+  for (const status of [408, 410, 429, 500, 502, 503, 504]) {
+    const error = new BrokerUnavailableError("Read failed", new OutboundReadHttpError("berto/state", status));
+    assert.deepEqual(bertoReadRecovery(error, 0), { attempts: 1, quick: true });
+    assert.deepEqual(bertoReadRecovery(error, 2), { attempts: 3, quick: false });
+    assert.equal(bertoReadFailureKind(error), "READ_INTERRUPTION");
+  }
+  for (const status of [400, 401, 403, 404, 409]) {
+    const error = new OutboundReadHttpError("berto/state", status);
+    assert.deepEqual(bertoReadRecovery(error, 0), { attempts: 0, quick: false });
+    assert.equal(bertoReadFailureKind(error), "OTHER");
+  }
+  assert.equal(bertoReadFailureKind(new OutboundReadTimeoutError("berto/state")), "READ_TIMEOUT");
+  assert.equal(bertoReadFailureKind(new OutboundReadHttpError("berto/execute", 410)), "OTHER");
+});
+
+test("a read HTTP 410 keeps its endpoint and upstream status, with no automatic command replay", async () => {
+  let enqueued = 0;
+  const now = new Date();
+  const store = {
+    async enqueue(_device: string, path: string, expiresAt: Date) {
+      enqueued++;
+      return { id: "expired-fixture", path, expiresAt };
+    },
+    async getCommand() { return { status: "completed", statusCode: 410, body: {} }; },
+  } as unknown as Mt5OutboundStore;
+  await assert.rejects(new Mt5OutboundService(store, () => now).request("pc", "berto/state", 10000),
+    (error: unknown) => error instanceof OutboundReadHttpError &&
+      error.endpoint === "berto/state" && error.bridgeStatusCode === 410);
+  assert.equal(enqueued, 1);
 });
 
 function delayedRead(delay: number) {

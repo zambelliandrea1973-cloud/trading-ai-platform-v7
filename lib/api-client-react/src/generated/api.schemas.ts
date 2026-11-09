@@ -163,6 +163,7 @@ export type BertoDemoStatusFailureKind = typeof BertoDemoStatusFailureKind[keyof
 
 export const BertoDemoStatusFailureKind = {
   READ_TIMEOUT: 'READ_TIMEOUT',
+  READ_INTERRUPTION: 'READ_INTERRUPTION',
   OTHER: 'OTHER',
 } as const;
 
@@ -215,6 +216,22 @@ export interface BertoNativePositionMetrics {
   openPositions: number | null;
 }
 
+/**
+ * Classifies the recorded outcome without changing the execution ledger status.
+ */
+export type BertoDemoOrderOutcomeKind = typeof BertoDemoOrderOutcomeKind[keyof typeof BertoDemoOrderOutcomeKind];
+
+
+export const BertoDemoOrderOutcomeKind = {
+  NORMAL: 'NORMAL',
+  RISK_BLOCK: 'RISK_BLOCK',
+  SESSION_WAIT: 'SESSION_WAIT',
+  PRECONDITION_BLOCK: 'PRECONDITION_BLOCK',
+  BROKER_REJECTION: 'BROKER_REJECTION',
+  TECHNICAL_ERROR: 'TECHNICAL_ERROR',
+  UNCERTAIN: 'UNCERTAIN',
+} as const;
+
 export interface BertoDemoFill {
   ticket: string;
   orderId: string;
@@ -232,6 +249,8 @@ export interface BertoDemoFill {
 export interface BertoDemoOrder {
   id: string;
   status: string;
+  /** Classifies the recorded outcome without changing the execution ledger status. */
+  outcomeKind?: BertoDemoOrderOutcomeKind;
   level: string;
   /** @nullable */
   brokerOrderId: string | null;

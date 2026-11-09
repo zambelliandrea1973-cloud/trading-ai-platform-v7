@@ -54,6 +54,7 @@ export * from './bertoDemoControlInput';
 export * from './bertoDemoControlInputAction';
 export * from './bertoDemoFill';
 export * from './bertoDemoOrder';
+export * from './bertoDemoOrderOutcomeKind';
 export * from './bertoDemoReview';
 export * from './bertoDemoReviewLevelsItem';
 export * from './bertoDemoReviewSource';

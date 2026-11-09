@@ -14,6 +14,7 @@ export type BotDetailPoint = { at: string; netProfit: number };
 export type BotDetailTrade = {
   id: string;
   status: string;
+  statusLabelKey?: string;
   currency?: string | null;
   reference?: string | null;
   context?: string | null;
@@ -155,7 +156,7 @@ function TradeList({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <span className="rounded border border-border px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-muted-foreground" data-testid={`${prefix}-status-${trade.id}`}>{tx(`botDetail.status.${trade.status}`, trade.status)}</span>
+            <span className="rounded border border-border px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-muted-foreground" data-testid={`${prefix}-status-${trade.id}`}>{tx(trade.statusLabelKey ?? `botDetail.status.${trade.status}`, trade.status)}</span>
             {trade.netProfit != null && <span className={`mono ${trade.netProfit >= 0 ? "text-positive" : "text-destructive"}`} data-testid={`${prefix}-pnl-${trade.id}`}>
               {trade.pnlLabel ? `${trade.pnlLabel}: ` : ""}{f.money(trade.netProfit, trade.currency)}
             </span>}

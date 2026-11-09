@@ -74,3 +74,9 @@ Per tutti i bot, l'utente vuole il numero esatto delle posizioni aperte e il cap
 **Why:** Alla proposta di estendere queste informazioni l'utente ha confermato «Sì, su tutti i bot», chiarendo la distinzione tra capitale impegnato e rischio.
 
 **How to apply:** Mantenere separate le diciture PAPER e DEMO Axi; se il margine non è verificabile, mostrare «Non disponibile», non zero o stime non dichiarate.
+
+«Un limite rispettato dal programma non deve essere etichettato come errore»: dare le giuste etichette alle azioni e risolvere i veri guasti. In caso di interruzioni della comunicazione, il programma deve ritentare automaticamente il ripristino.
+
+**Why:** L'utente ha contestato la classificazione come errore di un ordine fermato dal filtro spread/chase.
+
+**How to apply:** Distinguere blocco di rischio previsto, attesa di sessione, prerequisito non soddisfatto, rifiuto broker, errore tecnico ed esito incerto. Usare l'evidenza del motivo, non il numero identificativo dell'ordine. Il recupero automatico riguarda letture e riconciliazione; non reinviare ordini dall'esito incerto né aggirare autorizzazioni o limiti.

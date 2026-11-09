@@ -6,10 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { BertoDemoFill } from './bertoDemoFill';
+import type { BertoDemoOrderOutcomeKind } from './bertoDemoOrderOutcomeKind';
 
 export interface BertoDemoOrder {
   id: string;
   status: string;
+  /** Classifies the recorded outcome without changing the execution ledger status. */
+  outcomeKind?: BertoDemoOrderOutcomeKind;
   level: string;
   /** @nullable */
   brokerOrderId: string | null;

@@ -16,6 +16,7 @@ import {
 } from "@workspace/api-client-react";
 import type { BertoSimulationComparison, BertoSimulationControlInput, BertoSimulationPortfolio } from "@workspace/api-client-react";
 import { Badge, Notice, SectionLabel } from "@/components/common";
+import { isBertoReadRecovering } from "./berto-outcome";
 import { InfoButton } from "@/components/info-button";
 import { Mt5HealthDiagnostic, mt5HealthDiagnosticKey } from "./mt5-health-diagnostic";
 import { useI18n } from "@/lib/i18n";
@@ -233,7 +234,7 @@ export function BertoSimulationsPanel() {
     stale: s.native.enabled && (!s.native.lastCycleAt ||
       Date.now() - new Date(s.native.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS),
     error: s.native.orders.some(order => order.status === "UNCERTAIN") ||
-      (!!s.native.error && s.native.failureKind !== "READ_TIMEOUT"),
+      (!!s.native.error && !isBertoReadRecovering(s.native)),
     hasOpen: s.native.orders.some((order) => order.status.toUpperCase() === "OPEN"),
     marketStatus: s.marketSessions.find((session) => session.number === 1)?.status,
   } : null;
@@ -361,7 +362,7 @@ export function BertoSimulationsPanel() {
             <p className="mt-2 text-[11px] text-muted-foreground">{tx("bsp.nativeDemo")}</p>
             {s.native.error && (mt5HealthDiagnosticKey(s.native.healthDiagnostic)
               ? <Mt5HealthDiagnostic code={s.native.healthDiagnostic} />
-              : <div className="mt-2 flex items-center gap-2 text-[11px] text-destructive" data-testid="text-native-error"><span>{tx("bvp2.failure")}</span><InfoButton title={tx("bsp.technical")} testId="button-info-native-error"><p className="mono break-words">{s.native.error}</p></InfoButton></div>)}
+              : <div className={`mt-2 flex items-center gap-2 text-[11px] ${isBertoReadRecovering(s.native) ? "text-amber" : "text-destructive"}`} data-testid="text-native-error"><span>{tx(isBertoReadRecovering(s.native) ? "outcome.recovering" : "bvp2.failure")}</span><InfoButton title={tx("bsp.technical")} testId="button-info-native-error"><p className="mono break-words">{s.native.error}</p></InfoButton></div>)}
           </div>
 
           <div className="min-w-0">
