@@ -35,7 +35,7 @@ function marketStatusField(
 const fresh = (at: string | null | undefined, now: number, maxAge = 30_000) =>
   !!at && Number.isFinite(Date.parse(at)) && now - Date.parse(at) >= -1_000 && now - Date.parse(at) <= maxAge;
 
-function curveFromTrades(trades: BotDetailTrade[]): BotDetailPoint[] {
+export function curveFromTrades(trades: BotDetailTrade[]): BotDetailPoint[] {
   const ordered = trades
     .filter((trade): trade is BotDetailTrade & { closedAt: string; netProfit: number } =>
       !!trade.closedAt && Number.isFinite(Date.parse(trade.closedAt)) &&
@@ -164,7 +164,7 @@ export function buildBertoSimulationDetail(
     ],
     marketStatuses: [marketStatusField(portfolio.symbol, market, tx, f)],
     parameters: params, openTrades, pendingTrades, closedTrades,
-    closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyRecentTrades"),
+    closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyPaginated"),
   };
 }
 
@@ -266,7 +266,7 @@ export function buildNativeBertoDetail(
         f.money(accountFresh ? account?.equity ?? null : null, accountCurrency)),
     ],
     parameters, extraSections: [accountDetails], openTrades, pendingTrades, closedTrades,
-    closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyNative"),
+    closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyPaginated"),
   };
 }
 
@@ -369,7 +369,7 @@ export function buildFiveBrainsDetail(
     parameters: params,
     extraSections: [{ title: tx("bsp.fiveBrainsLearning"), fields: learningFields }],
     openTrades, pendingTrades: [], closedTrades,
-    closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyRecentTrades"),
+    closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyPaginated"),
   };
 }
 
@@ -514,7 +514,7 @@ export function buildAndrea9Detail(
       { title: tx("a9.journal"), fields: journal, collapsible: true },
     ],
     openTrades, pendingTrades: [], closedTrades,
-    closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyRecentEvents"),
+    closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyPaginated"),
   };
 }
 

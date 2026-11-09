@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BotDetailPanel } from "./bot-detail-panel.tsx";
 import {
   buildAndrea9Detail,
@@ -11,6 +12,11 @@ import {
 } from "./bot-detail-model.ts";
 
 globalThis.React = React;
+const renderPanel = (props) => {
+  const client = new QueryClient();
+  return renderToStaticMarkup(React.createElement(QueryClientProvider, { client },
+    React.createElement(BotDetailPanel, props)));
+};
 
 const at = "2026-10-28T12:00:00.000Z";
 const tx = (_key, fallback) => fallback ?? _key;
@@ -210,7 +216,7 @@ test("the shared detail panel renders the common sections and recorded P&L chart
   }, tx, f, Date.parse(at), {
     number: 2, marketId: "US500", status: "CLOSED", timeZone: "America/New_York", checkedAt: at,
   });
-  const html = renderToStaticMarkup(React.createElement(BotDetailPanel, { model, tx, f }));
+  const html = renderPanel({ model, tx, f });
   assert.match(html, /Selected bot/);
   assert.match(html, /Parameters/);
   assert.match(html, /Open trades/);
@@ -218,10 +224,10 @@ test("the shared detail panel renders the common sections and recorded P&L chart
   assert.match(html, /chart-berto-position-pnl/);
   assert.match(html, /US500: cmp\.marketStatus\.CLOSED/);
   assert.match(html, /1\.00 EUR/);
-  const withAndreaParameters = renderToStaticMarkup(React.createElement(BotDetailPanel, {
+  const withAndreaParameters = renderPanel({
     model: { ...model, extraSections: [{ title: "Extra information", fields: [{ label: "Sample", value: "4 / 8" }] }] },
     tx, f, parametersContent: React.createElement("div", null, "Andrea9 parameters editor"),
-  }));
+  });
   assert.match(withAndreaParameters, /Andrea9 parameters editor/);
   assert.match(withAndreaParameters, /Extra information/);
   assert.match(withAndreaParameters, /4 \/ 8/);

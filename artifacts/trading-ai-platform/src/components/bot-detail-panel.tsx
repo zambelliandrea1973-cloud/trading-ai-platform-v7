@@ -1,7 +1,12 @@
+import { useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { getGetTradeHistoryQueryKey, getTradeHistory } from "@workspace/api-client-react";
+import type { GetTradeHistoryParams, TradeHistoryItem } from "@workspace/api-client-react";
 import { BertoPnlTimeline } from "@/components/berto-pnl-timeline";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import type { ReactNode } from "react";
 import { Mt5HealthDiagnostic, mt5HealthDiagnosticKey } from "./mt5-health-diagnostic";
+import { curveFromTrades } from "./bot-detail-model";
 
 export type BotDetailPoint = { at: string; netProfit: number };
 export type BotDetailTrade = {
@@ -66,6 +71,7 @@ type Props = {
   unavailable?: boolean;
   testIdPrefix?: string;
   parametersContent?: ReactNode;
+  historyOwnerId?: string;
 };
 
 const toneClass = (tone?: string) => {
@@ -151,10 +157,67 @@ function TradeList({
   );
 }
 
+const HISTORY_LIMIT = 100;
+const historyStrategies = new Set([
+  "BERTO_GOLDEN_SETUP", "BERTO_VARIANT_2", "BERTO_DAX_0910", "BERTO_FADE_QQQ",
+  "BERTO_GBPUSD_ASIA", "BERTO_NASDAQ_ASIA", "BERTO_STRADDLE_QQQ", "BERTO_USDJPY_ASIA",
+  "FIVE_BRAINS_PAPER", "STATISTICAL_MEAN_REVERSION_V1",
+]);
+
+function romeMidnight(date: string) {
+  if (!date) return undefined;
+  const [year, month, day] = date.split("-").map(Number);
+  const wallTime = Date.UTC(year, month - 1, day);
+  let utcTime = wallTime;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const zone = new Intl.DateTimeFormat("en", {
+      timeZone: "Europe/Rome", timeZoneName: "shortOffset",
+    }).formatToParts(new Date(utcTime)).find(part => part.type === "timeZoneName")?.value ?? "GMT";
+    const offset = /GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(zone);
+    const minutes = offset ? (Number(offset[2]) * 60 + Number(offset[3] ?? 0)) * (offset[1] === "-" ? -1 : 1) : 0;
+    utcTime = wallTime - minutes * 60_000;
+  }
+  return new Date(utcTime).toISOString();
+}
+
+function nextRomeDay(date: string) {
+  if (!date) return undefined;
+  const value = new Date(`${date}T00:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + 1);
+  return romeMidnight(value.toISOString().slice(0, 10));
+}
+
+function toDetailTrade(item: TradeHistoryItem, currency?: string | null): BotDetailTrade {
+  return {
+    id: item.id, status: item.status, currency: item.currency ?? currency,
+    side: item.side, symbol: item.symbol, volume: item.volume, entry: item.entry,
+    exit: item.exit, openedAt: item.openedAt, closedAt: item.occurredAt,
+    netProfit: item.netProfit, costs: item.costs, reason: item.reason,
+  };
+}
+
 export function BotDetailPanel({
-  model, tx, f, loading = false, unavailable = false, testIdPrefix = "panel-bot-detail", parametersContent,
+  model, tx, f, loading = false, unavailable = false, testIdPrefix = "panel-bot-detail",
+  parametersContent, historyOwnerId,
 }: Props) {
   const label = (key: string, fallback: string) => tx(`botDetail.${key}`, fallback);
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const historyEnabled = !!model && !!historyOwnerId && historyStrategies.has(model.id);
+  const from = romeMidnight(fromDate);
+  const to = nextRomeDay(toDate);
+  const rangeInvalid = !!fromDate && !!toDate && fromDate > toDate;
+  const historyParams: GetTradeHistoryParams = {
+    strategyId: model?.id ?? "", from, to, offset: 0, limit: HISTORY_LIMIT,
+  };
+  const historyQuery = useInfiniteQuery({
+    queryKey: [...getGetTradeHistoryQueryKey(historyParams), historyOwnerId],
+    queryFn: ({ pageParam }) => getTradeHistory({ ...historyParams, offset: pageParam as number }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) => lastPage.hasMore ? lastPage.offset + lastPage.items.length : undefined,
+    enabled: historyEnabled && !rangeInvalid,
+    retry: false,
+  });
 
   if (loading) {
     return (
@@ -185,6 +248,16 @@ export function BotDetailPanel({
     );
   }
 
+  const pages = historyQuery.data?.pages ?? [];
+  const historyTrades = pages.flatMap(page => page.items).map(item => toDetailTrade(item, model.currency));
+  const displayedTrades = historyEnabled ? historyTrades : model.closedTrades;
+  const displayedCurve = historyEnabled ? curveFromTrades(historyTrades) : model.closedCurve;
+  const firstPage = pages[0];
+  const lastPage = pages.at(-1);
+  const historySourceKey = firstPage?.source ? `botDetail.source.${firstPage.source}` : null;
+  const sourceLabel = historySourceKey ? tx(historySourceKey, firstPage!.source) : "";
+  const displayedValidCurve = displayedCurve.filter((point) =>
+    Number.isFinite(point.netProfit) && Number.isFinite(Date.parse(point.at)));
   const validCurve = model.closedCurve.filter((point) => Number.isFinite(point.netProfit) && Number.isFinite(Date.parse(point.at)));
   const statusTone = model.stateTone === "positive" ? "text-positive"
     : model.stateTone === "negative" ? "text-destructive"
@@ -254,8 +327,51 @@ export function BotDetailPanel({
 
       <div className="min-w-0">
         <SectionHeading testId={`${testIdPrefix}-performance-heading`}>{label("performance", "Performance")} · {model.historyLabel}</SectionHeading>
-        {validCurve.length > 0
-          ? <BertoPnlTimeline history={validCurve} active={false} f={f} tx={tx}
+        {historyEnabled && (
+          <div className="mb-3 rounded-md border border-border bg-background/35 p-3 text-[11px]" data-testid={`${testIdPrefix}-history-controls`}>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="grid gap-1 text-muted-foreground">
+                <span>{label("historyFrom", "From")}</span>
+                <input type="date" value={fromDate} onChange={event => setFromDate(event.target.value)}
+                  className="rounded border border-input bg-background px-2 py-1.5 text-foreground"
+                  data-testid={`${testIdPrefix}-history-from`} />
+              </label>
+              <label className="grid gap-1 text-muted-foreground">
+                <span>{label("historyTo", "To")}</span>
+                <input type="date" value={toDate} onChange={event => setToDate(event.target.value)}
+                  className="rounded border border-input bg-background px-2 py-1.5 text-foreground"
+                  data-testid={`${testIdPrefix}-history-to`} />
+              </label>
+              {(fromDate || toDate) && <button type="button" onClick={() => { setFromDate(""); setToDate(""); }}
+                className="rounded border border-border px-2 py-1.5 text-foreground hover:bg-secondary"
+                data-testid={`${testIdPrefix}-history-clear`}>{label("historyClear", "Clear dates")}</button>}
+            </div>
+            <p className="mt-2 text-muted-foreground">
+              {rangeInvalid ? label("historyInvalidRange", "Start date must not be after end date.")
+                : historyQuery.isError ? label("historyUnavailable", "Recorded history is unavailable; no substitute data is shown.")
+                  : historyQuery.isLoading ? label("historyLoading", "Loading recorded history…")
+                    : firstPage
+                      ? `${label("historyShowing", "Showing")} ${historyTrades.length} ${label("historyOf", "of")} ${firstPage.total} · ${sourceLabel}`
+                      : label("historyNoRecords", "No recorded trades in this period.")}
+            </p>
+            <p className="mt-1 text-muted-foreground">{label("historyRangeNote", "The chart and table use this same date range. Overall bot metrics remain cumulative.")}</p>
+            {lastPage?.hasMore && <p className="mt-1 text-muted-foreground">
+              {label("historyMoreAvailable", "More records are available; load them to extend both chart and table.")}
+            </p>}
+            {historyQuery.hasNextPage && !rangeInvalid && (
+              <button type="button" onClick={() => void historyQuery.fetchNextPage()} disabled={historyQuery.isFetchingNextPage}
+                className="mt-2 rounded border border-primary/40 px-3 py-1.5 font-semibold text-primary disabled:opacity-50"
+                data-testid={`${testIdPrefix}-history-load-more`}>
+                {historyQuery.isFetchingNextPage ? label("historyLoadingMore", "Loading…") : label("historyLoadMore", "Load more trades")}
+              </button>
+            )}
+            {historyQuery.isFetchNextPageError && <p className="mt-2 text-destructive">
+              {label("historyMoreError", "Could not load the next page. Try again.")}
+            </p>}
+          </div>
+        )}
+        {(historyEnabled ? displayedValidCurve : validCurve).length > 0
+          ? <BertoPnlTimeline history={historyEnabled ? displayedValidCurve : validCurve} active={false} f={f} tx={tx}
               title={label("realizedCurve", "Cumulative realized P&L · closed trades")}
               currency={model.currency} gapThresholdMs={Number.MAX_SAFE_INTEGER} />
           : <div className="rounded-md border border-border/70 bg-background/35 p-3 text-[11px] text-muted-foreground" role="status" data-testid={`${testIdPrefix}-performance-unavailable`}>
@@ -275,7 +391,7 @@ export function BotDetailPanel({
 
       <div className="min-w-0">
         <SectionHeading testId={`${testIdPrefix}-closed-heading`}>{label("closedTrades", "Closed trades")}</SectionHeading>
-        <TradeList trades={model.closedTrades} f={f} tx={tx} prefix={`${testIdPrefix}-closed`} active={false} />
+        <TradeList trades={displayedTrades} f={f} tx={tx} prefix={`${testIdPrefix}-closed`} active={false} />
       </div>
     </section>
   );

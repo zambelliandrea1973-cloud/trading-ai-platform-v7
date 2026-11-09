@@ -45,6 +45,7 @@ import type {
   GetBrokerHistoryParams,
   GetBrokerQuotesParams,
   GetNewsParams,
+  GetTradeHistoryParams,
   HealthStatus,
   MarketFeed,
   Mt5BridgeHeartbeat,
@@ -70,7 +71,8 @@ import type {
   NormalizedQuote,
   Opportunity,
   StrategyComparisonSnapshot,
-  StrategyOperationalStatus
+  StrategyOperationalStatus,
+  TradeHistoryPage
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -2211,6 +2213,90 @@ export function useGetBertoSimulations<TData = Awaited<ReturnType<typeof getBert
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetBertoSimulationsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetTradeHistoryUrl = (params: GetTradeHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/strategy-demo/trade-history?${stringifiedParams}` : `/api/strategy-demo/trade-history`
+}
+
+/**
+ * @summary Read owner-scoped recorded closed trades by bot and time range
+ */
+export const getTradeHistory = async (params: GetTradeHistoryParams, options?: Parameters<typeof customFetch>[1]): Promise<TradeHistoryPage> => {
+
+  return customFetch<TradeHistoryPage>(getGetTradeHistoryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTradeHistoryQueryKey = (params?: GetTradeHistoryParams,) => {
+    return [
+    `/api/strategy-demo/trade-history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetTradeHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getTradeHistory>>, TError = ErrorType<void>>(params: GetTradeHistoryParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTradeHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTradeHistoryQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTradeHistory>>> = ({ signal }) => getTradeHistory(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTradeHistory>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetTradeHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getTradeHistory>>>
+export type GetTradeHistoryQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read owner-scoped recorded closed trades by bot and time range
+ */
+
+export function useGetTradeHistory<TData = Awaited<ReturnType<typeof getTradeHistory>>, TError = ErrorType<void>>(
+ params: GetTradeHistoryParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTradeHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetTradeHistoryQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

@@ -1570,6 +1570,53 @@ export const GetBertoSimulationsResponse = zod.object({
 
 
 /**
+ * @summary Read owner-scoped recorded closed trades by bot and time range
+ */
+
+export const getTradeHistoryQueryOffsetDefault = 0;
+export const getTradeHistoryQueryOffsetMin = 0;
+
+export const getTradeHistoryQueryLimitDefault = 100;
+export const getTradeHistoryQueryLimitMax = 100;
+
+
+
+export const GetTradeHistoryQueryParams = zod.object({
+  "strategyId": zod.coerce.string().min(1),
+  "from": zod.date().optional().describe('Inclusive ISO 8601 timestamp'),
+  "to": zod.date().optional().describe('Exclusive ISO 8601 timestamp'),
+  "offset": zod.coerce.number().int().min(getTradeHistoryQueryOffsetMin).default(getTradeHistoryQueryOffsetDefault),
+  "limit": zod.coerce.number().int().min(1).max(getTradeHistoryQueryLimitMax).default(getTradeHistoryQueryLimitDefault)
+})
+
+export const GetTradeHistoryResponse = zod.object({
+  "strategyId": zod.string(),
+  "source": zod.enum(['BERTO_PAPER', 'FIVE_BRAINS_PAPER', 'ANDREA9_PAPER', 'AXI_DEMO']),
+  "from": zod.coerce.date().nullable(),
+  "to": zod.coerce.date().nullable(),
+  "offset": zod.int(),
+  "limit": zod.int(),
+  "total": zod.int(),
+  "hasMore": zod.boolean(),
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "occurredAt": zod.coerce.date(),
+  "openedAt": zod.coerce.date().nullable(),
+  "status": zod.string(),
+  "symbol": zod.string().nullable(),
+  "side": zod.string().nullable(),
+  "volume": zod.number().nullable(),
+  "entry": zod.number().nullable(),
+  "exit": zod.number().nullable(),
+  "netProfit": zod.number().nullable(),
+  "currency": zod.string().nullable(),
+  "costs": zod.number().nullable(),
+  "reason": zod.string().nullable()
+}))
+})
+
+
+/**
  * @summary Read exact native symbols from the existing paired DEMO bridge
  */
 export const GetBertoSimulationSymbolsResponse = zod.object({

@@ -400,6 +400,7 @@ export function BertoSimulationsPanel() {
               </select>
               <BotDetailPanel model={detailModel} tx={tx} f={f} loading={detailLoading}
                 unavailable={detailUnavailable} testIdPrefix="selected-bot-detail"
+                historyOwnerId={user?.id}
                 parametersContent={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"
                   ? <Andrea9ParametersEditor /> : undefined} />
               {p && <SimulationDetail key={p.strategyId} p={p} tx={tx} f={f} pending={ctl.isPending}

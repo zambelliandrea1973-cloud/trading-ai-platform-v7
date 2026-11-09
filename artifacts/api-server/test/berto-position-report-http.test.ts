@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import express from "express";
 import test from "node:test";
-import { GetBertoSimulationsResponse, GetBertoDemoExecutionResponse } from "@workspace/api-zod";
+import { GetBertoSimulationsResponse, GetBertoDemoExecutionResponse, GetTradeHistoryResponse } from "@workspace/api-zod";
 import { createBertoSimulationsRouter } from "../src/routes/berto-simulations";
 import { createBertoDemoRouter } from "../src/routes/berto-demo";
 import { bertoPositionMetrics, projectBertoPositionEvidence } from "../src/lib/berto-native-account";
@@ -45,6 +45,15 @@ test("owner HTTP responses retain strategy-only open profit, timestamp and fresh
       },
       control: async () => { throw new Error("Read must never control execution"); },
       symbols: async () => ({ symbols: [] }),
+      history: async (_user, input) => ({
+        strategyId: input.strategyId, source: "AXI_DEMO", from: input.from ? new Date(input.from) : null,
+        to: input.to ? new Date(input.to) : null, offset: input.offset ?? 0, limit: input.limit ?? 100,
+        total: 1, hasMore: false, items: [{
+          id: "demo-closure", occurredAt: new Date(at), openedAt: new Date(at - 1000),
+          status: "CLOSED", symbol: "US500", side: "buy", volume: 1, entry: 100, exit: 110,
+          netProfit: 40, currency: "EUR", costs: 0, reason: null,
+        }],
+      }),
     }));
   const server = createServer(app).listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -71,6 +80,17 @@ test("owner HTTP responses retain strategy-only open profit, timestamp and fresh
       const native = GetBertoDemoExecutionResponse.parse(await nativeResponse.json());
       assert.deepEqual(native.positionMetrics, body.native.positionMetrics);
     }
+    const history = await fetch(`${base}/trade-history?strategyId=BERTO_GOLDEN_SETUP&from=2026-11-05T00%3A00%3A00.000Z&to=2026-11-06T00%3A00%3A00.000Z&offset=0&limit=25`);
+    assert.equal(history.status, 200);
+    const historyBody = GetTradeHistoryResponse.parse(await history.json());
+    assert.equal(historyBody.source, "AXI_DEMO");
+    assert.equal(historyBody.total, 1);
+    assert.equal(historyBody.items[0].id, "demo-closure");
+    assert.equal(historyBody.items[0].netProfit, 40);
+    assert.equal(historyBody.from?.toISOString(), "2026-11-05T00:00:00.000Z");
+    assert.equal(historyBody.to?.toISOString(), "2026-11-06T00:00:00.000Z");
+    const invalidRange = await fetch(`${base}/trade-history?strategyId=BERTO_GOLDEN_SETUP&from=2026-11-07T00%3A00%3A00.000Z&to=2026-11-06T00%3A00%3A00.000Z`);
+    assert.equal(invalidRange.status, 400);
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }

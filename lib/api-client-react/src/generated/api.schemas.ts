@@ -974,6 +974,56 @@ export interface BertoSimulationComparison {
   warnings: string[];
 }
 
+export type TradeHistoryPageSource = typeof TradeHistoryPageSource[keyof typeof TradeHistoryPageSource];
+
+
+export const TradeHistoryPageSource = {
+  BERTO_PAPER: 'BERTO_PAPER',
+  FIVE_BRAINS_PAPER: 'FIVE_BRAINS_PAPER',
+  ANDREA9_PAPER: 'ANDREA9_PAPER',
+  AXI_DEMO: 'AXI_DEMO',
+} as const;
+
+export interface TradeHistoryItem {
+  id: string;
+  occurredAt: string;
+  /** @nullable */
+  openedAt: string | null;
+  status: string;
+  /** @nullable */
+  symbol: string | null;
+  /** @nullable */
+  side: string | null;
+  /** @nullable */
+  volume: number | null;
+  /** @nullable */
+  entry: number | null;
+  /** @nullable */
+  exit: number | null;
+  /** @nullable */
+  netProfit: number | null;
+  /** @nullable */
+  currency: string | null;
+  /** @nullable */
+  costs: number | null;
+  /** @nullable */
+  reason: string | null;
+}
+
+export interface TradeHistoryPage {
+  strategyId: string;
+  source: TradeHistoryPageSource;
+  /** @nullable */
+  from: string | null;
+  /** @nullable */
+  to: string | null;
+  offset: number;
+  limit: number;
+  total: number;
+  hasMore: boolean;
+  items: TradeHistoryItem[];
+}
+
 export interface BertoVariantDevice {
   deviceId: string;
   displayName: string;
@@ -2030,6 +2080,22 @@ export type GetBrokerQuotesParams = {
 export type GetBrokerHistoryParams = {
   from?: string;
   to?: string;
+};
+
+export type GetTradeHistoryParams = {
+  /** @minLength 1 */
+  strategyId: string;
+  /** Inclusive ISO 8601 timestamp */
+  from?: string;
+  /** Exclusive ISO 8601 timestamp */
+  to?: string;
+  /** @minimum 0 */
+  offset?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
 };
 
 export type GetBertoSimulationSymbols200SymbolsItem = {
