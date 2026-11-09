@@ -242,7 +242,7 @@ test("comparison cards explain method windows separately from market hours", asy
   for (const n of [2, 3, 4, 5, 6, 7, 8]) {
     assert.ok(doc.querySelector(`[data-testid="button-compare-detail-${n}"]`));
   }
-  assert.match(doc.querySelector("[data-testid=card-compare-berto-1]").className, /destructive/);
+  assert.match(doc.querySelector("[data-testid=card-compare-berto-1]").className, /orange/);
   assert.match(doc.querySelector("[data-testid=status-compare-berto-1]").textContent, /Attivo, in attesa dati Axi DEMO/);
   for (const n of [2, 3, 4, 7, 8]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /orange/);
   for (const n of [5, 6]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /emerald/);
@@ -266,12 +266,12 @@ test("comparison cards explain method windows separately from market hours", asy
     assert.equal(market.children[1].textContent, number === 3 ? "Aperto" : "Chiuso");
   }
   const appStyles = readFileSync(new URL("../index.css", import.meta.url), "utf8");
-  assert.match(appStyles, /\.comparison-grid \{ grid-auto-rows: 36rem/);
+  assert.match(appStyles, /grid-auto-rows:\s*minmax\(52rem, 1fr\)/);
   const bodyStyles = appStyles.match(/\.comparison-grid \.comparison-card-body\s*\{([^}]+)\}/)?.[1] ?? "";
   assert.ok(bodyStyles);
   assert.doesNotMatch(bodyStyles, /overflow-y:\s*auto/);
-  const firstMetricList = (card) => card.querySelector("dl");
-  const metricLabels = (card) => Array.from(firstMetricList(card).querySelectorAll("dt"), (el) => el.textContent);
+  const metricLabels = (card) => Array.from(card.querySelectorAll("dl"), list =>
+    list.closest("[data-capital-metrics]") ? [] : Array.from(list.querySelectorAll("dt"), el => el.textContent)).flat();
   assert.match(doc.querySelector("[data-testid=card-compare-five-brains]").textContent, /5 Brains/);
   assert.ok(doc.querySelector("[data-testid=grid-berto-compare]").classList.contains("comparison-grid"));
   for (const card of doc.querySelectorAll("[data-testid=grid-berto-compare] > li")) {
@@ -284,6 +284,8 @@ test("comparison cards explain method windows separately from market hours", asy
   assert.deepEqual(
     metricLabels(doc.querySelector("[data-testid=card-compare-five-brains]")),
     [
+      "cmp.totalPnl", "cmp.totalPct", "cmp.openPnl", "cmp.riskAtStop",
+      "cmp.equity", "cmp.capital", "cmp.trades",
       "bsp.fiveBrainsLatestCycle",
       "bsp.fiveBrainsDecision",
       "bsp.fiveBrainsScore",
@@ -293,10 +295,9 @@ test("comparison cards explain method windows separately from market hours", asy
       "bsp.fiveBrainsBerto1Closed",
       "bsp.fiveBrainsBertoPaperClosed",
       "bsp.fiveBrainsBaseline",
-      "bsp.fiveBrainsPnl",
     ],
   );
-  assert.equal(doc.querySelector("[data-testid=text-five-brains-pnl]").textContent, "Non simulato");
+  assert.equal(doc.querySelector("[data-testid=text-five-brains-pnl]").textContent, "0.00 EUR");
   const withAndrea9 = render(React.createElement("li", { "data-testid": "card-compare-andrea9" }, "Andrea9"));
   const cards = Array.from(withAndrea9.querySelector("[data-testid=grid-berto-compare]").children);
   assert.equal(cards.indexOf(withAndrea9.querySelector('[data-testid="card-compare-andrea9"]')),
@@ -316,7 +317,7 @@ test("comparison cards explain method windows separately from market hours", asy
   s.native.failureKind = "READ_TIMEOUT";
   assert.match(render().querySelector("[data-testid=card-compare-berto-1]").className, /orange/);
   s.native.orders = [{ status: "UNCERTAIN" }];
-  assert.match(render().querySelector("[data-testid=card-compare-berto-1]").className, /destructive/);
+  assert.match(render().querySelector("[data-testid=card-compare-berto-1]").className, /orange/);
   const staleAt = new Date(Date.parse(at) - 31000).toISOString();
   s.nativeAccount.observedAt = s.nativeAccount.strategyObservedAt = staleAt;
   s.native.positionMetrics.observedAt = staleAt;
@@ -325,7 +326,7 @@ test("comparison cards explain method windows separately from market hours", asy
   assert.equal(stale.querySelector("[data-testid=text-compare-open-pnl-1]").textContent, "n/a");
 });
 
-test("Five Brains comparison shows real cycle and learning data without simulated P&L in both locales", async (testContext) => {
+test("Five Brains comparison separates its PAPER performance from cycle and BERTO learning data in both locales", async (testContext) => {
   const { I18nProvider, useI18n } = await import("../lib/i18n.tsx");
   const priorWindow = globalThis.window;
   testContext.after(() => {
@@ -380,9 +381,9 @@ test("Five Brains comparison shows real cycle and learning data without simulate
     assert.equal(initial.querySelector('[data-testid="text-five-brains-cycle"]').textContent, labels.noCycle);
     assert.equal(initial.querySelector('[data-testid="text-five-brains-decision"]').textContent, labels.notRecorded);
     assert.equal(initial.querySelector('[data-testid="text-five-brains-learning-sample"]').textContent, labels.notRecorded);
-    assert.equal(initial.querySelector('[data-testid="text-five-brains-pnl"]').textContent, labels.notSimulated);
+    assert.equal(initial.querySelector('[data-testid="text-five-brains-pnl"]').textContent, "n/a");
     assert.match(initialCard.textContent, /SHADOW/);
-    assert.equal(initial.querySelector('[data-testid="text-five-brains-trades"]'), null);
+    assert.ok(initial.querySelector('[data-testid="text-five-brains-trades"]'));
 
     const latestCycle = renderLocale(locale, {
       state: "WAIT_DATA", cycleAt: at, decision: "WAIT", score: 0.62,
@@ -407,14 +408,24 @@ test("Five Brains comparison shows real cycle and learning data without simulate
     assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-learning-berto1-closed"]').textContent, "2");
     assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-learning-berto-paper-closed"]').textContent, "1");
     assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-baseline"]').textContent, "WAIT · 0.50");
-    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-pnl"]').textContent, labels.notSimulated);
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-pnl"]').textContent, "123.00 EUR");
     assert.match(latestCard.textContent, /SHADOW/);
-    for (const forbidden of ["123.00 EUR", "42.00 EUR", "5123.00 EUR"]) {
-      assert.ok(!latestCard.textContent.includes(forbidden), `card must not display ${forbidden}`);
-    }
-    assert.doesNotMatch(latestCard.textContent, /(?:^|\D)20(?:\D|$)/);
-    for (const metric of ["pct", "open-pnl", "risk", "equity", "capital", "trades"]) {
-      assert.equal(latestCycle.querySelector(`[data-testid="text-five-brains-${metric}"]`), null);
-    }
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-pct"]').textContent, "2.46%");
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-open-pnl"]').textContent, "42.00 EUR");
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-equity"]').textContent, "5123.00 EUR");
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-capital"]').textContent, "5000.00 EUR");
+    assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-trades"]').textContent, "20");
+    const open = renderLocale(locale, {
+      state: "POSITION_OPEN", score: null, baselineScore: null,
+      paper: {
+        enabled: true, phase: "POSITION_OPEN", initialCapital: 5000, currency: "EUR",
+        balance: 5100, equity: 5075, netProfit: 100, netReturnPct: 2,
+        openPnl: -25, closedTrades: 2, riskAtStop: 50,
+        lastCycleAt: at, position: { side: "buy", entry: 100, stop: 99, volume: 1 },
+      },
+    });
+    assert.equal(open.querySelector('[data-testid="text-five-brains-pnl"]').textContent, "75.00 EUR");
+    assert.equal(open.querySelector('[data-testid="text-five-brains-pct"]').textContent, "1.50%");
+    assert.equal(open.querySelector('[data-testid="text-five-brains-risk"]').textContent, "50.00 EUR · 1.00%");
   }
 });

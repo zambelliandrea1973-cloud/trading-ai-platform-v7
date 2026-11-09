@@ -281,6 +281,16 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "FIVE_BRAINS_PAPER")}
             openPositions={fbPaper ? (fbHasOpen ? 1 : 0) : null} capital={fbPaper?.initialCapital}
             currency={fbPaper?.currency} tx={tx} f={f} testId="capital-five-brains" />
+          <ComparisonStandardMetrics
+            totalPnl={fbPaper?.equity != null && fbPaper.initialCapital != null
+              ? fbPaper.equity - fbPaper.initialCapital : null}
+            totalPct={fbPaper?.equity != null && fbPaper.initialCapital != null && fbPaper.initialCapital > 0
+              ? (fbPaper.equity - fbPaper.initialCapital) / fbPaper.initialCapital * 100 : null}
+            openPnl={fbPaper?.openPnl ?? null}
+            riskAtStop={fbPaper ? fbHasOpen ? fbPaper.riskAtStop : 0 : null}
+            equity={fbPaper?.equity ?? null} capital={fbPaper?.initialCapital ?? null}
+            closedTrades={fbPaper?.closedTrades ?? null} currency={fbPaper?.currency}
+            tx={tx} f={f} testIdPrefix="text-five-brains" />
           <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5" data-testid="metrics-five-brains">
             <Cell k={tx("bsp.fiveBrainsLatestCycle")}
               v={fiveBrains.cycleAt ? f.date(fiveBrains.cycleAt) : tx("bsp.fiveBrainsNoCycle")}
@@ -305,8 +315,6 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
               testId="text-five-brains-learning-berto-paper-closed" />
             <Cell k={tx("bsp.fiveBrainsBaseline")} v={baseline}
               testId="text-five-brains-baseline" />
-            <Cell k={tx("bsp.fiveBrainsPnl")} v={tx("bsp.fiveBrainsNotSimulated")}
-              testId="text-five-brains-pnl" />
           </dl>
           <div className="mt-2 rounded-md border border-border/70 p-2" data-testid="five-brains-risk-controls">
             <p className="text-[10px] font-semibold text-foreground">{tx("bsp.riskControlsTitle")}</p>

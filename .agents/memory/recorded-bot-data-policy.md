@@ -13,11 +13,11 @@ When a future LIVE environment is introduced, its operational views must use onl
 
 **How to apply:** Retain explicit source and observation-time labels. A working API or bridge is not evidence that a bot is running. This reporting requirement does not authorize enabling LIVE execution.
 
-For the Five Brains strategy-comparison card, keep the SHADOW label and report its P&L as not simulated until actual Five Brains simulated outcomes are available. Do not substitute its current PAPER balance, equity, or trade counters as comparable results; show BERTO learning data separately.
+For the Five Brains strategy-comparison card, show its own recorded PAPER performance alongside the BERTO cards: total P&L including open exposure, percentage, open P&L, risk at stop, equity, initial capital and its own closed-trade count. Keep BERTO learning counts separate and unavailable observations explicit.
 
-**Why:** Five Brains may produce cycle proposals and learn from BERTO history before it has its own simulated positions. Showing its PAPER book snapshot beside BERTO performance would imply results that do not exist.
+**Why:** The user explicitly requested the same economic comparison section for Five Brains after its PAPER trading was enabled. This supersedes the earlier proposal-only presentation; learning from BERTO is still not a Five Brains trading result.
 
-**How to apply:** Keep latest-cycle proposal data and BERTO learning counts distinct from Five Brains' own performance. Reconsider the comparison only when Five Brains outcome records are actually available.
+**How to apply:** Use the Five Brains PAPER ledger only, never counterfactual learning books or another bot's profits. A missing report is unavailable, not zero profit; an existing empty ledger may truthfully report no trades.
 
 La pagina Mercati deve estrapolare «solo dati e grafici che noi utilizziamo nei nostri trade demo o simulati».
 
