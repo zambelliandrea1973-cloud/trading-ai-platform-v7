@@ -4,7 +4,8 @@ import { db, bertoSimulationTradesTable as ledger, bertoSimulationsTable as port
 import type { BertoSimulationTrade } from "@workspace/api-zod";
 import { createDeviceAdapter } from "./broker/execution-device";
 import { collectFiveBrainsFeeds } from "./fiveBrainsFeeds";
-import { evaluateFiveBrainsDemo } from "./strategyDemo";
+import { evaluateMasterDecision } from "./masterDecisionEngine";
+import { fiveBrainsPaperReadiness } from "./fiveBrains-paper-readiness";
 import { shouldAutoStartFiveBrains } from "./fiveBrainsEnrollment";
 import { FIVE_BRAINS_PAPER_ID, initialFiveBrainsPaperBook, type FiveBrainsPaperSignal } from "./fiveBrains-paper-engine";
 import { fiveBrainsSignalFreshness, shouldRefreshFiveBrains } from "./fiveBrainsSignalFreshness";
@@ -64,6 +65,7 @@ export function sharedFiveBrainsSignal(runtime: Record<string, unknown>, enabled
       proposal.decision === "WAIT" || proposal.decision === "NO_TRADE" ? proposal.decision : undefined,
     hardVeto: proposal.hardVeto === true,
     sizeMultiplier: typeof proposal.sizeMultiplier === "number" ? proposal.sizeMultiplier : 0,
+    newsPending: runtime.newsPending === true,
     ...(runtime.newsPolicy === "PAPER_SINGLE_SOURCE" || runtime.newsPolicy === "PAPER_LATEST_AVAILABLE"
       ? { newsPolicy: runtime.newsPolicy, newsPublishedAt: record(runtime.evidence) &&
         record(runtime.evidence.news) && typeof runtime.evidence.news.observedAt === "string"
@@ -132,18 +134,18 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
         learningEvidence = [];
         learningIssue = "Storico BERTO temporaneamente indisponibile; esplorazione PAPER autonoma e nuovo tentativo automatico.";
       }
-      const evaluated = feeds.ready && feeds.market ? evaluateFiveBrainsDemo({ ...feeds.input,
-        market: { symbol: feeds.market.symbol, observedAt: feeds.market.observedAt,
-          price: (feeds.market.bid + feeds.market.ask) / 2, provenance: "VERIFIED_BROKER_QUOTE" } }) : null;
-      // All five brains contribute to every candidate; never replace the
-      // safety/news/feed gates with BERTO performance or a synthetic score.
-      learningCandidates = feeds.ready ? fiveBrainsCandidates({
+      const permission = fiveBrainsPaperReadiness(feeds);
+      const baseline = permission.ready ? evaluateMasterDecision({ ...feeds.input, feedEvidence: feeds.evidence },
+        { mode: "PAPER", profile: "baseline", allowMissingNews: true }) : null;
+      // Available brains contribute now. News joins automatically when present;
+      // its missing score is excluded, never invented or treated as neutral evidence.
+      learningCandidates = permission.ready ? fiveBrainsCandidates({
         ...feeds.input, feedEvidence: feeds.evidence,
-      }, learningEvidence ?? [], new Date().toISOString()) : undefined;
-      const result = evaluated && record(evaluated.result) ? evaluated.result : {};
+      }, learningEvidence ?? [], new Date().toISOString(), true) : undefined;
       runtime = { attemptedAt, evaluatedAt: new Date().toISOString(),
         newsPolicy: "PAPER_LATEST_AVAILABLE",
-        ready: feeds.ready && evaluated?.state === "EVALUATED", evidence: feeds.evidence,
+        newsOptionalInPaper: true, newsPending: permission.newsPending,
+        ready: permission.ready && !!baseline, evidence: feeds.evidence,
         riskChecks: feeds.riskChecks,
         brainReadiness: Object.fromEntries([
           ["technical", ["technical"]], ["macroNews", ["macroCalendar", "news"]],
@@ -154,8 +156,11 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
           authorization: "PAPER_READ_ONLY",
         }])),
         learningCandidates, learningIssue,
-        proposal: result.proposal, bertoLearning: result.bertoLearning,
-        reason: evaluated?.reason ?? Object.entries(feeds.evidence).filter(([, v]) => v.health !== "OK")
+        proposal: baseline,
+        reason: baseline ? permission.newsPending
+          ? "PAPER autorizzato: ingressi consentiti sui cervelli disponibili con size ridotta. Notizie in attesa; integrazione automatica quando disponibili."
+          : "PAPER autorizzato: tutti i cinque cervelli contribuiscono alla valutazione."
+          : Object.entries(feeds.evidence).filter(([, v]) => v.health !== "OK")
           .map(([name, v]) => `${name}: ${v.detail ?? v.health}`).join(" | ") };
     } catch (error) {
       runtime = { attemptedAt, evaluatedAt: new Date().toISOString(), ready: false,

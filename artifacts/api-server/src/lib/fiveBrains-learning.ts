@@ -12,7 +12,8 @@ export type FiveBrainsLearning = {
 };
 export type BrainCandidates = Record<LearningState["profile"], MasterDecisionResult>;
 
-export function fiveBrainsCandidates(input: MasterDecisionInput, source: RuleOutcome[] = [], at = new Date().toISOString()): BrainCandidates {
+export function fiveBrainsCandidates(input: MasterDecisionInput, source: RuleOutcome[] = [],
+  at = new Date().toISOString(), allowMissingNews = false): BrainCandidates {
   const rows = [...new Map(source.filter(o => o.symbol === "US500" && Number.isFinite(o.r) &&
     Number.isFinite(Date.parse(o.openedAt)) && Date.parse(o.closedAt) > Date.parse(o.openedAt) &&
     Date.parse(o.closedAt) <= Date.parse(at) && Date.parse(o.closedAt) >= Date.parse(at) - 90 * 86400000)
@@ -31,6 +32,7 @@ export function fiveBrainsCandidates(input: MasterDecisionInput, source: RuleOut
   };
   return Object.fromEntries(LEARNING_PROFILES.map(profile =>
     [profile, evaluateMasterDecision(input, { mode: "PAPER", profile,
+      allowMissingNews,
       buyAdjustment: adjustment("buy"), sellAdjustment: adjustment("sell") })])) as BrainCandidates;
 }
 
@@ -61,6 +63,7 @@ export function advanceFiveBrainsLearning(input: {
         ready: input.ready && !!proposal, decision: proposal?.decision,
         hardVeto: proposal?.hardVeto, sizeMultiplier: proposal?.sizeMultiplier ?? 0,
         newsPolicy: input.exitSignal?.newsPolicy ?? "PAPER_SINGLE_SOURCE",
+        newsPending: input.exitSignal?.newsPending,
         newsPublishedAt: input.exitSignal?.newsPublishedAt },
     });
     learning.trials[profile] = advanced.book;

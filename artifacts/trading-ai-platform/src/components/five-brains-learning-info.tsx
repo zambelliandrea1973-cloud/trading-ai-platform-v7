@@ -16,6 +16,11 @@ export function FiveBrainsLearningInfo({ runtime }: { runtime?: Record<string, u
   return <InfoButton title={t("fb.learning.title")} label={t("fb.learning.title")} testId="button-info-five-brains-learning">
     <div className="space-y-3" data-testid="five-brains-learning-report">
       <p>{t("fb.learning.explanation")}</p>
+      {runtime?.newsOptionalInPaper === true && <section>
+        <p className="font-semibold text-teal"><span>{t("fb.learning.authorized")}</span></p>
+        <p className="text-amber"><span>{t(runtime.newsPending === true
+          ? "fb.learning.newsPending" : "fb.learning.newsJoined")}</span></p>
+      </section>}
       <p className="text-amber"><span>{t(learning.phase === "VALIDATED" ? "a9.learning.validated" :
         learning.phase === "EXPLORING" ? "a9.learning.exploring" : "fb.learning.pending")}</span></p>
       <p><span>{t("a9.learning.profile")}</span>: <span>{typeof learning.profile === "string"

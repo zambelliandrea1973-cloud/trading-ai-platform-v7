@@ -6,6 +6,38 @@ import { advanceFiveBrainsPaper, initialFiveBrainsPaperBook } from "../src/lib/f
 import { paperDailyLoss } from "../src/lib/fiveBrains-paper-risk";
 import { evaluateMasterDecision, type MasterDecisionInput } from "../src/lib/masterDecisionEngine";
 import type { RuleOutcome } from "../src/lib/adaptive-paper-learning";
+import { fiveBrainsPaperReadiness } from "../src/lib/fiveBrains-paper-readiness";
+import type { FeedSnapshot } from "../src/lib/fiveBrainsFeeds";
+
+test("owner-approved PAPER bootstrap ignores missing news honestly, then incorporates it automatically", () => {
+  const input: MasterDecisionInput = { horizon: "intraday", technical: { score: 90, confidence: 90 },
+    macroNews: { score: 0, confidence: 90 },
+    safety: { brokerConnected: true, dataHealth: "OK", unavailableRiskControls: 2 } };
+  const evidence = Object.fromEntries(["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"]
+    .map(name => [name, { health: name === "news" ? "UNAVAILABLE" : "OK" }])) as MasterDecisionInput["feedEvidence"];
+  const feeds = { market: { bid: 100, ask: 101 }, evidence } as FeedSnapshot;
+  assert.deepEqual(fiveBrainsPaperReadiness(feeds), { ready: true, newsPending: true });
+  const pending = { ...input, macroNews: { score: 0, confidence: 100 }, feedEvidence: evidence };
+  const strict = fiveBrainsCandidates(pending);
+  assert.ok(Object.values(strict).every(p => p.hardVeto));
+  const bootstrap = fiveBrainsCandidates(pending, [], new Date().toISOString(), true).responsive;
+  assert.equal(bootstrap.decision, "BUY");
+  assert.equal(bootstrap.brainScores.macroNews, null, "Missing news cannot inject a fake score");
+  assert.equal(bootstrap.weightsUsed.macroNews, undefined);
+  assert.ok(bootstrap.sizeMultiplier > 0 && bootstrap.sizeMultiplier <= .25);
+  assert.ok(bootstrap.softGuards.some(s => s.includes("senza notizie")));
+  const joined = fiveBrainsCandidates({ ...pending,
+    feedEvidence: { ...evidence!, news: { health: "OK" } } as MasterDecisionInput["feedEvidence"],
+  }, [], new Date().toISOString(), true).responsive;
+  assert.equal(joined.brainScores.macroNews, 0);
+  assert.ok(joined.weightsUsed.macroNews > 0);
+  assert.ok(joined.finalScore! < bootstrap.finalScore!, "New adverse news must affect the decision");
+  for (const name of ["technical", "macroCalendar", "fundamentals", "statistical", "account"] as const) {
+    const bad = { ...pending, feedEvidence: { ...evidence!, [name]: { health: "UNAVAILABLE" } } } as MasterDecisionInput;
+    assert.equal(fiveBrainsCandidates(bad, [], new Date().toISOString(), true).responsive.hardVeto, true);
+    assert.equal(fiveBrainsPaperReadiness({ ...feeds, evidence: bad.feedEvidence } as FeedSnapshot).ready, false);
+  }
+});
 
 const input: MasterDecisionInput = {
   horizon: "intraday", technical: { score: 85, confidence: 90 }, macroNews: { score: 80, confidence: 80 },

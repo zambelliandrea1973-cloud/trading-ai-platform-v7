@@ -5,6 +5,9 @@ export type Locale = 'it' | 'en';
 const messages = {
   it: {
     'fb.learning.title': 'Apprendimento e cinque cervelli',
+    'fb.learning.authorized': 'Autorizzazione agli ingressi PAPER attiva',
+    'fb.learning.newsPending': 'Notizie in attesa, non bloccanti: il bot valuta gli altri cervelli con size ulteriormente dimezzata. Integra automaticamente le informazioni utili quando arrivano. Restano necessari un segnale valido e i controlli di sicurezza.',
+    'fb.learning.newsJoined': 'Informazioni utili disponibili: il cervello notizie partecipa di nuovo alle decisioni. L’autorizzazione non forza un ordine e non garantisce un guadagno.',
     'fb.learning.explanation': 'Esplorazione PAPER progressiva: quattro combinazioni di pesi e soglie confrontate usando guadagni e perdite. I risultati BERTO dello stesso contratto modificano gradualmente soglie e rischio, senza copiarne gli ordini.',
     'fb.learning.pending': 'In attesa del primo ciclo con dati di mercato verificati',
     'fb.learning.observations': 'Risultati BERTO osservati',
@@ -1628,6 +1631,9 @@ const messages = {
   },
   en: {
     'fb.learning.title': 'Learning and five brains',
+    'fb.learning.authorized': 'PAPER entry authorization active',
+    'fb.learning.newsPending': 'News pending, not blocking: the bot evaluates the other brains with size further halved. Useful information is integrated automatically when available. A valid signal and safety checks remain required.',
+    'fb.learning.newsJoined': 'Useful information available: the news brain contributes to decisions again. Authorization does not force an order or guarantee a profit.',
     'fb.learning.explanation': 'Progressive PAPER exploration: four weight and threshold combinations compared using gains and losses. Same-contract BERTO outcomes gradually influence thresholds and risk without copying orders.',
     'fb.learning.pending': 'Waiting for the first cycle with verified market data',
     'fb.learning.observations': 'BERTO outcomes observed',

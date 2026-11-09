@@ -158,10 +158,17 @@ export type PaperBrainProfile = "baseline" | "responsive" | "selective" | "stric
 export function evaluateMasterDecision(input: MasterDecisionInput, paper?: {
   mode: "PAPER"; profile: PaperBrainProfile;
   buyAdjustment?: number; sellAdjustment?: number;
+  allowMissingNews?: boolean;
 }): MasterDecisionResult {
+  const newsPending = paper?.mode === "PAPER" && paper.allowMissingNews === true &&
+    input.feedEvidence?.news?.health === "UNAVAILABLE";
+  // Owner-approved PAPER bootstrap: no placeholder news score and no claim
+  // that a missing brain supplied evidence. Other feed gates remain mandatory.
+  if (newsPending) input = { ...input, macroNews: {} };
   if (input.feedEvidence) {
     const required = ["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"] as const;
-    const missing = required.filter((name) => input.feedEvidence?.[name]?.health !== "OK")
+    const missing = required.filter((name) => !(newsPending && name === "news") &&
+      input.feedEvidence?.[name]?.health !== "OK")
       .map((name) => [name, input.feedEvidence?.[name]?.health ?? "UNAVAILABLE"] as const);
     if (missing.length) {
       const reasons = missing.map(([name, health]) => `${name}: ${health}`);
@@ -225,6 +232,7 @@ export function evaluateMasterDecision(input: MasterDecisionInput, paper?: {
   }
 
   const safety = evaluateSafety(input.safety);
+  if (newsPending) safety.softGuards.push("PAPER autorizzato senza notizie: cervello macro/notizie in attesa, size ulteriormente dimezzata.");
   const scoreAfterRisk = clamp(weightedScore - safety.scorePenalty);
   const confidence = Math.round(clamp(weightedConfidence - safety.softGuards.length * 2));
 
@@ -272,6 +280,7 @@ export function evaluateMasterDecision(input: MasterDecisionInput, paper?: {
   if (valid(input.safety?.unavailableRiskControls) && input.safety.unavailableRiskControls > 0) {
     sizeMultiplier = Math.min(sizeMultiplier, 0.5);
   }
+  if (newsPending) sizeMultiplier *= 0.5;
   sizeMultiplier = Math.min(1, Math.max(0, Number(sizeMultiplier.toFixed(2))));
 
   return {

@@ -28,6 +28,7 @@ export type FiveBrainsPaperPosition = {
   pnlHistory: { at: string; netProfit: number }[];
   entryNewsPolicy?: "PAPER_SINGLE_SOURCE" | "PAPER_LATEST_AVAILABLE";
   entryNewsPublishedAt?: string;
+  entryWithoutNews?: boolean;
   learningProfile?: "baseline" | "responsive" | "selective" | "strict";
 };
 
@@ -63,6 +64,7 @@ export type FiveBrainsPaperSignal = {
   refreshPending?: boolean;
   newsPolicy?: "PAPER_SINGLE_SOURCE" | "PAPER_LATEST_AVAILABLE";
   newsPublishedAt?: string;
+  newsPending?: boolean;
   decision?: "BUY" | "SELL" | "WAIT" | "NO_TRADE";
   hardVeto?: boolean;
   sizeMultiplier?: number;
@@ -170,7 +172,9 @@ export function advanceFiveBrainsPaper(input: {
       riskAmount: position.riskAmount,
       openedAt: position.openedAt,
       closedAt: at,
-      reason: position.entryNewsPolicy === "PAPER_LATEST_AVAILABLE"
+      reason: position.entryWithoutNews
+        ? `${reason} · Avvio PAPER autorizzato senza notizie all'ingresso; cervello notizie in attesa, size ridotta.`
+        : position.entryNewsPolicy === "PAPER_LATEST_AVAILABLE"
         ? `${reason} · Ingresso PAPER con ultima informazione pertinente disponibile; pubblicazione ${position.entryNewsPublishedAt ?? "non registrata"}. Nessun limite fisso di 6 ore; non implica notizia fresca.`
         : position.entryNewsPolicy === "PAPER_SINGLE_SOURCE"
         ? `${reason} · Ingresso PAPER con soglia notizie minima di 1 fonte; conferma indipendente non obbligatoria.`
@@ -282,6 +286,7 @@ export function advanceFiveBrainsPaper(input: {
           pnlHistory: [{ at: market.quoteAt, netProfit: 0 }],
           ...(signal.newsPolicy ? { entryNewsPolicy: signal.newsPolicy } : {}),
           ...(signal.newsPublishedAt ? { entryNewsPublishedAt: signal.newsPublishedAt } : {}),
+          ...(signal.newsPending ? { entryWithoutNews: true } : {}),
           ...(signal.learningProfile ? { learningProfile: signal.learningProfile } : {}),
         };
         phase = "POSITION_OPEN";

@@ -9,11 +9,11 @@ Keep the verified DEMO decision path separate from manual score evaluation and t
 
 **How to apply:** New provider adapters should preserve source attribution, timestamps and explicit unhealthy states. Do not relax the verified path's gate or interpret quote-based virtual returns as broker fills or realized performance.
 
-For Five Brains PAPER, the owner approved one identified publisher, then extended the search to the latest useful information available rather than a fixed six-hour cutoff. Independent second-source confirmation is not mandatory. Missing information, invalid publication clocks, contradictions and explicit supersession still block; all other feed and risk checks stay active.
+For Five Brains PAPER, the owner approved one identified publisher, then extended the search to the latest useful information available rather than a fixed six-hour cutoff. Independent second-source confirmation is not mandatory. The owner subsequently authorized starting without news: the news brain remains unavailable and excluded from scoring until useful information arrives; all other feed and risk checks stay active.
 
-**Why:** The user said “un bot fermo non vale nulla senza uno storico” and subsequently “allarga il range all'ultima informazione utile disponibile”.
+**Why:** The user said “un bot fermo non vale nulla senza uno storico”, then “allarga il range all'ultima informazione utile disponibile”, then “per farlo partire dagli semaforo verde ... se da ora in poi arriveranno informazioni utili il programma si adeguerà”.
 
-**How to apply:** Keep this exception PAPER-only and preserve its identity and original publication time in entries/history. Show the information's actual age; older context must not be described as fresh news. Search the authorized available feeds without a fixed news-age cutoff; never extend MT5 quote or signal validity, fabricate publisher timestamps, revive superseded content or claim independent corroboration. The verified DEMO news path retains its stricter policy.
+**How to apply:** Keep this exception PAPER-only and preserve its identity and original publication time (or absence) in entries/history. Missing news permits bounded bootstrap entries with further reduced size, never a fabricated neutral news score. Recheck automatically and restore news contribution when useful information is available. Show actual age; older context must not be described as fresh news. Never extend MT5 quote or signal validity, fabricate timestamps, revive superseded content or claim independent corroboration. The verified DEMO path retains its stricter policy; green authorization is not proof all inputs are available or an instruction to force a trade.
 
 Official macro schedules use the owner-authorized schedule-revalidation policy: verify the current official document, future dates, explicit times, timezone and citations. Retain old or unknown publisher update metadata honestly, separately from verification time.
 
