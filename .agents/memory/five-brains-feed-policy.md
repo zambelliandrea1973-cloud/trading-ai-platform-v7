@@ -9,11 +9,11 @@ Keep the verified DEMO decision path separate from manual score evaluation and t
 
 **How to apply:** New provider adapters should preserve source attribution, timestamps and explicit unhealthy states. Do not relax the verified path's gate or interpret quote-based virtual returns as broker fills or realized performance.
 
-For Five Brains PAPER, the owner approved lowering the news threshold to one identified publisher with a relevant report published within the last six hours. Independent second-source confirmation is not mandatory in this experiment. No news, expired news and contradictions still block; all other feed and risk checks stay active.
+For Five Brains PAPER, the owner approved one identified publisher, then extended the search to the latest useful information available rather than a fixed six-hour cutoff. Independent second-source confirmation is not mandatory. Missing information, invalid publication clocks, contradictions and explicit supersession still block; all other feed and risk checks stay active.
 
-**Why:** The user said “un bot fermo non vale nulla senza uno storico” and wants to accumulate simulation results before tightening engagement parameters if losses occur.
+**Why:** The user said “un bot fermo non vale nulla senza uno storico” and subsequently “allarga il range all'ultima informazione utile disponibile”.
 
-**How to apply:** Keep this exception PAPER-only, label the reduced threshold and preserve its identity with entries and closed history. Do not present single-source stories as independently corroborated. The later progressive-learning authorization permits automatic bounded entry adaptation; it does not authorize bypassing this news requirement.
+**How to apply:** Keep this exception PAPER-only and preserve its identity and original publication time in entries/history. Show the information's actual age; older context must not be described as fresh news. Search the authorized available feeds without a fixed news-age cutoff; never extend MT5 quote or signal validity, fabricate publisher timestamps, revive superseded content or claim independent corroboration. The verified DEMO news path retains its stricter policy.
 
 Official macro schedules use the owner-authorized schedule-revalidation policy: verify the current official document, future dates, explicit times, timezone and citations. Retain old or unknown publisher update metadata honestly, separately from verification time.
 

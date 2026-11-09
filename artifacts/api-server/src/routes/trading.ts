@@ -210,11 +210,12 @@ export function discardNewsContent(snapshot: NewsSnapshot): void {
   snapshot.duplicates.length = 0;
 }
 
-export function currentNewsVersions(items: NewsItem[], now: number): NewsItem[] {
+export function currentNewsVersions(items: NewsItem[], now: number, range: "RECENT" | "LATEST_AVAILABLE" = "RECENT"): NewsItem[] {
   const versions = new Map<string, NewsItem>();
   for (const item of items) {
     const publication = Date.parse(item.publishedAt);
-    if (!Number.isFinite(publication) || publication > now || now - publication > 6 * 60 * 60_000) continue;
+    if (!Number.isFinite(publication) || publication > now ||
+      range === "RECENT" && now - publication > 6 * 60 * 60_000) continue;
     // Only an explicit publisher event identity or the same article URL supports
     // supersession. A broad theme alone must not erase different economic events.
     // A later newspaper copy is not an update to the original agency dispatch.
@@ -502,13 +503,13 @@ export async function fetchNewsSource(config: NewsSourceConfig, locale: Locale, 
   }
 }
 
-export async function getNewsSnapshot(locale: Locale): Promise<NewsSnapshot> {
+export async function getNewsSnapshot(locale: Locale, range: "RECENT" | "LATEST_AVAILABLE" = "RECENT"): Promise<NewsSnapshot> {
   const [rssResults, licensed] = await Promise.all([
     Promise.all(newsSourceConfigs.map((config) => fetchNewsSource(config, locale))),
     fetchSelectedLicensedNews(),
   ]);
   const results = licensed ? [...rssResults, licensed] : rssResults;
-  const liveItems = currentNewsVersions(results.flatMap((result) => result.items), Date.now());
+  const liveItems = currentNewsVersions(results.flatMap((result) => result.items), Date.now(), range);
   const sources = results.map((result) => result.source);
   const value = snapshotFrom(liveItems, sources, locale);
   return value;

@@ -39,6 +39,20 @@ function signal(decision: FiveBrainsPaperSignal["decision"], overrides: Partial<
   return { ready: true, decision, hardVeto: false, sizeMultiplier: 1, ...overrides };
 }
 
+test("latest-available PAPER policy preserves the original news publication in closed history", () => {
+  const now = Date.now(), publication = new Date(now - 10 * 86400000).toISOString();
+  const first = advanceFiveBrainsPaper({ book: initialFiveBrainsPaperBook(), market: market(now - 1000),
+    signal: signal("BUY", { newsPolicy: "PAPER_LATEST_AVAILABLE", newsPublishedAt: publication }),
+    cycleAt: new Date(now - 1000).toISOString() });
+  assert.equal(first.book.position?.entryNewsPublishedAt, publication);
+  assert.ok(first.book.position!.riskAmount <= 100);
+  const closed = advanceFiveBrainsPaper({ book: first.book, market: market(now, 101, 101.2),
+    signal: signal("SELL"), cycleAt: new Date(now).toISOString() });
+  assert.equal(closed.trades.length, 1);
+  assert.ok(closed.trades[0]!.reason.includes(publication));
+  assert.match(closed.trades[0]!.reason, /non implica notizia fresca/);
+});
+
 test("Five Brains accepts a ten-second quote but rejects 10001ms without changing its book", t => {
   const now = Date.parse("2026-11-03T16:43:00Z");
   t.mock.timers.enable({ apis: ["Date"], now });

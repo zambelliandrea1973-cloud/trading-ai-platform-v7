@@ -60,7 +60,8 @@ export function advanceFiveBrainsLearning(input: {
       signal: trial.position && input.exitSignal ? input.exitSignal : {
         ready: input.ready && !!proposal, decision: proposal?.decision,
         hardVeto: proposal?.hardVeto, sizeMultiplier: proposal?.sizeMultiplier ?? 0,
-        newsPolicy: "PAPER_SINGLE_SOURCE" },
+        newsPolicy: input.exitSignal?.newsPolicy ?? "PAPER_SINGLE_SOURCE",
+        newsPublishedAt: input.exitSignal?.newsPublishedAt },
     });
     learning.trials[profile] = advanced.book;
     for (const trade of advanced.trades) {

@@ -432,6 +432,20 @@ test("collector validates company-gateway values but leaves QQQ fundamentals exp
     assert.equal(evaluateVerifiedFiveBrainsDemo(paperSingle).state, "WAIT");
     assert.deepEqual(paperSingle.evidence.technical, strictSingle.evidence.technical);
     assert.deepEqual(paperSingle.evidence.fundamentals, strictSingle.evidence.fundamentals);
+    let requestedRange: string | undefined;
+    const oldArticle = { ...companyArticle, publishedAt: new Date(now - 10 * 86400000).toISOString() };
+    const latestAvailable = await collectFiveBrainsFeeds({ ...request, newsPolicy: "PAPER_LATEST_AVAILABLE" },
+      broker, now, async (_locale, range) => {
+        requestedRange = range;
+        return snapshotFrom([oldArticle], [news.source], "en");
+      });
+    assert.equal(requestedRange, "LATEST_AVAILABLE", "The upstream reader must not discard older reports first");
+    assert.equal(latestAvailable.ready, true, JSON.stringify(latestAvailable.evidence));
+    assert.equal(latestAvailable.evidence.news.observedAt, oldArticle.publishedAt);
+    assert.match(latestAvailable.evidence.news.detail ?? "", /240.0 ore/);
+    assert.match(latestAvailable.evidence.news.detail ?? "", /non una notizia fresca/);
+    assert.equal(evaluateVerifiedFiveBrainsDemo(latestAvailable).state, "WAIT",
+      "Broader news range is never permitted on the verified DEMO path");
     let irrelevantReads = 0;
     const independentPaper = await collectFiveBrainsFeeds({
       ...request, newsPolicy: "PAPER_SINGLE_SOURCE",

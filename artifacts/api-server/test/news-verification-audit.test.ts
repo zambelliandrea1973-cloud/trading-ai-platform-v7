@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   annotateNews,
   canonicalUrl,
+  currentNewsVersions,
   fetchNewsSource,
   snapshotFrom,
   type NewsItem,
@@ -121,6 +122,35 @@ test("PAPER threshold accepts one current publisher but preserves freshness, rel
     { ...standalone, sourceId: "" },
     { ...standalone, verification: { status: "contradicted" as const, relatedItemIds: ["other"], sourceCount: 2 } },
   ]) assert.equal(verifiedCurrentNews([bad], "US500", now, "PAPER_SINGLE_SOURCE").length, 0);
+});
+
+test("latest-available PAPER accepts the newest relevant older report without relaxing strict policies", () => {
+  const now = Date.parse(NOW);
+  const older = item("older", "one", "S&P 500 gains", "supportive", {
+    symbols: ["US500"], publishedAt: new Date(now - 10 * 86400000).toISOString(),
+  });
+  const latest = { ...older, id: "latest", canonicalUrl: "https://one.example.test/new-story",
+    publishedAt: new Date(now - 8 * 3600000).toISOString() };
+  const irrelevant = { ...latest, id: "foreign", symbols: ["NAS100"],
+    canonicalUrl: "https://one.example.test/foreign-story", publishedAt: new Date(now - 1000).toISOString() };
+  const rows = [older, latest, irrelevant];
+  assert.equal(verifiedCurrentNews(rows, "US500", now).length, 0);
+  assert.equal(verifiedCurrentNews(rows, "US500", now, "PAPER_SINGLE_SOURCE").length, 0);
+  assert.equal(currentNewsVersions([older, latest], now).length, 0);
+  assert.equal(currentNewsVersions([older, latest], now, "LATEST_AVAILABLE").length, 2);
+  assert.deepEqual(verifiedCurrentNews(rows, "US500", now, "PAPER_LATEST_AVAILABLE").map(n => n.id), ["latest"]);
+  assert.equal(verifiedCurrentNews([older], "US500", now, "PAPER_LATEST_AVAILABLE")[0]?.publishedAt, older.publishedAt);
+  for (const bad of [
+    { ...latest, publishedAt: new Date(now + 1).toISOString() },
+    { ...latest, publishedAt: "unknown" },
+    { ...latest, sourceId: "" },
+    { ...latest, verification: { status: "contradicted" as const, relatedItemIds: [], sourceCount: 2 } },
+  ]) assert.equal(verifiedCurrentNews([bad], "US500", now, "PAPER_LATEST_AVAILABLE").length, 0);
+  const superseded = { ...older, eventKey: "event" };
+  const correction = { ...latest, eventKey: "event",
+    verification: { status: "contradicted" as const, relatedItemIds: [], sourceCount: 2 } };
+  assert.equal(verifiedCurrentNews([superseded, correction], "US500", now, "PAPER_LATEST_AVAILABLE").length, 0,
+    "A newer unusable correction must not revive a superseded article");
 });
 
 test("RSS citations require HTTPS, an authorized publisher, and a valid publication date", async () => {

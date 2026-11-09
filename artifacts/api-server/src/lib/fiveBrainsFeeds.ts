@@ -1,7 +1,7 @@
 import { mt5BridgeAdapter } from "./broker/mt5-bridge-adapter";
 import type { NormalizedM1Candle, NormalizedQuote } from "./broker/contract";
 import { completedM1Window } from "./broker/completed-m1-window";
-import { getNewsSnapshot, discardNewsContent, type NewsItem } from "../routes/trading";
+import { getNewsSnapshot, discardNewsContent, currentNewsVersions, type NewsItem } from "../routes/trading";
 import type { FundamentalInput } from "./fundamentalBrain";
 import type { MasterDecisionInput } from "./masterDecisionEngine";
 import { logger } from "./logger";
@@ -24,7 +24,7 @@ import {
 } from "./fiveBrainsSpreadHistory";
 
 export type FeedHealth = "OK" | "DEGRADED" | "STALE" | "INVALID" | "UNAVAILABLE";
-export type FiveBrainsNewsPolicy = "INDEPENDENT_CONFIRMATION" | "PAPER_SINGLE_SOURCE";
+export type FiveBrainsNewsPolicy = "INDEPENDENT_CONFIRMATION" | "PAPER_SINGLE_SOURCE" | "PAPER_LATEST_AVAILABLE";
 export type FeedEvidence = {
   source: string;
   observedAt: string | null;
@@ -135,12 +135,14 @@ export function verifiedCurrentNews(
     const at = Date.parse(item.publishedAt);
     try {
       trustedUrl(item.canonicalUrl);
-      return Number.isFinite(at) && at <= now && now - at <= 6 * 60 * 60_000 && item.symbols.includes(symbol);
+      return Number.isFinite(at) && at <= now &&
+        (policy === "PAPER_LATEST_AVAILABLE" || now - at <= 6 * 60 * 60_000) && item.symbols.includes(symbol);
     } catch { return false; }
   };
-  const accepted = items.filter(item => {
+  const candidates = policy === "PAPER_LATEST_AVAILABLE" ? currentNewsVersions(items, now, "LATEST_AVAILABLE") : items;
+  const accepted = candidates.filter(item => {
     if (!fresh(item) || item.verification?.status === "contradicted") return false;
-    if (policy === "PAPER_SINGLE_SOURCE" && item.sourceId &&
+    if ((policy === "PAPER_SINGLE_SOURCE" || policy === "PAPER_LATEST_AVAILABLE") && item.sourceId &&
       ["standalone", "confirmed", "duplicate"].includes(item.verification?.status)) return true;
     if (item.agencyOriginalVerified === true) return true;
     if (!["confirmed", "duplicate"].includes(item.verification?.status) || item.verification.sourceCount < 2) return false;
@@ -155,6 +157,12 @@ export function verifiedCurrentNews(
         && ["confirmed", "duplicate"].includes(peer.verification?.status);
     });
   });
+  // The owner-authorized PAPER range has no fixed age cutoff. Select the
+  // latest useful publication, not a pile of old reports with accumulated votes.
+  if (policy === "PAPER_LATEST_AVAILABLE") {
+    return accepted.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt) ||
+      compareNewsPriority(a, b, now)).slice(0, 1);
+  }
   // Direct copies/corroboration are evidence, not extra votes for the same story.
   const seen = new Set<string>();
   return accepted.sort((a, b) => compareNewsPriority(a, b, now)).filter(item => {
@@ -496,7 +504,7 @@ export async function collectFiveBrainsFeeds(
       request.paperRisk ? Promise.resolve(null) : broker.getHistory(startOfUtcDay.toISOString(), checkedAt),
       request.paperRisk ? Promise.resolve(null) : broker.getStatus()]),
     remote("macroCalendar", symbol, now), remote("fundamentals", symbol, now),
-    newsReader("en").catch(() => null),
+    newsReader("en", request.newsPolicy === "PAPER_LATEST_AVAILABLE" ? "LATEST_AVAILABLE" : "RECENT").catch(() => null),
   ]);
   const [candlesResult, comparisonResult, quotesResult, accountResult, positionsResult, historyResult, statusResult] = brokerData;
   const candles = candlesResult.status === "fulfilled" ? candlesResult.value : [];
@@ -554,13 +562,18 @@ export async function collectFiveBrainsFeeds(
   const independentlyQualified = new Set(verifiedCurrentNews(news?.items ?? [], symbol, now).map(item => item.id));
   const singleSourceAcceptedCount = articles.filter(item => !independentlyQualified.has(item.id)).length;
   evidence.news = articles.length ? {
-    ...currentEvidence("PUBLISHER_RSS", checkedAt, articles[0]!.publishedAt, 6 * 60 * 60_000, now, articles[0]!.canonicalUrl),
+    ...currentEvidence("PUBLISHER_RSS", checkedAt, articles[0]!.publishedAt,
+      newsPolicy === "PAPER_LATEST_AVAILABLE" ? Infinity : 6 * 60 * 60_000, now, articles[0]!.canonicalUrl),
     newsPolicy, singleSourceAcceptedCount,
-    detail: newsPolicy === "PAPER_SINGLE_SOURCE"
+    detail: newsPolicy === "PAPER_LATEST_AVAILABLE"
+      ? `PAPER: ultima informazione pertinente disponibile, senza limite fisso di 6 ore. Pubblicata ${articles[0]!.publishedAt}; età ${(Math.max(0, now - Date.parse(articles[0]!.publishedAt)) / 3600000).toFixed(1)} ore. ${now - Date.parse(articles[0]!.publishedAt) > 6 * 3600000 ? "Contesto meno recente, non una notizia fresca." : "Pubblicazione nelle ultime 6 ore."} Fonte identificata; conferma indipendente non obbligatoria. Nessuna freschezza dei prezzi o validità dei segnali viene estesa.`
+      : newsPolicy === "PAPER_SINGLE_SOURCE"
       ? `Soglia sperimentale PAPER: basta 1 fonte identificata, notizia pertinente e pubblicata nelle ultime 6 ore. ${articles.length} notizie accettate; ${singleSourceAcceptedCount} senza conferma indipendente. Anteprime distinte dai risultati pubblicati; nessun impatto di mercato presunto.`
       : `${articles.length} current reports selected using publisher corroboration or licensed original-agency provenance; recent flash/preview reports take priority. Leading report: ${newsEdition(articles[0]!)}. Previews are expectations, not released economic results; no actual market impact is inferred.`,
   }
-    : { ...unavailable("PUBLISHER_RSS", checkedAt, newsPolicy === "PAPER_SINGLE_SOURCE"
+    : { ...unavailable("PUBLISHER_RSS", checkedAt, newsPolicy === "PAPER_LATEST_AVAILABLE"
+      ? "PAPER: nessuna informazione pertinente utilizzabile nei feed disponibili, anche oltre le 6 ore. Ricerca ripetuta automaticamente; informazioni contraddette o superate restano escluse."
+      : newsPolicy === "PAPER_SINGLE_SOURCE"
       ? "Soglia PAPER: serve almeno 1 notizia pertinente da fonte identificata nelle ultime 6 ore. Nessuna disponibile; notizie contraddittorie o scadute restano escluse."
       : "No current symbol-specific publisher reports corroborated by an independent fresh source; standalone, contradictory and expired news do not influence the signal."),
     newsPolicy, singleSourceAcceptedCount: 0 };

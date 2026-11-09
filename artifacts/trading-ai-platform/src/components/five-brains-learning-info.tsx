@@ -55,6 +55,7 @@ export function FiveBrainsLearningInfo({ runtime }: { runtime?: Record<string, u
           {" · R: "}<span>{number(rule.testMeanR)}</span></p>)}</section>}
       {typeof runtime?.learningIssue === "string" && <p className="text-amber">{runtime.learningIssue}</p>}
       <p>{t("fb.learning.permissions")}</p>
+      {runtime?.newsPolicy === "PAPER_LATEST_AVAILABLE" && <p className="text-amber">{t("botData.paperLatestNews")}</p>}
       <p>{t("fb.learning.limits")}</p>
     </div>
   </InfoButton>;
