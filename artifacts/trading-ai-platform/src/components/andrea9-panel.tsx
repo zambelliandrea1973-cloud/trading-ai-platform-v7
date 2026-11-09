@@ -12,6 +12,7 @@ import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoC
 import { ComparisonStandardMetrics, comparisonMetricTone } from "@/components/comparison-standard-metrics";
 import { ManualCloseButton } from "@/components/manual-close-button";
 import { BotCapitalMetrics } from "./bot-capital-metrics";
+import { Andrea9LearningInfo } from "./andrea9-learning-info";
 import type { BotCapitalUsage } from "@workspace/api-client-react";
 
 export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], capitalUsage }: {
@@ -99,6 +100,7 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${cardStatus.dot}`} /><span>{statusLabel}</span>
     </p>
     <div className="comparison-card-rules">
+      <Andrea9LearningInfo diagnostics={r?.diagnostics} />
       <InfoButton title={`${t("bsp.rules")} — Andrea9`} label={t("bsp.rules")} testId="button-info-andrea9-rules">
         <p>{t("a9.rules")}</p>
         <p className="mt-2 text-amber">{t("a9.research")}</p>

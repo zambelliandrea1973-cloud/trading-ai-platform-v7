@@ -7,7 +7,7 @@ The user wants Five Brains and Andrea9 to operate in simulation, learn from othe
 
 **Why:** The user explicitly requested «vederli lavorare, apprendere e riscrivere i propri parametri d'ingaggio appresi dalle performance degli altri berto».
 
-**How to apply:** Treat adaptive entry parameters as the requested direction for both bots. This supersedes the earlier evidence-only intent for Andrea9, but does not authorize copying BERTO orders, pooling P&L, changing BERTO strategies or broker execution. The specific adaptive limits still require definition; do not describe the requested learning as already implemented or active.
+**How to apply:** This supersedes the earlier evidence-only intent for Andrea9, but does not authorize copying BERTO orders, pooling P&L, changing BERTO strategies or broker execution. Verify the actual runtime integration and published version before describing learning as active; a standalone learning module or displayed statistics are not operational adaptation.
 
 The user explicitly chose adaptive risk as well as adaptive entry parameters for both PAPER bots. The maximum risk ceilings have not yet been agreed.
 
@@ -26,3 +26,9 @@ The requested learning includes successes, losses and missed gains caused by uns
 **Why:** The user explicitly clarified that learning must include «anche sulle perdite o i mancati guadagni subiti a causa di regole sbagliate».
 
 **How to apply:** Include rejected or missed opportunities in the evaluation scope, not just closed trades. Treat alternative-rule outcomes as counterfactual simulations, separate from actual PAPER outcomes; a missed gain or single loss does not by itself establish that a rule was wrong.
+
+Andrea9 exists to continuously evaluate the positive and negative results of the active BERTO strategies under their own established rules and adapt its behavior toward the most profitable strategy or combination. The user repeated that negative outcomes must inform loss reduction, not just profitable outcomes.
+
+**Why:** The user confirmed «è il motivo per cui è stato creato» and reiterated «apprende sia dai risultati positivi che da quelli negativi».
+
+**How to apply:** Make negative evidence actionable through risk reduction, rejection or replacement of deteriorating alternatives, while continuing observation for recovery. Do not promise zero losses or an absolute optimum. The user accepted completing the integration while keeping the current risk limits for now; future increases still need explicit ceilings.

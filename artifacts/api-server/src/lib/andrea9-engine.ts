@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
+import type { Andrea9Learning } from "./andrea9-learning";
 
 export const ANDREA9_ID = "STATISTICAL_MEAN_REVERSION_V1";
 export const Andrea9Parameters = z.object({
@@ -38,6 +39,7 @@ export type Book = {
   params: Params; position: Position | null; consumed: Record<string, string>;
   brokerSymbols: Record<string, string>; diagnostics: Record<string, Assessment>;
   day?: string; dayBrokerEquity?: number; dayPaperEquity?: number; lastMarkedAt?: string;
+  learning?: Andrea9Learning;
 };
 export const digest = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 export const round = (n: number) => Number(n.toFixed(8));

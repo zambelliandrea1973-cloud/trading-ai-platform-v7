@@ -28,6 +28,9 @@ test("Andrea9 persists one shared portfolio without changing other bots or losin
     const result = await exec("pnpm", ["--filter", "@workspace/api-server", "exec", "tsx", "test/andrea9-postgres-scenario.ts"],
       { cwd: root, env, timeout: 60000 });
     assert.match(result.stdout, /preservation passed/);
+    const learning = await exec("pnpm", ["--filter", "@workspace/api-server", "exec", "tsx", "test/andrea9-learning-postgres-scenario.ts"],
+      { cwd: root, env, timeout: 60000 });
+    assert.match(learning.stdout, /HTTP proof passed/);
   } finally {
     if (started) await exec("pg_ctl", ["-D", data, "-m", "immediate", "-w", "stop"]);
     await rm(temp, { recursive: true, force: true });

@@ -6,6 +6,8 @@ import { db, bertoSimulationsTable as portfolios, andrea9EventsTable as journal,
   mt5SharedMarketFeedsTable as marketFeeds } from "@workspace/db";
 import { source, sharedFeed } from "./berto-simulation-service";
 import { loadBertoLearningContext } from "./berto-learning";
+import { initialLearning, observeAlternatives, learnedAssessment, profileParams, updateSourceLearning } from "./andrea9-learning";
+import { loadAndrea9Evidence } from "./andrea9-learning-evidence";
 import { resolveSharedSymbol } from "./berto-shared-feed";
 import { sharedMarketFeed } from "./shared-market-feed-service";
 import { createSampleDrivenRunner, paperConsumerRetryAt } from "./sample-driven-runner";
@@ -191,6 +193,8 @@ export async function controlAndrea9(user: string, input: z.infer<typeof Andrea9
     if (input.action === "configure") {
       if (old?.enabled || book.position) throw new Error("Metti in pausa Andrea9 e attendi la chiusura della posizione prima di configurarlo.");
       book.params = Andrea9Parameters.parse({ ...book.params, ...input.params });
+      // Counterfactuals generated under another base rule set cannot validate this one.
+      book.learning = initialLearning();
     } else if (!old?.enabled) book.activeFrom = new Date().toISOString();
     const enabled = input.action === "start";
     const values = { enabled, state: book, phase: enabled ? "WAIT_DATA" : "PAUSED",
@@ -272,6 +276,29 @@ export async function getAndrea9(user: string) {
     position: book?.position ?? null, params: book?.params ?? DEFAULT_ANDREA9,
     diagnostics: {
       ...(book?.diagnostics ?? {}),
+      adaptiveLearning: {
+        lastCheckedAt: book?.learning?.lastCheckedAt ?? null,
+        excluded: book?.learning?.excluded ?? 0,
+        truncated: book?.learning?.truncated ?? false,
+        sources: book?.learning?.sources ?? [],
+        changes: book?.learning?.changes.slice(-10) ?? [],
+        minimumTraining: 20, minimumTest: 10, minimumDays: 5,
+        symbols: Object.fromEntries(["US500", "NASDAQ"].map(symbol => {
+          const s = book?.learning?.symbols[symbol];
+          return [symbol, {
+            phase: s?.phase ?? "COLLECTING", profile: s?.profile ?? "baseline",
+            entryBlocked: s?.entryBlocked ?? false,
+            riskMultiplier: s?.riskMultiplier ?? 1,
+            alternativesClosed: s?.outcomes.length ?? 0, alternativesOpen: s?.shadows.length ?? 0,
+            excludedAlternatives: s?.excluded ?? 0, profiles: s?.report ?? [], rules: s?.bertoReport ?? [],
+            combination: book?.learning?.combinations[symbol] ?? [],
+          }];
+        })),
+        baseParams: book?.params ?? DEFAULT_ANDREA9,
+        effectiveParams: Object.fromEntries(["US500", "NASDAQ"].map(symbol => [symbol,
+          profileParams(book?.params ?? DEFAULT_ANDREA9, book?.learning?.symbols[symbol]?.profile ?? "baseline",
+            book?.learning?.symbols[symbol]?.riskMultiplier ?? 1)])),
+      },
       berto10OutcomeEvidence: {
         closedTrades: learning.strategyOutcomes.BERTO_VARIANT_10?.closedTrades ?? 0,
         wins: learning.strategyOutcomes.BERTO_VARIANT_10?.wins ?? 0,
@@ -280,7 +307,7 @@ export async function getAndrea9(user: string) {
         lastClosedAt: learning.strategyOutcomes.BERTO_VARIANT_10?.lastClosedAt ?? null,
         lookbackDays: learning.windowDays,
         asOf: learning.asOf,
-        use: "EVIDENCE_ONLY_NOT_ADDED_TO_ANDREA9_PNL_OR_SIGNALS",
+        use: "SEPARATE_PNL_WITH_VALIDATED_ADAPTIVE_LEARNING",
       },
     },
     brokerSymbols: book?.brokerSymbols ?? {},
@@ -378,6 +405,18 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
   const inventory = await deps.inventory(row.deviceId, row.accountId);
   const peerRows = await db.select().from(portfolios).where(and(eq(portfolios.userId, row.userId),
     eq(portfolios.deviceId, row.deviceId), eq(portfolios.accountId, row.accountId)));
+  book.learning ??= initialLearning();
+  // Position management never waits for a learning query; new knowledge affects future entries only.
+  if (!book.position && !closeRequested && row.enabled) {
+    const evidence = await loadAndrea9Evidence(row, deps.now().toISOString());
+    const before = JSON.stringify(book.learning.changes.at(-1));
+    updateSourceLearning(book.learning, evidence, deps.now().toISOString(), book.activeFrom);
+    if (JSON.stringify(book.learning.changes.at(-1)) !== before) {
+      events.push(event(deps.now().toISOString(), "LEARNING_CHANGE", "ALL", {
+        changes: book.learning.changes.slice(-2), scope: "NEXT_PAPER_ENTRIES_ONLY",
+      }));
+    }
+  }
   const markets = new Map<string, Market>();
   const dataFailures: string[] = [];
   const budget = Math.min(book.cash, book.equity) * book.params.riskPercent / 100;
@@ -394,7 +433,10 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
       const nativeSymbol = (main.state as { brokerSymbol?: string }).brokerSymbol;
       const preferred = book.brokerSymbols[symbol] ?? peer?.brokerSymbol ?? (symbol === "US500" ? nativeSymbol : undefined);
       const mapping = resolveSharedSymbol(inventory, symbol, preferred);
-      const params = new URLSearchParams({ symbol, brokerSymbol: mapping.brokerSymbol, riskBudget: String(budget),
+      const effective = profileParams(book.params, book.learning.symbols[symbol]?.profile ?? "baseline",
+        book.learning.symbols[symbol]?.riskMultiplier ?? 1);
+      const params = new URLSearchParams({ symbol, brokerSymbol: mapping.brokerSymbol, riskBudget: String(
+        Math.min(book.cash, book.equity) * effective.riskPercent / 100),
         atrPeriod: String(book.params.atrPeriod), stopAtr: String(book.params.stopAtr),
         slippageAtr: String(book.params.slippageAtr), commissionPerLot: String(book.params.commissionPerLot) });
       const raw = await deps.read(row.deviceId, `simulation/statistical-data?${params}`);
@@ -419,9 +461,12 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
     if (m) events.push(...manageAndrea9(book, { ...m, now, symbol: book.position.symbol, value: m.pointValue,
       forceClose: closeRequested, quoteAt: m.quoteAt }));
   }
+  if (row.enabled && !closeRequested) for (const [symbol, market] of markets) {
+    observeAlternatives(book.learning, symbol, book.params, market, now);
+  }
   // One position for the whole strategy, not one independently for each instrument.
   if (row.enabled && !book.position) for (const [symbol, m] of markets) {
-    const assessment = assessAndrea9(m.h1, m.h4, book.params, deps.now().getTime());
+    const { assessment, params: effective } = learnedAssessment(book.learning, symbol, book.params, m.h1, m.h4, deps.now().getTime());
     book.diagnostics[symbol] = assessment;
     const at = assessment.signalAt;
     if (!at || Date.parse(at) < Date.parse(book.activeFrom) || book.consumed[symbol] === at) continue;
@@ -448,7 +493,7 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
         : actualAtr > Math.max(1e-8, c.atr * 1e-8) ? "REJECT_ATR: ATR del calcolo MT5 diverso dal segnale."
         : m.ask - m.bid > book.params.maxSpreadAtr * c.atr ? "REJECT_SPREAD: spread eccessivo rispetto all’ATR."
         : !risk || !check.volume || !check.margin || !check.swapPerLotPerDay && check.swapPerLotPerDay !== 0 ||
-          risk > Math.min(m.riskBudget, Math.min(book.equity, m.accountEquity) * book.params.riskPercent / 100) + 1e-8
+          risk > Math.min(m.riskBudget, Math.min(book.equity, m.accountEquity) * effective.riskPercent / 100) + 1e-8
           ? "REJECT_BUDGET: dimensionamento e costi non verificati entro il rischio massimo."
         : !check.entry || Math.abs(check.entry - entry) > 1e-8 ||
           Math.abs(stop - (entry - direction * book.params.stopAtr * c.atr)) > Math.max(1e-8, c.atr * 1e-8) ||
@@ -470,12 +515,15 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
           slippage: slip, commission: book.params.commissionPerLot, swapPerDay: check.swapPerLotPerDay!,
           heldBars: 0, openPnl: round(-((m.ask - m.bid) + slip) * check.volume! * m.pointValue -
             check.volume! * book.params.commissionPerLot * 2) };
-        events.push(event(now, "OPEN", symbol, { ...book.position, indicators: c, riskProof: check, params: book.params }));
+        events.push(event(now, "OPEN", symbol, { ...book.position, indicators: c, riskProof: check, params: effective,
+          learningProfile: book.learning.symbols[symbol]?.profile ?? "baseline",
+          sourceCombination: book.learning.combinations[symbol] ?? [] }));
       }
     }
     book.diagnostics[symbol] = { ...assessment, reason };
     events.push(event(at, c ? reason === "OPEN" ? "SIGNAL_ACCEPTED" : "REJECT" : "WAIT", symbol,
-      { reason, assessment, params: book.params, quoteAt: m.quoteAt }));
+      { reason, assessment, params: effective, quoteAt: m.quoteAt,
+        learningProfile: book.learning.symbols[symbol]?.profile ?? "baseline" }));
     if (book.position) break;
   }
   if (!book.position || markets.has(book.position.symbol)) markAndrea9(book, now);

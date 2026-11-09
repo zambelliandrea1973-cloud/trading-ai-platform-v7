@@ -5,7 +5,7 @@
 export type RuleOutcome = {
   id: string; rule: string; symbol: string; side: "buy" | "sell";
   openedAt: string; closedAt: string; r: number;
-  kind: "RECORDED_PAPER" | "COUNTERFACTUAL";
+  kind: "RECORDED_PAPER" | "RECORDED_DEMO" | "COUNTERFACTUAL";
 };
 export type RuleStats = {
   rule: string; train: number; test: number; meanR: number | null;
@@ -15,7 +15,8 @@ export type RuleStats = {
 export type LearningState = {
   version: 1; enabled: boolean; activatedAt: string; updatedAt: string | null;
   phase: "COLLECTING" | "VALIDATED" | "DISABLED";
-  profile: "baseline" | "selective" | "strict"; riskMultiplier: number;
+  profile: "baseline" | "responsive" | "selective" | "strict"; riskMultiplier: number;
+  entryBlocked?: boolean;
   outcomes: RuleOutcome[]; shadows: Shadow[]; seen: Record<string, string>;
   report: RuleStats[]; bertoReport: RuleStats[];
   audit: { at: string; from: string; to: string; reason: string }[];
@@ -27,7 +28,7 @@ type Shadow = {
   distance: number; cost: number; expiresAt: string;
 };
 export type ShadowBar = { timestamp: string; open: number; high: number; low: number; close: number };
-export const LEARNING_PROFILES = ["baseline", "selective", "strict"] as const;
+export const LEARNING_PROFILES = ["baseline", "responsive", "selective", "strict"] as const;
 export const newLearningState = (now: string): LearningState => ({
   version: 1, enabled: true, activatedAt: now, updatedAt: null, phase: "COLLECTING",
   profile: "baseline", riskMultiplier: 1, outcomes: [], shadows: [], seen: {},
@@ -46,12 +47,15 @@ const valid = (o: RuleOutcome, asOf: number) => finite(o.r) &&
  */
 export function evaluateRules(input: RuleOutcome[], asOf: string): RuleStats[] {
   const rows = [...new Map(input.filter(o => valid(o, time(asOf))).map(o => [o.id, o])).values()];
+  const chronological = [...rows].sort((a, b) => time(a.openedAt) - time(b.openedAt));
+  const cutoff = chronological[Math.floor(chronological.length * .7)]?.openedAt;
+  const boundary = cutoff ? time(cutoff) : Infinity;
   return [...new Set(rows.map(o => o.rule))].sort().map(rule => {
     const all = rows.filter(o => o.rule === rule).sort((a, b) => time(a.openedAt) - time(b.openedAt));
-    const split = Math.floor(all.length * 0.7);
-    const test = all.slice(split);
-    const boundary = test[0] ? time(test[0].openedAt) : -Infinity;
-    const train = all.slice(0, split).filter(o => time(o.closedAt) < boundary);
+    // One shared boundary for competing rules: one rule's future training must
+    // never influence a mixture evaluated on another rule's earlier test.
+    const test = all.filter(o => time(o.openedAt) >= boundary);
+    const train = all.filter(o => time(o.closedAt) < boundary);
     const values = test.map(o => o.r);
     const avg = values.length ? mean(values) : null;
     const sd = avg !== null && values.length > 1
@@ -78,7 +82,7 @@ export function selectLearning(state: LearningState, berto: RuleOutcome[], now: 
   state.report = evaluateRules(state.outcomes, now);
   if (!state.enabled) { state.phase = "DISABLED"; return state; }
   const signature = [...state.outcomes, ...berto].filter(o => valid(o, time(now)))
-    .map(o => o.id).sort().join("|");
+    .map(o => `${o.id}:${o.rule}:${o.closedAt}:${o.r}`).sort().join("|");
   if (state.lastEvaluatedEvidence === signature) return state;
   state.lastEvaluatedEvidence = signature;
   const trainingChoice = state.report.filter(r => r.eligible && r.meanR !== null)
@@ -94,8 +98,12 @@ export function selectLearning(state: LearningState, berto: RuleOutcome[], now: 
   const bertoReady = state.bertoReport.filter(r => r.eligible);
   const bertoPositive = bertoReady.some(r => r.meanR! > 0 && r.lowerBoundR! > 0);
   const old = `${state.profile}; risk ×${state.riskMultiplier}`;
+  // Losses are actionable evidence, not just missing positive validation.
+  // Keep shadow observation running while actual PAPER entries are suspended.
+  state.entryBlocked = !!(!confirmed && baseline?.eligible && (baseline.testMeanR! <= 0 || baseline.drawdownR! > 4) ||
+    bertoReady.length > 0 && bertoReady.every(r => r.testMeanR! <= 0));
   const validated = !!confirmed && bertoReady.length > 0;
-  if (validated) {
+  if (validated && !state.entryBlocked) {
     state.profile = trainingChoice.rule as LearningState["profile"];
     state.riskMultiplier = rounded(Math.max(0.25, Math.min(1,
       trainingChoice.lowerBoundR! / (1 + trainingChoice.drawdownR!))) * (bertoPositive ? 1 : 0.5));
@@ -112,7 +120,7 @@ export function selectLearning(state: LearningState, berto: RuleOutcome[], now: 
   }
   const next = `${state.profile}; risk ×${state.riskMultiplier}`;
   if (old !== next) state.audit.push({ at: now, from: old, to: next,
-    reason: validated ? "Training choice passed purged chronological validation; BERTO risk guard applied."
+    reason: validated && !state.entryBlocked ? "Training choice passed purged chronological validation; BERTO risk guard applied."
       : "Insufficient or adverse validation: baseline restored; adverse evidence reduces risk." });
   state.audit = state.audit.slice(-100);
   return state;
@@ -140,7 +148,7 @@ export function advanceShadows(state: LearningState, symbol: string, bars: Shado
       const target = p.target !== null && (p.side === "buy" ? b.high >= p.target : b.low + spread <= p.target);
       const at = new Date(time(b.timestamp) + 60_000).toISOString();
       if (stop) exit = { at, price: p.side === "buy" ? Math.min(p.stop, b.open) : Math.max(p.stop, b.open + spread) };
-      else if (target) exit = { at, price: p.target! };
+    else if (target) exit = { at, price: p.target! };
       else if (time(at) >= time(p.expiresAt)) exit = { at, price: b.close + (p.side === "sell" ? spread : 0) };
       if (exit) break;
     }
