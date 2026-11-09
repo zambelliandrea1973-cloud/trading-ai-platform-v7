@@ -38,3 +38,9 @@ In simulazione Andrea9 deve iniziare a sperimentare e modificare progressivament
 **Why:** L'utente ha corretto esplicitamente l'impostazione troppo restrittiva: «da qualche parte si deve pur iniziare ... siamo pur sempre in simulazione e in apprendimento».
 
 **How to apply:** Distinguere prove PAPER sperimentali, attive anche con campioni piccoli, da strategie dichiarate validate. Aggiornare le prove in modo tracciabile usando guadagni e perdite già osservati, senza dati futuri, profitti garantiti, modifiche retroattive alle posizioni o superamento dei limiti di rischio. I nuovi metodi esterni restano nello studio separato finché non è autorizzata un'integrazione operativa.
+
+La stessa esplorazione progressiva è richiesta per Five Brains, con i cinque cervelli in concerto a influenzare gli ingressi e con verifica effettiva delle informazioni e autorizzazioni necessarie.
+
+**Why:** L'utente ha chiesto esplicitamente di estendere la logica di Andrea9 a Five Brains e di controllare ogni cervello, non solo di mostrare risultati BERTO.
+
+**How to apply:** Apprendere da esiti positivi e negativi, inclusi i propri esiti PAPER e alternative simulate distinte. Questo supera il precedente divieto di apprendere dai propri trade Five Brains. Preservare il ruolo del cervello sicurezza, i requisiti delle notizie e l'assenza di ordini broker; non dichiarare operatività immediata se mancano informazioni verificate.

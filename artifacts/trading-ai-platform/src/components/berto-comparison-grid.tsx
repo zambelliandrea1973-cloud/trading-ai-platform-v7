@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { BertoMarketSession, BertoSimulationComparison, BertoSimulationPortfolio } from "@workspace/api-client-react";
 import { Badge } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
+import { FiveBrainsLearningInfo } from "./five-brains-learning-info";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import { ManualCloseButton } from "@/components/manual-close-button";
 import { BotDataHealth } from "./bot-data-health";
@@ -37,12 +38,14 @@ type Props = {
     baselineDecision?: string;
     baselineScore: number | null;
     learningApplied: boolean | null;
+    learningPhase?: string;
     sampleSize: number | null;
     minimumSampleSize: number | null;
     winRatePct: number | null;
     berto1Closed: number | null;
     berto2to10Closed: number | null;
     riskChecks?: unknown;
+    runtime?: Record<string, unknown>;
     paper?: {
       dataHealth?: DataHealth;
       enabled: boolean;
@@ -155,8 +158,10 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
       : tx(bertoCardLabelKey(fbStateInput));
   const notRecorded = tx("botDetail.notRecorded");
   const learningSample = fiveBrains.sampleSize != null && fiveBrains.minimumSampleSize != null
-    ? `${fiveBrains.sampleSize} / ${fiveBrains.minimumSampleSize}` : notRecorded;
-  const learningApplied = fiveBrains.learningApplied == null
+    ? fiveBrains.minimumSampleSize === 0 ? String(fiveBrains.sampleSize)
+      : `${fiveBrains.sampleSize} / ${fiveBrains.minimumSampleSize}` : notRecorded;
+  const learningApplied = fiveBrains.learningPhase === "EXPLORING" ? tx("a9.learning.exploring")
+    : fiveBrains.learningPhase === "VALIDATED" ? tx("a9.learning.validated") : fiveBrains.learningApplied == null
     ? notRecorded
     : tx(fiveBrains.learningApplied ? "bsp.fiveBrainsLearningApplied" : "bsp.fiveBrainsLearningWaiting");
   const baseline = fiveBrains.baselineDecision
@@ -272,6 +277,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         <div className="comparison-card-markets">{marketLine(1, "five-brains")}</div>
         <div className="comparison-card-body" data-testid="body-compare-five-brains">
           <BotDataHealth input={fbStateInput} tx={tx} f={f} />
+          <FiveBrainsLearningInfo runtime={fiveBrains.runtime} />
           <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "FIVE_BRAINS_PAPER")}
             openPositions={fbPaper ? (fbHasOpen ? 1 : 0) : null} capital={fbPaper?.initialCapital}
             currency={fbPaper?.currency} tx={tx} f={f} testId="capital-five-brains" />

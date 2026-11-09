@@ -7,6 +7,7 @@ import type { MasterDecisionInput } from "./masterDecisionEngine";
 import { logger } from "./logger";
 import { compareNewsPriority, newsEdition } from "./newsPriority";
 import { licensedNewsConfigured } from "./licensedNewsProvider";
+import { paperDailyLoss } from "./fiveBrains-paper-risk";
 import { FiveBrainsRemoteCache } from "./fiveBrainsRemoteCache";
 import { fetchPublicIndexFundamentals, publicIndexProvider, supportsPublicIndexFundamentals } from "./fiveBrainsIndexFundamentals";
 import { describeMacroCoverage, fetchOfficialMacroCalendar, macroCoverageAt, type MacroCoverage } from "./fiveBrainsPublicSources";
@@ -77,6 +78,8 @@ export type FiveBrainsPaperRiskContext = {
   maxDrawdownPct: number | null;
   closedTrades: { closedAt: string; netProfit: number }[];
   historyValid: boolean;
+  balance?: number;
+  equity?: number;
 };
 type RemoteFeed = { symbol?: string; observedAt: string | null; sourceUrl: string; [key: string]: unknown };
 type MacroEvent = { at: string; impact?: "HIGH" | "MEDIUM" | "LOW"; title?: string };
@@ -485,8 +488,13 @@ export async function collectFiveBrainsFeeds(
   const [brokerData, macro, fundamentals, news] = await Promise.all([
     Promise.allSettled([broker.getM1Candles({ accountId, symbol, from, to, limit: 1500 }),
       broker.getM1Candles({ accountId, symbol: comparisonSymbol, from, to, limit: 1500 }),
-      broker.getQuotes([symbol]), broker.getAccountSnapshot(), broker.getPositions(),
-      broker.getHistory(startOfUtcDay.toISOString(), checkedAt), broker.getStatus()]),
+      broker.getQuotes([symbol]), broker.getAccountSnapshot(),
+      // An independent PAPER book uses its own exposure and closed-trade ledger.
+      // Native DEMO positions/history and another heartbeat are not its risk book.
+      // The normalized account identity itself requires a fresh, connected MT5 terminal.
+      request.paperRisk ? Promise.resolve(null) : broker.getPositions(),
+      request.paperRisk ? Promise.resolve(null) : broker.getHistory(startOfUtcDay.toISOString(), checkedAt),
+      request.paperRisk ? Promise.resolve(null) : broker.getStatus()]),
     remote("macroCalendar", symbol, now), remote("fundamentals", symbol, now),
     newsReader("en").catch(() => null),
   ]);
@@ -602,12 +610,21 @@ export async function collectFiveBrainsFeeds(
     && account.accountEnvironment === "DEMO" && account.terminalType === "MT5"
     && account.accountIdentityVerified === true && validPrice(account.balance) &&
     validPrice(account.equity) && typeof account.margin === "number" && Number.isFinite(account.margin) &&
-    account.margin >= 0 && positions && history && status?.connected === true;
+    account.margin >= 0 && (request.paperRisk ? true : positions && history && status?.connected === true);
   const accountQuoteVerified = !!account && account.externalAccountId === accountId && accountFreshness
     && account.accountEnvironment === "DEMO" && account.terminalType === "MT5"
-    && account.accountIdentityVerified === true && status?.connected === true;
+    && account.accountIdentityVerified === true && (request.paperRisk ? true : status?.connected === true);
   evidence.account = accountValid ? { source: "AXI_MT5_ACCOUNT", checkedAt, observedAt: account!.observedAt!, health: "OK" }
-    : unavailable("AXI_MT5_ACCOUNT", checkedAt, "Fresh bound MT5 account, positions and history required");
+    : unavailable("AXI_MT5_ACCOUNT", checkedAt, [
+      accountResult.status === "rejected" ? "MT5_ACCOUNT_READ_UNAVAILABLE" : null,
+      account && account.externalAccountId !== accountId ? "MT5_ACCOUNT_SCOPE_MISMATCH" : null,
+      account && !accountFreshness ? "MT5_ACCOUNT_STALE" : null,
+      account && account.accountIdentityVerified !== true ? "MT5_IDENTITY_UNVERIFIED" : null,
+      account && account.accountEnvironment !== "DEMO" ? "MT5_DEMO_REQUIRED" : null,
+      !request.paperRisk && !positions ? "MT5_POSITIONS_UNAVAILABLE" : null,
+      !request.paperRisk && !history ? "MT5_HISTORY_UNAVAILABLE" : null,
+      !request.paperRisk && status?.connected !== true ? "MT5_HEALTH_UNAVAILABLE" : null,
+    ].filter(Boolean).join(" · ") || "MT5_ACCOUNT_CONTRACT_INVALID");
   const closedPnl = history?.filter((entry) => entry.status === "closed" && entry.closedAt &&
     Date.parse(entry.closedAt) >= startOfUtcDay.getTime() && Date.parse(entry.closedAt) <= now
     && typeof entry.profit === "number" && Number.isFinite(entry.profit)
@@ -632,11 +649,15 @@ export async function collectFiveBrainsFeeds(
   const riskChecks = deriveFiveBrainsRiskChecks({
     now, candles, technicalHistoryValid: validHistory, paperRisk: request.paperRisk, spreadCheck,
   });
+  const paperLoss = request.paperRisk ? paperDailyLoss(request.paperRisk, now) : null;
   const unavailableRiskControls = Object.values(riskChecks)
-    .filter(check => check.status === "UNAVAILABLE").length;
+    .filter(check => check.status === "UNAVAILABLE").length + (request.paperRisk && paperLoss === null ? 1 : 0);
   input.safety = { ...input.safety, brokerConnected: !!accountValid,
     dataHealth: evidence.technical.health === "OK" ? "OK" : "STALE",
-    ...(accountValid ? { dailyLossPct: Math.max(0, -(closedPnl + Math.min(0, account.equity - account.balance)) / account.balance * 100),
+    ...(paperLoss !== null ? { dailyLossPct: paperLoss } : {}),
+    ...(accountValid && !request.paperRisk ? {
+      dailyLossPct: Math.max(0, -(closedPnl + Math.min(0, account.equity - account.balance)) / account.balance * 100) } : {}),
+    ...(accountValid && !request.paperRisk ? {
       riskScore: Math.min(100, Math.max(0, account.margin! / account.equity * 100)) } : {}) };
   input.safety = {
     ...input.safety,

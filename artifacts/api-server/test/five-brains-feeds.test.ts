@@ -4,6 +4,7 @@ import test from "node:test";
 import { completedM1Window } from "../src/lib/broker/completed-m1-window";
 import { collectFiveBrainsFeeds, deriveFiveBrainsRiskChecks, getFiveBrainsFeedReadiness } from "../src/lib/fiveBrainsFeeds";
 import { evaluateVerifiedFiveBrainsDemo } from "../src/lib/strategyDemo";
+import { evaluateMasterDecision } from "../src/lib/masterDecisionEngine";
 import { fetchNewsSource, snapshotFrom } from "../src/routes/trading";
 import type { NormalizedM1Candle } from "../src/lib/broker/contract";
 
@@ -431,6 +432,21 @@ test("collector validates company-gateway values but leaves QQQ fundamentals exp
     assert.equal(evaluateVerifiedFiveBrainsDemo(paperSingle).state, "WAIT");
     assert.deepEqual(paperSingle.evidence.technical, strictSingle.evidence.technical);
     assert.deepEqual(paperSingle.evidence.fundamentals, strictSingle.evidence.fundamentals);
+    let irrelevantReads = 0;
+    const independentPaper = await collectFiveBrainsFeeds({
+      ...request, newsPolicy: "PAPER_SINGLE_SOURCE",
+      paperRisk: { observedAt: new Date(now).toISOString(), lastCycleAt: new Date(now).toISOString(),
+        balance: 4750, equity: 4750, maxDrawdownPct: 5, historyValid: true,
+        closedTrades: [{ closedAt: new Date(now - 1000).toISOString(), netProfit: -250 }] },
+    }, { ...broker!, getPositions: async () => { irrelevantReads++; throw new Error("unrelated"); },
+      getHistory: async () => { irrelevantReads++; throw new Error("unrelated"); },
+      getStatus: async () => { irrelevantReads++; throw new Error("unrelated"); },
+    }, now, singleReader);
+    assert.equal(irrelevantReads, 0, "PAPER uses its own ledger and verified connected account identity");
+    assert.equal(independentPaper.evidence.account.health, "OK");
+    assert.equal(independentPaper.input.safety?.dailyLossPct, 5);
+    assert.equal(evaluateMasterDecision(independentPaper.input).hardVeto, true,
+      "Own PAPER losses still trigger the hard daily capital limit");
 
     const etfRequest = { ...request, symbol: "QQQ" };
     const etfSnapshot = await collectFiveBrainsFeeds(etfRequest, broker, now, newsReader);

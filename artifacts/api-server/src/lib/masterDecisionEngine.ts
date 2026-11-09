@@ -151,7 +151,14 @@ function evaluateSafety(safety: SafetyContext | null | undefined) {
   };
 }
 
-export function evaluateMasterDecision(input: MasterDecisionInput): MasterDecisionResult {
+export type PaperBrainProfile = "baseline" | "responsive" | "selective" | "strict";
+
+/** Optional exploration policy is used only by the independent PAPER worker.
+ * The fifth (safety) brain keeps every hard veto and size cap. */
+export function evaluateMasterDecision(input: MasterDecisionInput, paper?: {
+  mode: "PAPER"; profile: PaperBrainProfile;
+  buyAdjustment?: number; sellAdjustment?: number;
+}): MasterDecisionResult {
   if (input.feedEvidence) {
     const required = ["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"] as const;
     const missing = required.filter((name) => input.feedEvidence?.[name]?.health !== "OK")
@@ -170,7 +177,15 @@ export function evaluateMasterDecision(input: MasterDecisionInput): MasterDecisi
   const fundamental = input.fundamentals ? evaluateFundamentals(input.fundamentals) : null;
   const statistical = input.statistical ? evaluateStatistical(input.statistical) : null;
   const institutionalContext = input.institutionalContext ? evaluateInstitutionalContext(input.institutionalContext) : null;
-  const baseWeights = weightsByHorizon[input.horizon];
+  const baseWeights = { ...weightsByHorizon[input.horizon] };
+  if (paper?.mode === "PAPER") {
+    const factors = {
+      baseline: [1, 1, 1, 1], responsive: [1.2, 1, .8, 1.15],
+      selective: [1, 1.25, 1.15, .9], strict: [.9, 1.15, 1.25, 1],
+    }[paper.profile];
+    (["technical", "macroNews", "fundamental", "statistical"] as const)
+      .forEach((key, index) => { baseWeights[key] *= factors[index]!; });
+  }
 
   const candidates = [
     { key: "technical", score: input.technical.score, confidence: input.technical.confidence, weight: baseWeights.technical },
@@ -237,7 +252,11 @@ export function evaluateMasterDecision(input: MasterDecisionInput): MasterDecisi
   }
 
   // Deliberately broad action bands: caution should reduce size before it eliminates opportunity.
-  const decision = scoreAfterRisk >= 66 ? "BUY" : scoreAfterRisk <= 34 ? "SELL" : "WAIT";
+  const threshold = paper?.mode === "PAPER"
+    ? { baseline: 66, responsive: 62, selective: 70, strict: 74 }[paper.profile] : 66;
+  const buyThreshold = threshold - Math.max(-2, Math.min(2, paper?.buyAdjustment ?? 0));
+  const sellThreshold = 100 - threshold + Math.max(-2, Math.min(2, paper?.sellAdjustment ?? 0));
+  const decision = scoreAfterRisk >= buyThreshold ? "BUY" : scoreAfterRisk <= sellThreshold ? "SELL" : "WAIT";
   let sizeMultiplier = safety.sizeMultiplier;
 
   if (decision === "WAIT") sizeMultiplier = 0;

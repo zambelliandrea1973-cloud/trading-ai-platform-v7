@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { advanceFiveBrainsLearning, fiveBrainsCandidates, learnedFiveBrainsSignal,
+  recordFiveBrainsOutcome } from "../src/lib/fiveBrains-learning";
+import { advanceFiveBrainsPaper, initialFiveBrainsPaperBook } from "../src/lib/fiveBrains-paper-engine";
+import { paperDailyLoss } from "../src/lib/fiveBrains-paper-risk";
+import { evaluateMasterDecision, type MasterDecisionInput } from "../src/lib/masterDecisionEngine";
+import type { RuleOutcome } from "../src/lib/adaptive-paper-learning";
+
+const input: MasterDecisionInput = {
+  horizon: "intraday", technical: { score: 85, confidence: 90 }, macroNews: { score: 80, confidence: 80 },
+  fundamentals: { price: 100, epsTtm: 5, epsForward: 6, expectedEpsGrowthPct: 20,
+    revenueGrowthPct: 15, operatingMarginPct: 25, roePct: 22, debtToEquity: .5, sectorPeMedian: 25 },
+  statistical: { correlation: .8, historicalCorrelation: .75, zScore: 1.8,
+    cointegrationPValue: .03, leadLagStrength: 76, breadthConfirmation: 82,
+    volatilityRatio: 1.1, directionalBias: "BULLISH" },
+  safety: { brokerConnected: true, dataHealth: "OK", unavailableRiskControls: 2 },
+};
+function market(now: number, bid = 100, ask = 100.2) {
+  const last = Math.floor((now - 360000) / 300000) * 300;
+  return { observedAt: new Date(now).toISOString(), quoteAt: new Date(now).toISOString(), bid, ask,
+    pointValuePerLot: 1, minimumLot: .01, maximumLot: 100, lotStep: .01, m1: [],
+    m5: Array.from({ length: 16 }, (_, i) => ({ time: last - (15 - i) * 300,
+      open: 100, high: 101, low: 99, close: 100 })) };
+}
+function evidence(now: number, r: number, symbol = "US500"): RuleOutcome[] {
+  return Array.from({ length: 5 }, (_, i) => ({ id: `source-${i}`, rule: `BERTO_${i}`, symbol,
+    side: "buy", openedAt: new Date(now - 7200000).toISOString(),
+    closedAt: new Date(now - 3600000).toISOString(), r, kind: "RECORDED_PAPER" }));
+}
+
+test("Five Brains starts PAPER exploration immediately, with all four score brains and safety cap", () => {
+  const now = Date.now(), at = new Date(now).toISOString(), candidates = fiveBrainsCandidates(input);
+  const learning = advanceFiveBrainsLearning({ market: market(now), at, source: [], candidates, ready: true });
+  assert.equal(learning.selection.phase, "EXPLORING");
+  assert.equal(learning.selection.profile, "responsive");
+  assert.equal(learning.selection.riskMultiplier, .5);
+  for (const p of Object.values(candidates)) {
+    assert.deepEqual(Object.keys(p.weightsUsed).sort(), ["fundamental", "macroNews", "statistical", "technical"]);
+    assert.ok(p.sizeMultiplier <= .5, "Unavailable controls retain their half-size cap");
+  }
+  const signal = learnedFiveBrainsSignal({ ready: true }, learning, candidates);
+  assert.equal(signal.decision, "BUY");
+  assert.ok(signal.sizeMultiplier! > 0 && signal.sizeMultiplier! <= .25);
+  const opened = advanceFiveBrainsPaper({ book: initialFiveBrainsPaperBook(), market: market(now), signal, cycleAt: at });
+  assert.equal(opened.phase, "POSITION_OPEN");
+  assert.equal(opened.book.position?.learningProfile, "responsive");
+  assert.ok(opened.book.position!.riskAmount <= 5000 * .02 * signal.sizeMultiplier!);
+  const again = advanceFiveBrainsLearning({ previous: learning, market: market(now + 10),
+    at: new Date(now + 10).toISOString(), candidates, ready: true });
+  assert.equal(again.selection.profile, learning.selection.profile, "Polling must not rotate the experiment");
+});
+
+test("BERTO wins and losses affect bounded risk and same-side thresholds, never foreign or future evidence", () => {
+  const now = Date.now(), at = new Date(now).toISOString(), candidates = fiveBrainsCandidates(input);
+  const up = advanceFiveBrainsLearning({ market: market(now), at, candidates, source: evidence(now, 1), ready: true });
+  const down = advanceFiveBrainsLearning({ market: market(now), at, candidates, source: evidence(now, -1), ready: true });
+  assert.ok(up.selection.riskMultiplier > .5);
+  assert.ok(down.selection.riskMultiplier < .5);
+  assert.ok(up.selection.riskMultiplier <= 1 && down.selection.riskMultiplier >= .25);
+  const borderline: MasterDecisionInput = { ...input, technical: { score: 62, confidence: 90 },
+    macroNews: { score: 62, confidence: 90 }, fundamentals: undefined, statistical: undefined,
+    safety: { brokerConnected: true, dataHealth: "OK" } };
+  assert.equal(fiveBrainsCandidates(borderline, evidence(now, 2), at).responsive.decision, "BUY");
+  assert.equal(fiveBrainsCandidates(borderline, evidence(now, -2), at).responsive.decision, "WAIT");
+  assert.deepEqual(fiveBrainsCandidates(input, evidence(now, 3, "NASDAQ"), at), fiveBrainsCandidates(input, [], at));
+  const future = evidence(now, 3).map(o => ({ ...o, closedAt: new Date(now + 10000).toISOString() }));
+  assert.deepEqual(fiveBrainsCandidates(input, future, at), fiveBrainsCandidates(input, [], at));
+  assert.equal(up.selection.phase, "EXPLORING", "Early profits are not certification");
+});
+
+test("safety/news/feed vetoes and stale signals cannot be overridden by any learned profile", () => {
+  const now = Date.now(), at = new Date(now).toISOString();
+  const veto = fiveBrainsCandidates({ ...input, safety: { ...input.safety, dailyLossPct: 4 } });
+  for (const p of Object.values(veto)) {
+    assert.equal(p.hardVeto, true); assert.equal(p.sizeMultiplier, 0);
+  }
+  const missing = fiveBrainsCandidates({ ...input,
+    feedEvidence: { news: { health: "UNAVAILABLE" } } as MasterDecisionInput["feedEvidence"] });
+  assert.ok(Object.values(missing).every(p => p.decision === "NO_TRADE"));
+  const learning = advanceFiveBrainsLearning({ at, market: market(now), source: [], candidates: veto, ready: true });
+  assert.equal(learnedFiveBrainsSignal({ ready: false }, learning, veto).ready, false);
+  assert.ok(Object.values(learning.trials).every(b => b?.position === null));
+  assert.deepEqual(evaluateMasterDecision(input), evaluateMasterDecision(input, { mode: "PAPER", profile: "baseline" }));
+});
+
+test("recorded PAPER losses replace matching counterfactual, survive reload and drive subsequent learning", () => {
+  const now = Date.now(), at = new Date(now).toISOString(), candidates = fiveBrainsCandidates(input);
+  const learning = advanceFiveBrainsLearning({ market: market(now), at, source: [], candidates, ready: true });
+  const profile = learning.selection.profile;
+  const trade = { openedAt: new Date(now - 2000).toISOString(), closedAt: new Date(now - 1000).toISOString(),
+    side: "buy" as const, netProfit: -50, riskAmount: 50 };
+  const id = `five:${profile}:${trade.openedAt}`;
+  learning.selection.outcomes.push({ id, rule: profile, symbol: "US500", side: "buy",
+    openedAt: trade.openedAt, closedAt: trade.closedAt, r: 1, kind: "COUNTERFACTUAL" });
+  recordFiveBrainsOutcome(learning, trade, profile);
+  recordFiveBrainsOutcome(learning, trade, profile);
+  assert.equal(learning.selection.outcomes.filter(o => o.id === id).length, 1);
+  assert.equal(learning.selection.outcomes.find(o => o.id === id)?.kind, "RECORDED_PAPER");
+  const next = advanceFiveBrainsLearning({ previous: JSON.parse(JSON.stringify(learning)),
+    market: market(now + 10), at: new Date(now + 10).toISOString(), candidates, ready: true });
+  assert.equal(next.selection.outcomes.find(o => o.id === id)?.r, -1);
+  assert.ok(next.selection.exploration?.scores.find(s => s.profile === profile)!.meanR! < 0);
+});
+
+test("PAPER daily loss requires fresh complete own evidence and includes open loss without DEMO P&L", () => {
+  const now = Date.now(), at = new Date(now).toISOString();
+  const risk = { observedAt: at, lastCycleAt: at, historyValid: true, balance: 4800, equity: 4750,
+    closedTrades: [{ closedAt: at, netProfit: -200 }] };
+  assert.equal(paperDailyLoss(risk, now), 5);
+  assert.equal(paperDailyLoss({ ...risk, historyValid: false }, now), null);
+  assert.equal(paperDailyLoss({ ...risk, lastCycleAt: new Date(now - 61000).toISOString() }, now), null);
+  assert.equal(paperDailyLoss({ ...risk, balance: 5000, equity: 5000, closedTrades: [] }, now), 0);
+});

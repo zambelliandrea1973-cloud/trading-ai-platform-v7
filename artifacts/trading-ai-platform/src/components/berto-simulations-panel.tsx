@@ -43,12 +43,14 @@ type FiveBrainsGridData = {
   baselineDecision?: string;
   baselineScore: number | null;
   learningApplied: boolean | null;
+  learningPhase?: string;
   sampleSize: number | null;
   minimumSampleSize: number | null;
   winRatePct: number | null;
   berto1Closed: number | null;
   berto2to10Closed: number | null;
   riskChecks?: unknown;
+  runtime?: Record<string, unknown>;
   paper?: {
     enabled: boolean;
     phase: string;
@@ -118,7 +120,8 @@ export function BertoSimulationsPanel() {
     ? unavailableBotReport(andreaQuery.data, reportUnavailable) : andreaQuery.data;
   const paper = s?.fiveBrains;
   const runtime = paper?.runtime;
-  const proposal = runtime?.proposal as Record<string, unknown> | undefined;
+  const proposal = (runtime?.entryProposal ?? runtime?.proposal) as Record<string, unknown> | undefined;
+  const adaptive = runtime?.adaptiveLearning as Record<string, unknown> | undefined;
   const learning = runtime?.bertoLearning as Record<string, unknown> | undefined;
   const sourceSummary = learning?.sourceSummary as Record<string, { closedTrades?: number }> | undefined;
   const numeric = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -128,13 +131,18 @@ export function BertoSimulationsPanel() {
     state: paper?.phase ?? "NOT_STARTED", reason: text(runtime?.reason) ?? paper?.reason ?? undefined,
     cycleAt: paper?.lastCycleAt ?? undefined, symbol: "US500",
     decision: text(proposal?.decision), score: numeric(proposal?.finalScore),
-    baselineDecision: text(learning?.baselineDecision), baselineScore: numeric(learning?.baselineScore),
-    learningApplied: typeof learning?.applied === "boolean" ? learning.applied : null,
-    sampleSize: numeric(learning?.sampleSize),
-    minimumSampleSize: numeric(learning?.minimumSampleSize), winRatePct: numeric(learning?.winRatePct),
-    berto1Closed: numeric(sourceSummary?.BERTO_1_DEMO?.closedTrades),
-    berto2to10Closed: numeric(sourceSummary?.BERTO_2_10_PAPER?.closedTrades),
+    baselineDecision: text((runtime?.proposal as Record<string, unknown> | undefined)?.decision) ?? text(learning?.baselineDecision),
+    baselineScore: numeric((runtime?.proposal as Record<string, unknown> | undefined)?.finalScore) ?? numeric(learning?.baselineScore),
+    learningApplied: adaptive ? adaptive.phase === "EXPLORING" || adaptive.phase === "VALIDATED"
+      : typeof learning?.applied === "boolean" ? learning.applied : null,
+    learningPhase: text(adaptive?.phase),
+    sampleSize: numeric(adaptive?.sourceObservations) ?? numeric(learning?.sampleSize),
+    minimumSampleSize: adaptive ? 0 : numeric(learning?.minimumSampleSize),
+    winRatePct: numeric(adaptive?.sourceWinRatePct) ?? numeric(learning?.winRatePct),
+    berto1Closed: numeric(adaptive?.sourceDemo) ?? numeric(sourceSummary?.BERTO_1_DEMO?.closedTrades),
+    berto2to10Closed: numeric(adaptive?.sourcePaper) ?? numeric(sourceSummary?.BERTO_2_10_PAPER?.closedTrades),
     riskChecks: runtime?.riskChecks,
+    runtime,
     paper: paper ? { ...paper, reason: paper.reason ?? undefined } : undefined,
   };
   const sims = [...(s?.simulations ?? [])].sort((a, b) => a.number - b.number);

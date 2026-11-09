@@ -13,7 +13,7 @@ For Five Brains PAPER, the owner approved lowering the news threshold to one ide
 
 **Why:** The user said “un bot fermo non vale nulla senza uno storico” and wants to accumulate simulation results before tightening engagement parameters if losses occur.
 
-**How to apply:** Keep this exception PAPER-only, label the reduced threshold and preserve its identity with entries and closed history. Do not present single-source stories as independently corroborated. Do not automatically change engagement parameters after losses; the user described a later review, not a specified automatic rule.
+**How to apply:** Keep this exception PAPER-only, label the reduced threshold and preserve its identity with entries and closed history. Do not present single-source stories as independently corroborated. The later progressive-learning authorization permits automatic bounded entry adaptation; it does not authorize bypassing this news requirement.
 
 Official macro schedules use the owner-authorized schedule-revalidation policy: verify the current official document, future dates, explicit times, timezone and citations. Retain old or unknown publisher update metadata honestly, separately from verification time.
 
@@ -43,7 +43,7 @@ Five Brains PAPER has separate €5,000 virtual capital, a 2% maximum risk per t
 
 **Why:** The user selected these rules for the independent Five Brains PAPER portfolio.
 
-**How to apply:** Calculate size from verified ATR, bid/ask spread, contract value and lot limits; do not exceed 2% of virtual equity at the stop. Keep the portfolio separate from BERTO 1's Axi DEMO account, do not top up capital automatically, do not send Axi orders, and do not use Five Brains' own trades as learning outcomes. Do not invent margin, commission or slippage costs when no verified source exists.
+**How to apply:** Calculate size from verified ATR, bid/ask spread, contract value and lot limits; do not exceed 2% of virtual equity at the stop. Keep the portfolio separate from BERTO 1's Axi DEMO account, do not top up capital automatically, and do not send Axi orders. The later progressive-learning authorization includes Five Brains' own PAPER closures, kept distinct from hypothetical outcomes. Do not invent margin, commission or slippage costs when no verified source exists.
 
 Use public free sources now. Prepare authorized professional/paid sources as a subsequent step; do not activate subscriptions or licensed ingestion without approval and appropriate usage rights.
 

@@ -8,6 +8,7 @@ import { controlSimulation } from "../../src/lib/berto-simulation-service";
 import { configureSharedFiveBrains, getSharedFiveBrains, runSharedFiveBrains, sharedFiveBrainsSignal } from "../../src/lib/fiveBrains-shared-simulation";
 import { axiOffsetMs } from "../../src/lib/broker/axi-time";
 import { initialFiveBrainsPaperBook } from "../../src/lib/fiveBrains-paper-engine";
+import { fiveBrainsCandidates, type FiveBrainsLearning } from "../../src/lib/fiveBrains-learning";
 
 const database = new URL(process.env.DATABASE_URL!);
 assert.equal(database.hostname, "127.0.0.1");
@@ -38,7 +39,10 @@ try {
     minimumLot: 0.01, maximumLot: 1000, lotStep: 0.01,
     bars: { m1: bars(60000, 30), m5: bars(300000, 30) }, closedBars: true });
   const runtime = { attemptedAt: new Date().toISOString(), evaluatedAt: new Date().toISOString(),
-    ready: true, proposal: { decision: "BUY", sizeMultiplier: 1 } };
+    ready: true, proposal: { decision: "BUY", sizeMultiplier: 1 },
+    learningCandidates: fiveBrainsCandidates({ horizon: "intraday",
+      technical: { score: 85, confidence: 90 }, macroNews: { score: 80, confidence: 90 },
+      safety: { brokerConnected: true, dataHealth: "OK" } }) };
   let lease = randomUUID();
   let [row] = await db.update(portfolios).set({ leaseOwner: lease, leaseUntil: new Date(Date.now() + 60000),
     state: { ...initialFiveBrainsPaperBook(), runtime } }).where(scope).returning();
@@ -48,6 +52,11 @@ try {
   assert.ok((report?.riskAtStop ?? Infinity) <= 100, "Approved 2% of EUR 5000");
   assert.equal(report?.position?.stop, 98.2, "Approved ATR14 M5 stop");
   assert.ok(report?.lastCycleAt);
+  assert.equal((report?.runtime.adaptiveLearning as Record<string, unknown>).phase, "EXPLORING");
+  assert.equal((report?.runtime.adaptiveLearning as Record<string, unknown>).riskMultiplier, .5);
+  const parsed = GetBertoSimulationsResponse.shape.fiveBrains.parse(report);
+  assert.equal((parsed?.runtime.adaptiveLearning as Record<string, unknown>).profile, "responsive",
+    "The actual API response schema preserves the learning report");
 
   await controlSimulation(user, "FIVE_BRAINS_PAPER", { action: "pause" });
   await configureSharedFiveBrains({ userId: user, deviceId: pc, accountId: account, currency: "EUR",
@@ -74,5 +83,21 @@ try {
   assert.deepEqual(retained?.state, current?.state, "Expired worker cannot overwrite the book");
   const responseShape = GetBertoSimulationsResponse.shape.fiveBrains;
   assert.ok(responseShape.parse(await getSharedFiveBrains(user))?.runtime);
+  // Stop management continues while paused, and its loss updates persisted
+  // learning without restarting or replenishing the independent portfolio.
+  lease = randomUUID();
+  [row] = await db.update(portfolios).set({ leaseOwner: lease, leaseUntil: new Date(Date.now() + 60000),
+    state: { ...(current!.state as Record<string, unknown>), runtime: {
+      ...runtime, ready: false, attemptedAt: new Date().toISOString(), evaluatedAt: new Date().toISOString(),
+    } } }).where(scope).returning();
+  await runSharedFiveBrains(row!, lease, async () => ({ ...await market(), bid: 97, ask: 97.2 }));
+  const closed = await getSharedFiveBrains(user);
+  assert.equal(closed?.position, null);
+  assert.equal(closed?.enabled, false);
+  assert.ok(closed!.balance < 5000);
+  const [stored] = await db.select().from(portfolios).where(scope);
+  const learned = (stored!.state as { learning: FiveBrainsLearning }).learning;
+  assert.equal(learned.selection.outcomes.filter(o => o.kind === "RECORDED_PAPER").length, 1);
+  assert.equal((closed!.runtime.adaptiveLearning as Record<string, unknown>).recorded, 1);
   process.stdout.write("Five Brains shared PAPER PostgreSQL checks passed\n");
 } finally { await pool.end(); }
