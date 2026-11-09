@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useUser } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetAndrea9QueryKey, useGetAndrea9, useControlAndrea9, type BertoSimulationComparison } from "@workspace/api-client-react";
+import { getGetAndrea9QueryKey, useGetAndrea9, useControlAndrea9, useCheckAndrea9ResearchArchive,
+  type Andrea9ArchiveCheckResponse, type BertoSimulationComparison } from "@workspace/api-client-react";
 import { Badge, Notice } from "./common";
 import { useI18n } from "@/lib/i18n";
 import { InfoButton } from "@/components/info-button";
@@ -17,8 +18,10 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
   const { user } = useUser(), { t, locale } = useI18n(), qc = useQueryClient();
   const queryKey = [...getGetAndrea9QueryKey(), user?.id];
   const q = useGetAndrea9({ query: { queryKey, enabled: !!user?.id, refetchInterval: 10000, retry: false } });
-  const ctl = useControlAndrea9();
+  const ctl = useControlAndrea9(), archiveCheck = useCheckAndrea9ResearchArchive();
   const [error, setError] = useState<string>();
+  const [archiveResult, setArchiveResult] = useState<Andrea9ArchiveCheckResponse>();
+  const [archiveError, setArchiveError] = useState<string>();
   const r = q.isError ? undefined : q.data;
   const language = locale === "it" ? "it-IT" : "en-GB";
   const date = (v: string | null | undefined) => v ? new Date(v).toLocaleString(language, { timeZone: "Europe/Rome" }) : "—";
@@ -60,6 +63,11 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
       setError(err.data?.error ?? err.message ?? t("a9.error"));
     }
   };
+  const checkArchive = async () => {
+    setArchiveError(undefined);
+    try { setArchiveResult(await archiveCheck.mutateAsync()); }
+    catch { setArchiveError(t("a9.researchArchiveCheckError")); }
+  };
   const totalPnl = r?.equity != null ? r.equity - r.initialCapital : null;
   const totalPct = totalPnl != null && r?.initialCapital ? totalPnl / r.initialCapital * 100 : null;
   const openPnl = r ? (hasPosition ? r.openPnl : 0) : null;
@@ -88,6 +96,60 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
         <p className="mt-2 text-amber">{t("a9.research")}</p>
         <p className="mt-2">{t("a9.executionInfo")}</p>
       </InfoButton>
+      {r && <InfoButton title={t("a9.researchTitle")} testId="button-info-andrea9-research">
+        <p className="font-semibold text-amber">{t(`a9.researchStatus.${r.research.status}` as Parameters<typeof t>[0])}</p>
+        <p>{t(`a9.researchReason.${r.research.reason}` as Parameters<typeof t>[0])}</p>
+        <p><strong>{t("a9.researchPeriod")}:</strong> {r.research.actualPeriodStart && r.research.actualPeriodEnd
+          ? `${date(r.research.actualPeriodStart)} – ${date(r.research.actualPeriodEnd)}`
+          : t("a9.researchNoPeriod")}</p>
+        <p><strong>{t("a9.researchData")}:</strong> {r.research.verifiedCandles == null
+          ? t("a9.researchNoDataset") : f.num(r.research.verifiedCandles)}</p>
+        <div><strong>{t("a9.researchSnapshots")}:</strong>
+          {r.research.recentFeedSnapshots.map((snapshot) => <p key={snapshot.strategySymbol} className="ml-2">
+            {snapshot.strategySymbol} → {snapshot.verifiedBrokerSymbol ?? snapshot.requiredBrokerSymbol}
+            {" · "}{t(`a9.researchSnapshotStatus.${snapshot.status}` as Parameters<typeof t>[0])}
+            {snapshot.h1Candles != null && snapshot.h4Candles != null
+              ? <> · H1 {f.num(snapshot.h1Candles)} ({date(snapshot.h1Start)} – {date(snapshot.h1End)})
+                · H4 {f.num(snapshot.h4Candles)} ({date(snapshot.h4Start)} – {date(snapshot.h4End)})</>
+              : null}
+            {snapshot.observedAt ? <> · {t("a9.researchObservedAt")} {date(snapshot.observedAt)}</> : null}
+          </p>)}
+        </div>
+        <p><strong>{t("a9.researchRequirements")}:</strong> {r.research.minimumHistoryYears} {t("a9.researchYears")},
+          {" "}{r.research.nativeTimeframes.join(" / ")} · {t(`a9.researchSource.${r.research.source}` as Parameters<typeof t>[0])}</p>
+        <div><strong>{t("a9.researchContracts")}:</strong>
+          {r.research.contracts.map((contract) => <p key={contract.strategySymbol} className="ml-2">
+            {contract.strategySymbol} → {contract.verifiedBrokerSymbol ?? `${contract.requiredBrokerSymbol} · ${t("a9.notVerified")}`}
+          </p>)}
+        </div>
+        <p><strong>{t("a9.researchWalkForward")}:</strong> {t(`a9.researchStatus.${r.research.walkForward.status}` as Parameters<typeof t>[0])};
+          {" "}{r.research.walkForward.trainingMonths}M train / {r.research.walkForward.testMonths}M test,
+          {" "}{t("a9.researchPurge")} {r.research.walkForward.purgeHoldingBars} H1.</p>
+        <p><strong>{t("a9.researchBaseline")}:</strong> {r.research.walkForward.baseline}</p>
+        <p><strong>{t("a9.researchCosts")}:</strong> {t("a9.researchCostEstimate")} · €{f.num(r.research.costs.commissionPerLotPerSide)}/lot/{t("a9.researchSide")},
+          {" "}{f.num(r.research.costs.slippageAtrPerSide)} ATR/{t("a9.researchSide")}, {r.research.costs.swapReserveDays} {t("a9.researchDays")} × {f.num(r.research.costs.negativeSwapUnitsPerDay)} {t("a9.researchUnitsPerDay")}.</p>
+        <p><strong>{t("a9.researchMetrics")}:</strong> {t("a9.researchNotCalculated")}</p>
+        <div className="space-y-2 rounded border border-border p-2">
+          <p>{t("a9.researchArchiveCheckNote")}</p>
+          <button type="button" onClick={checkArchive} disabled={archiveCheck.isPending}
+            className="min-h-9 rounded border border-primary/50 px-3 py-1 text-xs font-semibold text-foreground disabled:opacity-50"
+            data-testid="andrea9-research-archive-check">
+            {archiveCheck.isPending ? t("a9.researchArchiveChecking") : t("a9.researchArchiveCheck")}
+          </button>
+          {archiveError && <p role="alert" className="text-negative">{archiveError}</p>}
+          {archiveResult && <>
+            <p><strong>{t("a9.researchArchiveStatus")}:</strong> {t(`a9.researchArchiveStatus.${archiveResult.status}` as Parameters<typeof t>[0])}</p>
+            <p>{t("a9.researchArchiveRequested")}: {date(archiveResult.requestedFrom)} – {date(archiveResult.requestedTo)}</p>
+            {archiveResult.series.map((series) => <p key={`${series.strategySymbol}-${series.timeframe}`}>
+              {series.strategySymbol} → {series.verifiedBrokerSymbol ?? series.requiredBrokerSymbol} · {series.timeframe} · {t(`a9.researchArchiveSeries.${series.status}` as Parameters<typeof t>[0])}
+              {series.candleCount != null
+                ? <> · {f.num(series.candleCount)} · {date(series.actualStart)} – {date(series.actualEnd)}</>
+                : null}
+            </p>)}
+          </>}
+        </div>
+        {r.research.limitations.map((limitation) => <p key={limitation}>• {t(`a9.researchLimitation.${limitation}` as Parameters<typeof t>[0])}</p>)}
+      </InfoButton>}
     </div>
     <div className="comparison-card-markets">{marketLine("US500", 1, "US500")}{marketLine("US100", 6, "NASDAQ")}</div>
     <div className="comparison-card-body" data-testid="body-compare-andrea9">

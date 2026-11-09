@@ -1610,6 +1610,51 @@ export const GetAndrea9Response = zod.object({
   "expectancy": zod.number().nullable(),
   "validation": zod.string(),
   "warnings": zod.array(zod.string()),
+  "research": zod.object({
+  "status": zod.enum(['NOT_RUN', 'INSUFFICIENT_HISTORY', 'COMPLETED']),
+  "reason": zod.string(),
+  "source": zod.string(),
+  "minimumHistoryYears": zod.int(),
+  "actualPeriodStart": zod.string().nullable(),
+  "actualPeriodEnd": zod.string().nullable(),
+  "nativeTimeframes": zod.array(zod.string()),
+  "verifiedCandles": zod.int().nullable(),
+  "contracts": zod.array(zod.object({
+  "strategySymbol": zod.string(),
+  "requiredBrokerSymbol": zod.string(),
+  "verifiedBrokerSymbol": zod.string().nullable()
+})),
+  "recentFeedSnapshots": zod.array(zod.object({
+  "strategySymbol": zod.string(),
+  "requiredBrokerSymbol": zod.string(),
+  "verifiedBrokerSymbol": zod.string().nullable(),
+  "status": zod.enum(['VERIFIED', 'UNAVAILABLE', 'CONTRACT_MISMATCH', 'INVALID']),
+  "observedAt": zod.string().nullable(),
+  "h1Candles": zod.int().nullable(),
+  "h1Start": zod.string().nullable(),
+  "h1End": zod.string().nullable(),
+  "h4Candles": zod.int().nullable(),
+  "h4Start": zod.string().nullable(),
+  "h4End": zod.string().nullable()
+})),
+  "walkForward": zod.object({
+  "status": zod.enum(['NOT_RUN', 'INSUFFICIENT_HISTORY', 'COMPLETED']),
+  "trainingMonths": zod.int(),
+  "testMonths": zod.int(),
+  "purgeHoldingBars": zod.int(),
+  "parameterSelection": zod.string(),
+  "baseline": zod.string()
+}),
+  "costs": zod.object({
+  "status": zod.enum(['CONFIGURED_ESTIMATES_ONLY']),
+  "commissionPerLotPerSide": zod.number(),
+  "slippageAtrPerSide": zod.number(),
+  "swapReserveDays": zod.int(),
+  "negativeSwapUnitsPerDay": zod.number()
+}),
+  "metrics": zod.record(zod.string(), zod.unknown()).nullable(),
+  "limitations": zod.array(zod.string())
+}),
   "events": zod.array(zod.object({
   "id": zod.string(),
   "at": zod.string(),
@@ -1655,12 +1700,78 @@ export const ControlAndrea9Response = zod.object({
   "expectancy": zod.number().nullable(),
   "validation": zod.string(),
   "warnings": zod.array(zod.string()),
+  "research": zod.object({
+  "status": zod.enum(['NOT_RUN', 'INSUFFICIENT_HISTORY', 'COMPLETED']),
+  "reason": zod.string(),
+  "source": zod.string(),
+  "minimumHistoryYears": zod.int(),
+  "actualPeriodStart": zod.string().nullable(),
+  "actualPeriodEnd": zod.string().nullable(),
+  "nativeTimeframes": zod.array(zod.string()),
+  "verifiedCandles": zod.int().nullable(),
+  "contracts": zod.array(zod.object({
+  "strategySymbol": zod.string(),
+  "requiredBrokerSymbol": zod.string(),
+  "verifiedBrokerSymbol": zod.string().nullable()
+})),
+  "recentFeedSnapshots": zod.array(zod.object({
+  "strategySymbol": zod.string(),
+  "requiredBrokerSymbol": zod.string(),
+  "verifiedBrokerSymbol": zod.string().nullable(),
+  "status": zod.enum(['VERIFIED', 'UNAVAILABLE', 'CONTRACT_MISMATCH', 'INVALID']),
+  "observedAt": zod.string().nullable(),
+  "h1Candles": zod.int().nullable(),
+  "h1Start": zod.string().nullable(),
+  "h1End": zod.string().nullable(),
+  "h4Candles": zod.int().nullable(),
+  "h4Start": zod.string().nullable(),
+  "h4End": zod.string().nullable()
+})),
+  "walkForward": zod.object({
+  "status": zod.enum(['NOT_RUN', 'INSUFFICIENT_HISTORY', 'COMPLETED']),
+  "trainingMonths": zod.int(),
+  "testMonths": zod.int(),
+  "purgeHoldingBars": zod.int(),
+  "parameterSelection": zod.string(),
+  "baseline": zod.string()
+}),
+  "costs": zod.object({
+  "status": zod.enum(['CONFIGURED_ESTIMATES_ONLY']),
+  "commissionPerLotPerSide": zod.number(),
+  "slippageAtrPerSide": zod.number(),
+  "swapReserveDays": zod.int(),
+  "negativeSwapUnitsPerDay": zod.number()
+}),
+  "metrics": zod.record(zod.string(), zod.unknown()).nullable(),
+  "limitations": zod.array(zod.string())
+}),
   "events": zod.array(zod.object({
   "id": zod.string(),
   "at": zod.string(),
   "type": zod.string(),
   "symbol": zod.string(),
   "detail": zod.record(zod.string(), zod.unknown())
+}))
+})
+
+
+/**
+ * @summary Check native history near the five-year boundary using the owner's paired bridge
+ */
+export const CheckAndrea9ResearchArchiveResponse = zod.object({
+  "checkedAt": zod.string(),
+  "requestedFrom": zod.string(),
+  "requestedTo": zod.string(),
+  "status": zod.enum(['AVAILABLE', 'PARTIAL', 'UNAVAILABLE']),
+  "series": zod.array(zod.object({
+  "strategySymbol": zod.string(),
+  "requiredBrokerSymbol": zod.string(),
+  "verifiedBrokerSymbol": zod.string().nullable(),
+  "timeframe": zod.enum(['H1', 'H4']),
+  "status": zod.enum(['AVAILABLE', 'CONTRACT_MISMATCH', 'UNAVAILABLE', 'READ_FAILED']),
+  "candleCount": zod.int().nullable(),
+  "actualStart": zod.string().nullable(),
+  "actualEnd": zod.string().nullable()
 }))
 })
 

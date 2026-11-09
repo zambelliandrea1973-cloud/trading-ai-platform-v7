@@ -21,6 +21,7 @@ import type {
 
 import type {
   AccountSnapshot,
+  Andrea9ArchiveCheckResponse,
   Andrea9ControlInput,
   Andrea9Report,
   AssetAnalysis,
@@ -2462,6 +2463,80 @@ export const useControlAndrea9 = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getControlAndrea9MutationOptions(options));
+    }
+
+export const getCheckAndrea9ResearchArchiveUrl = () => {
+
+
+
+
+  return `/api/strategy-demo/andrea9/research-archive-check`
+}
+
+/**
+ * @summary Check native history near the five-year boundary using the owner's paired bridge
+ */
+export const checkAndrea9ResearchArchive = async ( options?: Parameters<typeof customFetch>[1]): Promise<Andrea9ArchiveCheckResponse> => {
+
+  return customFetch<Andrea9ArchiveCheckResponse>(getCheckAndrea9ResearchArchiveUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCheckAndrea9ResearchArchiveMutationKey = () => ['checkAndrea9ResearchArchive'] as const;
+
+export const getCheckAndrea9ResearchArchiveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkAndrea9ResearchArchive>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof checkAndrea9ResearchArchive>>, TError,void, TContext> => {
+
+const mutationKey = getCheckAndrea9ResearchArchiveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkAndrea9ResearchArchive>>, void> = () => {
+
+
+          return  checkAndrea9ResearchArchive(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckAndrea9ResearchArchiveMutationResult = NonNullable<Awaited<ReturnType<typeof checkAndrea9ResearchArchive>>>
+
+    export type CheckAndrea9ResearchArchiveMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Check native history near the five-year boundary using the owner's paired bridge
+ */
+export const useCheckAndrea9ResearchArchive = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkAndrea9ResearchArchive>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof checkAndrea9ResearchArchive>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getCheckAndrea9ResearchArchiveMutationOptions(options));
     }
 
 export const getControlBertoSimulationUrl = (strategyId: string,) => {

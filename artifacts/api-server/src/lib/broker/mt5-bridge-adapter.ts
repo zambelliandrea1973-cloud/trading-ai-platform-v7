@@ -38,7 +38,7 @@ import {
   OutboundRequestError,
 } from "./outbound-store";
 import { mt5OutboundStore } from "./outbound-postgres-store";
-import { axiServerTimestampToUtc } from "./axi-time";
+import { axiServerTimestampToUtc, axiServerWallTimestamp } from "./axi-time";
 import { classifyMt5HealthFailure, Mt5ClockSkewError, Mt5HealthError } from "./mt5-health-diagnostic";
 
 const DEFAULT_TIMEOUT_MS = 5_000;
@@ -423,6 +423,37 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     const accountId = requireString(request.accountId, "accountId");
     const symbol = requireString(request.symbol, "symbol");
     const timeframe = requireTimeframe(request.timeframe);
+    const hasCount = request.count !== undefined;
+    const hasFrom = request.from !== undefined;
+    const hasTo = request.to !== undefined;
+    if ((hasCount && (hasFrom || hasTo)) || (!hasCount && (!hasFrom || !hasTo))) {
+      throw new BrokerProtocolError("Specify either count or both from and to, but not both selectors.");
+    }
+    if (request.count !== undefined && (!Number.isInteger(request.count) || request.count < 1)) {
+      throw new BrokerProtocolError("count must be a positive integer.");
+    }
+    if (request.from !== undefined && request.to !== undefined) {
+      const from = requireUtcDate(request.from, "from"), to = requireUtcDate(request.to, "to");
+      if (Date.parse(from) > Date.parse(to) || from === to && timeframe !== "M1") {
+        throw new BrokerProtocolError("from must be earlier than to.");
+      }
+    }
+    const verifiedSymbol = await this.resolveBrokerSymbol(accountId, symbol, timeframe);
+    return this.getNativeCandlesWithVerifiedSymbol(request, verifiedSymbol);
+  }
+
+  /** Reuse a mapping verified once for a bounded archive scan; responses remain account and contract bound. */
+  async getNativeCandlesWithVerifiedSymbol(
+    request: NativeCandleRequest,
+    verifiedSymbol: VerifiedBrokerSymbol,
+  ): Promise<NormalizedNativeCandle[]> {
+    const accountId = requireString(request.accountId, "accountId");
+    const symbol = requireString(request.symbol, "symbol");
+    const timeframe = requireTimeframe(request.timeframe);
+    if (verifiedSymbol.accountId !== accountId || verifiedSymbol.symbol !== symbol ||
+      !verifiedSymbol.timeframes.includes(timeframe) || !verifiedSymbol.brokerSymbol.trim()) {
+      throw new BrokerProtocolError("Native rates require a previously verified exact account contract mapping.");
+    }
     let from: string | undefined;
     let to: string | undefined;
     const count = request.count;
@@ -449,11 +480,6 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
       }
     }
 
-    const verifiedSymbol = await this.resolveBrokerSymbol(
-      accountId,
-      symbol,
-      timeframe,
-    );
     // Only the known, paired Axi Windows protocol uses server-wall epochs.
     // Existing inbound bridges retain their explicit UTC contract.
     if (this.outboundConfig && !this.bridgeVersion) {
@@ -471,15 +497,16 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
           ["1.0.0", "1.1.0"].includes(this.bridgeVersion ?? "")));
     // A single closed M1 candle is an inclusive one-bar range. Only the
     // verified Axi count reader supports this; keep other wire contracts intact.
-    if (from && to && from === to && !legacyAxiTime) {
+    if (from && to && from === to && (!legacyAxiTime || timeframe !== "M1")) {
       throw new BrokerProtocolError("from must be earlier than to.");
     }
     let transportCount = count;
-    if (legacyAxiTime && from && to) {
+    const legacyM1CountRange = legacyAxiTime && timeframe === "M1" && !!from && !!to;
+    if (legacyM1CountRange && from && to) {
       // The legacy Python range reader compares raw server time with UTC.
       // Read a bounded closed-bar window instead, then validate UTC coverage here.
       const elapsed = this.now().getTime() - Date.parse(from);
-      if (timeframe !== "M1" || elapsed < 0 || Date.parse(to) > this.now().getTime()) {
+      if (elapsed < 0 || Date.parse(to) > this.now().getTime()) {
         throw new BrokerProtocolError("Legacy Axi range reads require a completed M1 UTC range.");
       }
       transportCount = Math.ceil(elapsed / 60_000) + 2;
@@ -493,7 +520,12 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
       normalizedSymbol: symbol,
       timeframe,
     });
-    if (from && to && !legacyAxiTime) {
+    if (from && to && legacyAxiTime && timeframe !== "M1") {
+      // Rates requests from the paired Windows bridge compare raw Axi server
+      // wall epochs. Encode each UTC endpoint with that date's IANA offset.
+      params.set("from", axiServerWallTimestamp(from));
+      params.set("to", axiServerWallTimestamp(to));
+    } else if (from && to && !legacyAxiTime) {
       params.set("from", from);
       params.set("to", to);
     } else if (transportCount !== undefined) {
@@ -507,8 +539,8 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
         symbol,
         brokerSymbol: verifiedSymbol.brokerSymbol,
         timeframe,
-        from: legacyAxiTime ? undefined : from,
-        to: legacyAxiTime ? undefined : to,
+        from: legacyM1CountRange ? undefined : from,
+        to: legacyM1CountRange ? undefined : to,
         count: transportCount,
       },
       {
@@ -520,7 +552,9 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     if (legacyAxiTime && from && to) {
       const first = Date.parse(candles[0]!.timestamp);
       const last = Date.parse(candles[candles.length - 1]!.timestamp);
-      if (first > Date.parse(from) || last + 60_000 <= Date.parse(to)) {
+      const timeframeMs: Record<string, number> = { M1: 60_000, H1: 3_600_000, H4: 14_400_000 };
+      const duration = timeframeMs[timeframe];
+      if (!duration || first > Date.parse(from) || last + duration <= Date.parse(to)) {
         throw new BrokerProtocolError("Native Axi history does not prove both UTC range boundaries.");
       }
       const inRange = candles.filter(c => Date.parse(c.timestamp) >= Date.parse(from!)

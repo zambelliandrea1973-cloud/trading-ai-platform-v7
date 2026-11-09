@@ -11,6 +11,7 @@ import type { Andrea9ReportEventsItem } from './andrea9ReportEventsItem';
 import type { Andrea9ReportExecutionMode } from './andrea9ReportExecutionMode';
 import type { Andrea9ReportParams } from './andrea9ReportParams';
 import type { Andrea9ReportPosition } from './andrea9ReportPosition';
+import type { Andrea9ResearchReport } from './andrea9ResearchReport';
 
 export interface Andrea9Report {
   strategyId: string;
@@ -51,5 +52,6 @@ export interface Andrea9Report {
   expectancy: number | null;
   validation: string;
   warnings: string[];
+  research: Andrea9ResearchReport;
   events: Andrea9ReportEventsItem[];
 }

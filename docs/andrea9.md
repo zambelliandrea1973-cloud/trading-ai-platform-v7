@@ -60,3 +60,23 @@ includes the extension and preserves the existing launcher/configuration workflo
 not optimized or proven-profitable parameters. Five-year history, a no-edge baseline, walk-forward optimization,
 regime/direction breakdowns, confidence intervals and sensitivity analysis require a separate verified dataset.
 No results for those studies are fabricated or shown as completed.
+
+The Andrea9 operating snapshot is not a research archive: it requests at most 500 closed H1 bars and 300 H4
+bars, which cannot establish five years of coverage. The paired bridge's native `rates` range request is limited
+to seven calendar days, so a full study would need a resumable, provenance-checked collection using that same
+bridge and the exact account mappings (US500 and USTECH). The current workspace has no verified research
+dataset recorded; actual coverage dates and candle counts are therefore deliberately reported as unavailable.
+
+The report keeps the proposed research split visible but marks it **not run**: chronological 24-month training
+and six-month test windows, with a 48-H1-bar purge at each boundary, training-only parameter selection, and a
+same-opportunity random-direction baseline. This methodological outline is not a backtest implementation or
+result. The configured €1/lot/side commission, 0.02 ATR/side slippage, and 30-day negative-swap reserve at
+three units/day remain estimates, not confirmed historical broker costs. No PF, drawdown, expectancy, trade
+count, confidence interval, sensitivity, or subgroup result is inferred from PAPER observations.
+
+The owner-authenticated archive-check action now reads one six-day native H1/H4 window near the five-year
+boundary on the already paired outbound device, for US500 and USTECH only. It reports exact mappings, returned
+candle counts and UTC endpoints without storing prices or sending orders. A successful boundary sample proves
+only that those requests returned data; it does not establish five-year coverage, session completeness or
+profitability, and it does not start the walk-forward study. The full historical collection and out-of-sample
+analysis remain unrun until the archived series can be collected and quality-checked.

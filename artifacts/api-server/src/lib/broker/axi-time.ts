@@ -50,6 +50,17 @@ export function axiTimestamp(value: string): string {
   return offsetTimestamp(value, axiOffsetMs(Date.parse(value)));
 }
 
+/** Encode a UTC request boundary as the legacy bridge's Axi wall clock labelled with Z. */
+export function axiServerWallTimestamp(value: string): string {
+  const utc = Date.parse(value);
+  if (!Number.isFinite(utc)) throw new Error("Invalid UTC timestamp for Axi history range.");
+  const encoded = new Date(utc + axiOffsetMs(utc)).toISOString();
+  if (Date.parse(axiServerTimestampToUtc(encoded)) !== utc) {
+    throw new Error("Axi history boundary is ambiguous or nonexistent at the DST transition.");
+  }
+  return encoded;
+}
+
 export function romeTimestamp(value: string): string {
   return offsetTimestamp(value, zoneOffset(Date.parse(value), "Europe/Rome"));
 }

@@ -91,6 +91,34 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
     position: { symbol: "US500", side: "buy", volume: 1, entry: 100, stop: 95, takeProfit: 110, riskAmount: 5 },
     params: { riskPercent: 1 }, diagnostics: {}, brokerSymbols: { US500: "US500" },
     closedTrades: 1, winRate: 100, profitFactor: 2, expectancy: 4, validation: "PAPER",
+    research: {
+      status: "NOT_RUN", reason: "NO_VERIFIED_DATASET", source: "MT5_NATIVE_RATES_BRIDGE",
+      minimumHistoryYears: 5, actualPeriodStart: null, actualPeriodEnd: null,
+      nativeTimeframes: ["H1", "H4"], verifiedCandles: null,
+      contracts: [
+        { strategySymbol: "US500", requiredBrokerSymbol: "US500", verifiedBrokerSymbol: null },
+        { strategySymbol: "NASDAQ", requiredBrokerSymbol: "USTECH", verifiedBrokerSymbol: null },
+      ],
+      recentFeedSnapshots: [
+        { strategySymbol: "US500", requiredBrokerSymbol: "US500", verifiedBrokerSymbol: "US500",
+          status: "VERIFIED", observedAt: at, h1Candles: 500, h1Start: at, h1End: at,
+          h4Candles: 300, h4Start: at, h4End: at },
+        { strategySymbol: "NASDAQ", requiredBrokerSymbol: "USTECH", verifiedBrokerSymbol: "USTECH",
+          status: "VERIFIED", observedAt: at, h1Candles: 500, h1Start: at, h1End: at,
+          h4Candles: 300, h4Start: at, h4End: at },
+      ],
+      walkForward: {
+        status: "NOT_RUN", trainingMonths: 24, testMonths: 6, purgeHoldingBars: 48,
+        parameterSelection: "Training only", baseline: "No edge; not run",
+      },
+      costs: {
+        status: "CONFIGURED_ESTIMATES_ONLY", commissionPerLotPerSide: 1,
+        slippageAtrPerSide: .02, swapReserveDays: 30, negativeSwapUnitsPerDay: 3,
+      },
+      metrics: null,
+      limitations: ["DATA_QUALITY_UNVERIFIED", "METRICS_NOT_RUN", "ESTIMATED_COSTS",
+        "PAPER_NOT_EVIDENCE", "CYCLE_HISTORY_LIMITED"],
+    },
     warnings: [], events: [{ id: "a9-close", at, type: "CLOSE", symbol: "US500",
       detail: { entry: 100, exit: 110, volume: 1, netProfit: 4, costs: 0, reason: "verified close" } }],
   }, tx, f, Date.parse(at), [
@@ -104,7 +132,11 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
   assert.ok(andrea9.marketStatuses.some((item) => item.label.endsWith("US500") && item.value.includes("cmp.marketStatus.OPEN")));
   assert.ok(andrea9.marketStatuses.some((item) => item.label.endsWith("US100") && item.value.includes("cmp.marketStatus.CLOSED")));
   assert.equal(andrea9.extraSections[0].collapsible, true);
-  assert.ok(andrea9.extraSections[0].fields.some((field) => field.value.includes("verified close")));
+  assert.ok(andrea9.extraSections[0].fields.some((field) => field.value === "a9.researchStatus.NOT_RUN"));
+  assert.ok(andrea9.extraSections[0].fields.some((field) => field.value === "a9.researchNoPeriod"));
+  assert.ok(andrea9.extraSections[0].fields.some((field) => field.value === "a9.researchNotCalculated"));
+  assert.ok(andrea9.extraSections[0].fields.some((field) => field.value.includes("USTECH") && field.value.includes("H1 500")));
+  assert.ok(andrea9.extraSections[1].fields.some((field) => field.value.includes("verified close")));
 });
 
 test("native BERTO keeps whole-account values separate and omits unverified P&L points", () => {

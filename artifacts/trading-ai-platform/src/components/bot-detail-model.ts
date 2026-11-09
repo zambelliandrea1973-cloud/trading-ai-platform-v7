@@ -432,6 +432,34 @@ export function buildAndrea9Detail(
       .map(([symbol, brokerSymbol]) => metric(`${tx("botDetail.symbol")} · ${symbol}`, brokerSymbol)),
     metric(tx("botDetail.validation"), report.validation),
   ];
+  const research: BotDetailField[] = [
+    metric(tx("a9.researchStatusLabel"), tx(`a9.researchStatus.${report.research.status}`)),
+    metric(tx("a9.researchReasonLabel"), tx(`a9.researchReason.${report.research.reason}`)),
+    metric(tx("a9.researchPeriod"), report.research.actualPeriodStart && report.research.actualPeriodEnd
+      ? `${f.date(report.research.actualPeriodStart)} – ${f.date(report.research.actualPeriodEnd)}`
+      : tx("a9.researchNoPeriod")),
+    metric(tx("a9.researchData"), report.research.verifiedCandles == null
+      ? tx("a9.researchNoDataset") : String(report.research.verifiedCandles)),
+    ...report.research.recentFeedSnapshots.map((snapshot) => metric(
+      `${tx("a9.researchSnapshots")} · ${snapshot.strategySymbol}`,
+      `${snapshot.verifiedBrokerSymbol ?? snapshot.requiredBrokerSymbol} · ${tx(`a9.researchSnapshotStatus.${snapshot.status}`)} · ${
+        snapshot.h1Candles == null || snapshot.h4Candles == null
+          ? tx("a9.researchNoSnapshot")
+          : `H1 ${snapshot.h1Candles} (${snapshot.h1Start ? f.date(snapshot.h1Start) : "—"} – ${snapshot.h1End ? f.date(snapshot.h1End) : "—"}) · H4 ${snapshot.h4Candles} (${snapshot.h4Start ? f.date(snapshot.h4Start) : "—"} – ${snapshot.h4End ? f.date(snapshot.h4End) : "—"})`
+      }`,
+    )),
+    metric(tx("a9.researchRequirements"), `${report.research.minimumHistoryYears} ${tx("a9.researchYears")} · ${report.research.nativeTimeframes.join(" / ")} · ${tx(`a9.researchSource.${report.research.source}`)}`),
+    ...report.research.contracts.map((contract) => metric(
+      `${tx("a9.researchContract")} · ${contract.strategySymbol}`,
+      contract.verifiedBrokerSymbol ?? `${contract.requiredBrokerSymbol} · ${tx("a9.notVerified")}`,
+    )),
+    metric(tx("a9.researchWalkForward"), `${tx(`a9.researchStatus.${report.research.walkForward.status}`)} · ${report.research.walkForward.trainingMonths}M / ${report.research.walkForward.testMonths}M · ${report.research.walkForward.purgeHoldingBars} H1`),
+    metric(tx("a9.researchCosts"), `${tx("a9.researchCostEstimate")} · €${f.num(report.research.costs.commissionPerLotPerSide)}/lot/${tx("a9.researchSide")} · ${f.num(report.research.costs.slippageAtrPerSide)} ATR/${tx("a9.researchSide")}`),
+    metric(tx("a9.researchMetrics"), tx("a9.researchNotCalculated")),
+    ...report.research.limitations.map((limitation, index) => metric(
+      `${tx("a9.researchLimit")} ${index + 1}`, tx(`a9.researchLimitation.${limitation}`),
+    )),
+  ];
   const journal: BotDetailField[] = report.events.map((event) => {
     const detail = record(event.detail) ? event.detail : {};
     const eventType = event.type.toUpperCase();
@@ -470,7 +498,10 @@ export function buildAndrea9Detail(
         ? f.date(report.lastMarkedAt) : tx("a9.markStale"), fresh(report.lastMarkedAt, now, 90_000) ? "neutral" : "warning"),
     ],
     parameters: params,
-    extraSections: [{ title: tx("a9.journal"), fields: journal, collapsible: true }],
+    extraSections: [
+      { title: tx("a9.researchTitle"), fields: research, collapsible: true },
+      { title: tx("a9.journal"), fields: journal, collapsible: true },
+    ],
     openTrades, pendingTrades: [], closedTrades,
     closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyRecentEvents"),
   };

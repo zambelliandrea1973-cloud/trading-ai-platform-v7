@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db, bertoSimulationsTable as portfolios, andrea9EventsTable as journal } from "@workspace/db";
+import { db, bertoSimulationsTable as portfolios, andrea9EventsTable as journal,
+  mt5SharedMarketFeedsTable as marketFeeds } from "@workspace/db";
 import { source, sharedFeed } from "./berto-simulation-service";
 import { resolveSharedSymbol } from "./berto-shared-feed";
 import { sharedMarketFeed } from "./shared-market-feed-service";
@@ -11,6 +12,9 @@ import { axiClosedSessionReason, shouldDeferAxiEntryReads } from "./axi-trading-
 import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
+import { hydrateMarketFeed } from "./shared-market-feed-storage";
+import { createDeviceAdapter } from "./broker/execution-device";
+import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { ANDREA9_ID, Andrea9Parameters, DEFAULT_ANDREA9, initialAndrea9, assessAndrea9, assertBars, correlation,
   manageAndrea9, markAndrea9, event, digest, round, type Book, type Bar, type Event } from "./andrea9-engine";
 
@@ -32,6 +36,18 @@ const snapshotSchema = z.object({
   bars: z.object({ m1: z.array(rawBar), h1: z.array(rawBar), h4: z.array(rawBar) }),
 });
 type Scope = { accountId: string; brokerSymbol: string };
+type ResearchFeedSnapshot = {
+  strategySymbol: "US500" | "NASDAQ";
+  status: "VERIFIED" | "UNAVAILABLE" | "CONTRACT_MISMATCH" | "INVALID";
+  h1Start: string | null;
+  h4Start: string | null;
+};
+export function classifyAndrea9ResearchHistory(snapshots: ResearchFeedSnapshot[]) {
+  const verified = snapshots.some((snapshot) => snapshot.status === "VERIFIED");
+  return verified
+    ? { status: "INSUFFICIENT_HISTORY" as const, reason: "RECENT_FEED_ONLY_ARCHIVE_NOT_QUERIED" }
+    : { status: "NOT_RUN" as const, reason: "NO_VERIFIED_DATASET" };
+}
 export function validateAndrea9Snapshot(raw: unknown, scope: Scope, now: number) {
   const s = snapshotSchema.parse(raw);
   const quoteAt = axiServerTimestampToUtc(new Date(s.quoteTime * 1000).toISOString());
@@ -49,6 +65,75 @@ export function validateAndrea9Snapshot(raw: unknown, scope: Scope, now: number)
   }
   if (now - Date.parse(bars.m1.at(-1)!.timestamp) > 120000) throw new Error("WAIT_HISTORY: M1 recente mancante.");
   return { ...s, ...bars, quoteAt };
+}
+
+type ArchiveProbeAdapter = Pick<ReturnType<typeof createDeviceAdapter>,
+  "getAccountSnapshot" | "resolveBrokerSymbol" | "getNativeCandlesWithVerifiedSymbol">;
+type ArchiveProbeDependencies = {
+  source: (userId: string) => Promise<{
+    device: { deviceId: string };
+    main: { accountId: string; state: unknown } | null;
+  }>;
+  adapterForDevice: (deviceId: string) => ArchiveProbeAdapter;
+  getDevice: (deviceId: string) => Promise<{ clerkUserId: string; status: string } | undefined>;
+};
+/** Owner-authorized, read-only probe of native rates near five years of history. */
+export async function checkAndrea9ResearchArchive(user: string, deps: ArchiveProbeDependencies = {
+  source, adapterForDevice: createDeviceAdapter, getDevice: mt5OutboundStore.getDevice.bind(mt5OutboundStore),
+}) {
+  const { device, main } = await deps.source(user);
+  if (!main || (main.state as { currency?: string }).currency !== "EUR") {
+    throw new Error("Axi DEMO EUR source not verified.");
+  }
+  const adapter = deps.adapterForDevice(device.deviceId);
+  const account = await adapter.getAccountSnapshot();
+  if (account.accountIdentityVerified !== true || account.accountEnvironment !== "DEMO" ||
+    account.terminalType !== "MT5" || account.currency !== "EUR" ||
+    account.externalAccountId !== main.accountId) {
+    throw new Error("Owner-bound Axi DEMO EUR MT5 identity mismatch.");
+  }
+  const requiredFrom = new Date();
+  requiredFrom.setUTCFullYear(requiredFrom.getUTCFullYear() - 5);
+  requiredFrom.setUTCDate(requiredFrom.getUTCDate() - 7);
+  while (requiredFrom.getUTCDay() !== 5) requiredFrom.setUTCDate(requiredFrom.getUTCDate() + 1);
+  requiredFrom.setUTCHours(16, 0, 0, 0);
+  const from = requiredFrom.toISOString();
+  const to = new Date(requiredFrom.getTime() + 6 * 24 * 60 * 60 * 1000).toISOString();
+  const series = [];
+  for (const [strategySymbol, requiredBrokerSymbol] of [["US500", "US500"], ["NASDAQ", "USTECH"]] as const) {
+    for (const timeframe of ["H1", "H4"] as const) {
+      let verifiedBrokerSymbol: string | null = null;
+      try {
+        const mapping = await adapter.resolveBrokerSymbol(account.externalAccountId!, strategySymbol, timeframe);
+        verifiedBrokerSymbol = mapping.brokerSymbol;
+        if (verifiedBrokerSymbol !== requiredBrokerSymbol) {
+          series.push({ strategySymbol, requiredBrokerSymbol, verifiedBrokerSymbol, timeframe,
+            status: "CONTRACT_MISMATCH" as const, candleCount: null, actualStart: null, actualEnd: null });
+          continue;
+        }
+        const bars = await adapter.getNativeCandlesWithVerifiedSymbol({
+          accountId: account.externalAccountId!, symbol: strategySymbol, timeframe, from, to,
+        }, mapping);
+        assertBars(bars, timeframe === "H1" ? 3_600_000 : 14_400_000, Date.now());
+        series.push({ strategySymbol, requiredBrokerSymbol, verifiedBrokerSymbol, timeframe,
+          status: "AVAILABLE" as const, candleCount: bars.length,
+          actualStart: bars[0]?.timestamp ?? null, actualEnd: bars.at(-1)?.timestamp ?? null });
+      } catch {
+        series.push({ strategySymbol, requiredBrokerSymbol, verifiedBrokerSymbol, timeframe,
+          status: "READ_FAILED" as const, candleCount: null, actualStart: null, actualEnd: null });
+      }
+    }
+  }
+  const currentDevice = await deps.getDevice(device.deviceId);
+  if (!currentDevice || currentDevice.clerkUserId !== user || currentDevice.status !== "paired") {
+    throw new Error("Owner-bound MT5 device changed during archive check.");
+  }
+  const available = series.filter(item => item.status === "AVAILABLE").length;
+  return {
+    checkedAt: new Date().toISOString(), requestedFrom: from, requestedTo: to,
+    status: available === series.length ? "AVAILABLE" as const : available ? "PARTIAL" as const : "UNAVAILABLE" as const,
+    series,
+  };
 }
 type Market = ReturnType<typeof validateAndrea9Snapshot>;
 type Portfolio = typeof portfolios.$inferSelect;
@@ -116,10 +201,57 @@ export async function controlAndrea9(user: string, input: z.infer<typeof Andrea9
 }
 
 export async function getAndrea9(user: string) {
-  const [[row], records] = await Promise.all([
+  const [rows, records] = await Promise.all([
     db.select().from(portfolios).where(and(eq(portfolios.userId, user), eq(portfolios.strategyId, ANDREA9_ID))),
     db.select().from(journal).where(eq(journal.userId, user)).orderBy(desc(journal.observedAt)).limit(100),
   ]);
+  const row = rows[0];
+  const feedRows = row ? await db.select().from(marketFeeds).where(and(
+    eq(marketFeeds.userId, user), eq(marketFeeds.deviceId, row.deviceId), eq(marketFeeds.accountId, row.accountId),
+    sql`${marketFeeds.path} LIKE 'simulation/statistical-data%'`,
+  )).orderBy(desc(marketFeeds.receivedAt)).limit(20) : [];
+  const recentFeedSnapshots = (["US500", "NASDAQ"] as const).map((symbol) => {
+    const requiredBrokerSymbol = symbol === "US500" ? "US500" : "USTECH";
+    const candidate = feedRows.find((feed) => {
+      const query = new URLSearchParams(feed.path.split("?")[1] ?? "");
+      return query.get("symbol") === symbol;
+    });
+    const query = new URLSearchParams(candidate?.path.split("?")[1] ?? "");
+    const verifiedBrokerSymbol = query.get("brokerSymbol");
+    const base = {
+      strategySymbol: symbol, requiredBrokerSymbol,
+      verifiedBrokerSymbol: verifiedBrokerSymbol ?? null,
+      status: "UNAVAILABLE" as "VERIFIED" | "UNAVAILABLE" | "CONTRACT_MISMATCH" | "INVALID",
+      observedAt: candidate?.receivedAt?.toISOString() ?? null,
+      h1Candles: null as number | null, h1Start: null as string | null, h1End: null as string | null,
+      h4Candles: null as number | null, h4Start: null as string | null, h4End: null as string | null,
+    };
+    if (!candidate || !verifiedBrokerSymbol) return base;
+    if (verifiedBrokerSymbol !== requiredBrokerSymbol) return { ...base, status: "CONTRACT_MISMATCH" as const };
+    try {
+      const hydrated = hydrateMarketFeed(candidate);
+      const rawPayload = hydrated.payload;
+      if (!rawPayload || typeof rawPayload !== "object" || Array.isArray(rawPayload)) {
+        throw new Error("Snapshot payload unavailable");
+      }
+      const payload = rawPayload as Record<string, unknown>;
+      const observedAt = typeof payload.observedAt === "string" ? Date.parse(payload.observedAt) : NaN;
+      if (!Number.isFinite(observedAt)) throw new Error("Snapshot time unavailable");
+      const market = validateAndrea9Snapshot(payload, {
+        accountId: row!.accountId, brokerSymbol: requiredBrokerSymbol,
+      }, observedAt);
+      const first = (bars: Bar[]) => bars[0]?.timestamp ?? null;
+      const last = (bars: Bar[]) => bars.at(-1)?.timestamp ?? null;
+      return {
+        ...base, status: "VERIFIED" as const, observedAt: payload.observedAt as string,
+        h1Candles: market.h1.length, h1Start: first(market.h1), h1End: last(market.h1),
+        h4Candles: market.h4.length, h4Start: first(market.h4), h4End: last(market.h4),
+      };
+    } catch {
+      return { ...base, status: "INVALID" as const };
+    }
+  });
+  const researchHistory = classifyAndrea9ResearchHistory(recentFeedSnapshots);
   const book = row?.state as Book | undefined;
   // Aggregate all closed trades, not just the visible last 100 journal entries.
   const [stats] = await db.select({
@@ -141,6 +273,47 @@ export async function getAndrea9(user: string) {
     validation: "NOT_OUT_OF_SAMPLE_VALIDATED",
     warnings: ["PAPER_NOT_BROKER_FILLS", "PARAMETERS_NOT_OPTIMIZED", "FIVE_YEAR_HISTORY_NOT_VERIFIED",
       "COSTS_CONSERVATIVE_ESTIMATES", "GAP_RISK_CAN_EXCEED_STOP", "NO_AUTOMATIC_LIVE"],
+    research: {
+      status: researchHistory.status,
+      reason: researchHistory.reason,
+      source: "MT5_NATIVE_RATES_BRIDGE",
+      minimumHistoryYears: 5,
+      actualPeriodStart: null,
+      actualPeriodEnd: null,
+      nativeTimeframes: ["H1", "H4"],
+      verifiedCandles: null,
+      contracts: [
+        { strategySymbol: "US500", requiredBrokerSymbol: "US500",
+          verifiedBrokerSymbol: recentFeedSnapshots.find((snapshot) => snapshot.strategySymbol === "US500" && snapshot.status === "VERIFIED")?.verifiedBrokerSymbol ?? null },
+        { strategySymbol: "NASDAQ", requiredBrokerSymbol: "USTECH",
+          verifiedBrokerSymbol: recentFeedSnapshots.find((snapshot) => snapshot.strategySymbol === "NASDAQ" && snapshot.status === "VERIFIED")?.verifiedBrokerSymbol ?? null },
+      ],
+      recentFeedSnapshots,
+      walkForward: {
+        status: researchHistory.status,
+        trainingMonths: 24,
+        testMonths: 6,
+        purgeHoldingBars: 48,
+        parameterSelection: "Solo training cronologico; nessuna selezione sui periodi test.",
+        baseline: "Direzione casuale sulle stesse opportunità e sugli stessi costi; confronto non eseguito.",
+      },
+      costs: {
+        status: "CONFIGURED_ESTIMATES_ONLY" as const,
+        commissionPerLotPerSide: DEFAULT_ANDREA9.commissionPerLot,
+        slippageAtrPerSide: DEFAULT_ANDREA9.slippageAtr,
+        swapReserveDays: 30,
+        negativeSwapUnitsPerDay: 3,
+      },
+      metrics: null,
+      limitations: [
+        "DATA_QUALITY_UNVERIFIED",
+        "METRICS_NOT_RUN",
+        "ESTIMATED_COSTS",
+        "PAPER_NOT_EVIDENCE",
+        "CYCLE_HISTORY_LIMITED",
+        "ARCHIVE_NOT_QUERIED",
+      ],
+    },
     events: records.map(r => ({ id: r.id, at: r.observedAt.toISOString(), type: r.type, symbol: r.symbol, detail: r.detail as Record<string, unknown> })),
   };
 }

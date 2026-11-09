@@ -539,6 +539,20 @@ paths:
         "401": { description: Authentication required }
         "403": { description: BERTO simulation permission required }
         "409": { description: Source or configuration change is not safe }
+  /strategy-demo/andrea9/research-archive-check:
+    post:
+      operationId: checkAndrea9ResearchArchive
+      summary: Check native history near the five-year boundary using the owner's paired bridge
+      responses:
+        "200":
+          description: Read-only native archive boundary check
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Andrea9ArchiveCheckResponse" }
+        "401": { description: Authentication required }
+        "403": { description: BERTO simulation permission required }
+        "409": { description: Paired device or EUR DEMO account unavailable }
+        "503": { description: Native history boundary could not be checked }
   /strategy-demo/berto-simulations/{strategyId}:
     post:
       operationId: controlBertoSimulation
@@ -879,9 +893,101 @@ components:
         params:
           type: object
           additionalProperties: { type: number }
+    Andrea9ResearchContract:
+      type: object
+      required: [strategySymbol, requiredBrokerSymbol, verifiedBrokerSymbol]
+      properties:
+        strategySymbol: { type: string }
+        requiredBrokerSymbol: { type: string }
+        verifiedBrokerSymbol: { type: [string, "null"] }
+    Andrea9ArchiveCheckSeries:
+      type: object
+      required: [strategySymbol, requiredBrokerSymbol, verifiedBrokerSymbol, timeframe, status, candleCount, actualStart, actualEnd]
+      properties:
+        strategySymbol: { type: string }
+        requiredBrokerSymbol: { type: string }
+        verifiedBrokerSymbol: { type: [string, "null"] }
+        timeframe: { type: string, enum: [H1, H4] }
+        status: { type: string, enum: [AVAILABLE, CONTRACT_MISMATCH, UNAVAILABLE, READ_FAILED] }
+        candleCount: { type: [integer, "null"] }
+        actualStart: { type: [string, "null"] }
+        actualEnd: { type: [string, "null"] }
+    Andrea9ArchiveCheckResponse:
+      type: object
+      required: [checkedAt, requestedFrom, requestedTo, status, series]
+      properties:
+        checkedAt: { type: string }
+        requestedFrom: { type: string }
+        requestedTo: { type: string }
+        status: { type: string, enum: [AVAILABLE, PARTIAL, UNAVAILABLE] }
+        series:
+          type: array
+          items: { $ref: "#/components/schemas/Andrea9ArchiveCheckSeries" }
+    Andrea9ResearchFeedSnapshot:
+      type: object
+      required: [strategySymbol, requiredBrokerSymbol, verifiedBrokerSymbol, status, observedAt, h1Candles, h1Start, h1End, h4Candles, h4Start, h4End]
+      properties:
+        strategySymbol: { type: string }
+        requiredBrokerSymbol: { type: string }
+        verifiedBrokerSymbol: { type: [string, "null"] }
+        status: { type: string, enum: [VERIFIED, UNAVAILABLE, CONTRACT_MISMATCH, INVALID] }
+        observedAt: { type: [string, "null"] }
+        h1Candles: { type: [integer, "null"] }
+        h1Start: { type: [string, "null"] }
+        h1End: { type: [string, "null"] }
+        h4Candles: { type: [integer, "null"] }
+        h4Start: { type: [string, "null"] }
+        h4End: { type: [string, "null"] }
+    Andrea9ResearchWalkForward:
+      type: object
+      required: [status, trainingMonths, testMonths, purgeHoldingBars, parameterSelection, baseline]
+      properties:
+        status: { type: string, enum: [NOT_RUN, INSUFFICIENT_HISTORY, COMPLETED] }
+        trainingMonths: { type: integer }
+        testMonths: { type: integer }
+        purgeHoldingBars: { type: integer }
+        parameterSelection: { type: string }
+        baseline: { type: string }
+    Andrea9ResearchCostModel:
+      type: object
+      required: [status, commissionPerLotPerSide, slippageAtrPerSide, swapReserveDays, negativeSwapUnitsPerDay]
+      properties:
+        status: { type: string, enum: [CONFIGURED_ESTIMATES_ONLY] }
+        commissionPerLotPerSide: { type: number }
+        slippageAtrPerSide: { type: number }
+        swapReserveDays: { type: integer }
+        negativeSwapUnitsPerDay: { type: number }
+    Andrea9ResearchReport:
+      type: object
+      required: [status, reason, source, minimumHistoryYears, actualPeriodStart, actualPeriodEnd, nativeTimeframes, verifiedCandles, contracts, recentFeedSnapshots, walkForward, costs, metrics, limitations]
+      properties:
+        status: { type: string, enum: [NOT_RUN, INSUFFICIENT_HISTORY, COMPLETED] }
+        reason: { type: string }
+        source: { type: string }
+        minimumHistoryYears: { type: integer }
+        actualPeriodStart: { type: [string, "null"] }
+        actualPeriodEnd: { type: [string, "null"] }
+        nativeTimeframes:
+          type: array
+          items: { type: string }
+        verifiedCandles: { type: [integer, "null"] }
+        contracts:
+          type: array
+          items: { $ref: "#/components/schemas/Andrea9ResearchContract" }
+        recentFeedSnapshots:
+          type: array
+          items: { $ref: "#/components/schemas/Andrea9ResearchFeedSnapshot" }
+        walkForward: { $ref: "#/components/schemas/Andrea9ResearchWalkForward" }
+        costs: { $ref: "#/components/schemas/Andrea9ResearchCostModel" }
+        metrics:
+          type: [object, "null"]
+          additionalProperties: true
+        limitations:
+          type: array
+          items: { type: string }
     Andrea9Report:
       type: object
-      required: [strategyId, label, executionMode, liveEnabled, enabled, phase, reason, initialCapital, currency, balance, equity, netProfit, openPnl, maxDrawdownPct, lastCycleAt, lastMarkedAt, position, params, diagnostics, brokerSymbols, closedTrades, winRate, profitFactor, expectancy, validation, warnings, events]
+      required: [strategyId, label, executionMode, liveEnabled, enabled, phase, reason, initialCapital, currency, balance, equity, netProfit, openPnl, maxDrawdownPct, lastCycleAt, lastMarkedAt, position, params, diagnostics, brokerSymbols, closedTrades, winRate, profitFactor, expectancy, validation, warnings, research, events]
       properties:
         strategyId: { type: string }
         label: { type: string }
@@ -919,6 +1025,7 @@ components:
         warnings:
           type: array
           items: { type: string }
+        research: { $ref: "#/components/schemas/Andrea9ResearchReport" }
         events:
           type: array
           items:

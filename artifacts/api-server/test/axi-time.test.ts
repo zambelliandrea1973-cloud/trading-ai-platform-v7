@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { axiTimestamp, romeTimestamp, axiServerTimestampToUtc } from "../src/lib/broker/axi-time";
+import { axiTimestamp, romeTimestamp, axiServerTimestampToUtc, axiServerWallTimestamp } from "../src/lib/broker/axi-time";
 import { Mt5BridgeAdapter } from "../src/lib/broker/mt5-bridge-adapter";
 import { verifyNativeReads } from "../src/lib/broker/read-verification";
 
@@ -37,6 +37,18 @@ test("transition instants and invalid/ambiguous wall times fail safely", () => {
   assert.equal(romeTimestamp("2026-03-29T01:00:00.000Z"), "2026-03-29T03:00:00.000+02:00");
   assert.equal(romeTimestamp("2026-10-25T00:59:00.000Z"), "2026-10-25T02:59:00.000+02:00");
   assert.equal(romeTimestamp("2026-10-25T01:00:00.000Z"), "2026-10-25T02:00:00.000+01:00");
+});
+
+test("legacy Axi H1/H4 range boundaries map back exactly through both DST seasons", () => {
+  for (const utc of [
+    "2026-03-06T16:00:00.000Z",
+    "2026-03-13T16:00:00.000Z",
+    "2026-10-30T16:00:00.000Z",
+    "2026-11-06T16:00:00.000Z",
+  ]) {
+    assert.equal(axiServerTimestampToUtc(axiServerWallTimestamp(utc)), utc);
+  }
+  assert.throws(() => axiServerWallTimestamp("2026-11-01T06:00:00.000Z"), /ambiguous/);
 });
 
 function terminal(now: Date, utcBasis = false, future = false, release = "1.0.0",

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { assessAndrea9, DEFAULT_ANDREA9, initialAndrea9, Andrea9Parameters, correlation, manageAndrea9,
   type Position } from "../src/lib/andrea9-engine";
-import { validateAndrea9Snapshot, exposureVeto, Andrea9Control } from "../src/lib/andrea9-service";
+import { checkAndrea9ResearchArchive, classifyAndrea9ResearchHistory, validateAndrea9Snapshot, exposureVeto,
+  Andrea9Control } from "../src/lib/andrea9-service";
 import { GetAndrea9Response } from "@workspace/api-zod";
 import { axiServerTimestampToUtc } from "../src/lib/broker/axi-time";
 import { at, reentry, bars, nativeSnapshot } from "./andrea9-fixtures";
@@ -50,6 +51,88 @@ test("Native statistical reads reject wrong contracts, missing history, LIVE and
     { bars: { ...raw.bars, h4: [] } }]) {
     assert.throws(() => validateAndrea9Snapshot({ ...raw, ...patch }, scope, at));
   }
+});
+
+test("Andrea9 reports short native samples as insufficient without starting a profitability study", () => {
+  const recent = new Date(at - 30 * 24 * 3600000).toISOString();
+  const snapshots = [
+    { strategySymbol: "US500" as const, status: "VERIFIED" as const, h1Start: recent, h4Start: recent },
+    { strategySymbol: "NASDAQ" as const, status: "VERIFIED" as const, h1Start: recent, h4Start: recent },
+  ];
+  assert.deepEqual(classifyAndrea9ResearchHistory(snapshots), {
+    status: "INSUFFICIENT_HISTORY", reason: "RECENT_FEED_ONLY_ARCHIVE_NOT_QUERIED",
+  });
+  assert.deepEqual(classifyAndrea9ResearchHistory([]), {
+    status: "NOT_RUN", reason: "NO_VERIFIED_DATASET",
+  });
+});
+
+test("Andrea9 archive check uses the owner-bound EUR DEMO account and exact native contracts", async () => {
+  const requests: string[] = [];
+  const adapter = {
+    getAccountSnapshot: async () => ({ externalAccountId: "demo-account", balance: 5000, equity: 5000,
+      currency: "EUR", terminalType: "MT5" as const, accountEnvironment: "DEMO" as const, accountIdentityVerified: true }),
+    resolveBrokerSymbol: async (accountId: string, symbol: string, timeframe: string) => ({
+      accountId, symbol, brokerSymbol: symbol === "US500" ? "US500" : "USTECH", timeframes: [timeframe],
+    }),
+    getNativeCandlesWithVerifiedSymbol: async (request: { symbol: string; timeframe: string; from?: string }) => {
+      requests.push(`${request.symbol}:${request.timeframe}`);
+      const step = request.timeframe === "H1" ? 3600000 : 14400000;
+      return [0, 1].map((offset) => ({
+        accountId: "demo-account", symbol: request.symbol,
+        brokerSymbol: request.symbol === "US500" ? "US500" : "USTECH",
+        timeframe: request.timeframe as "H1" | "H4",
+        timestamp: new Date(Date.parse(request.from!) + offset * step).toISOString(),
+        open: 100, high: 101, low: 99, close: 100.5, volume: 10,
+        provenance: { source: "mt5-terminal" as const, dataType: "native-rates" as const, retrievedAt: new Date().toISOString() },
+      }));
+    },
+  };
+  const report = await checkAndrea9ResearchArchive("owner-1", {
+    source: async () => ({ device: { deviceId: "paired-device" },
+      main: { accountId: "demo-account", state: { currency: "EUR" } } }),
+    adapterForDevice: () => adapter,
+    getDevice: async () => ({ clerkUserId: "owner-1", status: "paired" }),
+  });
+  assert.equal(report.status, "AVAILABLE");
+  assert.equal(report.series.length, 4);
+  assert.equal(report.series.every((series) => series.status === "AVAILABLE"), true);
+  assert.deepEqual(requests.sort(), ["NASDAQ:H1", "NASDAQ:H4", "US500:H1", "US500:H4"]);
+  const fiveYearCutoff = new Date();
+  fiveYearCutoff.setUTCFullYear(fiveYearCutoff.getUTCFullYear() - 5);
+  assert.ok(Date.parse(report.requestedFrom) < fiveYearCutoff.getTime());
+  assert.ok(Date.parse(report.requestedTo) - Date.parse(report.requestedFrom) <= 7 * 86400000);
+});
+
+test("Andrea9 archive check reports exact-contract mismatches without requesting rates", async () => {
+  let rateRequests = 0;
+  const adapter = {
+    getAccountSnapshot: async () => ({ externalAccountId: "demo-account", balance: 5000, equity: 5000,
+      currency: "EUR", terminalType: "MT5" as const, accountEnvironment: "DEMO" as const, accountIdentityVerified: true }),
+    resolveBrokerSymbol: async (accountId: string, symbol: string, timeframe: string) => ({
+      accountId, symbol, brokerSymbol: symbol === "US500" ? "US500" : "NAS100", timeframes: [timeframe],
+    }),
+    getNativeCandlesWithVerifiedSymbol: async (request: { symbol: string; timeframe: string; from?: string }) => {
+      rateRequests++;
+      const step = request.timeframe === "H1" ? 3600000 : 14400000;
+      return [0, 1].map((offset) => ({
+        accountId: "demo-account", symbol: request.symbol, brokerSymbol: "US500",
+        timeframe: request.timeframe as "H1" | "H4",
+        timestamp: new Date(Date.parse(request.from!) + offset * step).toISOString(),
+        open: 100, high: 101, low: 99, close: 100.5, volume: 10,
+        provenance: { source: "mt5-terminal" as const, dataType: "native-rates" as const, retrievedAt: new Date().toISOString() },
+      }));
+    },
+  };
+  const report = await checkAndrea9ResearchArchive("owner-1", {
+    source: async () => ({ device: { deviceId: "paired-device" },
+      main: { accountId: "demo-account", state: { currency: "EUR" } } }),
+    adapterForDevice: () => adapter,
+    getDevice: async () => ({ clerkUserId: "owner-1", status: "paired" }),
+  });
+  assert.equal(report.status, "PARTIAL");
+  assert.equal(report.series.filter((series) => series.status === "CONTRACT_MISMATCH").length, 2);
+  assert.equal(rateRequests, 2);
 });
 
 test("Risk vetoes stop overlap, unknown protection, aggregate loss and correlated exposure", () => {
@@ -134,8 +217,44 @@ test("HTTP report schema preserves position, proof diagnostics and parameter map
     maxDrawdownPct: .2, lastCycleAt: null, lastMarkedAt: null, position: null, params: DEFAULT_ANDREA9,
     diagnostics: { US500: { reason: "WAIT_CAPABILITY" } }, brokerSymbols: { NASDAQ: "USTECH" },
     closedTrades: 1, winRate: 0, profitFactor: 0, expectancy: -10, validation: "NOT_OUT_OF_SAMPLE_VALIDATED",
-    warnings: ["PAPER_NOT_BROKER_FILLS"], events: [] });
+    warnings: ["PAPER_NOT_BROKER_FILLS"],
+    research: {
+      status: "NOT_RUN", reason: "NO_VERIFIED_DATASET", source: "MT5_NATIVE_RATES_BRIDGE",
+      minimumHistoryYears: 5, actualPeriodStart: null, actualPeriodEnd: null,
+      nativeTimeframes: ["H1", "H4"], verifiedCandles: null,
+      contracts: [
+        { strategySymbol: "US500", requiredBrokerSymbol: "US500", verifiedBrokerSymbol: null },
+        { strategySymbol: "NASDAQ", requiredBrokerSymbol: "USTECH", verifiedBrokerSymbol: null },
+      ],
+      recentFeedSnapshots: [
+        { strategySymbol: "US500", requiredBrokerSymbol: "US500", verifiedBrokerSymbol: "US500",
+          status: "VERIFIED", observedAt: new Date(at).toISOString(), h1Candles: 500,
+          h1Start: new Date(at - 500 * 3600000).toISOString(), h1End: new Date(at - 3600000).toISOString(),
+          h4Candles: 300, h4Start: new Date(at - 300 * 14400000).toISOString(), h4End: new Date(at - 14400000).toISOString() },
+        { strategySymbol: "NASDAQ", requiredBrokerSymbol: "USTECH", verifiedBrokerSymbol: "USTECH",
+          status: "VERIFIED", observedAt: new Date(at).toISOString(), h1Candles: 500,
+          h1Start: new Date(at - 500 * 3600000).toISOString(), h1End: new Date(at - 3600000).toISOString(),
+          h4Candles: 300, h4Start: new Date(at - 300 * 14400000).toISOString(), h4End: new Date(at - 14400000).toISOString() },
+      ],
+      walkForward: {
+        status: "NOT_RUN", trainingMonths: 24, testMonths: 6, purgeHoldingBars: 48,
+        parameterSelection: "Training only", baseline: "No edge; not run",
+      },
+      costs: {
+        status: "CONFIGURED_ESTIMATES_ONLY", commissionPerLotPerSide: 1,
+        slippageAtrPerSide: .02, swapReserveDays: 30, negativeSwapUnitsPerDay: 3,
+      },
+      metrics: null,
+      limitations: ["DATA_QUALITY_UNVERIFIED", "METRICS_NOT_RUN", "ESTIMATED_COSTS",
+        "PAPER_NOT_EVIDENCE", "CYCLE_HISTORY_LIMITED"],
+    },
+    events: [] });
   assert.equal(parsed.params.riskPercent, .5);
   assert.equal(parsed.brokerSymbols.NASDAQ, "USTECH");
   assert.equal((parsed.diagnostics.US500 as { reason: string }).reason, "WAIT_CAPABILITY");
+  assert.equal(parsed.research.status, "NOT_RUN");
+  assert.equal(parsed.research.verifiedCandles, null);
+  assert.equal(parsed.research.walkForward.purgeHoldingBars, 48);
+  assert.equal(parsed.research.recentFeedSnapshots[1]?.verifiedBrokerSymbol, "USTECH");
+  assert.equal(parsed.research.metrics, null, "PAPER outcomes must not appear as research metrics");
 });

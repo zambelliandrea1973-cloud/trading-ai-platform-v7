@@ -606,6 +606,163 @@ export interface Andrea9ControlInput {
   params?: Andrea9ControlInputParams;
 }
 
+export interface Andrea9ResearchContract {
+  strategySymbol: string;
+  requiredBrokerSymbol: string;
+  /** @nullable */
+  verifiedBrokerSymbol: string | null;
+}
+
+export type Andrea9ArchiveCheckSeriesTimeframe = typeof Andrea9ArchiveCheckSeriesTimeframe[keyof typeof Andrea9ArchiveCheckSeriesTimeframe];
+
+
+export const Andrea9ArchiveCheckSeriesTimeframe = {
+  H1: 'H1',
+  H4: 'H4',
+} as const;
+
+export type Andrea9ArchiveCheckSeriesStatus = typeof Andrea9ArchiveCheckSeriesStatus[keyof typeof Andrea9ArchiveCheckSeriesStatus];
+
+
+export const Andrea9ArchiveCheckSeriesStatus = {
+  AVAILABLE: 'AVAILABLE',
+  CONTRACT_MISMATCH: 'CONTRACT_MISMATCH',
+  UNAVAILABLE: 'UNAVAILABLE',
+  READ_FAILED: 'READ_FAILED',
+} as const;
+
+export interface Andrea9ArchiveCheckSeries {
+  strategySymbol: string;
+  requiredBrokerSymbol: string;
+  /** @nullable */
+  verifiedBrokerSymbol: string | null;
+  timeframe: Andrea9ArchiveCheckSeriesTimeframe;
+  status: Andrea9ArchiveCheckSeriesStatus;
+  /** @nullable */
+  candleCount: number | null;
+  /** @nullable */
+  actualStart: string | null;
+  /** @nullable */
+  actualEnd: string | null;
+}
+
+export type Andrea9ArchiveCheckResponseStatus = typeof Andrea9ArchiveCheckResponseStatus[keyof typeof Andrea9ArchiveCheckResponseStatus];
+
+
+export const Andrea9ArchiveCheckResponseStatus = {
+  AVAILABLE: 'AVAILABLE',
+  PARTIAL: 'PARTIAL',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+export interface Andrea9ArchiveCheckResponse {
+  checkedAt: string;
+  requestedFrom: string;
+  requestedTo: string;
+  status: Andrea9ArchiveCheckResponseStatus;
+  series: Andrea9ArchiveCheckSeries[];
+}
+
+export type Andrea9ResearchFeedSnapshotStatus = typeof Andrea9ResearchFeedSnapshotStatus[keyof typeof Andrea9ResearchFeedSnapshotStatus];
+
+
+export const Andrea9ResearchFeedSnapshotStatus = {
+  VERIFIED: 'VERIFIED',
+  UNAVAILABLE: 'UNAVAILABLE',
+  CONTRACT_MISMATCH: 'CONTRACT_MISMATCH',
+  INVALID: 'INVALID',
+} as const;
+
+export interface Andrea9ResearchFeedSnapshot {
+  strategySymbol: string;
+  requiredBrokerSymbol: string;
+  /** @nullable */
+  verifiedBrokerSymbol: string | null;
+  status: Andrea9ResearchFeedSnapshotStatus;
+  /** @nullable */
+  observedAt: string | null;
+  /** @nullable */
+  h1Candles: number | null;
+  /** @nullable */
+  h1Start: string | null;
+  /** @nullable */
+  h1End: string | null;
+  /** @nullable */
+  h4Candles: number | null;
+  /** @nullable */
+  h4Start: string | null;
+  /** @nullable */
+  h4End: string | null;
+}
+
+export type Andrea9ResearchWalkForwardStatus = typeof Andrea9ResearchWalkForwardStatus[keyof typeof Andrea9ResearchWalkForwardStatus];
+
+
+export const Andrea9ResearchWalkForwardStatus = {
+  NOT_RUN: 'NOT_RUN',
+  INSUFFICIENT_HISTORY: 'INSUFFICIENT_HISTORY',
+  COMPLETED: 'COMPLETED',
+} as const;
+
+export interface Andrea9ResearchWalkForward {
+  status: Andrea9ResearchWalkForwardStatus;
+  trainingMonths: number;
+  testMonths: number;
+  purgeHoldingBars: number;
+  parameterSelection: string;
+  baseline: string;
+}
+
+export type Andrea9ResearchCostModelStatus = typeof Andrea9ResearchCostModelStatus[keyof typeof Andrea9ResearchCostModelStatus];
+
+
+export const Andrea9ResearchCostModelStatus = {
+  CONFIGURED_ESTIMATES_ONLY: 'CONFIGURED_ESTIMATES_ONLY',
+} as const;
+
+export interface Andrea9ResearchCostModel {
+  status: Andrea9ResearchCostModelStatus;
+  commissionPerLotPerSide: number;
+  slippageAtrPerSide: number;
+  swapReserveDays: number;
+  negativeSwapUnitsPerDay: number;
+}
+
+export type Andrea9ResearchReportStatus = typeof Andrea9ResearchReportStatus[keyof typeof Andrea9ResearchReportStatus];
+
+
+export const Andrea9ResearchReportStatus = {
+  NOT_RUN: 'NOT_RUN',
+  INSUFFICIENT_HISTORY: 'INSUFFICIENT_HISTORY',
+  COMPLETED: 'COMPLETED',
+} as const;
+
+/**
+ * @nullable
+ */
+export type Andrea9ResearchReportMetrics = { [key: string]: unknown } | null;
+
+export interface Andrea9ResearchReport {
+  status: Andrea9ResearchReportStatus;
+  reason: string;
+  source: string;
+  minimumHistoryYears: number;
+  /** @nullable */
+  actualPeriodStart: string | null;
+  /** @nullable */
+  actualPeriodEnd: string | null;
+  nativeTimeframes: string[];
+  /** @nullable */
+  verifiedCandles: number | null;
+  contracts: Andrea9ResearchContract[];
+  recentFeedSnapshots: Andrea9ResearchFeedSnapshot[];
+  walkForward: Andrea9ResearchWalkForward;
+  costs: Andrea9ResearchCostModel;
+  /** @nullable */
+  metrics: Andrea9ResearchReportMetrics;
+  limitations: string[];
+}
+
 export type Andrea9ReportExecutionMode = typeof Andrea9ReportExecutionMode[keyof typeof Andrea9ReportExecutionMode];
 
 
@@ -673,6 +830,7 @@ export interface Andrea9Report {
   expectancy: number | null;
   validation: string;
   warnings: string[];
+  research: Andrea9ResearchReport;
   events: Andrea9ReportEventsItem[];
 }
 
