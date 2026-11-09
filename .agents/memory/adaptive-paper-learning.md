@@ -20,3 +20,9 @@ Learning must evaluate the individual rules of BERTO bots currently running in s
 **Why:** The user clarified «l'apprendimento serve proprio ad adattare anche il rischio in base ai risultati ottenuti dalle singole regole dei berto attualmente in simulazione decidendo quale regole sono più profittevoli e con minori perdite possibili».
 
 **How to apply:** Preserve rule-level attribution and distinguish evidence about an entire strategy from evidence about an individual rule. Do not claim rule-level learning exists when only whole-bot outcomes are available. The unanswered risk-ceiling question does not establish approval of the proposed percentages.
+
+The requested learning includes successes, losses and missed gains caused by unsuitable rules.
+
+**Why:** The user explicitly clarified that learning must include «anche sulle perdite o i mancati guadagni subiti a causa di regole sbagliate».
+
+**How to apply:** Include rejected or missed opportunities in the evaluation scope, not just closed trades. Treat alternative-rule outcomes as counterfactual simulations, separate from actual PAPER outcomes; a missed gain or single loss does not by itself establish that a rule was wrong.
