@@ -38,6 +38,17 @@ export const simulationMethod = (id: PaperId) => isGuideMethod(id) ? {
   number: GUIDE_METHODS[id].number, label: `BERTO ${GUIDE_METHODS[id].number}`, symbol: GUIDE_METHODS[id].symbol,
   riskPercent: GUIDE_METHODS[id].risk, riskBasis: id === "BERTO_FADE_QQQ" ? "LEVEL_GROUP" : "TRADE",
   rules: [GUIDE_METHODS[id].stop, GUIDE_METHODS[id].trailing, GUIDE_METHODS[id].exit, ...GUIDE_METHODS[id].rules],
+} : id === "BERTO_VARIANT_10" ? {
+  number: 10, label: "BERTO 10", symbol: "US500", riskPercent: 1, riskBasis: "LEVEL_GROUP",
+  rules: [
+    "Respinta stop: livelli US500 basati sui centesimi dell’High/Low QQQ della seduta NYSE precedente.",
+    "Due ingressi contro l’arrivo a livello e ±8 punti; stop 20; uscita singola su EMA50 M1 se favorevole di almeno 3 punti, altrimenti 6; target di gruppo 3 punti.",
+    "Respinta 08:00–16:00 Europe/Rome; chiusura alle 17:00. Retest solo dopo una M1 chiusa interamente oltre 5 punti dal livello.",
+    "Stop giornaliero dopo il primo gruppo negativo o +16 punti realizzati. Cinque sedute a size piena, poi metà size fino a una giornata negativa; inversioni sempre a size piena.",
+    "Rottura 15: prima toccata per sessione, ingresso 15 punti nel verso d’arrivo; inseguimento massimo 3, spread massimo 3, EMA50 H1 entro 70 punti, stop 5 e trailing 20.",
+    "Rottura 09:00–21:00 Europe/Rome; chiusura Rottura e inversioni alle 22:00. Nessun ingresso nei festivi, nelle mezze sedute o nel giorno feriale successivo.",
+    "Rischio iniziale: Respinta 1% sul caso peggiore del gruppo e inversione; Rottura 0,25% per trade. PAPER interno: nessun ordine broker.",
+  ],
 } : { number: 2, label: "BERTO 2", symbol: "US500", riskPercent: 2, riskBasis: "TRADE",
   rules: ["Breakout QQQ v4.50 con protezione aggiuntiva: stop 13 punti; trailing 25; nessun TP fisso.",
     "Solo nuovi trade: da +1 rischio iniziale netto, stop a protezione del 50% del massimo profitto netto; prevale sul trailing 25 solo se più stretto.",
@@ -233,7 +244,8 @@ export async function controlSimulation(userId: string, id: string, input: Simul
 type Snapshot = { accountId: string; environment: string; readOnly: boolean; observedAt: string; currency: string; brokerSymbol: string;
   bid: number; ask: number; quoteTime: number; pointValue: number; pip: number;
   minimumLot: number; maximumLot: number; lotStep: number; closedBars?: boolean;
-  bars: Record<"m1" | "m5" | "m15" | "d1", { time: number; open: number; high: number; low: number; close: number }[]> };
+  bars: Record<"m1" | "m5" | "m15" | "d1", { time: number; open: number; high: number; low: number; close: number }[]> &
+    Partial<Record<"h1", { time: number; open: number; high: number; low: number; close: number }[]>> };
 export function validatePaperSnapshot(raw: unknown, accountId: string, currency: string, now: Date) {
   const s = raw as Snapshot;
   if (!s || s.accountId !== accountId || s.environment !== "DEMO" || s.readOnly !== true || s.currency !== currency ||
@@ -247,14 +259,15 @@ export function validatePaperSnapshot(raw: unknown, accountId: string, currency:
   if (now.getTime() - quote > AXI_MAX_QUOTE_AGE_MS || quote > now.getTime() + 1000) {
     throw new Error(`WAIT_QUOTE: prezzo oltre il limite di ${AXI_MAX_QUOTE_AGE_MS / 1000} secondi.`);
   }
-  const bars = {} as Record<"m1" | "m5" | "m15" | "d1", GuideBar[]>;
-  for (const frame of ["m1", "m5", "m15", "d1"] as const) {
+  const bars = {} as Record<"m1" | "m5" | "m15" | "d1" | "h1", GuideBar[]>;
+  for (const frame of ["m1", "m5", "m15", "d1", "h1"] as const) {
+    if (frame === "h1" && !Array.isArray(s.bars?.h1)) { bars.h1 = []; continue; }
     if (!Array.isArray(s.bars?.[frame])) throw new Error("Storico nativo mancante.");
     const nativeRows = frame === "m1" || s.closedBars ? s.bars[frame] : s.bars[frame].slice(0, -1);
     bars[frame] = nativeRows.map(({ time, ...bar }) => ({ ...bar,
       timestamp: axiServerTimestampToUtc(new Date(time * 1000).toISOString()) }))
       .filter(b => frame === "m1" ? true :
-        Date.parse(b.timestamp) + ({ m5: 300000, m15: 900000, d1: 86400000 }[frame] ?? 0) <= now.getTime());
+        Date.parse(b.timestamp) + ({ m5: 300000, m15: 900000, d1: 86400000, h1: 3600000 }[frame] ?? 0) <= now.getTime());
     assertGuideBars(bars[frame], now);
   }
   const latest = bars.m1.at(-1);
@@ -275,7 +288,7 @@ export async function runSimulation(row: Portfolio, lease: string, readMarket?: 
   let qqq, usa, qqqReason: string | undefined;
   if (!closeRequested && cal.state === "READY") {
     usa = { openAt: cal.current.openAt!, exitAt: cal.current.forcedExitAt!, halfDay: cal.current.kind === "HALF_DAY" };
-    if (["BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ"].includes(row.strategyId)) {
+    if (["BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ", "BERTO_VARIANT_10"].includes(row.strategyId)) {
       const answer = await qqqSource.getPreviousDaily({ sessionDate: cal.current.date, previousSessionDate: cal.previous.date,
         sessionKind: cal.current.kind as "REGULAR" | "HALF_DAY", previousSessionKind: cal.previous.kind as "REGULAR" | "HALF_DAY",
         dataSource: "YAHOO", now });

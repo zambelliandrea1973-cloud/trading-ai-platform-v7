@@ -321,7 +321,7 @@ function DemoCyclePanel({
               const learning = isRecord(resultBody?.bertoLearning) ? resultBody.bertoLearning : undefined;
               const sourceSummary = isRecord(learning?.sourceSummary) ? learning.sourceSummary : undefined;
               const nativeLearning = isRecord(sourceSummary?.BERTO_1_DEMO) ? sourceSummary.BERTO_1_DEMO : undefined;
-              const paperLearning = isRecord(sourceSummary?.BERTO_2_8_PAPER) ? sourceSummary.BERTO_2_8_PAPER : undefined;
+              const paperLearning = isRecord(sourceSummary?.BERTO_2_10_PAPER) ? sourceSummary.BERTO_2_10_PAPER : undefined;
               const nativeStrategies = Array.isArray(nativeLearning?.strategies) ? nativeLearning.strategies.join(", ") : "—";
               const paperStrategies = Array.isArray(paperLearning?.strategies) ? paperLearning.strategies.join(", ") : "—";
               if (!entry) return null;
@@ -340,7 +340,7 @@ function DemoCyclePanel({
                         {" · "}punteggio {learning.baselineScore == null ? "n/d" : String(learning.baselineScore)} → {learning.adjustedScore == null ? "n/d" : String(learning.adjustedScore)}
                       </p>
                       <p className="mt-1 text-[11px] text-muted-foreground">
-                        BERTO 1 DEMO: {String(nativeLearning?.closedTrades ?? 0)} chiusi ({nativeStrategies}) · BERTO 2–8 PAPER: {String(paperLearning?.closedTrades ?? 0)} chiusi ({paperStrategies})
+                        BERTO 1 DEMO: {String(nativeLearning?.closedTrades ?? 0)} chiusi ({nativeStrategies}) · BERTO 2–10 PAPER: {String(paperLearning?.closedTrades ?? 0)} chiusi ({paperStrategies})
                         {typeof learning.lastClosedAt === "string" ? ` · ultimo ${formatTimestamp(learning.lastClosedAt)}` : ""}
                       </p>
                       {typeof learning.note === "string" && <p className="mt-1 text-[11px] text-muted-foreground">{learning.note}</p>}

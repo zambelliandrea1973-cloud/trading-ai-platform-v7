@@ -335,7 +335,7 @@ export function buildFiveBrainsDetail(
       ? tx("botDetail.notRecorded") : `${sampleSize} / ${minimumSampleSize}`),
     metric(tx("bsp.fiveBrainsWinRate"), f.num(number(learning.winRatePct), "%")),
     metric(tx("bsp.fiveBrainsBerto1Closed"), sourceClosed("BERTO_1_DEMO")),
-    metric(tx("bsp.fiveBrainsBertoPaperClosed"), sourceClosed("BERTO_2_8_PAPER")),
+    metric(tx("bsp.fiveBrainsBertoPaperClosed"), sourceClosed("BERTO_2_10_PAPER")),
     metric(tx("bsp.fiveBrainsBaseline"), baselineDecision
       ? `${baselineDecision}${baselineScore == null ? "" : ` · ${f.num(baselineScore)}`}`
       : tx("botDetail.notRecorded")),
@@ -403,6 +403,16 @@ export function buildAndrea9Detail(
   };
   const status = bertoCardStatus(stateInput);
   const position = record(report.position) ? report.position : null;
+  const diagnostics = record(report.diagnostics) ? report.diagnostics : {};
+  const berto10Evidence = record(diagnostics.berto10OutcomeEvidence) ? diagnostics.berto10OutcomeEvidence : {};
+  const berto10EvidenceFields: BotDetailField[] = [
+    metric(tx("a9.berto10EvidenceNote"), tx("a9.berto10EvidenceOnly")),
+    metric(tx("a9.berto10EvidenceTrades"), String(number(berto10Evidence.closedTrades) ?? 0)),
+    metric(tx("a9.berto10EvidenceWinRate"), f.num(number(berto10Evidence.winRatePct), "%")),
+    metric(tx("a9.berto10EvidencePnl"), f.money(number(berto10Evidence.realizedPnl), report.currency)),
+    metric(tx("a9.berto10EvidenceLast"), f.date(text(berto10Evidence.lastClosedAt))),
+    metric(tx("a9.berto10EvidenceWindow"), `${number(berto10Evidence.lookbackDays) ?? 90} ${tx("a9.berto10EvidenceDays")}`),
+  ];
   const getNumber = (source: Record<string, unknown> | null, key: string) => number(source?.[key]);
   const getText = (source: Record<string, unknown> | null, key: string) => text(source?.[key]);
   const openTrades: BotDetailTrade[] = position ? [{
@@ -499,6 +509,7 @@ export function buildAndrea9Detail(
     ],
     parameters: params,
     extraSections: [
+      { title: tx("a9.berto10EvidenceTitle"), fields: berto10EvidenceFields, collapsible: true },
       { title: tx("a9.researchTitle"), fields: research, collapsible: true },
       { title: tx("a9.journal"), fields: journal, collapsible: true },
     ],

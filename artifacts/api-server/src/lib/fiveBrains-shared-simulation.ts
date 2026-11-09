@@ -66,7 +66,7 @@ export function sharedFiveBrainsSignal(runtime: Record<string, unknown>, enabled
   };
 }
 
-/** Called by the same leased, continuous PAPER worker as BERTO 2–8. */
+/** Called by the same leased, continuous PAPER worker as BERTO 2–10. */
 export async function runSharedFiveBrains(row: Portfolio, lease: string, readMarket: () => Promise<unknown>) {
   const state = row.state as Record<string, unknown>;
   if (typeof state.manualCloseRequestedAt === "string") {

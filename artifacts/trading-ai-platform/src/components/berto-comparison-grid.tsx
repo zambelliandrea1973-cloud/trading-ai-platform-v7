@@ -37,7 +37,7 @@ type Props = {
     minimumSampleSize: number | null;
     winRatePct: number | null;
     berto1Closed: number | null;
-    berto2to8Closed: number | null;
+    berto2to10Closed: number | null;
     riskChecks?: unknown;
     paper?: {
       enabled: boolean;
@@ -281,7 +281,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
               v={fiveBrains.berto1Closed == null ? notRecorded : String(fiveBrains.berto1Closed)}
               testId="text-five-brains-learning-berto1-closed" />
             <Cell k={tx("bsp.fiveBrainsBertoPaperClosed")}
-              v={fiveBrains.berto2to8Closed == null ? notRecorded : String(fiveBrains.berto2to8Closed)}
+              v={fiveBrains.berto2to10Closed == null ? notRecorded : String(fiveBrains.berto2to10Closed)}
               testId="text-five-brains-learning-berto-paper-closed" />
             <Cell k={tx("bsp.fiveBrainsBaseline")} v={baseline}
               testId="text-five-brains-baseline" />

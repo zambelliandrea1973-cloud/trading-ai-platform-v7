@@ -45,7 +45,7 @@ type FiveBrainsGridData = {
   minimumSampleSize: number | null;
   winRatePct: number | null;
   berto1Closed: number | null;
-  berto2to8Closed: number | null;
+  berto2to10Closed: number | null;
   riskChecks?: unknown;
   paper?: {
     enabled: boolean;
@@ -124,7 +124,7 @@ export function BertoSimulationsPanel() {
     sampleSize: numeric(learning?.sampleSize),
     minimumSampleSize: numeric(learning?.minimumSampleSize), winRatePct: numeric(learning?.winRatePct),
     berto1Closed: numeric(sourceSummary?.BERTO_1_DEMO?.closedTrades),
-    berto2to8Closed: numeric(sourceSummary?.BERTO_2_8_PAPER?.closedTrades),
+    berto2to10Closed: numeric(sourceSummary?.BERTO_2_10_PAPER?.closedTrades),
     riskChecks: runtime?.riskChecks,
     paper: paper ? { ...paper, reason: paper.reason ?? undefined } : undefined,
   };

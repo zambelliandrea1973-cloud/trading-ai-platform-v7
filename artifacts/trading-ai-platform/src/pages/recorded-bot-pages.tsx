@@ -148,7 +148,7 @@ export function RecordedBotPage({ view }: { view: "portfolio" | "history" | "sim
           </div>}
         </section>
         <section className="panel mt-5 overflow-x-auto p-5" data-testid="recorded-paper-bots">
-          <h2 className="mb-3 text-sm font-bold">BERTO 2–8 · PAPER</h2>
+          <h2 className="mb-3 text-sm font-bold">BERTO 2–10 · PAPER</h2>
           {view === "history" ? <>
             <p className="mb-3 text-xs text-muted-foreground">{t("botData.historyLimit")}</p>
             {trades.length === 0 ? <p className="text-sm">{t("botData.empty")}</p>

@@ -26,6 +26,7 @@ export function resolveSharedSymbol(rows: SymbolRow[], symbol: string, selected?
   return matches[0]!;
 }
 function requiredFrames(id: string) {
+  if (id === "BERTO_VARIANT_10") return { M1: 2000, H1: 500 };
   return ["BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_USDJPY_ASIA"].includes(id) ? { M1: 2000 } :
     id === "BERTO_DAX_0910" ? { M1: 2000, M15: 2500, D1: 70 } :
     id === "BERTO_STRADDLE_QQQ" ? { M1: 2000, M5: 30, D1: 70 } : { M1: 2000, D1: 70 };
@@ -148,7 +149,7 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now(),
     if (ctx.symbol !== "US500") throw new Error(`WAIT_DATA: ${ctx.symbol}: il bridge già collegato non espone il valore monetario del contratto per questo strumento. Nessun dato US500 viene sostituito.`);
     const bars: Record<string, unknown[]> = { m1: [], m5: [], m15: [], d1: [] };
     const frameErrors: Record<string, string> = {};
-    for (const [frame, count] of Object.entries(SHARED_FRAMES)) {
+    for (const [frame, count] of Object.entries({ ...SHARED_FRAMES, ...requiredFrames(strategyId) })) {
       if (!mapping.timeframes?.includes(frame)) continue;
       let response: unknown;
       try {

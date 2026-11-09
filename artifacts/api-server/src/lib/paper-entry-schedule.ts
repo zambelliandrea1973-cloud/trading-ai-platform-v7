@@ -29,6 +29,23 @@ function windowsFor(
   now: Date,
   lookaheadDays = MAX_LOOKAHEAD_DAYS,
 ): EntryWindow[] | undefined {
+  if (strategyId === "BERTO_VARIANT_10") {
+    const localDate = clock(now, "Europe/Rome").date;
+    const windows: EntryWindow[] = [];
+    for (let offset = 0; offset <= lookaheadDays; offset++) {
+      const date = addDate(localDate, offset);
+      const nyDate = clock(new Date(`${date}T12:00:00.000Z`), "America/New_York").date;
+      const session = getNyseSession(nyDate);
+      if (session.state !== "READY" || session.session.kind !== "REGULAR") continue;
+      const prior = new Date(`${nyDate}T12:00:00.000Z`);
+      do { prior.setUTCDate(prior.getUTCDate() - 1); } while ([0, 6].includes(prior.getUTCDay()));
+      const priorSession = getNyseSession(prior.toISOString().slice(0, 10));
+      if (priorSession.state !== "READY" || priorSession.session.kind !== "REGULAR") continue;
+      windows.push({ startAt: new Date(localUtc(date, "08:00")), endAt: new Date(localUtc(date, "22:00")) });
+    }
+    return windows;
+  }
+
   if (strategyId === "BERTO_VARIANT_2" || strategyId === "BERTO_GOLDEN_SETUP") {
     const nyDate = clock(now, "America/New_York").date;
     const windows: EntryWindow[] = [];

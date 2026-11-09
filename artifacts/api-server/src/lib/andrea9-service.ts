@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db, bertoSimulationsTable as portfolios, andrea9EventsTable as journal,
   mt5SharedMarketFeedsTable as marketFeeds } from "@workspace/db";
 import { source, sharedFeed } from "./berto-simulation-service";
+import { loadBertoLearningContext } from "./berto-learning";
 import { resolveSharedSymbol } from "./berto-shared-feed";
 import { sharedMarketFeed } from "./shared-market-feed-service";
 import { createSampleDrivenRunner, paperConsumerRetryAt } from "./sample-driven-runner";
@@ -201,9 +202,10 @@ export async function controlAndrea9(user: string, input: z.infer<typeof Andrea9
 }
 
 export async function getAndrea9(user: string) {
-  const [rows, records] = await Promise.all([
+  const [rows, records, learning] = await Promise.all([
     db.select().from(portfolios).where(and(eq(portfolios.userId, user), eq(portfolios.strategyId, ANDREA9_ID))),
     db.select().from(journal).where(eq(journal.userId, user)).orderBy(desc(journal.observedAt)).limit(100),
+    loadBertoLearningContext(user, "US500", new Date().toISOString()),
   ]);
   const row = rows[0];
   const feedRows = row ? await db.select().from(marketFeeds).where(and(
@@ -266,7 +268,20 @@ export async function getAndrea9(user: string) {
     netProfit: book ? round(book.cash - 5000) : null, openPnl: book?.position?.openPnl ?? null,
     maxDrawdownPct: book?.maxDrawdown ?? null, lastCycleAt: row?.lastCycleAt?.toISOString() ?? null,
     lastMarkedAt: book?.lastMarkedAt ?? null, position: book?.position ?? null, params: book?.params ?? DEFAULT_ANDREA9,
-    diagnostics: book?.diagnostics ?? {}, brokerSymbols: book?.brokerSymbols ?? {},
+    diagnostics: {
+      ...(book?.diagnostics ?? {}),
+      berto10OutcomeEvidence: {
+        closedTrades: learning.strategyOutcomes.BERTO_VARIANT_10?.closedTrades ?? 0,
+        wins: learning.strategyOutcomes.BERTO_VARIANT_10?.wins ?? 0,
+        winRatePct: learning.strategyOutcomes.BERTO_VARIANT_10?.winRatePct ?? null,
+        realizedPnl: learning.strategyOutcomes.BERTO_VARIANT_10?.netProfit ?? null,
+        lastClosedAt: learning.strategyOutcomes.BERTO_VARIANT_10?.lastClosedAt ?? null,
+        lookbackDays: learning.windowDays,
+        asOf: learning.asOf,
+        use: "EVIDENCE_ONLY_NOT_ADDED_TO_ANDREA9_PNL_OR_SIGNALS",
+      },
+    },
+    brokerSymbols: book?.brokerSymbols ?? {},
     closedTrades: stats?.count ?? 0, winRate: stats?.count ? stats.wins / stats.count * 100 : null,
     profitFactor: stats && Number(stats.losses) < 0 ? Number(stats.gains) / -Number(stats.losses) : null,
     expectancy: stats?.count ? Number(stats.profit) / stats.count : null,

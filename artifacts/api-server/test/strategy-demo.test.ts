@@ -102,16 +102,17 @@ test("Five Brains adjusts only its same-symbol side using prior closed BERTO out
     excludedUnverifiedTrades: 2,
     sources: {
       BERTO_1_DEMO: { closedTrades: 4, strategies: ["BERTO_GOLDEN_SETUP"] },
-      BERTO_2_8_PAPER: { closedTrades: 6, strategies: ["BERTO_VARIANT_2", "BERTO_FADE_QQQ"] },
+      BERTO_2_10_PAPER: { closedTrades: 6, strategies: ["BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_VARIANT_10"] },
     },
+    strategyOutcomes: {},
     bySide: {
       BUY: {
         closedTrades: 10, wins: 2, winRatePct: 20, strategyCount: 3,
-        sourceCounts: { BERTO_1_DEMO: 4, BERTO_2_8_PAPER: 6 }, readyForAdaptation: true,
+        sourceCounts: { BERTO_1_DEMO: 4, BERTO_2_10_PAPER: 6 }, readyForAdaptation: true,
       },
       SELL: {
         closedTrades: 0, wins: 0, winRatePct: null, strategyCount: 0,
-        sourceCounts: { BERTO_1_DEMO: 0, BERTO_2_8_PAPER: 0 }, readyForAdaptation: false,
+        sourceCounts: { BERTO_1_DEMO: 0, BERTO_2_10_PAPER: 0 }, readyForAdaptation: false,
       },
     },
     lastClosedAt: "2026-10-27T15:00:00.000Z",
@@ -119,13 +120,13 @@ test("Five Brains adjusts only its same-symbol side using prior closed BERTO out
 
   const result = adaptFiveBrainsProposal(baseline, context);
   assert.equal(result.adaptation["applied"], true);
-  assert.equal(result.adaptation["source"], "BERTO_1_DEMO_AND_BERTO_2_8_PAPER");
+  assert.equal(result.adaptation["source"], "BERTO_1_DEMO_AND_BERTO_2_10_PAPER");
   assert.equal(result.proposal.decision, "BUY");
   assert.ok(result.proposal.finalScore! < baseline.finalScore!);
   assert.ok(result.proposal.sizeMultiplier <= baseline.sizeMultiplier);
   assert.deepEqual(result.adaptation["sourceCounts"], {
     BERTO_1_DEMO: 4,
-    BERTO_2_8_PAPER: 6,
+    BERTO_2_10_PAPER: 6,
   });
 
   const insufficient = adaptFiveBrainsProposal(baseline, {

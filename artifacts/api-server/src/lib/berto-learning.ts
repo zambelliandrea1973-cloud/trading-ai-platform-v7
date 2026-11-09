@@ -12,7 +12,7 @@ import { PAPER_IDS, type PaperId } from "./berto-paper-engine";
 import { simulationMethod } from "./berto-simulation-service";
 import type { MasterDecisionResult } from "./masterDecisionEngine";
 
-export type BertoLearningSource = "BERTO_1_DEMO" | "BERTO_2_8_PAPER";
+export type BertoLearningSource = "BERTO_1_DEMO" | "BERTO_2_10_PAPER";
 type Direction = "BUY" | "SELL";
 
 type ClosedOutcome = {
@@ -31,6 +31,9 @@ export type BertoLearningContext = {
   eligibleTrades: number;
   excludedUnverifiedTrades: number;
   sources: Record<BertoLearningSource, { closedTrades: number; strategies: string[] }>;
+  strategyOutcomes: Record<string, {
+    closedTrades: number; wins: number; winRatePct: number | null; netProfit: number; lastClosedAt: string | null;
+  }>;
   bySide: Record<Direction, {
     closedTrades: number;
     wins: number;
@@ -44,6 +47,8 @@ export type BertoLearningContext = {
 
 const WINDOW_DAYS = 90;
 const MIN_SIDE_TRADES = 5;
+const CONTEXT_CACHE_MS = 30_000;
+const contextCache = new Map<string, { expiresAt: number; value: BertoLearningContext }>();
 const normalizedSymbol = (value: unknown) =>
   typeof value === "string" ? value.trim().toUpperCase() : "";
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -67,6 +72,10 @@ export async function loadBertoLearningContext(
   const target = normalizedSymbol(symbol);
   const end = new Date(asOf);
   if (!target || !Number.isFinite(end.getTime())) throw new Error("Simbolo e orario di apprendimento non validi.");
+  const cacheKey = `${userId}:${target}:${Math.floor(end.getTime() / CONTEXT_CACHE_MS)}`;
+  const cached = contextCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return structuredClone(cached.value);
+  for (const [key, value] of contextCache) if (value.expiresAt <= Date.now()) contextCache.delete(key);
   const start = new Date(end.getTime() - WINDOW_DAYS * 24 * 60 * 60_000);
   const [mainRuns, nativeRows, simulationRows, paperRows] = await Promise.all([
     db.select().from(bertoDemoRunsTable).where(and(
@@ -161,7 +170,7 @@ export async function loadBertoLearningContext(
       closedAt: !prior || Date.parse(evidence.closedAt) > Date.parse(prior.closedAt) ? evidence.closedAt : prior.closedAt,
     });
   }
-  for (const trade of groups.values()) outcomes.push({ ...trade, source: "BERTO_2_8_PAPER" });
+  for (const trade of groups.values()) outcomes.push({ ...trade, source: "BERTO_2_10_PAPER" });
 
   const bySide = {} as BertoLearningContext["bySide"];
   for (const side of ["BUY", "SELL"] as const) {
@@ -169,7 +178,7 @@ export async function loadBertoLearningContext(
     const strategies = new Set(rows.map(row => row.strategyId));
     const sourceCounts: BertoLearningContext["bySide"][Direction]["sourceCounts"] = {
       BERTO_1_DEMO: rows.filter(row => row.source === "BERTO_1_DEMO").length,
-      BERTO_2_8_PAPER: rows.filter(row => row.source === "BERTO_2_8_PAPER").length,
+      BERTO_2_10_PAPER: rows.filter(row => row.source === "BERTO_2_10_PAPER").length,
     };
     const wins = rows.filter(row => row.netProfit > 0).length;
     bySide[side] = {
@@ -184,8 +193,20 @@ export async function loadBertoLearningContext(
 
   const sourceRows = (source: BertoLearningSource) => outcomes.filter(row => row.source === source);
   const native = sourceRows("BERTO_1_DEMO");
-  const paper = sourceRows("BERTO_2_8_PAPER");
-  return {
+  const paper = sourceRows("BERTO_2_10_PAPER");
+  const strategyOutcomes: BertoLearningContext["strategyOutcomes"] = {};
+  for (const row of outcomes) {
+    const current = strategyOutcomes[row.strategyId] ?? {
+      closedTrades: 0, wins: 0, winRatePct: null, netProfit: 0, lastClosedAt: null,
+    };
+    current.closedTrades++;
+    if (row.netProfit > 0) current.wins++;
+    current.netProfit += row.netProfit;
+    if (!current.lastClosedAt || Date.parse(row.closedAt) > Date.parse(current.lastClosedAt)) current.lastClosedAt = row.closedAt;
+    current.winRatePct = Number((current.wins / current.closedTrades * 100).toFixed(1));
+    strategyOutcomes[row.strategyId] = current;
+  }
+  const context: BertoLearningContext = {
     symbol,
     asOf,
     windowDays: WINDOW_DAYS,
@@ -193,11 +214,14 @@ export async function loadBertoLearningContext(
     excludedUnverifiedTrades,
     sources: {
       BERTO_1_DEMO: { closedTrades: native.length, strategies: [...new Set(native.map(row => row.strategyId))] },
-      BERTO_2_8_PAPER: { closedTrades: paper.length, strategies: [...new Set(paper.map(row => row.strategyId))] },
+      BERTO_2_10_PAPER: { closedTrades: paper.length, strategies: [...new Set(paper.map(row => row.strategyId))] },
     },
+    strategyOutcomes,
     bySide,
     lastClosedAt: outcomes.map(row => row.closedAt).sort().at(-1) ?? null,
   };
+  contextCache.set(cacheKey, { expiresAt: Date.now() + CONTEXT_CACHE_MS, value: context });
+  return structuredClone(context);
 }
 
 export function adaptFiveBrainsProposal(
@@ -236,7 +260,7 @@ export function adaptFiveBrainsProposal(
     proposal,
     adaptation: {
       applied: ready && scoreDelta !== 0,
-      source: "BERTO_1_DEMO_AND_BERTO_2_8_PAPER",
+      source: "BERTO_1_DEMO_AND_BERTO_2_10_PAPER",
       symbol: context.symbol,
       asOf: context.asOf,
       windowDays: context.windowDays,
@@ -249,7 +273,7 @@ export function adaptFiveBrainsProposal(
       adjustedDecision: decision,
       adjustedScore: finalScore,
       scoreDelta,
-      sourceCounts: history?.sourceCounts ?? { BERTO_1_DEMO: 0, BERTO_2_8_PAPER: 0 },
+      sourceCounts: history?.sourceCounts ?? { BERTO_1_DEMO: 0, BERTO_2_10_PAPER: 0 },
       sourceSummary: context.sources,
       excludedUnverifiedTrades: context.excludedUnverifiedTrades,
       lastClosedAt: context.lastClosedAt,
