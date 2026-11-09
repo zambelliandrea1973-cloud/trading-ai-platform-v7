@@ -57,11 +57,11 @@ La Panoramica delle performance deve collegarsi agli eventi reali del conto DEMO
 
 **How to apply:** Etichettare ogni dato con fonte e ambiente; separare Axi DEMO da BERTO 2–8 interni. Se saldo o P&L aperto non sono forniti da una fonte verificabile, non stimarli né sostituirli con dati mock.
 
-Le schede del confronto non devono cambiare dimensione quando cambiano scritte o stato; le diciture corrispondenti devono rimanere allineate, inclusi i badge di mercato. I dati aggiuntivi di BERTO 1, 5 Brains e Andrea9 devono comparire nella vista «Dettaglio», non in un pulsante separato.
+Le schede del confronto non devono cambiare dimensione quando cambiano scritte o stato; le diciture corrispondenti devono rimanere allineate, inclusi i badge di mercato. L'utente non vuole barre di scorrimento interne: «amplia la finestra per contenere tutte le informazioni richieste in precedenza». I dati aggiuntivi di BERTO 1, 5 Brains e Andrea9 devono comparire nella vista «Dettaglio», non in un pulsante separato.
 
 **Why:** L'utente ha ribadito che i cambiamenti di dimensione e gli allineamenti incoerenti rendono difficile confrontare i bot.
 
-**How to apply:** Riservare spazio stabile ai contenuti variabili, compattare le metriche e integrare i dati specifici dei bot nel pannello «Dettaglio». Verificare badge e stati lunghi senza spostare le altre schede. Dopo aggiunte di metriche, controllare anche la geometria effettiva con CSS a larghezze diverse: i test HTML non rilevano contenuti che si sovrappongono ai pulsanti.
+**How to apply:** Riservare spazio stabile ai contenuti variabili, ampliare le schede quanto serve a mostrare le informazioni senza scorrimento interno e integrare i dati specifici dei bot nel pannello «Dettaglio». Verificare badge e stati lunghi senza spostare le altre schede. Dopo aggiunte di metriche, controllare anche la geometria effettiva con CSS a larghezze diverse: i test HTML non rilevano contenuti che si sovrappongono ai pulsanti.
 
 Quando il mercato è chiuso o la finestra impostata del bot non è aperta, la scheda deve rimanere ferma con la dicitura di attesa prevista per quell'opzione: «il bot non deve fare richieste o cambiare stato o colore a random».
 
