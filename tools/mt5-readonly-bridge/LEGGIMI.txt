@@ -1,3 +1,10 @@
+Aggiunte della release 1.7.3
+- BERTO 10: storico H1 nativo anche nel feed comune, senza ricostruire candele.
+- Andrea9: modulo swap incluso anche nella copia del programma installato.
+- Installazione completa anche del comando diagnostico opzionale.
+- Backup verificato prima della sostituzione; abbinamento e consensi conservati.
+- Nessuna nuova autorizzazione DEMO o LIVE.
+
 CLIENT MT5 OUTBOUND — LETTURA E BERTO DEMO OPZIONALE
 
 Questo client inoltra al sito richieste di lettura che vengono eseguite

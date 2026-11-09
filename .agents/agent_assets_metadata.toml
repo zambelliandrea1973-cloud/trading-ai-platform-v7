@@ -83,14 +83,14 @@ content_type = "image/png"
 id = "T40S-vZS7rfkGjMyjaY1V"
 uri = "file://artifacts/trading-ai-platform/public/downloads/VectorAI-MT5-Bridge.zip"
 type = "unspecified"
-title = "Bridge MT5 Windows 1.6.0"
-description = "Pacchetto aggiornato con flusso continuo dei dati Axi. Non contiene configurazione o credenziali; conserva l’associazione esistente sul PC durante l’aggiornamento."
+title = "Aggiornamento unico bridge MT5 — 1.7.3"
+description = "Pacchetto Windows completo: H1 per BERTO 10, modulo swap Andrea9, backup automatico verificato e abbinamento conservato."
 logical_id = "3c383650-abf1-4db0-ad8f-446711ab472b"
-content_hash = "sha256:16fbac80b3417ffb8ab365f269de990927cf75e1a6ff412fbc00adef32f04cad"
-size = 46569
-mtime_ms = 1793726661346
-storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/3c383650-abf1-4db0-ad8f-446711ab472b/d199e7c8-5984-452c-9d07-4473e6ac671c"
-storage_version_token = "1793776259996960"
+content_hash = "sha256:88b7866bb06f8c928e2fe001e4315875c071da81f1282bd34dce081f9ac27b93"
+size = 54509
+mtime_ms = 1794228873110
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/3c383650-abf1-4db0-ad8f-446711ab472b/68af4a1b-f785-43b7-9471-929768678aa7"
+storage_version_token = "1794228935966352"
 content_type = "application/octet-stream"
 
 [[outputs]]

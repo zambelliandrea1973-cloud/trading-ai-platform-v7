@@ -1,4 +1,5 @@
 import tempfile
+import re
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -73,6 +74,13 @@ class VectorLauncherTests(unittest.TestCase):
         self.assertIn("$backupVerified = $true", install)
         self.assertIn("Backup verificato disponibile:", install)
         self.assertNotIn("'config.json',", install)
+
+    def test_installer_copies_every_public_release_file(self):
+        install = (Path(__file__).parent / "Install-VectorAI.ps1").read_text()
+        file_list = install.split("$files = @(", 1)[1].split(")", 1)[0]
+        installed = re.findall(r"'([^']+)'", file_list)
+        self.assertEqual(set(installed), set(CODE_FILES) | {"LEGGIMI.txt"})
+        self.assertEqual(len(installed), len(set(installed)))
 
     def test_existing_instance_cannot_silently_grant_demo_consent(self):
         with tempfile.TemporaryDirectory() as directory:

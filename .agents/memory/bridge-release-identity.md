@@ -99,3 +99,12 @@ complete, and explicitly asked to be notified when it is ready to install.
 **How to apply:** keep necessary bridge changes staged and verified during bot
 work; distribute the combined ZIP only after the bot corrections are complete,
 then notify the user before they install it.
+
+Validate the installed program's completeness, not just the ZIP's completeness.
+Every public release module must also be copied by the in-place installer.
+
+**Why:** A complete archive can still produce an incomplete installed bridge
+when the Windows installer maintains a separate file list.
+
+**How to apply:** Require parity between the canonical release files and the
+installer copy list whenever adding modules or optional launchers.
