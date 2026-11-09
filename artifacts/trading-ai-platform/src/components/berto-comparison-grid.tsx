@@ -389,6 +389,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
               <ul className="list-disc space-y-1 pl-4">
                 {x.rules.map((rule, index) => <li key={index}>{rule}</li>)}
               </ul>
+              {x.number === 10 && <p className="mt-2">{tx("botDetail.groupCountNote")}</p>}
             </InfoButton></div>
             <div className="comparison-card-markets">{marketLine(x.number)}</div>
             <div className="comparison-card-body" data-testid={`body-compare-berto-${x.number}`}>
@@ -396,6 +397,9 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
             <ComparisonStandardMetrics totalPnl={total} totalPct={pct} openPnl={openPnl}
               riskAtStop={riskAtStop} equity={x.equity} capital={x.initialCapital}
               closedTrades={x.closedTrades} currency={x.currency} notStarted={notStarted}
+              closedTradesLabel={x.number === 10 ? tx("botDetail.closedGroups") : undefined}
+              openPositions={x.number === 10 ? x.positions.filter(position => position.status === "OPEN").length : undefined}
+              pendingPositions={x.number === 10 ? x.positions.filter(position => position.status === "PENDING").length : undefined}
               tx={tx} f={f} testIdPrefix="text-compare" testIdSuffix={x.number} />
             <p className={`mt-2 text-[10px] ${showStale ? "text-primary" : "text-muted-foreground"}`}>{tx("cmp.lastCycle")}: {f.date(x.lastCycleAt)}{showStale ? ` · ${tx("cmp.stale")}` : ""}</p>
             </div>

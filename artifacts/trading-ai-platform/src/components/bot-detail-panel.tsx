@@ -14,6 +14,7 @@ export type BotDetailTrade = {
   status: string;
   currency?: string | null;
   reference?: string | null;
+  context?: string | null;
   side?: string | null;
   symbol?: string | null;
   volume?: number | null;
@@ -61,6 +62,7 @@ export type BotDetailModel = {
   closedTrades: BotDetailTrade[];
   closedCurve: BotDetailPoint[];
   historyLabel: string;
+  positionReporting?: boolean;
 };
 
 type Props = {
@@ -132,6 +134,7 @@ function TradeList({
       {trades.map((trade) => (
         <li key={trade.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-background/35 px-3 py-2 text-[11px]" data-testid={`${prefix}-trade-${trade.id}`}>
           <div className="min-w-0 flex-1 space-y-1">
+            {trade.context && <p className="break-words font-semibold text-foreground">{trade.context}</p>}
             <TradeFacts trade={trade} f={f} tx={tx} />
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
               {trade.openedAt && <span>{tx("botDetail.opened", "Opened")}: {f.date(trade.openedAt)}</span>}
@@ -380,17 +383,23 @@ export function BotDetailPanel({
       </div>
 
       <div className="min-w-0">
-        <SectionHeading testId={`${testIdPrefix}-open-heading`}>{label("openTrades", "Open trades")}</SectionHeading>
+        <SectionHeading testId={`${testIdPrefix}-open-heading`}>{model.positionReporting
+          ? `${label("openPositions", "Open positions")}: ${model.openTrades.length}`
+          : label("openTrades", "Open trades")}</SectionHeading>
         <TradeList trades={model.openTrades} f={f} tx={tx} prefix={`${testIdPrefix}-open`} active />
       </div>
 
       <div className="min-w-0">
-        <SectionHeading testId={`${testIdPrefix}-pending-heading`}>{label("pendingTrades", "Pending trades")}</SectionHeading>
+        <SectionHeading testId={`${testIdPrefix}-pending-heading`}>{model.positionReporting
+          ? `${label("pendingPositions", "Pending entries")}: ${model.pendingTrades.length}`
+          : label("pendingTrades", "Pending trades")}</SectionHeading>
         <TradeList trades={model.pendingTrades} f={f} tx={tx} prefix={`${testIdPrefix}-pending`} active />
       </div>
 
       <div className="min-w-0">
-        <SectionHeading testId={`${testIdPrefix}-closed-heading`}>{label("closedTrades", "Closed trades")}</SectionHeading>
+        <SectionHeading testId={`${testIdPrefix}-closed-heading`}>{model.positionReporting
+          ? `${label("closedPositions", "Recorded closed positions")}: ${displayedTrades.length}`
+          : label("closedTrades", "Closed trades")}</SectionHeading>
         <TradeList trades={displayedTrades} f={f} tx={tx} prefix={`${testIdPrefix}-closed`} active={false} />
       </div>
     </section>

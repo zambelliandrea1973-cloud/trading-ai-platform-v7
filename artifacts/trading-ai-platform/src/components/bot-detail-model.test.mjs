@@ -4,6 +4,8 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BotDetailPanel } from "./bot-detail-panel.tsx";
+import { berto10TradeContext } from "./berto10-trade-context.ts";
+import { ComparisonStandardMetrics } from "./comparison-standard-metrics.tsx";
 import {
   buildAndrea9Detail,
   buildBertoSimulationDetail,
@@ -28,6 +30,64 @@ const f = {
 const trade = (id, netProfit, closedAt = at) => ({
   id, group: id, side: "buy", entry: 100, exit: 110, volume: 1, netProfit, costs: 0,
   riskAmount: 5, openedAt: at, closedAt, reason: "verified close",
+});
+
+test("BERTO 10 separates closed groups from four open positions and labels their recorded methods", () => {
+  const ids = [
+    "B10:RS:2026-11-09:1:7499.00:1:1",
+    "B10:RS:2026-11-09:2:7499.00:1:1",
+    "B10:RR:2026-11-09:2026-11-09T14:33:00.000Z:7452.00:1:1",
+    "B10:RS:2026-11-09:2:7452.00:2:REV:1",
+  ];
+  const portfolio = {
+    strategyId: "BERTO_VARIANT_10", number: 10, symbol: "US500", label: "B10",
+    enabled: true, phase: "MONITORING", currency: "EUR", initialCapital: 5000,
+    balance: 5010, equity: 5020, closedTrades: 2, rules: [], riskPercent: 1,
+    riskBasis: "LEVEL_GROUP", lastCycleAt: at, startedAt: at,
+    positions: ids.map(id => ({ id, status: "OPEN", side: "buy", volume: 1,
+      entry: 100, stop: 95, openedAt: at, pnlHistory: [{ at, netProfit: 2 }] })),
+    trades: [
+      { ...trade("B10:RS:2026-11-09:2:7452.00:1:1", 3), group: "first" },
+      { ...trade("B10:RS:2026-11-09:2:7452.00:2:1", 4), group: "second" },
+      { ...trade("B10:RS:2026-11-09:2:7452.00:2:2", 3), group: "second" },
+    ],
+  };
+  const model = buildBertoSimulationDetail(portfolio, tx, f, Date.parse(at));
+  assert.equal(model.metrics.find(m => m.label === "botDetail.closedGroups").value, "2");
+  assert.equal(model.metrics.find(m => m.label === "botDetail.openPositions").value, "4");
+  assert.equal(model.metrics.find(m => m.label === "botDetail.pendingPositions").value, "0");
+  assert.equal(model.closedTrades.length, 3);
+  assert.match(model.openTrades[0].context, /methodRespinta.*session 1/);
+  assert.match(model.openTrades[1].context, /methodRespinta.*session 2/);
+  assert.match(model.openTrades[2].context, /methodBreakout15.*14:33/);
+  assert.match(model.openTrades[3].context, /methodReversal/);
+  assert.match(model.closedTrades[2].context, /leg 2/);
+  const html = renderPanel({ model, tx, f });
+  assert.match(html, /Open positions: 4/);
+  assert.match(html, /Pending entries: 0/);
+  assert.match(html, /Recorded closed positions: 3/);
+  assert.match(html, /methodRespinta/);
+  const pendingModel = buildBertoSimulationDetail({
+    ...portfolio, positions: [...portfolio.positions, { id: "B10:RS:2026-11-09:2:7510.00:1:2", status: "PENDING" }],
+  }, tx, f, Date.parse(at));
+  assert.equal(pendingModel.metrics.find(m => m.label === "botDetail.openPositions").value, "4");
+  assert.equal(pendingModel.metrics.find(m => m.label === "botDetail.pendingPositions").value, "1");
+});
+
+test("BERTO 10 does not infer a method from an unknown identifier", () => {
+  assert.equal(berto10TradeContext("legacy-id", tx, f), "botDetail.reference: legacy-id");
+});
+
+test("comparison metrics distinguish closed groups, open positions and pending entries", () => {
+  const html = renderToStaticMarkup(React.createElement(ComparisonStandardMetrics, {
+    tx, f, testIdPrefix: "counts", closedTrades: 2, closedTradesLabel: "Gruppi chiusi",
+    openPositions: 4, pendingPositions: 0,
+    totalPnl: 0, totalPct: 0, openPnl: 0, riskAtStop: 0, equity: 5000, capital: 5000,
+  }));
+  assert.match(html, /Gruppi chiusi/);
+  assert.match(html, /data-testid="counts-trades">2/);
+  assert.match(html, /data-testid="counts-open-positions">4/);
+  assert.match(html, /data-testid="counts-pending-positions">0/);
 });
 
 test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trades", () => {

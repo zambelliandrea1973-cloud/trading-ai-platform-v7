@@ -25,6 +25,9 @@ type Props = {
   equity: number | null;
   capital: number | null;
   closedTrades: number | null;
+  closedTradesLabel?: string;
+  openPositions?: number;
+  pendingPositions?: number;
   currency?: string | null;
   notStarted?: boolean;
   tx: Tx;
@@ -35,7 +38,8 @@ type Props = {
 
 export function ComparisonStandardMetrics({
   totalPnl, totalPct, openPnl, riskAtStop, equity, capital, closedTrades,
-  currency, notStarted = false, tx, f, testIdPrefix, testIdSuffix,
+  currency, notStarted = false, tx, f, testIdPrefix, testIdSuffix, closedTradesLabel,
+  openPositions, pendingPositions,
 }: Props) {
   const na = tx("cmp.unavailable");
   const id = (field: string) => `${testIdPrefix}-${field}${testIdSuffix == null ? "" : `-${testIdSuffix}`}`;
@@ -57,7 +61,11 @@ export function ComparisonStandardMetrics({
         testId={id("risk")} />
       <ComparisonMetricCell k={tx("cmp.equity")} v={notStarted ? na : f.money(equity, currency)} testId={id("equity")} />
       <ComparisonMetricCell k={tx("cmp.capital")} v={f.money(capital, currency)} testId={id("capital")} />
-      <ComparisonMetricCell k={tx("cmp.trades")} v={notStarted || closedTrades == null ? na : String(closedTrades)} testId={id("trades")} />
+      <ComparisonMetricCell k={closedTradesLabel ?? tx("cmp.trades")} v={notStarted || closedTrades == null ? na : String(closedTrades)} testId={id("trades")} />
+      {openPositions !== undefined && <ComparisonMetricCell k={tx("botDetail.openPositions")}
+        v={notStarted ? na : String(openPositions)} testId={id("open-positions")} />}
+      {pendingPositions !== undefined && <ComparisonMetricCell k={tx("botDetail.pendingPositions")}
+        v={notStarted ? na : String(pendingPositions)} testId={id("pending-positions")} />}
     </dl>
   );
 }

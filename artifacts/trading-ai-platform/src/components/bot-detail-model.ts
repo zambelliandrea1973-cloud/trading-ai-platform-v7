@@ -11,6 +11,7 @@ import type { BotDetailField, BotDetailModel, BotDetailPoint, BotDetailSection, 
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
 import { botHealthFields } from "./bot-data-health";
+import { berto10TradeContext } from "./berto10-trade-context";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -116,11 +117,15 @@ export function buildBertoSimulationDetail(
     ? portfolio.equity - portfolio.balance : null;
   const totalPnl = portfolio.equity != null && portfolio.initialCapital != null
     ? portfolio.equity - portfolio.initialCapital : null;
-  const closedTrades = portfolio.trades.map((trade) => simulationTrade(trade, currency));
+  const positionReporting = portfolio.number === 10;
+  const context = (id: string) => positionReporting ? berto10TradeContext(id, tx, f) : undefined;
+  const closedTrades = portfolio.trades.map((trade) => ({
+    ...simulationTrade(trade, currency), context: context(trade.id),
+  }));
   const openTrades = portfolio.positions.filter((position) => position.status === "OPEN").map((position) => {
     const lastMark = position.pnlHistory?.at(-1);
     return {
-      id: position.id, status: position.status, currency, side: position.side,
+      id: position.id, status: position.status, currency, side: position.side, context: context(position.id),
       symbol: portfolio.brokerSymbol ?? portfolio.symbol, volume: position.volume,
       entry: position.entry, stop: position.stop, target: position.takeProfit,
       openedAt: position.openedAt, netProfit: lastMark?.netProfit,
@@ -130,7 +135,7 @@ export function buildBertoSimulationDetail(
     };
   });
   const pendingTrades = portfolio.positions.filter((position) => position.status === "PENDING").map((position) => ({
-    id: position.id, status: position.status, currency, side: position.side,
+    id: position.id, status: position.status, currency, side: position.side, context: context(position.id),
     symbol: portfolio.brokerSymbol ?? portfolio.symbol, volume: position.volume,
     entry: position.entry, stop: position.stop, target: position.takeProfit,
     openedAt: position.openedAt, riskAmount: position.riskAmount,
@@ -158,7 +163,11 @@ export function buildBertoSimulationDetail(
       metric(tx("bsp.capital"), f.money(portfolio.initialCapital, currency)),
       metric(tx("bsp.balance"), f.money(portfolio.balance, currency)),
       metric(tx("bsp.equity"), f.money(portfolio.equity, currency)),
-      metric(tx("cmp.trades"), String(portfolio.closedTrades)),
+      metric(tx(positionReporting ? "botDetail.closedGroups" : "cmp.trades"), String(portfolio.closedTrades)),
+      ...(positionReporting ? [
+        metric(tx("botDetail.openPositions"), String(openTrades.length)),
+        metric(tx("botDetail.pendingPositions"), String(pendingTrades.length)),
+      ] : []),
       metric(tx("a9.winRate"), f.num(portfolio.winRate, "%")),
       metric(tx("cmp.maxDrawdown"), f.num(portfolio.maxDrawdownPct, "%")),
       metric(tx("bsp.costs"), f.money(portfolio.totalCosts, currency)),
@@ -166,8 +175,10 @@ export function buildBertoSimulationDetail(
     ],
     marketStatuses: [marketStatusField(portfolio.symbol, market, tx, f)],
     parameters: params, extraSections: [{ title: tx("botHealth.title"), fields: botHealthFields(stateInput, tx, f) }],
-    openTrades, pendingTrades, closedTrades,
-    closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyPaginated"),
+    openTrades, pendingTrades, closedTrades, positionReporting,
+    closedCurve: curveFromTrades(closedTrades), historyLabel: positionReporting
+      ? `${tx("botDetail.groupCountNote")} ${tx("botDetail.historyRecentTrades")}`
+      : tx("botDetail.historyPaginated"),
   };
 }
 
