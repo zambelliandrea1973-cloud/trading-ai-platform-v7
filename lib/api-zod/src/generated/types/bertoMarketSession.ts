@@ -6,14 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { BertoMarketSessionMarketId } from './bertoMarketSessionMarketId';
+import type { BertoMarketSessionNumber } from './bertoMarketSessionNumber';
 import type { BertoMarketSessionStatus } from './bertoMarketSessionStatus';
 
 export interface BertoMarketSession {
-  /**
-     * @minimum 1
-     * @maximum 8
-     */
-  number: number;
+  number: BertoMarketSessionNumber;
   marketId: BertoMarketSessionMarketId;
   status: BertoMarketSessionStatus;
   timeZone: string;

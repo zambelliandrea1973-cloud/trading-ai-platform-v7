@@ -923,6 +923,21 @@ export interface BertoNativeAccountMetrics {
   strategyObservedAt: string | null;
 }
 
+export type BertoMarketSessionNumber = typeof BertoMarketSessionNumber[keyof typeof BertoMarketSessionNumber];
+
+
+export const BertoMarketSessionNumber = {
+  NUMBER_1: 1,
+  NUMBER_2: 2,
+  NUMBER_3: 3,
+  NUMBER_4: 4,
+  NUMBER_5: 5,
+  NUMBER_6: 6,
+  NUMBER_7: 7,
+  NUMBER_8: 8,
+  NUMBER_10: 10,
+} as const;
+
 export type BertoMarketSessionMarketId = typeof BertoMarketSessionMarketId[keyof typeof BertoMarketSessionMarketId];
 
 
@@ -945,11 +960,7 @@ export const BertoMarketSessionStatus = {
 } as const;
 
 export interface BertoMarketSession {
-  /**
-     * @minimum 1
-     * @maximum 8
-     */
-  number: number;
+  number: BertoMarketSessionNumber;
   marketId: BertoMarketSessionMarketId;
   status: BertoMarketSessionStatus;
   timeZone: string;

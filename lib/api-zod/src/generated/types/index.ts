@@ -65,6 +65,7 @@ export * from './bertoExcludedMeasurementRowSource';
 export * from './bertoExcludedMeasurementRowStrategyId';
 export * from './bertoMarketSession';
 export * from './bertoMarketSessionMarketId';
+export * from './bertoMarketSessionNumber';
 export * from './bertoMarketSessionStatus';
 export * from './bertoMeasurementAudit';
 export * from './bertoMeasurementAuditStrategyId';

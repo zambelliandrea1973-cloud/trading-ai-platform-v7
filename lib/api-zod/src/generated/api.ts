@@ -1343,8 +1343,6 @@ export const GetBertoVariantsResponse = zod.object({
  */
 export const getBertoSimulationsResponseSimulationsItemPositionsItemRiskAmountMin = 0;
 
-export const getBertoSimulationsResponseMarketSessionsItemNumberMax = 8;
-
 
 
 export const GetBertoSimulationsResponse = zod.object({
@@ -1555,7 +1553,7 @@ export const GetBertoSimulationsResponse = zod.object({
 }))
 })),
   "marketSessions": zod.array(zod.object({
-  "number": zod.number().min(1).max(getBertoSimulationsResponseMarketSessionsItemNumberMax),
+  "number": zod.union([zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4),zod.literal(5),zod.literal(6),zod.literal(7),zod.literal(8),zod.literal(10)]),
   "marketId": zod.enum(['US500', 'QQQ', 'DAX_XETRA', 'NASDAQ', 'GBPUSD_FX', 'USDJPY_FX']),
   "status": zod.enum(['OPEN', 'CLOSED', 'UNKNOWN']),
   "timeZone": zod.string(),
@@ -1852,8 +1850,6 @@ export const ControlBertoSimulationBody = zod.object({
 
 export const controlBertoSimulationResponseSimulationsItemPositionsItemRiskAmountMin = 0;
 
-export const controlBertoSimulationResponseMarketSessionsItemNumberMax = 8;
-
 
 
 export const ControlBertoSimulationResponse = zod.object({
@@ -2064,7 +2060,7 @@ export const ControlBertoSimulationResponse = zod.object({
 }))
 })),
   "marketSessions": zod.array(zod.object({
-  "number": zod.number().min(1).max(controlBertoSimulationResponseMarketSessionsItemNumberMax),
+  "number": zod.union([zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4),zod.literal(5),zod.literal(6),zod.literal(7),zod.literal(8),zod.literal(10)]),
   "marketId": zod.enum(['US500', 'QQQ', 'DAX_XETRA', 'NASDAQ', 'GBPUSD_FX', 'USDJPY_FX']),
   "status": zod.enum(['OPEN', 'CLOSED', 'UNKNOWN']),
   "timeZone": zod.string(),

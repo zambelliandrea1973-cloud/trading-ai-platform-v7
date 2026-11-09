@@ -92,7 +92,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   const openPnl = positionStatus === "READY" ? positions?.openPnl ?? null : null;
   const nativeStale = s.native.enabled && (!s.native.lastCycleAt ||
     now - new Date(s.native.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS);
-  const marketSessions = new Map(s.marketSessions.map((session) => [session.number, session]));
+  const marketSessions = new Map<number, BertoMarketSession>(s.marketSessions.map((session) => [session.number, session]));
   const nativeHasOpen = s.native.orders.some((order) => order.status.toUpperCase() === "OPEN");
   const nativeStateInput = {
     phase: s.native.phase, enabled: s.native.enabled, stale: nativeStale,
