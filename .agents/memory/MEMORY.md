@@ -46,3 +46,4 @@
 - [Scheduled-window metrics](scheduled-window-metrics.md) — count only explicit attempted windows; distinguish WAIT_DATA, evaluation errors, and legacy unclassified outcomes.
 - [Dependency override safety](dependency-override-safety.md) — scope vulnerability overrides to patched versions within dependents’ supported majors; audit fix may select newer majors.
 - [BERTO 10 PAPER scope](berto10-paper-policy.md) — independent v1.20 simulation; outcomes are evidence for Five Brains and Andrea9, never broker orders or pooled P&L.
+- [Adaptive PAPER learning](adaptive-paper-learning.md) — user wants both Five Brains and Andrea9 to adapt their own entry parameters from BERTO outcomes, beyond evidence-only reporting.
