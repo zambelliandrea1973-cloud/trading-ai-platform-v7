@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { getGetTradeHistoryQueryKey, getTradeHistory } from "@workspace/api-client-react";
-import type { GetTradeHistoryParams, TradeHistoryItem } from "@workspace/api-client-react";
+import type { GetTradeHistoryParams, TradeHistoryItem, BotCapitalUsage } from "@workspace/api-client-react";
 import { BertoPnlTimeline } from "@/components/berto-pnl-timeline";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import type { ReactNode } from "react";
 import { Mt5HealthDiagnostic, mt5HealthDiagnosticKey } from "./mt5-health-diagnostic";
 import { curveFromTrades } from "./bot-detail-model";
+import { BotCapitalMetrics, capitalMarginText, positionMarginValue } from "./bot-capital-metrics";
+import { useObservationClock } from "@/hooks/use-observation-clock";
 
 export type BotDetailPoint = { at: string; netProfit: number };
 export type BotDetailTrade = {
@@ -74,6 +76,7 @@ type Props = {
   testIdPrefix?: string;
   parametersContent?: ReactNode;
   historyOwnerId?: string;
+  capitalUsage?: BotCapitalUsage;
 };
 
 const toneClass = (tone?: string) => {
@@ -118,14 +121,17 @@ function TradeFacts({ trade, f, tx }: { trade: BotDetailTrade; f: Fmt; tx: Tx })
 }
 
 function TradeList({
-  trades, f, tx, prefix, active,
+  trades, f, tx, prefix, active, capitalUsage, marginMode = "PAPER",
 }: {
   trades: BotDetailTrade[];
   f: Fmt;
   tx: Tx;
   prefix: string;
   active: boolean;
+  capitalUsage?: BotCapitalUsage;
+  marginMode?: "PAPER" | "DEMO";
 }) {
+  const now = useObservationClock();
   if (trades.length === 0) {
     return <p className="text-[11px] text-muted-foreground" data-testid={`${prefix}-empty`}>{tx("botDetail.noTrades", "No trades recorded.")}</p>;
   }
@@ -136,6 +142,11 @@ function TradeList({
           <div className="min-w-0 flex-1 space-y-1">
             {trade.context && <p className="break-words font-semibold text-foreground">{trade.context}</p>}
             <TradeFacts trade={trade} f={f} tx={tx} />
+            {active && trade.status === "OPEN" && <p className="text-muted-foreground" data-testid={`${prefix}-margin-${trade.id}`}>
+              {tx((capitalUsage?.mode ?? marginMode) === "DEMO" ? "capital.demo" : "capital.paper")}:{" "}
+              {capitalMarginText(positionMarginValue(capitalUsage, trade.id, now), capitalUsage?.capital,
+                capitalUsage?.currency, f, tx)}
+            </p>}
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
               {trade.openedAt && <span>{tx("botDetail.opened", "Opened")}: {f.date(trade.openedAt)}</span>}
               {trade.closedAt && <span>{tx("botDetail.closed", "Closed")}: {f.date(trade.closedAt)}</span>}
@@ -201,7 +212,7 @@ function toDetailTrade(item: TradeHistoryItem, currency?: string | null): BotDet
 
 export function BotDetailPanel({
   model, tx, f, loading = false, unavailable = false, testIdPrefix = "panel-bot-detail",
-  parametersContent, historyOwnerId,
+  parametersContent, historyOwnerId, capitalUsage,
 }: Props) {
   const label = (key: string, fallback: string) => tx(`botDetail.${key}`, fallback);
   const [fromDate, setFromDate] = useState("");
@@ -300,6 +311,10 @@ export function BotDetailPanel({
         <div className="min-w-0">
           <SectionHeading testId={`${testIdPrefix}-metrics-heading`}>{label("metrics", "Metrics")}</SectionHeading>
            <FieldList fields={model.metrics} testIdPrefix={`${testIdPrefix}-metric`} emptyLabel={label("noValues", "No recorded values.")} />
+           <BotCapitalMetrics report={capitalUsage}
+             openPositions={capitalUsage?.openPositions ?? (model.id === "BERTO_GOLDEN_SETUP" ? null : model.openTrades.length)}
+             currency={model.currency} mode={model.id === "BERTO_GOLDEN_SETUP" ? "DEMO" : "PAPER"}
+             tx={tx} f={f} testId={`${testIdPrefix}-capital`} />
         </div>
         <div className="min-w-0">
           <SectionHeading testId={`${testIdPrefix}-parameters-heading`}>{label("parameters", "Parameters")}</SectionHeading>
@@ -383,10 +398,9 @@ export function BotDetailPanel({
       </div>
 
       <div className="min-w-0">
-        <SectionHeading testId={`${testIdPrefix}-open-heading`}>{model.positionReporting
-          ? `${label("openPositions", "Open positions")}: ${model.openTrades.length}`
-          : label("openTrades", "Open trades")}</SectionHeading>
-        <TradeList trades={model.openTrades} f={f} tx={tx} prefix={`${testIdPrefix}-open`} active />
+        <SectionHeading testId={`${testIdPrefix}-open-heading`}>{`${label("openPositions", "Open positions")}: ${model.openTrades.length}`}</SectionHeading>
+        <TradeList trades={model.openTrades} f={f} tx={tx} prefix={`${testIdPrefix}-open`} active capitalUsage={capitalUsage}
+          marginMode={model.id === "BERTO_GOLDEN_SETUP" ? "DEMO" : "PAPER"} />
       </div>
 
       <div className="min-w-0">

@@ -21,6 +21,7 @@ import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
 import { resolveNyseSessions } from "./nyseCalendar";
 import { getBertoMarketSessions } from "./berto-market-hours";
+import { getBotCapitalUsage } from "./bot-capital-usage";
 import { hasStrategyEntitlement } from "./strategyEntitlements";
 import { logger } from "./logger";
 import { assertSimulationFrames, createSharedBertoFeed } from "./berto-shared-feed";
@@ -112,6 +113,7 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
   return { executionMode: "INTERNAL_SIMULATION", liveEnabled: false, native,
     fiveBrains: await getSharedFiveBrains(userId),
     nativeMetrics: bertoVariantMetrics(native, state?.initialBalance), nativeAccount, simulations,
+    capitalUsage: await getBotCapitalUsage({ userId, rows: saved, main, native, device }),
     marketSessions: getBertoMarketSessions(new Date()),
     sourceDevice: device?.displayName ?? null,
     sourceOnline,

@@ -1082,6 +1082,9 @@ components:
       type: object
       required: [executionMode, liveEnabled, native, nativeMetrics, simulations, marketSessions, sourceDevice, sourceOnline, capitalDefault, currency, warnings]
       properties:
+        capitalUsage:
+          type: array
+          items: { $ref: "#/components/schemas/BotCapitalUsage" }
         fiveBrains: { $ref: "#/components/schemas/SharedFiveBrainsReport" }
         executionMode: { type: string, enum: [INTERNAL_SIMULATION] }
         liveEnabled: { type: boolean, enum: [false] }
@@ -1101,6 +1104,26 @@ components:
         warnings:
           type: array
           items: { type: string }
+    BotCapitalUsage:
+      type: object
+      required: [strategyId, mode, openPositions, margin, capital, currency, observedAt, reason, positions]
+      properties:
+        strategyId: { type: string }
+        mode: { type: string, enum: [PAPER, DEMO] }
+        openPositions: { type: [number, "null"] }
+        margin: { type: [number, "null"], description: "Sum of independent native MT5 order_calc_margin estimates, not the account's actual reserved margin or maximum loss." }
+        capital: { type: [number, "null"] }
+        currency: { type: [string, "null"] }
+        observedAt: { type: [string, "null"] }
+        reason: { type: string }
+        positions:
+          type: array
+          items:
+            type: object
+            required: [id, margin]
+            properties:
+              id: { type: string }
+              margin: { type: [number, "null"] }
     SharedFiveBrainsReport:
       type: [object, "null"]
       required: [enabled, phase, reason, initialCapital, currency, balance, equity, openPnl, netProfit, netReturnPct, maxDrawdownPct, closedTrades, winRatePct, riskAtStop, position, lastCycleAt, runtime, trades]

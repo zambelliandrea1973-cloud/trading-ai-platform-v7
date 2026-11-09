@@ -68,3 +68,9 @@ Quando il mercato è chiuso o la finestra impostata del bot non è aperta, la sc
 **Why:** L'utente ha precisato che l'invecchiamento dell'ultimo ciclo durante un'attesa programmata non deve trasformare l'attesa in un'anomalia.
 
 **How to apply:** Fermare le letture per nuovi ingressi fuori sessione/finestra e dare precedenza all'attesa programmata rispetto alla vetustà del ciclo. Non rinnovare artificialmente i timestamp. Posizioni aperte, ordini pendenti ed esiti incerti mantengono i controlli e le segnalazioni necessari.
+
+Per tutti i bot, l'utente vuole il numero esatto delle posizioni aperte e il capitale impegnato come margine, in euro e percentuale del capitale assegnato, con il margine di ogni posizione nel dettaglio. Non intende il rischio iniziale allo stop.
+
+**Why:** Alla proposta di estendere queste informazioni l'utente ha confermato «Sì, su tutti i bot», chiarendo la distinzione tra capitale impegnato e rischio.
+
+**How to apply:** Mantenere separate le diciture PAPER e DEMO Axi; se il margine non è verificabile, mostrare «Non disponibile», non zero o stime non dichiarate.

@@ -11,11 +11,14 @@ import { InfoButton } from "@/components/info-button";
 import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus, unavailableBotReport } from "@/components/berto-card-status";
 import { ComparisonStandardMetrics, comparisonMetricTone } from "@/components/comparison-standard-metrics";
 import { ManualCloseButton } from "@/components/manual-close-button";
+import { BotCapitalMetrics } from "./bot-capital-metrics";
+import type { BotCapitalUsage } from "@workspace/api-client-react";
 
-export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }: {
+export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], capitalUsage }: {
   selected?: boolean;
   onSelect?: () => void;
   marketSessions?: BertoSimulationComparison["marketSessions"];
+  capitalUsage?: BotCapitalUsage;
 } = {}) {
   const { user } = useUser(), { t, locale } = useI18n(), qc = useQueryClient();
   const queryKey = [...getGetAndrea9QueryKey(), user?.id];
@@ -160,6 +163,9 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
     <div className="comparison-card-body" data-testid="body-compare-andrea9">
       <BotDataHealth input={stateInput} tx={(key, fallback) => t(key as Parameters<typeof t>[0]) ?? fallback ?? key}
         f={{ ...f, date }} />
+    <BotCapitalMetrics report={capitalUsage} openPositions={r ? (hasPosition ? 1 : 0) : null}
+      capital={r?.initialCapital} currency={r?.currency} tx={(k, fb) => (t as (key: string) => string)(k) ?? fb ?? k}
+      f={f} testId="capital-andrea9" />
     <ComparisonStandardMetrics totalPnl={totalPnl} totalPct={totalPct} openPnl={openPnl}
       riskAtStop={riskAtStop} equity={r?.equity ?? null} capital={r?.initialCapital ?? null}
       closedTrades={r?.closedTrades ?? null} currency={r?.currency} notStarted={r?.phase === "NOT_STARTED"}

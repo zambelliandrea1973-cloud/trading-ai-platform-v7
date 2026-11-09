@@ -2,12 +2,13 @@
 import hashlib
 from pathlib import Path
 
-RELEASE_VERSION = "1.7.3"
+RELEASE_VERSION = "1.7.4"
 PROTOCOL_VERSION = 2
 CAPABILITIES = (
     "outbound-lease-v2",
     "continuous-market-broadcast-v1",
     "numbered-native-h1-readonly-v1",
+    "position-margin-readonly-v1",
     "statistical-h1-h4-risk-readonly-v1",
     "statistical-swap-currency-interest-v1",
     "account-cash-flows-readonly-v1",
@@ -19,7 +20,7 @@ CAPABILITIES = (
 CODE_FILES = (
     "bridge.py", "outbound_client.py", "outbound_diagnostics.py", "bridge_release.py",
     "AVVIA_BRIDGE.cmd", "INSTALLA_AVVIO_AUTOMATICO.cmd",
-    "berto_demo.py", "account_cash_flows.py", "simulation_data.py", "statistical_data.py", "statistical_swap.py", "market_broadcast.py", "AVVIA_BERTO_DEMO.cmd",
+    "berto_demo.py", "account_cash_flows.py", "simulation_data.py", "position_margins.py", "statistical_data.py", "statistical_swap.py", "market_broadcast.py", "AVVIA_BERTO_DEMO.cmd",
     "AVVIA_BERTO_DEMO_DIAGNOSTICA.cmd",
     "ATTIVA_APERTURA_VECTOR_AI.cmd", "Install-VectorAI.ps1", "Launch-VectorAI.ps1",
     "Python-Preflight.cmd",

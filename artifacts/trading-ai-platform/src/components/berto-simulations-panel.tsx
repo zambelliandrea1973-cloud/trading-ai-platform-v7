@@ -330,6 +330,7 @@ export function BertoSimulationsPanel() {
             <BertoComparisonGrid s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
               pending={ctl.isPending || nativeCtl.isPending} now={now} startable={startable}
               extraCards={<Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
+                capitalUsage={s.capitalUsage?.find(u => u.strategyId === "STATISTICAL_MEAN_REVERSION_V1")}
                 marketSessions={s.marketSessions}
                 onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} />}
               onSelect={selectBot}
@@ -409,6 +410,7 @@ export function BertoSimulationsPanel() {
                 {sims.map((x) => <option key={x.strategyId} value={x.strategyId}>BERTO {x.number} — {name(x.number) || x.label}</option>)}
               </select>
               <BotDetailPanel model={detailModel} tx={tx} f={f} loading={detailLoading}
+                capitalUsage={s.capitalUsage?.find(u => u.strategyId === selectedBotId)}
                 unavailable={detailUnavailable} testIdPrefix="selected-bot-detail"
                 historyOwnerId={user?.id}
                 parametersContent={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"

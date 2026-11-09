@@ -1358,6 +1358,20 @@ export const getBertoSimulationsResponseSimulationsItemPositionsItemRiskAmountMi
 
 
 export const GetBertoSimulationsResponse = zod.object({
+  "capitalUsage": zod.array(zod.object({
+  "strategyId": zod.string(),
+  "mode": zod.enum(['PAPER', 'DEMO']),
+  "openPositions": zod.number().nullable(),
+  "margin": zod.number().nullable().describe('Sum of independent native MT5 order_calc_margin estimates, not the account\'s actual reserved margin or maximum loss.'),
+  "capital": zod.number().nullable(),
+  "currency": zod.string().nullable(),
+  "observedAt": zod.string().nullable(),
+  "reason": zod.string(),
+  "positions": zod.array(zod.object({
+  "id": zod.string(),
+  "margin": zod.number().nullable()
+}))
+})).optional(),
   "fiveBrains": zod.object({
   "dataHealth": zod.object({
   "lastVerifiedAt": zod.string().nullable(),
@@ -1895,6 +1909,20 @@ export const controlBertoSimulationResponseSimulationsItemPositionsItemRiskAmoun
 
 
 export const ControlBertoSimulationResponse = zod.object({
+  "capitalUsage": zod.array(zod.object({
+  "strategyId": zod.string(),
+  "mode": zod.enum(['PAPER', 'DEMO']),
+  "openPositions": zod.number().nullable(),
+  "margin": zod.number().nullable().describe('Sum of independent native MT5 order_calc_margin estimates, not the account\'s actual reserved margin or maximum loss.'),
+  "capital": zod.number().nullable(),
+  "currency": zod.string().nullable(),
+  "observedAt": zod.string().nullable(),
+  "reason": zod.string(),
+  "positions": zod.array(zod.object({
+  "id": zod.string(),
+  "margin": zod.number().nullable()
+}))
+})).optional(),
   "fiveBrains": zod.object({
   "dataHealth": zod.object({
   "lastVerifiedAt": zod.string().nullable(),

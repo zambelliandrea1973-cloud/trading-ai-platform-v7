@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BotDetailPanel } from "./bot-detail-panel.tsx";
 import { berto10TradeContext } from "./berto10-trade-context.ts";
 import { ComparisonStandardMetrics } from "./comparison-standard-metrics.tsx";
+import { I18nProvider } from "../lib/i18n.tsx";
 import {
   buildAndrea9Detail,
   buildBertoSimulationDetail,
@@ -14,10 +15,11 @@ import {
 } from "./bot-detail-model.ts";
 
 globalThis.React = React;
+globalThis.window ??= { localStorage: { getItem: () => "it", setItem: () => {} } };
 const renderPanel = (props) => {
   const client = new QueryClient();
   return renderToStaticMarkup(React.createElement(QueryClientProvider, { client },
-    React.createElement(BotDetailPanel, props)));
+    React.createElement(I18nProvider, null, React.createElement(BotDetailPanel, props))));
 };
 
 const at = "2026-10-28T12:00:00.000Z";
@@ -280,7 +282,7 @@ test("the shared detail panel renders the common sections and recorded P&L chart
   const html = renderPanel({ model, tx, f });
   assert.match(html, /Selected bot/);
   assert.match(html, /Parameters/);
-  assert.match(html, /Open trades/);
+  assert.match(html, /Open positions: 0/);
   assert.match(html, /Closed trades/);
   assert.match(html, /chart-berto-position-pnl/);
   assert.match(html, /US500: cmp\.marketStatus\.CLOSED/);

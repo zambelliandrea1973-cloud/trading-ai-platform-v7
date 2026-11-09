@@ -1,3 +1,9 @@
+Aggiunte della release 1.7.4
+- Lettura sola DEMO dei margini MT5 per le posizioni PAPER e BERTO DEMO.
+- Calcoli per singola posizione: non riservano fondi e non inviano ordini.
+- I totali calcolati non equivalgono al margine effettivo del conto con compensazioni.
+- Include tutte le correzioni delle release precedenti.
+
 Aggiunte della release 1.7.3
 - BERTO 10: storico H1 nativo anche nel feed comune, senza ricostruire candele.
 - Andrea9: modulo swap incluso anche nella copia del programma installato.

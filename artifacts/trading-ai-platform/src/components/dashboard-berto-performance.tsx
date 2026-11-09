@@ -1,10 +1,18 @@
 import { useUser } from "@clerk/react";
 import { RefreshCw } from "lucide-react";
 import { getGetBertoSimulationsQueryKey, useGetBertoSimulations } from "@workspace/api-client-react";
-import type { BertoSimulationPortfolio } from "@workspace/api-client-react";
+import type { BertoSimulationPortfolio, BotCapitalUsage } from "@workspace/api-client-react";
 import { Badge, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
+import { BotCapitalMetrics } from "./bot-capital-metrics";
+import type { Fmt } from "./berto-simulation-detail";
+
+const capitalFmt = (locale: string): Fmt => ({
+  money: (value, currency) => amount(value, currency, locale),
+  num: (value, suffix = "") => value == null ? "—" : `${value.toLocaleString(locale, { maximumFractionDigits: 2 })}${suffix}`,
+  date: value => time(value, locale),
+});
 
 function amount(value: number | null | undefined, currency: string | null | undefined, locale: string, signed = false) {
   if (value == null || !Number.isFinite(value) || !currency) return "—";
@@ -27,7 +35,7 @@ function Metric({ label, value, className = "text-foreground" }: { label: string
   </div>;
 }
 
-function SimulationCard({ item, locale, t }: { item: BertoSimulationPortfolio; locale: string; t: (key: string) => string }) {
+function SimulationCard({ item, locale, t, capitalUsage }: { item: BertoSimulationPortfolio; locale: string; t: (key: string) => string; capitalUsage?: BotCapitalUsage }) {
   const started = item.startedAt !== null;
   const openPositions = item.positions.filter((position) => position.status === "OPEN").length;
   const totalPnl = item.equity !== null && item.initialCapital !== null
@@ -55,9 +63,11 @@ function SimulationCard({ item, locale, t }: { item: BertoSimulationPortfolio; l
       <Metric label={t("dashboard.bertoVirtualEquity")} value={amount(item.equity, item.currency, locale)} />
       <Metric label={t("dashboard.bertoTotalPnl")} value={amount(totalPnl, item.currency, locale, true)} className={pnlTone} />
       <Metric label={t("dashboard.bertoOpenPnl")} value={amount(openPnl, item.currency, locale, true)} />
-      <Metric label={t("dashboard.bertoOpenPositions")} value={started ? String(openPositions) : "—"} />
       <Metric label={t("dashboard.bertoClosedTrades")} value={started ? String(item.closedTrades) : "—"} />
     </dl>
+    <BotCapitalMetrics report={capitalUsage} openPositions={started ? openPositions : null}
+      capital={item.initialCapital} currency={item.currency} tx={t} f={capitalFmt(locale)}
+      testId={`dashboard-capital-${item.number}`} />
     {item.lastCycleAt && <p className="mt-2 text-[10px] text-muted-foreground">{t("dashboard.bertoLastCycle")}: {time(item.lastCycleAt, locale)}</p>}
   </article>;
 }
@@ -71,7 +81,6 @@ export function DashboardBertoPerformance() {
     query: { queryKey, enabled: !!user?.id, refetchInterval: 10_000, retry: false },
   });
   const data = query.data;
-  const nativeOpenOrders = data?.native.orders.filter((order) => order.status.toUpperCase() === "OPEN").length ?? 0;
   const nativePnlTone = data?.nativeMetrics.netProfit == null
     ? "text-muted-foreground"
     : data.nativeMetrics.netProfit >= 0 ? "text-accent" : "text-destructive";
@@ -109,14 +118,18 @@ export function DashboardBertoPerformance() {
         <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Metric label={t("dashboard.bertoNativePnl")} value={amount(data.nativeMetrics.netProfit, data.native.currency, numberLocale, true)} className={nativePnlTone} />
           <Metric label={t("dashboard.bertoClosedTrades")} value={String(data.nativeMetrics.closedTrades)} />
-          <Metric label={t("dashboard.bertoOpenOrders")} value={String(nativeOpenOrders)} />
         </dl>
+        <BotCapitalMetrics report={data.capitalUsage?.find(u => u.strategyId === "BERTO_GOLDEN_SETUP")}
+          openPositions={data.capitalUsage?.find(u => u.strategyId === "BERTO_GOLDEN_SETUP")?.openPositions ?? null}
+          capital={data.nativeMetrics.initialCapital} currency={data.native.currency} mode="DEMO"
+          tx={t} f={capitalFmt(numberLocale)} testId="dashboard-capital-native" />
         {data.native.lastCycleAt && <p className="mt-2 text-[10px] text-muted-foreground">{t("dashboard.bertoLastCycle")}: {time(data.native.lastCycleAt, numberLocale)}</p>}
         <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">{t("dashboard.bertoNativeLimit")}</p>
       </article>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {simulations.map((item) => <SimulationCard key={item.strategyId} item={item} locale={numberLocale} t={t} />)}
+        {simulations.map((item) => <SimulationCard key={item.strategyId} item={item} locale={numberLocale} t={t}
+          capitalUsage={data.capitalUsage?.find(u => u.strategyId === item.strategyId)} />)}
       </div>
       {simulations.length === 0 && <p className="mt-3 rounded-md bg-secondary/30 p-3 text-xs text-muted-foreground">{t("dashboard.bertoNoSimulations")}</p>}
     </>}

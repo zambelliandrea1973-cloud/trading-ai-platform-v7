@@ -855,6 +855,40 @@ export const BertoSimulationComparisonExecutionMode = {
   INTERNAL_SIMULATION: 'INTERNAL_SIMULATION',
 } as const;
 
+export type BotCapitalUsageMode = typeof BotCapitalUsageMode[keyof typeof BotCapitalUsageMode];
+
+
+export const BotCapitalUsageMode = {
+  PAPER: 'PAPER',
+  DEMO: 'DEMO',
+} as const;
+
+export type BotCapitalUsagePositionsItem = {
+  id: string;
+  /** @nullable */
+  margin: number | null;
+};
+
+export interface BotCapitalUsage {
+  strategyId: string;
+  mode: BotCapitalUsageMode;
+  /** @nullable */
+  openPositions: number | null;
+  /**
+     * Sum of independent native MT5 order_calc_margin estimates, not the account's actual reserved margin or maximum loss.
+     * @nullable
+     */
+  margin: number | null;
+  /** @nullable */
+  capital: number | null;
+  /** @nullable */
+  currency: string | null;
+  /** @nullable */
+  observedAt: string | null;
+  reason: string;
+  positions: BotCapitalUsagePositionsItem[];
+}
+
 export type SharedFiveBrainsReportPositionSide = typeof SharedFiveBrainsReportPositionSide[keyof typeof SharedFiveBrainsReportPositionSide];
 
 
@@ -983,6 +1017,7 @@ export interface BertoMarketSession {
 }
 
 export interface BertoSimulationComparison {
+  capitalUsage?: BotCapitalUsage[];
   fiveBrains?: SharedFiveBrainsReport | null;
   executionMode: BertoSimulationComparisonExecutionMode;
   liveEnabled: false;

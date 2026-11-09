@@ -434,7 +434,7 @@ export function buildAndrea9Detail(
   const getNumber = (source: Record<string, unknown> | null, key: string) => number(source?.[key]);
   const getText = (source: Record<string, unknown> | null, key: string) => text(source?.[key]);
   const openTrades: BotDetailTrade[] = position ? [{
-    id: "andrea9-current-position", status: "OPEN", currency: report.currency,
+    id: `andrea9-${position.openedAt}`, status: "OPEN", currency: report.currency,
     side: getText(position, "side"), symbol: getText(position, "symbol"),
     volume: getNumber(position, "volume"), entry: getNumber(position, "entry"),
     stop: getNumber(position, "stop"), target: getNumber(position, "takeProfit"),

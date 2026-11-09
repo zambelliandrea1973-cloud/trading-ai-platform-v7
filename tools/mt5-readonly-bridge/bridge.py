@@ -298,6 +298,9 @@ class BridgeService:
         if endpoint == "simulation/statistical-data":
             from statistical_data import handle
             return handle(self, query)
+        if endpoint == "simulation/position-margins":
+            from position_margins import handle
+            return handle(self, query)
         if endpoint in ("simulation/inventory", "simulation/market-data"):
             from simulation_data import handle
             return handle(self, endpoint, query)
