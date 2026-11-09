@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { BertoSimulationTrade } from './bertoSimulationTrade';
+import type { BotDataHealth } from './botDataHealth';
 import type { SharedFiveBrainsReportPosition } from './sharedFiveBrainsReportPosition';
 import type { SharedFiveBrainsReportRuntime } from './sharedFiveBrainsReportRuntime';
 
@@ -13,6 +14,7 @@ import type { SharedFiveBrainsReportRuntime } from './sharedFiveBrainsReportRunt
  * @nullable
  */
 export type SharedFiveBrainsReport = {
+  dataHealth?: BotDataHealth;
   enabled: boolean;
   phase: string;
   /** @nullable */

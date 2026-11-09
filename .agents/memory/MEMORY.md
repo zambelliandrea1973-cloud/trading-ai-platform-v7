@@ -47,3 +47,4 @@
 - [Dependency override safety](dependency-override-safety.md) — scope vulnerability overrides to patched versions within dependents’ supported majors; audit fix may select newer majors.
 - [BERTO 10 PAPER scope](berto10-paper-policy.md) — independent v1.20 simulation; outcomes are evidence for Five Brains and Andrea9, never broker orders or pooled P&L.
 - [Adaptive PAPER learning](adaptive-paper-learning.md) — user wants both Five Brains and Andrea9 to adapt their own entry parameters from BERTO outcomes, beyond evidence-only reporting.
+- [Bot operational evidence](bot-operational-evidence.md) — exposure and verified operating phases stay separate from quote freshness; failure detection never proves uninterrupted outage.

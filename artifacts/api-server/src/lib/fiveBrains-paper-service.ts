@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { failedBotData, readBotDataHealth, verifiedBotData, type BotDataHealth } from "./bot-data-health";
 import { and, eq, sql } from "drizzle-orm";
 import {
   db,
@@ -33,6 +34,7 @@ type PaperPortfolio = typeof bertoSimulationsTable.$inferSelect;
 type PaperPosition = FiveBrainsPaperBook["position"];
 
 export type FiveBrainsPaperSummary = {
+  dataHealth?: BotDataHealth;
   enabled: boolean;
   phase: string;
   reason: string | null;
@@ -102,6 +104,7 @@ export function summary(row: PaperPortfolio, book: FiveBrainsPaperBook, reason =
   const openPnl = position ? book.equity - book.cash : 0;
   const netProfit = book.cash - row.initialCapital;
   return {
+    dataHealth: readBotDataHealth(row.state),
     enabled: row.enabled,
     phase: row.phase,
     reason,
@@ -250,9 +253,10 @@ export async function runFiveBrainsPaperCycle(input: {
 
   if (accountCurrency !== "EUR") {
     const reason = `WAIT_DATA: capitale virtuale in EUR, conto DEMO in ${accountCurrency}; nessuna conversione verificata.`;
-    await db.update(bertoSimulationsTable).set({ phase: "WAIT_DATA", reason })
+    const state = { ...(row.state as Record<string, unknown>), dataHealth: failedBotData(row.state, reason) };
+    await db.update(bertoSimulationsTable).set({ phase: "WAIT_DATA", reason, state })
       .where(eq(bertoSimulationsTable.id, row.id));
-    return summary({ ...row, phase: "WAIT_DATA", reason }, readBook(row.state), reason);
+    return summary({ ...row, phase: "WAIT_DATA", reason, state }, readBook(state), reason);
   }
 
   let market: FiveBrainsPaperMarket;
@@ -295,7 +299,8 @@ export async function runFiveBrainsPaperCycle(input: {
       : current.enabled || book.position ? input.signal : { ...input.signal, ready: false };
     const advanced = advanceFiveBrainsPaper({ book, market, signal, cycleAt: input.cycleAt, manualClose: closePending });
     const [updated] = await tx.update(bertoSimulationsTable).set({
-      state: { ...advanced.book, runtime: input.runtime ?? (isRecord(current.state) ? current.state.runtime : undefined) },
+      state: { ...advanced.book, dataHealth: verifiedBotData(current.state, market.quoteAt, advanced.phase),
+        runtime: input.runtime ?? (isRecord(current.state) ? current.state.runtime : undefined) },
       brokerSymbol,
       phase: closePending ? "PAUSED" : current.enabled ? advanced.phase : advanced.book.position ? "PAUSING" : "PAUSED",
       reason: closePending ? advanced.reason

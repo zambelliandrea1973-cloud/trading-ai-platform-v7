@@ -6,14 +6,60 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { parseHTML } from "linkedom";
 import { Router } from "wouter";
 import { GetBertoSimulationsResponse } from "../../../../lib/api-zod/src/generated/api.ts";
-import { bertoCardLabelKey, bertoCardStatus, isBertoScheduledWait } from "./berto-card-status.ts";
+import { bertoCardLabelKey, bertoCardStatus, bertoDataStatus, isBertoScheduledWait, unavailableBotReport } from "./berto-card-status.ts";
 import { BertoComparisonGrid } from "./berto-comparison-grid.tsx";
 
 globalThis.React = React;
+const healthAt = "2026-10-23T08:20:00Z";
+const dataHealth = { lastVerifiedAt: healthAt, operationalPhase: "MONITORING", issueSince: null, cause: null };
+
+test("operational evidence survives feed failure without a green or current-data claim", () => {
+  const input = { phase: "WAIT_QUOTE", enabled: true, stale: false, marketStatus: "OPEN",
+    now: Date.parse(healthAt) + 11_000, dataHealth: { ...dataHealth, cause: "WAIT_QUOTE", issueSince: healthAt } };
+  assert.equal(bertoCardLabelKey(input), "cmp.stateActiveSignal");
+  assert.equal(bertoDataStatus(input).key, "botHealth.entrySuspended");
+  assert.match(bertoCardStatus(input).card, /orange/);
+  for (const phase of ["WAIT_DATA", "WAIT_QUOTE", "CLOSING"]) {
+    for (const error of [false, true]) {
+      const open = { ...input, phase, error, hasOpen: true };
+      assert.equal(bertoCardLabelKey(open), "cmp.stateActivePosition");
+      assert.equal(bertoDataStatus(open).blocked, true);
+      assert.doesNotMatch(bertoCardStatus(open).card, /emerald/);
+    }
+  }
+});
+
+test("ten-second quote freshness is distinct from the cycle watchdog and scheduled idle time", () => {
+  const input = { phase: "MONITORING", enabled: true, stale: false, dataHealth };
+  assert.equal(bertoDataStatus({ ...input, now: Date.parse(healthAt) + 10_000 }).blocked, false);
+  assert.equal(bertoDataStatus({ ...input, now: Date.parse(healthAt) + 10_001 }).blocked, true);
+  assert.equal(bertoDataStatus({ ...input, now: Date.parse(healthAt) - 1001 }).blocked, true);
+  assert.equal(bertoDataStatus({ ...input, dataHealth: undefined }).key, "botHealth.unrecorded");
+  assert.doesNotMatch(bertoCardStatus({ ...input, dataHealth: undefined }).card, /emerald/);
+  const scheduled = { ...input, phase: "WAIT_SESSION", marketStatus: "OPEN", stale: true,
+    now: Date.parse(healthAt) + 86400_000 };
+  assert.equal(bertoCardLabelKey(scheduled), "cmp.methodWindow");
+  assert.equal(bertoDataStatus(scheduled).key, "botHealth.scheduled");
+  assert.equal(bertoDataStatus({ ...scheduled, hasOpen: true }).blocked, true);
+  assert.equal(bertoCardLabelKey({ ...scheduled, hasOpen: true }), "cmp.stateActivePosition");
+});
+
+test("cached exposure survives an unavailable report without fabricated clocks", () => {
+  const saved = { dataHealth, position: { side: "buy" } };
+  const unavailable = unavailableBotReport(saved, "Report unavailable");
+  assert.equal(unavailable.position, saved.position);
+  assert.equal(unavailable.dataHealth.lastVerifiedAt, healthAt);
+  assert.equal(unavailable.dataHealth.issueSince, null);
+  const input = { phase: "POSITION_OPEN", enabled: true, hasOpen: true, stale: false,
+    now: Date.parse(healthAt), dataHealth: unavailable.dataHealth };
+  assert.equal(bertoCardLabelKey(input), "cmp.stateActivePosition");
+  assert.equal(bertoDataStatus(input).blocked, true);
+  assert.doesNotMatch(bertoCardStatus(input).card, /emerald/);
+});
 
 test("status colors distinguish healthy positions, waiting states, stale data, pauses and native errors", () => {
   const status = (phase, options = {}) => bertoCardStatus({
-    phase, enabled: true, stale: false, ...options,
+    phase, enabled: true, stale: false, dataHealth, now: Date.parse(healthAt), ...options,
   });
   assert.equal(status("MONITORING").state, "ready");
   assert.match(status("MONITORING").card, /emerald/);
@@ -33,7 +79,7 @@ test("status colors distinguish healthy positions, waiting states, stale data, p
     phase: "MONITORING", enabled: true, stale: false, marketStatus: "OPEN",
   }), "cmp.stateActiveSignal");
   for (const phase of ["WAIT_FIRST_CANDLE", "WAIT_DATA", "WAIT_QUOTE", "WAIT_MAPPING", "ERROR"]) {
-    assert.equal(status(phase).state, "waiting");
+    assert.equal(status(phase).state, ["WAIT_DATA", "WAIT_QUOTE", "WAIT_MAPPING"].includes(phase) ? "stale" : "waiting");
     assert.match(status(phase).card, /orange/);
   }
   assert.equal(status("MONITORING", { hasPending: true }).state, "pending");
@@ -153,6 +199,7 @@ test("comparison cards explain method windows separately from market hours", asy
     number: i + 2, strategyId: `fixture-${i}`, phase, enabled: true, positions: [],
     rules: [], riskPercent: 1, riskBasis: "TRADE", currency: "EUR",
     startedAt: at, lastCycleAt: at, initialCapital: 5000, equity: 5000, balance: 5000, closedTrades: 0,
+    dataHealth,
   }));
   sims[4].positions = [{ status: "OPEN", riskAmount: 125 }];
   sims[6].lastCycleAt = new Date(Date.parse(at) - 6 * 60 * 1000).toISOString();
@@ -176,7 +223,7 @@ test("comparison cards explain method windows separately from market hours", asy
     React.createElement(BertoComparisonGrid, {
     s, sims, now: Date.parse(at), selected: sims[3].strategyId, pending: false,
     fiveBrains: { state: "WAIT_SIGNAL", score: null, baselineScore: null, learningApplied: false,
-      sampleSize: null, minimumSampleSize: null, winRatePct: null, berto1Closed: null, berto2to8Closed: null,
+      sampleSize: null, minimumSampleSize: null, winRatePct: null, berto1Closed: null, berto2to10Closed: null,
       paper: { enabled: true, phase: "WAIT_SIGNAL", initialCapital: 5000, currency: "EUR", balance: 5000,
         equity: 5000, openPnl: 0, netProfit: 0, netReturnPct: 0, maxDrawdownPct: 0, closedTrades: 0,
         winRatePct: null, riskAtStop: null, lastCycleAt: at, position: null } },
@@ -196,7 +243,7 @@ test("comparison cards explain method windows separately from market hours", asy
     assert.ok(doc.querySelector(`[data-testid="button-compare-detail-${n}"]`));
   }
   assert.match(doc.querySelector("[data-testid=card-compare-berto-1]").className, /destructive/);
-  assert.match(doc.querySelector("[data-testid=status-compare-berto-1]").textContent, /Errore nativo/);
+  assert.match(doc.querySelector("[data-testid=status-compare-berto-1]").textContent, /Attivo, in attesa dati Axi DEMO/);
   for (const n of [2, 3, 4, 7, 8]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /orange/);
   for (const n of [5, 6]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /emerald/);
    assert.match(doc.querySelector("[data-testid=card-compare-berto-2]").textContent, /In attesa apertura sessione/);
@@ -204,7 +251,7 @@ test("comparison cards explain method windows separately from market hours", asy
    assert.match(doc.querySelector("[data-testid=card-compare-berto-5]").textContent, /Attivo, in attesa del segnale per ingresso/);
    assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Attivo, posizione aperta/);
   assert.match(doc.querySelector("[data-testid=text-compare-risk-6]").textContent, /125\.00 EUR · 2\.50/);
-  assert.match(doc.querySelector("[data-testid=card-compare-berto-8]").textContent, /Ciclo non aggiornato/);
+  assert.match(doc.querySelector("[data-testid=card-compare-berto-8]").textContent, /Attivo, in attesa del segnale/);
   const fiveBrainsStatus = doc.querySelector("[data-testid=status-compare-five-brains]").textContent;
    assert.match(fiveBrainsStatus, /Attivo, in attesa del segnale per ingresso/);
   assert.match(doc.querySelector("[data-testid=card-compare-five-brains]").textContent, /Aperto/);
@@ -255,7 +302,7 @@ test("comparison cards explain method windows separately from market hours", asy
   assert.equal(cards.indexOf(withAndrea9.querySelector('[data-testid="card-compare-andrea9"]')),
     cards.indexOf(withAndrea9.querySelector('[data-testid="card-compare-berto-8"]')) + 1);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-3]").textContent, /In attesa della prima candela/);
-   assert.match(doc.querySelector("[data-testid=card-compare-berto-4]").textContent, /Attivo, in attesa dati Axi DEMO/);
+   assert.match(doc.querySelector("[data-testid=card-compare-berto-4]").textContent, /Attivo, in attesa del segnale/);
   assert.equal(doc.querySelector("[data-testid=text-compare-equity-1]").textContent, "5200.00 EUR");
   assert.equal(doc.querySelector("[data-testid=text-compare-open-pnl-1]").textContent, "7.00 EUR");
    sims[0].phase = "MONITORING";
@@ -326,7 +373,7 @@ test("Five Brains comparison shows real cycle and learning data without simulate
     const initial = renderLocale(locale, {
       state: "NOT_STARTED", score: null, baselineScore: null, learningApplied: null,
       sampleSize: null, minimumSampleSize: null, winRatePct: null,
-      berto1Closed: null, berto2to8Closed: null,
+      berto1Closed: null, berto2to10Closed: null,
     });
     const initialCard = initial.querySelector('[data-testid="card-compare-five-brains"]');
     assert.match(initial.querySelector('[data-testid="status-compare-five-brains"]').textContent, new RegExp(labels.notStarted));
@@ -341,7 +388,7 @@ test("Five Brains comparison shows real cycle and learning data without simulate
       state: "WAIT_DATA", cycleAt: at, decision: "WAIT", score: 0.62,
       baselineDecision: "WAIT", baselineScore: 0.5, learningApplied: false,
       sampleSize: 3, minimumSampleSize: 5, winRatePct: 66.7,
-      berto1Closed: 2, berto2to8Closed: 1,
+      berto1Closed: 2, berto2to10Closed: 1,
       paper: {
         enabled: true, phase: "WAIT_DATA", initialCapital: 5000, currency: "EUR",
         balance: 5123, equity: 5123, openPnl: 42, netProfit: 123, netReturnPct: 2.46,

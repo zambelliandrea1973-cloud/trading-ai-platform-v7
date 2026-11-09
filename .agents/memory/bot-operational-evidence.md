@@ -1,0 +1,10 @@
+---
+name: Bot operational evidence
+description: Keep operational ledger facts separate from data freshness and failure detection.
+---
+
+Keep the last verified operational phase and recorded exposure separate from feed health. A recent scheduler attempt is not a recent quote, and an open position must not disappear behind a timeout label.
+
+**Why:** The user reported bots alternating between scheduled waits, monitoring, and technical data waits. Reusing one status for both concepts obscures actual exposure and makes scheduled inactivity look like a fault.
+
+**How to apply:** Use actual verified quote clocks for freshness, never backfill them from cycle or mark timestamps. Preserve the ten-second price limit. Show first failure detection as time since detection, not proof of uninterrupted outage. Missing historical evidence remains unavailable. Scheduled waits require no new entry reads; exposure and unresolved orders still require monitoring.

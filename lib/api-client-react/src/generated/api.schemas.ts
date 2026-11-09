@@ -144,6 +144,17 @@ export const BertoVariantInfoRiskBasis = {
   LEVEL_GROUP: 'LEVEL_GROUP',
 } as const;
 
+export interface BotDataHealth {
+  /** @nullable */
+  lastVerifiedAt: string | null;
+  /** @nullable */
+  operationalPhase: string | null;
+  /** @nullable */
+  issueSince: string | null;
+  /** @nullable */
+  cause: string | null;
+}
+
 /**
  * @nullable
  */
@@ -274,6 +285,7 @@ export interface BertoDemoReview {
 }
 
 export interface BertoDemoStatus {
+  dataHealth?: BotDataHealth;
   enabled: boolean;
   liveEnabled: false;
   phase: string;
@@ -544,6 +556,7 @@ export interface BertoSimulationPosition {
 }
 
 export interface BertoSimulationPortfolio {
+  dataHealth?: BotDataHealth;
   strategyId: string;
   number: number;
   label: string;
@@ -792,6 +805,7 @@ export type Andrea9ReportEventsItem = {
 };
 
 export interface Andrea9Report {
+  dataHealth?: BotDataHealth;
   strategyId: string;
   label: string;
   executionMode: Andrea9ReportExecutionMode;
@@ -868,6 +882,7 @@ export type SharedFiveBrainsReportPosition = {
  * @nullable
  */
 export type SharedFiveBrainsReport = {
+  dataHealth?: BotDataHealth;
   enabled: boolean;
   phase: string;
   /** @nullable */

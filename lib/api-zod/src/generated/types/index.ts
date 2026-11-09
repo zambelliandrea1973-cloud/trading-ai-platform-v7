@@ -98,6 +98,7 @@ export * from './bertoVariantMetrics';
 export * from './bertoVariantsStatus';
 export * from './bertoVariantsStatusExecutionMode';
 export * from './bertoVariantsStatusVerdict';
+export * from './botDataHealth';
 export * from './brainScore';
 export * from './bridgeProtocolFailureResponse';
 export * from './bridgeUnavailableResponse';

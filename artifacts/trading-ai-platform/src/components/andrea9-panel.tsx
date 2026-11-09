@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useObservationClock } from "@/hooks/use-observation-clock";
+import { BotDataHealth } from "./bot-data-health";
 import { useUser } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetAndrea9QueryKey, useGetAndrea9, useControlAndrea9, useCheckAndrea9ResearchArchive,
@@ -6,7 +8,7 @@ import { getGetAndrea9QueryKey, useGetAndrea9, useControlAndrea9, useCheckAndrea
 import { Badge, Notice } from "./common";
 import { useI18n } from "@/lib/i18n";
 import { InfoButton } from "@/components/info-button";
-import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
+import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus, unavailableBotReport } from "@/components/berto-card-status";
 import { ComparisonStandardMetrics, comparisonMetricTone } from "@/components/comparison-standard-metrics";
 import { ManualCloseButton } from "@/components/manual-close-button";
 
@@ -22,7 +24,9 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
   const [error, setError] = useState<string>();
   const [archiveResult, setArchiveResult] = useState<Andrea9ArchiveCheckResponse>();
   const [archiveError, setArchiveError] = useState<string>();
-  const r = q.isError ? undefined : q.data;
+  const r = q.isError && q.data
+    ? unavailableBotReport(q.data, t("botHealth.reportUnavailable")) : q.data;
+  const now = useObservationClock();
   const language = locale === "it" ? "it-IT" : "en-GB";
   const date = (v: string | null | undefined) => v ? new Date(v).toLocaleString(language, { timeZone: "Europe/Rome" }) : "—";
   const marketLine = (symbol: "US500" | "US100", number: 1 | 6, marketId: "US500" | "NASDAQ") => {
@@ -47,6 +51,7 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
     marketSessions.find((item) => item.number === 6 && item.marketId === "NASDAQ")?.status,
   ]);
   const stateInput = {
+    dataHealth: r?.dataHealth, now,
     phase: r?.phase === "WAIT_SIGNAL" ? "MONITORING" : r?.phase ?? "NOT_STARTED",
     enabled: r?.enabled ?? false, stale, hasOpen: hasPosition, marketStatus: a9MarketStatus,
   };
@@ -153,6 +158,8 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [] }
     </div>
     <div className="comparison-card-markets">{marketLine("US500", 1, "US500")}{marketLine("US100", 6, "NASDAQ")}</div>
     <div className="comparison-card-body" data-testid="body-compare-andrea9">
+      <BotDataHealth input={stateInput} tx={(key, fallback) => t(key as Parameters<typeof t>[0]) ?? fallback ?? key}
+        f={{ ...f, date }} />
     <ComparisonStandardMetrics totalPnl={totalPnl} totalPct={totalPct} openPnl={openPnl}
       riskAtStop={riskAtStop} equity={r?.equity ?? null} capital={r?.initialCapital ?? null}
       closedTrades={r?.closedTrades ?? null} currency={r?.currency} notStarted={r?.phase === "NOT_STARTED"}

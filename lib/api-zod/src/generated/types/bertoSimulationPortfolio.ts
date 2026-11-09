@@ -7,8 +7,10 @@
  */
 import type { BertoSimulationPosition } from './bertoSimulationPosition';
 import type { BertoSimulationTrade } from './bertoSimulationTrade';
+import type { BotDataHealth } from './botDataHealth';
 
 export interface BertoSimulationPortfolio {
+  dataHealth?: BotDataHealth;
   strategyId: string;
   number: number;
   label: string;

@@ -1,6 +1,7 @@
 import { and, eq, desc } from "drizzle-orm";
 import { db, bertoDemoRunsTable, bertoDemoOrdersTable } from "@workspace/db";
 import { ReviewBertoDemoSessionResponse, type BertoDemoStatus, type BertoDemoFill } from "@workspace/api-zod";
+import { readBotDataHealth } from "./bot-data-health";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { BERTO_MAIN_ID, type BertoProfileId } from "./berto-profiles";
 import { bertoPositionMetrics } from "./berto-native-account";
@@ -69,7 +70,7 @@ export async function getBertoDemoReport(userId: string, strategyId: BertoProfil
     enabled: run?.enabled ?? false, liveEnabled: false, phase: book.phase ?? "NOT_STARTED",
     message: book.message ?? "Nessuna esecuzione BERTO DEMO avviata.",
     error: healthDiagnostic ? MT5_HEALTH_MESSAGES[healthDiagnostic] : run?.error ?? null,
-    healthDiagnostic,
+    healthDiagnostic, dataHealth: readBotDataHealth(run?.state),
      failureKind: run?.error ? failure?.kind === "READ_TIMEOUT" ? "READ_TIMEOUT" : "OTHER" : null,
      failureAt: run?.error && typeof failure?.at === "string" ? failure.at : null,
      lastBrokerReadAt: typeof evidence.nativeReadObservedAt === "string" ? evidence.nativeReadObservedAt : null,

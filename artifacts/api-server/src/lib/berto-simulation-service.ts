@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { failedBotData, readBotDataHealth, verifiedBotData } from "./bot-data-health";
 import { and, eq, isNull, lt, lte, or, sql, desc } from "drizzle-orm";
 import { db, bertoSimulationsTable as portfolios, bertoSimulationTradesTable as trades,
   bertoDemoRunsTable as nativeRuns } from "@workspace/db";
@@ -98,7 +99,7 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
     const completed = ownTrades.filter(t => !activeGroups.has(t.group));
     const stats = paperStatistics(completed);
     return { ...method, strategyId: id, enabled: row?.enabled ?? false, phase: row?.phase ?? "NOT_STARTED",
-      reason: row?.reason ?? null, brokerSymbol: row?.brokerSymbol ?? null,
+      reason: row?.reason ?? null, dataHealth: readBotDataHealth(book), brokerSymbol: row?.brokerSymbol ?? null,
       initialCapital: row?.initialCapital ?? null, currency: row?.currency ?? null,
       balance: book?.cash ?? null, equity: book?.equity ?? null,
       netProfit: row && book ? book.cash - row.initialCapital : null,
@@ -320,12 +321,21 @@ export async function runSimulation(row: Portfolio, lease: string, readMarket?: 
           market: { ...market, now: new Date() }, commission: current.commissionPerLot,
           slippage: current.slippagePoints, manualClose: true })
       : advanced;
-    const updated = await tx.update(portfolios).set({ state: committed.book, lastCycleAt: new Date(),
+    const operationalPhase = committed.waitPhase ?? (committed.ready ? "MONITORING" : "WAIT_DATA");
+    const reason = !committed.ready && !committed.waitPhase && qqqReason ? qqqReason : committed.message;
+    const verifiedHealth = verifiedBotData(currentBook, snapshot.quoteAt, operationalPhase);
+    const previousHealth = readBotDataHealth(currentBook);
+    const state = { ...committed.book,
+      dataHealth: !committed.ready && !committed.waitPhase
+        ? failedBotData({ dataHealth: { ...verifiedHealth, operationalPhase: previousHealth.operationalPhase,
+            issueSince: previousHealth.issueSince } }, reason)
+        : verifiedHealth };
+    const updated = await tx.update(portfolios).set({ state, lastCycleAt: new Date(),
       brokerSymbol: row.brokerSymbol ?? snapshot.brokerSymbol,
       phase: currentCloseRequested ? committed.book.positions.length ? "CLOSING" : "PAUSED"
         : current.enabled ? committed.waitPhase ?? (committed.ready ? "MONITORING" : "WAIT_DATA")
           : committed.book.positions.length ? "PAUSING" : "PAUSED",
-      reason: !committed.ready && !committed.waitPhase && qqqReason ? qqqReason : committed.message,
+      reason,
       leaseOwner: null, leaseUntil: null })
       .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease))).returning();
     if (!updated.length) return;
@@ -464,6 +474,7 @@ export function startSimulationScheduler() {
           const retryAt = paperConsumerRetryAt(message, Date.now());
           await db.update(portfolios).set({ phase: closePending ? "CLOSING" : message.startsWith("WAIT_MAPPING") ? "WAIT_MAPPING" :
             message.startsWith("WAIT_QUOTE") ? "WAIT_QUOTE" : "WAIT_DATA",
+            state: sql`${portfolios.state} || ${JSON.stringify({ dataHealth: failedBotData(row.state, message) })}::jsonb`,
             reason: closePending ? `Chiusura in attesa: ${message}` : message, lastCycleAt: new Date(), leaseOwner: null,
             leaseUntil: retryAt })
             .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease)));

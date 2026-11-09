@@ -5,6 +5,8 @@ import { Badge } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import { ManualCloseButton } from "@/components/manual-close-button";
+import { BotDataHealth } from "./bot-data-health";
+import type { BotDataHealth as DataHealth } from "@workspace/api-client-react";
 import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus, isBertoScheduledWait } from "./berto-card-status";
 import {
   ComparisonMetricCell as Cell,
@@ -40,6 +42,7 @@ type Props = {
     berto2to10Closed: number | null;
     riskChecks?: unknown;
     paper?: {
+      dataHealth?: DataHealth;
       enabled: boolean;
       phase: string;
       reason?: string;
@@ -95,6 +98,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   const marketSessions = new Map<number, BertoMarketSession>(s.marketSessions.map((session) => [session.number, session]));
   const nativeHasOpen = s.native.orders.some((order) => order.status.toUpperCase() === "OPEN");
   const nativeStateInput = {
+    dataHealth: s.native.dataHealth, now,
     phase: s.native.phase, enabled: s.native.enabled, stale: nativeStale,
     error: s.native.orders.some(order => order.status === "UNCERTAIN") ||
       (!!s.native.error && s.native.failureKind !== "READ_TIMEOUT"), hasOpen: nativeHasOpen,
@@ -138,6 +142,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
     now - Date.parse(fbPaper.lastCycleAt) > BERTO_STATUS_STALE_MS);
   const fbMarketStatus = marketSessions.get(1)?.status;
   const fbStateInput = {
+    dataHealth: fbPaper?.dataHealth, now,
     phase: fbPaper?.phase === "WAIT_SIGNAL" ? "MONITORING" : fbPaper?.phase ?? "NOT_STARTED",
     enabled: fbPaper?.enabled === true, stale: fbStale, hasOpen: fbHasOpen,
     marketStatus: fbMarketStatus,
@@ -209,6 +214,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         </div>
         <div className="comparison-card-markets">{marketLine(1)}</div>
         <div className="comparison-card-body" data-testid="body-compare-berto-1">
+        <BotDataHealth input={nativeStateInput} tx={tx} f={f} />
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
           <Cell k={tx("cmp.realizedPnl")} v={f.money(nm.netProfit, s.native.currency)} cls={comparisonMetricTone(nm.netProfit)} testId="text-compare-pnl-1" />
           <Cell k={tx("cmp.realizedPct")} v={f.num(nm.netReturnPct, "%")} cls={comparisonMetricTone(nm.netReturnPct)} />
@@ -261,6 +267,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         </div>
         <div className="comparison-card-markets">{marketLine(1, "five-brains")}</div>
         <div className="comparison-card-body" data-testid="body-compare-five-brains">
+          <BotDataHealth input={fbStateInput} tx={tx} f={f} />
           <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5" data-testid="metrics-five-brains">
             <Cell k={tx("bsp.fiveBrainsLatestCycle")}
               v={fiveBrains.cycleAt ? f.date(fiveBrains.cycleAt) : tx("bsp.fiveBrainsNoCycle")}
@@ -362,7 +369,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
             ? x.positions.reduce((sum, position) => sum + (position.riskAmount ?? 0), 0) : null;
         const stale = x.enabled && (!x.lastCycleAt || now - new Date(x.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS);
         const market = marketSessions.get(x.number);
-        const stateInput = { phase: x.phase, enabled: x.enabled, stale, hasOpen, hasPending, marketStatus: market?.status };
+        const stateInput = { phase: x.phase, enabled: x.enabled, stale, hasOpen, hasPending, marketStatus: market?.status, dataHealth: x.dataHealth, now };
         const showStale = stale && !isBertoScheduledWait(stateInput);
         const status = bertoCardStatus(stateInput);
         const state = notStarted ? tx("bsp.notStarted") : tx(bertoCardLabelKey(stateInput));
@@ -385,6 +392,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
             </InfoButton></div>
             <div className="comparison-card-markets">{marketLine(x.number)}</div>
             <div className="comparison-card-body" data-testid={`body-compare-berto-${x.number}`}>
+            <BotDataHealth input={stateInput} tx={tx} f={f} />
             <ComparisonStandardMetrics totalPnl={total} totalPct={pct} openPnl={openPnl}
               riskAtStop={riskAtStop} equity={x.equity} capital={x.initialCapital}
               closedTrades={x.closedTrades} currency={x.currency} notStarted={notStarted}

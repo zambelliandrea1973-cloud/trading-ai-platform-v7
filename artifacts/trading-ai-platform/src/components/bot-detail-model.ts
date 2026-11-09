@@ -10,6 +10,7 @@ import type {
 import type { BotDetailField, BotDetailModel, BotDetailPoint, BotDetailSection, BotDetailTrade } from "@/components/bot-detail-panel";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
+import { botHealthFields } from "./bot-data-health";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -103,6 +104,7 @@ export function buildBertoSimulationDetail(
   const hasOpen = portfolio.positions.some((position) => position.status === "OPEN");
   const hasPending = portfolio.positions.some((position) => position.status === "PENDING");
   const stateInput = {
+    dataHealth: portfolio.dataHealth, now,
     phase: portfolio.phase, enabled: portfolio.enabled,
     stale: portfolio.enabled && (!portfolio.lastCycleAt || now - Date.parse(portfolio.lastCycleAt) > BERTO_STATUS_STALE_MS),
     hasOpen, hasPending, marketStatus: market?.status,
@@ -163,7 +165,8 @@ export function buildBertoSimulationDetail(
       metric(tx("a9.profitFactor"), f.num(portfolio.profitFactor)),
     ],
     marketStatuses: [marketStatusField(portfolio.symbol, market, tx, f)],
-    parameters: params, openTrades, pendingTrades, closedTrades,
+    parameters: params, extraSections: [{ title: tx("botHealth.title"), fields: botHealthFields(stateInput, tx, f) }],
+    openTrades, pendingTrades, closedTrades,
     closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyPaginated"),
   };
 }
@@ -186,6 +189,7 @@ export function buildNativeBertoDetail(
   const market = comparison.marketSessions.find((session) => session.number === 1);
   const hasOpen = native.orders.some((order) => order.status.toUpperCase() === "OPEN");
   const stateInput = {
+    dataHealth: native.dataHealth, now,
     phase: native.phase, enabled: native.enabled,
     stale: native.enabled && (!native.lastCycleAt || now - Date.parse(native.lastCycleAt) > BERTO_STATUS_STALE_MS),
     error: !!native.error && native.failureKind !== "READ_TIMEOUT",
@@ -265,7 +269,7 @@ export function buildNativeBertoDetail(
       metric(`${tx("cmp.accountEquity")} · ${tx("botDetail.wholeAccount")}`,
         f.money(accountFresh ? account?.equity ?? null : null, accountCurrency)),
     ],
-    parameters, extraSections: [accountDetails], openTrades, pendingTrades, closedTrades,
+    parameters, extraSections: [{ title: tx("botHealth.title"), fields: botHealthFields(stateInput, tx, f) }, accountDetails], openTrades, pendingTrades, closedTrades,
     closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyPaginated"),
   };
 }
@@ -293,6 +297,7 @@ export function buildFiveBrainsDetail(
   const stale = enabled && (!report?.lastCycleAt || now - Date.parse(report.lastCycleAt) > BERTO_STATUS_STALE_MS);
   const marketStatus = marketSessions.find((session) => session.number === 1)?.status;
   const stateInput = {
+    dataHealth: report?.dataHealth, now,
     phase: phase === "WAIT_SIGNAL" ? "MONITORING" : phase,
     enabled, stale, hasOpen, marketStatus,
   };
@@ -367,7 +372,8 @@ export function buildFiveBrainsDetail(
       metric(tx("botDetail.riskAtStop"), f.money(report?.riskAtStop ?? null, currency)),
     ],
     parameters: params,
-    extraSections: [{ title: tx("bsp.fiveBrainsLearning"), fields: learningFields }],
+    extraSections: [{ title: tx("botHealth.title"), fields: botHealthFields(stateInput, tx, f) },
+      { title: tx("bsp.fiveBrainsLearning"), fields: learningFields }],
     openTrades, pendingTrades: [], closedTrades,
     closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyPaginated"),
   };
@@ -398,6 +404,7 @@ export function buildAndrea9Detail(
     marketSessions.find((session) => session.number === 6 && session.marketId === "NASDAQ")?.status,
   ]);
   const stateInput = {
+    dataHealth: report.dataHealth, now,
     phase: report.phase === "WAIT_SIGNAL" ? "MONITORING" : report.phase,
     enabled: report.enabled, stale, hasOpen, marketStatus,
   };
@@ -509,6 +516,7 @@ export function buildAndrea9Detail(
     ],
     parameters: params,
     extraSections: [
+      { title: tx("botHealth.title"), fields: botHealthFields(stateInput, tx, f) },
       { title: tx("a9.berto10EvidenceTitle"), fields: berto10EvidenceFields, collapsible: true },
       { title: tx("a9.researchTitle"), fields: research, collapsible: true },
       { title: tx("a9.journal"), fields: journal, collapsible: true },

@@ -1,3 +1,4 @@
+import { useObservationClock } from "@/hooks/use-observation-clock";
 import { useState } from "react";
 import { useUser } from "@clerk/react";
 import { Link } from "wouter";
@@ -29,7 +30,7 @@ import {
   buildNativeBertoDetail,
 } from "@/components/bot-detail-model";
 import { SimulationDetail, needsSymbol, type ConfigInput, type Fmt, type Tx } from "@/components/berto-simulation-detail";
-import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
+import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus, unavailableBotReport } from "@/components/berto-card-status";
 
 type FiveBrainsGridData = {
   state: string;
@@ -106,7 +107,14 @@ export function BertoSimulationsPanel() {
   const [confirm, setConfirm] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
 
-  const s = q.data;
+  const reportUnavailable = tx("botHealth.reportUnavailable");
+  const s = q.isError && q.data ? {
+    ...q.data, native: unavailableBotReport(q.data.native, reportUnavailable),
+    simulations: q.data.simulations.map(item => unavailableBotReport(item, reportUnavailable)),
+    fiveBrains: q.data.fiveBrains ? unavailableBotReport(q.data.fiveBrains, reportUnavailable) : q.data.fiveBrains,
+  } : q.data;
+  const andreaReport = andreaQuery.isError && andreaQuery.data
+    ? unavailableBotReport(andreaQuery.data, reportUnavailable) : andreaQuery.data;
   const paper = s?.fiveBrains;
   const runtime = paper?.runtime;
   const proposal = runtime?.proposal as Record<string, unknown> | undefined;
@@ -188,6 +196,7 @@ export function BertoSimulationsPanel() {
   const totalReturn = (x: BertoSimulationPortfolio) => x.equity != null && x.initialCapital != null && x.initialCapital > 0
     ? (x.equity - x.initialCapital) / x.initialCapital * 100 : null;
   const simStatusInput = (x: BertoSimulationPortfolio) => ({
+    dataHealth: x.dataHealth, now: Date.now(),
     phase: x.phase,
     enabled: x.enabled,
     stale: x.enabled && (!x.lastCycleAt || Date.now() - new Date(x.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS),
@@ -195,14 +204,14 @@ export function BertoSimulationsPanel() {
     hasPending: x.positions.some(position => position.status === "PENDING"),
     marketStatus: s?.marketSessions.find((session) => session.number === x.number)?.status,
   });
-  const now = Date.now();
+  const now = useObservationClock();
   const detailModel = !selectedBotId || !s ? null
     : selectedBotId === "BERTO_GOLDEN_SETUP" ? buildNativeBertoDetail(s, tx, f, now,
       nativeSettingsQuery.data?.settings, nativeSettingsQuery.isLoading, nativeSettingsQuery.isError,
       nativeSettingsQuery.data?.settingsUpdatedAt)
           : selectedBotId === "FIVE_BRAINS_PAPER" ? buildFiveBrainsDetail(s.fiveBrains, tx, f, now, s.marketSessions)
         : selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"
-        ? andreaQuery.data ? buildAndrea9Detail(andreaQuery.data, tx, f, now, s.marketSessions) : null
+        ? andreaReport ? buildAndrea9Detail(andreaReport, tx, f, now, s.marketSessions) : null
           : p ? buildBertoSimulationDetail(p, tx, f, now, s.marketSessions.find((session) => session.number === p.number)) : null;
   const detailLoading = !!selectedBotId && (
     (!s && q.isLoading) ||
@@ -218,6 +227,7 @@ export function BertoSimulationsPanel() {
   };
   const tradeState = (x: BertoSimulationPortfolio) => tx(bertoCardLabelKey(simStatusInput(x)));
   const nativeStatusInput = s ? {
+    dataHealth: s.native.dataHealth, now,
     phase: s.native.phase,
     enabled: s.native.enabled,
     stale: s.native.enabled && (!s.native.lastCycleAt ||

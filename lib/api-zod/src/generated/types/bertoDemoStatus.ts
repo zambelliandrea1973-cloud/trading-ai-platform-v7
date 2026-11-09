@@ -10,8 +10,10 @@ import type { BertoDemoReview } from './bertoDemoReview';
 import type { BertoDemoStatusFailureKind } from './bertoDemoStatusFailureKind';
 import type { BertoDemoStatusHealthDiagnostic } from './bertoDemoStatusHealthDiagnostic';
 import type { BertoNativePositionMetrics } from './bertoNativePositionMetrics';
+import type { BotDataHealth } from './botDataHealth';
 
 export interface BertoDemoStatus {
+  dataHealth?: BotDataHealth;
   enabled: boolean;
   liveEnabled: false;
   phase: string;

@@ -85,9 +85,10 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
   assert.equal(fiveBrains.closedCurve[0].netProfit, 10);
   assert.equal(fiveBrains.state, "cmp.stateActivePosition");
   assert.match(fiveBrains.marketStatuses[0].value, /cmp.marketStatus.CLOSED/);
-  assert.ok(fiveBrains.extraSections[0].fields.some((field) => field.value === "4 / 8"));
-  assert.ok(fiveBrains.extraSections[0].fields.some((field) => field.value === "3"));
-  assert.ok(fiveBrains.extraSections[0].fields.some((field) => field.value === "SELL · 0.70"));
+  const learning = fiveBrains.extraSections.find(section => section.title === "bsp.fiveBrainsLearning");
+  assert.ok(learning.fields.some((field) => field.value === "4 / 8"));
+  assert.ok(learning.fields.some((field) => field.value === "3"));
+  assert.ok(learning.fields.some((field) => field.value === "SELL · 0.70"));
 
   const andrea9 = buildAndrea9Detail({
     strategyId: "STATISTICAL_MEAN_REVERSION_V1", label: "Andrea9", executionMode: "INTERNAL_SIMULATION",
@@ -199,7 +200,7 @@ test("native BERTO keeps whole-account values separate and omits unverified P&L 
   assert.match(native.marketStatuses[0].value, /cmp.marketStatus.CLOSED/);
   assert.ok(native.metrics.some((item) => item.value === "6.00 EUR"));
   assert.ok(native.metrics.some((item) => item.value === "20100.00 EUR"));
-  assert.ok(native.extraSections[0].fields.some((item) => item.value === "100.00 EUR"));
+  assert.ok(native.extraSections.find(section => section.title === "cmp.accountDetailsTitle").fields.some((item) => item.value === "100.00 EUR"));
   assert.ok(native.parameters.some((item) => item.value === "1.00%"));
   assert.ok(native.parameters.some((item) => item.value === "YAHOO"));
 });

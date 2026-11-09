@@ -12,8 +12,10 @@ import type { Andrea9ReportExecutionMode } from './andrea9ReportExecutionMode';
 import type { Andrea9ReportParams } from './andrea9ReportParams';
 import type { Andrea9ReportPosition } from './andrea9ReportPosition';
 import type { Andrea9ResearchReport } from './andrea9ResearchReport';
+import type { BotDataHealth } from './botDataHealth';
 
 export interface Andrea9Report {
+  dataHealth?: BotDataHealth;
   strategyId: string;
   label: string;
   executionMode: Andrea9ReportExecutionMode;

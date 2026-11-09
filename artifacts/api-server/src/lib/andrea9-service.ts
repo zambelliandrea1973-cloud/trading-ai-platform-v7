@@ -1,3 +1,4 @@
+import { failedBotData, readBotDataHealth, verifiedBotData } from "./bot-data-health";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -267,7 +268,8 @@ export async function getAndrea9(user: string) {
     initialCapital: 5000, currency: "EUR", balance: book?.cash ?? null, equity: book?.equity ?? null,
     netProfit: book ? round(book.cash - 5000) : null, openPnl: book?.position?.openPnl ?? null,
     maxDrawdownPct: book?.maxDrawdown ?? null, lastCycleAt: row?.lastCycleAt?.toISOString() ?? null,
-    lastMarkedAt: book?.lastMarkedAt ?? null, position: book?.position ?? null, params: book?.params ?? DEFAULT_ANDREA9,
+    lastMarkedAt: book?.lastMarkedAt ?? null, dataHealth: readBotDataHealth(book),
+    position: book?.position ?? null, params: book?.params ?? DEFAULT_ANDREA9,
     diagnostics: {
       ...(book?.diagnostics ?? {}),
       berto10OutcomeEvidence: {
@@ -377,6 +379,7 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
   const peerRows = await db.select().from(portfolios).where(and(eq(portfolios.userId, row.userId),
     eq(portfolios.deviceId, row.deviceId), eq(portfolios.accountId, row.accountId)));
   const markets = new Map<string, Market>();
+  const dataFailures: string[] = [];
   const budget = Math.min(book.cash, book.equity) * book.params.riskPercent / 100;
   if (budget <= 0) throw new Error("WAIT_CAPITAL: equity virtuale non sufficiente; nessun reintegro.");
   for (const symbol of ["US500", "NASDAQ"]) {
@@ -400,6 +403,7 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
       book.diagnostics[symbol] = { reason: "VERIFIED_NATIVE_H1_H4" };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Dati non disponibili.";
+      dataFailures.push(`${symbol}: ${message}`);
       book.diagnostics[symbol] = { reason: /HTTP (400|403|404)/.test(message)
         ? "WAIT_CAPABILITY: il bridge risponde ma non espone ancora il feed H1/H4 e i controlli MT5 richiesti da Andrea9. Nessuna operazione simulata." : message };
     }
@@ -422,7 +426,10 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
     const at = assessment.signalAt;
     if (!at || Date.parse(at) < Date.parse(book.activeFrom) || book.consumed[symbol] === at) continue;
     // Retry only when quote freshness expires while the second instrument was read.
-    if (deps.now().getTime() - Date.parse(m.quoteAt) > AXI_MAX_QUOTE_AGE_MS) { book.diagnostics[symbol] = { ...assessment, reason: "WAIT_QUOTE: lettura precedente scaduta." }; continue; }
+    if (deps.now().getTime() - Date.parse(m.quoteAt) > AXI_MAX_QUOTE_AGE_MS) {
+      dataFailures.push(`${symbol}: WAIT_QUOTE: lettura precedente scaduta.`);
+      book.diagnostics[symbol] = { ...assessment, reason: "WAIT_QUOTE: lettura precedente scaduta." }; continue;
+    }
     book.consumed[symbol] = at;
     const c = assessment.candidate;
     let reason = assessment.reason;
@@ -479,7 +486,15 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
   const allCheckedMarketsClosed = checkedSymbols.every(symbol =>
     typeof book.diagnostics[symbol]?.reason === "string" && book.diagnostics[symbol]!.reason!.startsWith("WAIT_SESSION"));
   await db.transaction(async tx => {
-    const [updated] = await tx.update(portfolios).set({ state: book, lastCycleAt: new Date(), phase:
+    const checkedQuotes = [...markets.values()].map(m => m.quoteAt).sort();
+    const health = checkedQuotes.length
+      ? verifiedBotData(row.state, checkedQuotes[0]!, book.position ? "POSITION_OPEN" : "MONITORING")
+      : readBotDataHealth(row.state);
+    const state = { ...book, dataHealth: dataFailures.length
+      ? failedBotData({ dataHealth: { ...health, operationalPhase: readBotDataHealth(row.state).operationalPhase,
+          issueSince: readBotDataHealth(row.state).issueSince } }, dataFailures.join(" · "))
+      : health };
+    const [updated] = await tx.update(portfolios).set({ state, lastCycleAt: new Date(), phase:
       book.position ? row.enabled ? "POSITION_OPEN" : "PAUSING" : !row.enabled ? "PAUSED" :
         markets.size ? "MONITORING" : reason.includes("WAIT_CAPABILITY") ? "WAIT_CAPABILITY" :
           allCheckedMarketsClosed ? "WAIT_SESSION" : "WAIT_DATA",
@@ -524,6 +539,7 @@ export function startAndrea9Scheduler() {
           const closePending = typeof (row.state as Book & { manualCloseRequestedAt?: unknown }).manualCloseRequestedAt === "string";
           await db.update(portfolios).set({ phase: closePending ? "CLOSING"
             : reason.startsWith("WAIT_RECONCILIATION") ? "WAIT_RECONCILIATION" : "WAIT_DATA",
+            state: sql`${portfolios.state} || ${JSON.stringify({ dataHealth: failedBotData(row.state, reason) })}::jsonb`,
             reason: closePending ? `Chiusura in attesa: ${reason}` : reason, lastCycleAt: new Date(), leaseOwner: null,
             leaseUntil: paperConsumerRetryAt(reason, Date.now()) })
             .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease)));

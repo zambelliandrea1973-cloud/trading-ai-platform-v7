@@ -912,6 +912,12 @@ export const GetBertoVariantsResponse = zod.object({
 }),
   "settingsLocked": zod.boolean(),
   "report": zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "enabled": zod.boolean(),
   "liveEnabled": zod.literal(false),
   "phase": zod.string(),
@@ -1148,6 +1154,12 @@ export const GetBertoVariantsResponse = zod.object({
 }),
   "settingsLocked": zod.boolean(),
   "report": zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "enabled": zod.boolean(),
   "liveEnabled": zod.literal(false),
   "phase": zod.string(),
@@ -1347,6 +1359,12 @@ export const getBertoSimulationsResponseSimulationsItemPositionsItemRiskAmountMi
 
 export const GetBertoSimulationsResponse = zod.object({
   "fiveBrains": zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "enabled": zod.boolean(),
   "phase": zod.string(),
   "reason": zod.string().nullable(),
@@ -1394,6 +1412,12 @@ export const GetBertoSimulationsResponse = zod.object({
   "executionMode": zod.enum(['INTERNAL_SIMULATION']),
   "liveEnabled": zod.literal(false),
   "native": zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "enabled": zod.boolean(),
   "liveEnabled": zod.literal(false),
   "phase": zod.string(),
@@ -1490,6 +1514,12 @@ export const GetBertoSimulationsResponse = zod.object({
   "strategyObservedAt": zod.string().nullable()
 }).optional(),
   "simulations": zod.array(zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "strategyId": zod.string(),
   "number": zod.number(),
   "label": zod.string(),
@@ -1629,6 +1659,12 @@ export const GetBertoSimulationSymbolsResponse = zod.object({
  * @summary Read Andrea9 owner-scoped internal simulation and decision journal
  */
 export const GetAndrea9Response = zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "strategyId": zod.string(),
   "label": zod.string(),
   "executionMode": zod.enum(['INTERNAL_SIMULATION']),
@@ -1719,6 +1755,12 @@ export const ControlAndrea9Body = zod.object({
 })
 
 export const ControlAndrea9Response = zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "strategyId": zod.string(),
   "label": zod.string(),
   "executionMode": zod.enum(['INTERNAL_SIMULATION']),
@@ -1854,6 +1896,12 @@ export const controlBertoSimulationResponseSimulationsItemPositionsItemRiskAmoun
 
 export const ControlBertoSimulationResponse = zod.object({
   "fiveBrains": zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "enabled": zod.boolean(),
   "phase": zod.string(),
   "reason": zod.string().nullable(),
@@ -1901,6 +1949,12 @@ export const ControlBertoSimulationResponse = zod.object({
   "executionMode": zod.enum(['INTERNAL_SIMULATION']),
   "liveEnabled": zod.literal(false),
   "native": zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "enabled": zod.boolean(),
   "liveEnabled": zod.literal(false),
   "phase": zod.string(),
@@ -1997,6 +2051,12 @@ export const ControlBertoSimulationResponse = zod.object({
   "strategyObservedAt": zod.string().nullable()
 }).optional(),
   "simulations": zod.array(zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "strategyId": zod.string(),
   "number": zod.number(),
   "label": zod.string(),
@@ -2152,6 +2212,12 @@ export const ControlBertoVariantResponse = zod.object({
 }),
   "settingsLocked": zod.boolean(),
   "report": zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "enabled": zod.boolean(),
   "liveEnabled": zod.literal(false),
   "phase": zod.string(),
@@ -2388,6 +2454,12 @@ export const ControlBertoVariantResponse = zod.object({
 }),
   "settingsLocked": zod.boolean(),
   "report": zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "enabled": zod.boolean(),
   "liveEnabled": zod.literal(false),
   "phase": zod.string(),
@@ -2582,6 +2654,12 @@ export const ControlBertoVariantResponse = zod.object({
  * @summary Owner-scoped native Axi DEMO execution and broker-confirmed report
  */
 export const GetBertoDemoExecutionResponse = zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "enabled": zod.boolean(),
   "liveEnabled": zod.literal(false),
   "phase": zod.string(),
@@ -2662,6 +2740,12 @@ export const ControlBertoDemoExecutionBody = zod.object({
 })
 
 export const ControlBertoDemoExecutionResponse = zod.object({
+  "dataHealth": zod.object({
+  "lastVerifiedAt": zod.string().nullable(),
+  "operationalPhase": zod.string().nullable(),
+  "issueSince": zod.string().nullable(),
+  "cause": zod.string().nullable()
+}).optional(),
   "enabled": zod.boolean(),
   "liveEnabled": zod.literal(false),
   "phase": zod.string(),
