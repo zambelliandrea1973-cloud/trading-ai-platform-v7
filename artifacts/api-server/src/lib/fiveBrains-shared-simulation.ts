@@ -100,6 +100,7 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
       });
       const feeds = await collectFiveBrainsFeeds({ accountId: row.accountId, symbol: "US500",
         comparisonSymbol: "NAS100", horizon: "intraday", newsPolicy: "PAPER_SINGLE_SOURCE",
+        captureSpreadHistory: true,
         paperRisk: {
           observedAt: new Date().toISOString(),
           lastCycleAt: row.lastCycleAt?.toISOString() ?? null,

@@ -176,9 +176,20 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
     RISK_CHECK_INVALID: "bsp.riskReasonInvalid",
     INSUFFICIENT_OR_STALE_NATIVE_M1: "bsp.riskReasonNoFreshM1",
     NO_VERIFIED_HISTORICAL_SPREAD_BASELINE: "bsp.riskReasonNoSpreadBaseline",
+    SPREAD_ACCOUNT_UNVERIFIED: "bsp.riskReasonSpreadAccountUnverified",
+    SPREAD_CURRENT_QUOTE_UNAVAILABLE: "bsp.riskReasonSpreadQuoteUnavailable",
+    SPREAD_CURRENT_QUOTE_INVALID: "bsp.riskReasonSpreadQuoteInvalid",
+    SPREAD_HISTORY_INSUFFICIENT: "bsp.riskReasonSpreadHistoryInsufficient",
+    SPREAD_HISTORY_STALE: "bsp.riskReasonSpreadHistoryStale",
+    SPREAD_HISTORY_SCOPE_OR_SAMPLE_INVALID: "bsp.riskReasonSpreadHistoryInvalid",
+    SPREAD_BASELINE_INVALID: "bsp.riskReasonSpreadBaselineInvalid",
+    SPREAD_HISTORY_STORE_UNAVAILABLE: "bsp.riskReasonSpreadStoreUnavailable",
     PAPER_HAS_NO_BROKER_FILL_SLIPPAGE: "bsp.riskReasonPaperNoSlippage",
     FIVE_BRAINS_PAPER_HAS_AT_MOST_ONE_OPEN_POSITION: "bsp.riskReasonNoCorrelatedPosition",
     NO_RISK_CHECK_RECORDED: "bsp.riskReasonNotRecorded",
+  };
+  const riskSourceKeys: Record<string, string> = {
+    AXI_MT5_VERIFIED_SPREAD_HISTORY_MEDIAN_20: "bsp.riskSourceSpreadHistory",
   };
 
   return (
@@ -243,6 +254,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           <InfoButton title={`${tx("bsp.rules")} — ${tx("bsp.fiveBrainsTitle")}`} label={tx("bsp.rules")}
             testId="button-info-five-brains-rules">
             <p>{tx("bsp.fiveBrainsRiskRule")}</p>
+            <p className="mt-2">{tx("bsp.riskSpreadBaselineInfo")}</p>
             <p className="mt-2">{tx("botData.paperSingleNews")}</p>
             <p className="mt-2">{tx("bsp.fiveBrainsPaper")} · {tx("bsp.fiveBrainsNoBrokerOrders")}</p>
           </InfoButton>
@@ -298,6 +310,8 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
                 const reason = expired ? (hasValue ? "RISK_CHECK_EXPIRED" : "RISK_CHECK_INVALID")
                   : knownStatus && typeof raw.reason === "string" ? raw.reason : "NO_RISK_CHECK_RECORDED";
                 const reasonKey = riskReasonKeys[reason] ?? "bsp.riskReasonNotRecorded";
+                const sourceKey = key === "spreadMultiple" && typeof raw.source === "string"
+                  ? riskSourceKeys[raw.source] : undefined;
                 const checkedAt = typeof raw.checkedAt === "string" ? raw.checkedAt : null;
                 const tone = status === "AVAILABLE" ? "positive" : status === "UNAVAILABLE" ? "amber" : "neutral";
                 return <li key={key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 text-[10px]"
@@ -308,6 +322,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
                     <Badge tone={tone}>{tx(`bsp.riskStatus.${status}`)}</Badge>
                   </span>
                   <span className="col-span-2 text-muted-foreground">
+                    {sourceKey ? `${tx("bsp.riskSource")}: ${tx(sourceKey)} · ` : ""}
                     {tx(reasonKey)}
                     {checkedAt ? ` · ${tx("bsp.riskCheckedAt")} ${f.date(checkedAt)}` : ""}
                     {observedAt ? ` · ${tx("cmp.marketAsOf")} ${f.date(observedAt)}` : ""}
