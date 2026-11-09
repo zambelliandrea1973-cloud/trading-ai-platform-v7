@@ -61,7 +61,7 @@ Le schede del confronto non devono cambiare dimensione quando cambiano scritte o
 
 **Why:** L'utente ha ribadito che i cambiamenti di dimensione e gli allineamenti incoerenti rendono difficile confrontare i bot.
 
-**How to apply:** Riservare spazio stabile ai contenuti variabili, compattare le metriche e integrare i dati specifici dei bot nel pannello «Dettaglio». Verificare badge e stati lunghi senza spostare le altre schede.
+**How to apply:** Riservare spazio stabile ai contenuti variabili, compattare le metriche e integrare i dati specifici dei bot nel pannello «Dettaglio». Verificare badge e stati lunghi senza spostare le altre schede. Dopo aggiunte di metriche, controllare anche la geometria effettiva con CSS a larghezze diverse: i test HTML non rilevano contenuti che si sovrappongono ai pulsanti.
 
 Quando il mercato è chiuso o la finestra impostata del bot non è aperta, la scheda deve rimanere ferma con la dicitura di attesa prevista per quell'opzione: «il bot non deve fare richieste o cambiare stato o colore a random».
 

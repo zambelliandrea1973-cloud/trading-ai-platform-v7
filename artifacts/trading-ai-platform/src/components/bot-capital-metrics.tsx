@@ -37,7 +37,7 @@ export function BotCapitalMetrics({ report, openPositions, capital, currency, mo
   const at = Date.parse(report?.observedAt ?? "");
   const count = mode === "DEMO" && report &&
     (!Number.isFinite(at) || now - at > 30_000 || now - at < -1000) ? null : openPositions;
-  return <div className="mt-2 border-t border-border/60 pt-2" data-testid={testId}>
+  return <div className="mt-2 border-t border-border/60 pt-2" data-capital-metrics data-testid={testId}>
     <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
       <div><dt className="text-[9px] uppercase tracking-wider text-muted-foreground">{tx("botDetail.openPositions")}</dt>
         <dd className="mono text-xs" data-testid={`${testId}-count`}>{count === null ? tx("capital.unavailable") : count}</dd></div>

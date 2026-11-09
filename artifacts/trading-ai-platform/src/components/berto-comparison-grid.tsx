@@ -216,6 +216,9 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         <div className="comparison-card-markets">{marketLine(1)}</div>
         <div className="comparison-card-body" data-testid="body-compare-berto-1">
         <BotDataHealth input={nativeStateInput} tx={tx} f={f} />
+        <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "BERTO_GOLDEN_SETUP")}
+          openPositions={positionStatus === "READY" ? positions?.openPositions ?? null : null}
+          capital={nm.initialCapital} currency={s.native.currency} mode="DEMO" tx={tx} f={f} testId="capital-berto-1" />
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
           <Cell k={tx("cmp.realizedPnl")} v={f.money(nm.netProfit, s.native.currency)} cls={comparisonMetricTone(nm.netProfit)} testId="text-compare-pnl-1" />
           <Cell k={tx("cmp.realizedPct")} v={f.num(nm.netReturnPct, "%")} cls={comparisonMetricTone(nm.netReturnPct)} />
@@ -225,9 +228,6 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           <Cell k={tx("bsp.capital")} v={f.money(nm.initialCapital, s.native.currency)} />
           <Cell k={tx("cmp.trades")} v={String(nm.closedTrades)} />
         </dl>
-        <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "BERTO_GOLDEN_SETUP")}
-          openPositions={positionStatus === "READY" ? positions?.openPositions ?? null : null}
-          capital={nm.initialCapital} currency={s.native.currency} mode="DEMO" tx={tx} f={f} testId="capital-berto-1" />
         <p className="mt-2 text-[10px] text-muted-foreground" data-testid="text-compare-position-freshness-1">
           <span>{tx("cmp.openPnl")}: {tx(`cmp.positionStatus.${positionStatus}`)}</span>
           <span className="block">{tx("cmp.marketAsOf")} {f.date(positions?.observedAt ?? null)}</span>
@@ -401,15 +401,15 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
             <div className="comparison-card-markets">{marketLine(x.number)}</div>
             <div className="comparison-card-body" data-testid={`body-compare-berto-${x.number}`}>
             <BotDataHealth input={stateInput} tx={tx} f={f} />
+            <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === x.strategyId)}
+              openPositions={notStarted ? null : x.positions.filter(position => position.status === "OPEN").length}
+              capital={x.initialCapital} currency={x.currency} tx={tx} f={f} testId={`capital-berto-${x.number}`} />
             <ComparisonStandardMetrics totalPnl={total} totalPct={pct} openPnl={openPnl}
               riskAtStop={riskAtStop} equity={x.equity} capital={x.initialCapital}
               closedTrades={x.closedTrades} currency={x.currency} notStarted={notStarted}
               closedTradesLabel={x.number === 10 ? tx("botDetail.closedGroups") : undefined}
               pendingPositions={x.number === 10 ? x.positions.filter(position => position.status === "PENDING").length : undefined}
               tx={tx} f={f} testIdPrefix="text-compare" testIdSuffix={x.number} />
-            <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === x.strategyId)}
-              openPositions={notStarted ? null : x.positions.filter(position => position.status === "OPEN").length}
-              capital={x.initialCapital} currency={x.currency} tx={tx} f={f} testId={`capital-berto-${x.number}`} />
             <p className={`mt-2 text-[10px] ${showStale ? "text-primary" : "text-muted-foreground"}`}>{tx("cmp.lastCycle")}: {f.date(x.lastCycleAt)}{showStale ? ` · ${tx("cmp.stale")}` : ""}</p>
             </div>
             <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">

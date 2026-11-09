@@ -20,9 +20,9 @@ export function botHealthFields(input: BertoCardStatusInput, tx: Tx, f: Fmt) {
 
 export function BotDataHealth({ input, tx, f }: { input: BertoCardStatusInput; tx: Tx; f: Fmt }) {
   const health = bertoDataStatus(input);
-  return <div className={`flex min-h-[44px] items-start justify-between gap-1 text-[10px] ${health.blocked ? "text-orange-300" : "text-muted-foreground"}`}>
-    <span>{tx("botHealth.title")}: {tx(health.key)}</span>
-    <InfoButton title={tx("botHealth.title")} label={tx("botHealth.title")}>
+  return <div className={`bot-data-health flex min-h-[44px] items-start justify-between gap-1 text-[10px] ${health.blocked ? "text-orange-300" : "text-muted-foreground"}`}>
+    <span title={`${tx("botHealth.title")}: ${tx(health.key)}`}>{tx("botHealth.title")}: {tx(health.key)}</span>
+    <InfoButton title={tx("botHealth.title")}>
       <dl className="space-y-1">{botHealthFields(input, tx, f).map(field =>
         <div key={field.label}><dt className="font-semibold">{field.label}</dt><dd className="break-words">{field.value}</dd></div>)}</dl>
       <p className="mt-2">{tx("botHealth.clockInfo")}</p>

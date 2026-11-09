@@ -282,7 +282,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .panel { background: hsl(var(--card)); border: 1px solid hsl(var(--card-border)); border-radius: var(--radius); }
 
 /* Fixed comparison geometry: live status text never resizes a card or its row. */
-.comparison-grid { grid-auto-rows: 36rem; align-items: stretch; }
+.comparison-grid {
+  /* Fit the actual content width after the sidebar, not just the viewport.
+     Keep at most four columns and never squeeze cards below 15rem. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(15rem, calc((100% - 1.5rem) / 4))), 1fr));
+  grid-auto-rows: 36rem;
+  align-items: stretch;
+}
 .comparison-grid > .comparison-card { height: 100%; min-height: 0; overflow: hidden; }
 .comparison-grid .comparison-card-head { height: 2.5rem; flex-shrink: 0; }
 .comparison-grid .comparison-card-head .mono { white-space: nowrap; }
@@ -297,8 +303,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .comparison-grid .comparison-card-rules { height: 2rem; flex-shrink: 0; display: flex; align-items: center; gap: .375rem; }
 .comparison-grid .comparison-card-markets { height: 5.5rem; flex-shrink: 0; overflow: hidden; }
 .comparison-grid .comparison-card-body {
-  min-height: 0; flex: 1 1 0%; overflow: visible;
+  min-height: 0; min-width: 0; flex: 1 1 0%;
+  overflow-x: hidden; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-gutter: stable;
+  padding-right: .25rem; padding-bottom: .5rem;
 }
+.comparison-grid .bot-data-health { height: 3rem; min-height: 3rem; }
+.comparison-grid .bot-data-health > span {
+  min-width: 0; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3; overflow: hidden;
+}
+.comparison-grid [data-capital-metrics] { margin-bottom: .5rem; }
 .comparison-grid .comparison-card-body dl { grid-auto-rows: 3.5rem; }
 .comparison-grid .comparison-card-body dt {
   height: 1.25rem; line-height: .625rem; overflow: hidden;
@@ -309,7 +325,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .comparison-market-line { min-width: 0; }
 .comparison-market-line > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.comparison-grid .comparison-card-actions { height: 3rem; flex-shrink: 0; }
+.comparison-grid .comparison-card-actions { height: 3rem; flex-shrink: 0; position: relative; }
 .panel-hover { transition: border-color .2s ease, transform .2s ease, background-color .2s ease; }
 .panel-hover:hover { border-color: hsl(var(--primary) / .45); transform: translateY(-2px); background: hsl(222 25% 12%); }
 .text-positive { color: hsl(var(--accent)); }
