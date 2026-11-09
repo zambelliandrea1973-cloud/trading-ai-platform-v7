@@ -25,7 +25,7 @@ Nelle schede BERTO distinguere lo stato operativo del metodo dall'orario standar
 
 **Why:** L'utente ha segnalato che “In attesa della sessione” con mercato aperto è contraddittorio e ha chiesto una legenda con diciture e colori coerenti.
 
-**How to apply:** Verde = ciclo recente con dati verificati, in monitoraggio o con posizione aperta; arancione = attesa di dati/sessione/finestra, ordine pendente, ciclo scaduto o esposizione in pausa; rosso = errore nativo; grigio = non avviato o in pausa senza posizioni. Con mercato aperto ma fascia oraria d’ingresso impostata non attiva, mostrare «Finestra di ingresso orario impostato BOT non attiva»; con mercato chiuso, mostrare l'attesa della prossima sessione. Non mostrare verde per dati vecchi o errori; spiegare i colori in Info.
+**How to apply:** Verde = ciclo recente con dati verificati, in monitoraggio o con posizione aperta; arancione = attesa di dati/sessione/finestra, ordine pendente, ciclo scaduto, esposizione in pausa o problema gestito con recupero automatico; rosso = solo problema grave che richiede l'intervento dell'utente; grigio = non avviato o in pausa senza posizioni. Con mercato aperto ma fascia oraria d’ingresso impostata non attiva, mostrare «Finestra di ingresso orario impostato BOT non attiva»; con mercato chiuso, mostrare l'attesa della prossima sessione. Non mostrare verde per dati vecchi o errori; spiegare i colori in Info.
 
 Nel riepilogo attività, non aggiungere l’etichetta di simulazione all’attività del bot. Mostrare sempre lo stato del mercato separatamente dallo stato della posizione: una posizione aperta resta “Posizione aperta” anche a mercato chiuso.
 
@@ -80,3 +80,9 @@ Per tutti i bot, l'utente vuole il numero esatto delle posizioni aperte e il cap
 **Why:** L'utente ha contestato la classificazione come errore di un ordine fermato dal filtro spread/chase.
 
 **How to apply:** Distinguere blocco di rischio previsto, attesa di sessione, prerequisito non soddisfatto, rifiuto broker, errore tecnico ed esito incerto. Usare l'evidenza del motivo, non il numero identificativo dell'ordine. Il recupero automatico riguarda letture e riconciliazione; non reinviare ordini dall'esito incerto né aggirare autorizzazioni o limiti.
+
+Le scritte rosse devono indicare solo problemi gravi che richiedono l'intervento dell'utente; è sufficiente un avviso arancione se il programma gestisce e ripristina le funzionalità in autonomia.
+
+**Why:** L'utente ha precisato esplicitamente il significato operativo dei due colori.
+
+**How to apply:** Non colorare automaticamente di rosso qualsiasi errore tecnico o esito incerto. Distinguere un tentativo automatico fallito da un impedimento identificato che richiede una correzione manuale. Rendere coerenti schede, registri, dettagli e legenda, mantenendo invariati blocchi di sicurezza e riconciliazione.

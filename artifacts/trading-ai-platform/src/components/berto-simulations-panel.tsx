@@ -16,7 +16,7 @@ import {
 } from "@workspace/api-client-react";
 import type { BertoSimulationComparison, BertoSimulationControlInput, BertoSimulationPortfolio } from "@workspace/api-client-react";
 import { Badge, Notice, SectionLabel } from "@/components/common";
-import { isBertoReadRecovering } from "./berto-outcome";
+import { isBertoReadRecovering, bertoNeedsIntervention, bertoRequestNeedsIntervention } from "./berto-outcome";
 import { InfoButton } from "@/components/info-button";
 import { Mt5HealthDiagnostic, mt5HealthDiagnosticKey } from "./mt5-health-diagnostic";
 import { useI18n } from "@/lib/i18n";
@@ -233,8 +233,7 @@ export function BertoSimulationsPanel() {
     enabled: s.native.enabled,
     stale: s.native.enabled && (!s.native.lastCycleAt ||
       Date.now() - new Date(s.native.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS),
-    error: s.native.orders.some(order => order.status === "UNCERTAIN") ||
-      (!!s.native.error && !isBertoReadRecovering(s.native)),
+    error: bertoNeedsIntervention(s.native),
     hasOpen: s.native.orders.some((order) => order.status.toUpperCase() === "OPEN"),
     marketStatus: s.marketSessions.find((session) => session.number === 1)?.status,
   } : null;
@@ -264,7 +263,7 @@ export function BertoSimulationsPanel() {
       {q.isLoading && <div className="mt-4 space-y-2" aria-busy="true" data-testid="status-sims-loading"><p className="text-xs text-muted-foreground">{tx("bsp.loading")}</p><div className="skeleton h-24" /><div className="skeleton h-40" /></div>}
       {q.isError && (
         <div className="mt-4" role="alert" data-testid="status-sims-error">
-          <Notice tone="negative"><span>{tx("bsp.error")} <span className="mono">{errText(q.error)}</span></span></Notice>
+          <Notice tone={bertoRequestNeedsIntervention(q.error) ? "negative" : "amber"}><span>{tx(bertoRequestNeedsIntervention(q.error) ? "outcome.intervention" : "outcome.recovering")} <span className="mono">{errText(q.error)}</span></span></Notice>
           <button type="button" onClick={() => void q.refetch()} className={`${btn} mt-2 border border-border text-foreground`} data-testid="button-sims-retry">{tx("bsp.retry")}</button>
         </div>
       )}

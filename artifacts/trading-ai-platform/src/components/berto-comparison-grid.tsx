@@ -7,7 +7,7 @@ import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import { ManualCloseButton } from "@/components/manual-close-button";
 import { BotDataHealth } from "./bot-data-health";
 import { BotCapitalMetrics } from "./bot-capital-metrics";
-import { isBertoReadRecovering } from "./berto-outcome";
+import { bertoNeedsIntervention } from "./berto-outcome";
 import type { BotDataHealth as DataHealth } from "@workspace/api-client-react";
 import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus, isBertoScheduledWait } from "./berto-card-status";
 import {
@@ -102,8 +102,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   const nativeStateInput = {
     dataHealth: s.native.dataHealth, now,
     phase: s.native.phase, enabled: s.native.enabled, stale: nativeStale,
-    error: s.native.orders.some(order => order.status === "UNCERTAIN") ||
-      (!!s.native.error && !isBertoReadRecovering(s.native)), hasOpen: nativeHasOpen,
+    error: bertoNeedsIntervention(s.native), hasOpen: nativeHasOpen,
     hasPending: s.native.orders.some(order => ["SUBMITTING", "UNCERTAIN", "PENDING"].includes(order.status.toUpperCase())),
     marketStatus: marketSessions.get(1)?.status,
   };

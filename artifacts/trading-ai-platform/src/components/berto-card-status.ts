@@ -4,6 +4,7 @@ export type BertoCardStatusInput = {
   phase: string;
   enabled: boolean;
   stale: boolean;
+  /** True only for an identified fault requiring human intervention. */
   error?: boolean;
   hasOpen?: boolean;
   hasPending?: boolean;

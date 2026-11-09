@@ -13,7 +13,7 @@ import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 import { bertoDemoStartPolicy } from "./berto-demo-start-policy";
 import { Mt5HealthDiagnostic, mt5HealthDiagnosticKey } from "./mt5-health-diagnostic";
-import { BertoOrderReason, bertoOutcomeKey, isBertoReadRecovering } from "./berto-outcome";
+import { BertoOrderReason, bertoOutcomeKey, isBertoReadRecovering, bertoNeedsIntervention, bertoRequestNeedsIntervention } from "./berto-outcome";
 
 const TERMINAL = ["CLOSED", "CANCELLED", "REJECTED", "EXPIRED"];
 const unresolved = (s?: BertoDemoStatus) => !!s?.orders.some((o) => !TERMINAL.includes(o.status.toUpperCase()));
@@ -87,9 +87,10 @@ export function BertoDemoExecutionPanel() {
   const up = phase.toUpperCase();
   let label = t("bde.sActive"); let tone: "positive" | "amber" | "negative" | "neutral" = "positive";
   if (s) {
-    if (up.includes("UNCERTAIN") || s.orders.some(o => o.status === "UNCERTAIN")) { label = t("bde.sUncertain"); tone = "negative"; }
+    if (bertoNeedsIntervention(s)) { label = t("outcome.intervention"); tone = "negative"; }
+    else if (up.includes("UNCERTAIN") || s.orders.some(o => o.status === "UNCERTAIN")) { label = t("outcome.UNCERTAIN"); tone = "amber"; }
     else if (isBertoReadRecovering(s)) { label = t("outcome.recovering"); tone = "amber"; }
-    else if (s.error || up.includes("ERROR")) { label = t("bde.sError"); tone = "negative"; }
+    else if (s.error || up.includes("ERROR")) { label = t("outcome.recovering"); tone = "amber"; }
     else if (up.includes("PAUSING")) { label = t("bde.sPausing"); tone = "amber"; }
     else if (up.includes("RECONCIL")) { label = t("bde.sReconciling"); tone = "amber"; }
     else if (up === "PAUSED") { label = t("bde.sPaused"); tone = "neutral"; }
@@ -108,7 +109,8 @@ export function BertoDemoExecutionPanel() {
       {!user?.id && <p className="mt-4 rounded-md bg-secondary/25 p-3 text-xs text-muted-foreground" data-testid="status-bde-signin">{t("bde.signin")}</p>}
       {user?.id && q.isLoading && <div className="mt-4" aria-busy="true" data-testid="status-bde-loading"><p className="text-xs text-muted-foreground">{t("bde.loading")}</p><div className="skeleton mt-2 h-20" /></div>}
       {user?.id && q.isError && (
-        <div className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3" role="alert" data-testid="status-bde-error">
+        <div className={`mt-4 rounded-md border p-3 ${bertoRequestNeedsIntervention(q.error) ? "border-destructive/40 bg-destructive/10" : "border-orange-400/40 bg-orange-400/10"}`} role="status" data-testid="status-bde-error">
+          <p className="text-xs">{t(bertoRequestNeedsIntervention(q.error) ? "outcome.intervention" : "outcome.recovering")}</p>
           <p className="text-xs text-foreground">{errText(q.error, t("bde.error"))}</p>
           <button type="button" onClick={() => void q.refetch()} className="mt-2 rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-foreground" data-testid="button-bde-retry">{t("bde.retry")}</button>
         </div>

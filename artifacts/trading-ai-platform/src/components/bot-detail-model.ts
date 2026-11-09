@@ -12,7 +12,7 @@ import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "@/components/berto-card-status";
 import { botHealthFields } from "./bot-data-health";
 import { berto10TradeContext } from "./berto10-trade-context";
-import { bertoOutcomeKey, isBertoReadRecovering } from "./berto-outcome";
+import { bertoOutcomeKey, isBertoReadRecovering, bertoNeedsIntervention } from "./berto-outcome";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -204,7 +204,7 @@ export function buildNativeBertoDetail(
     dataHealth: native.dataHealth, now,
     phase: native.phase, enabled: native.enabled,
     stale: native.enabled && (!native.lastCycleAt || now - Date.parse(native.lastCycleAt) > BERTO_STATUS_STALE_MS),
-    error: !!native.error && !isBertoReadRecovering(native),
+    error: bertoNeedsIntervention(native),
     hasOpen,
     hasPending: native.orders.some(order => ["SUBMITTING", "UNCERTAIN", "PENDING"].includes(order.status.toUpperCase())),
     marketStatus,

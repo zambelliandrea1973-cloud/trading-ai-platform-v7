@@ -10,7 +10,7 @@ import { Badge, Notice, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 import { BertoHistoryComparison } from "@/components/berto-history-comparison";
-import { BertoOrderReason, bertoOutcomeKey, bertoOutcomeTone, isBertoReadRecovering } from "./berto-outcome";
+import { BertoOrderReason, bertoOutcomeKey, bertoOutcomeTone, isBertoReadRecovering, bertoRequestNeedsIntervention } from "./berto-outcome";
 
 type VariantId = Parameters<typeof controlBertoVariant>[0];
 const DEFAULT_ID: VariantId = "BERTO_VARIANT_2";
@@ -140,7 +140,7 @@ export function BertoVariantsPanel() {
       {q.isLoading && <div className="mt-4 space-y-2" aria-busy="true" data-testid="status-variants-loading"><p className="text-xs text-muted-foreground">{c.loading}</p><div className="skeleton h-28" /></div>}
       {qErr && (
         <div className="mt-4" role="alert" data-testid="status-variants-error">
-          <Notice tone="negative"><span>{qErr.status === 403 ? c.forbidden : c.error} <span className="mono">{qErr.text}</span></span></Notice>
+          <Notice tone={bertoRequestNeedsIntervention(q.error) ? "negative" : "amber"}><span>{qErr.status === 403 ? c.forbidden : t("outcome.recovering")} <span className="mono">{qErr.text}</span></span></Notice>
           <button type="button" onClick={() => void q.refetch()} className="mt-2 rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:border-primary/50" data-testid="button-variants-retry">{c.retry}</button>
         </div>
       )}
