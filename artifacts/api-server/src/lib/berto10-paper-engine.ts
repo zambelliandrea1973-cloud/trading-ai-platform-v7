@@ -35,6 +35,8 @@ type Berto10State = {
   finalizedGroups: string[];
   dataGap: boolean;
   blockedReason: string | null;
+  rotationPoints?: number;
+  rotationReady?: boolean;
 };
 
 const stateFrom = (value: unknown): Berto10State | undefined => {
@@ -50,7 +52,7 @@ function ema(values: number[], period: number): number | null {
 }
 
 function minuteEma(bars: GuideBar[], at: string): number | null {
-  const closes = bars.filter(bar => Date.parse(bar.timestamp) < Date.parse(at)).slice(-50).map(bar => bar.close);
+  const closes = bars.filter(bar => Date.parse(bar.timestamp) < Date.parse(at)).map(bar => bar.close);
   return ema(closes, 50);
 }
 
@@ -130,6 +132,8 @@ function makePosition(input: {
 export function advanceBerto10Paper(input: {
   id: "BERTO_VARIANT_10"; owner: string; enabled: boolean; book: PaperBook; market: PaperMarket;
   commission: number; slippage: number; manualClose?: boolean; now: string;
+  /** Private deterministic Respinta-only replay; never saved as trading evidence. */
+  rotationReplay?: boolean;
 }): { book: PaperBook; trades: PaperTrade[]; message: string; ready: boolean;
   waitPhase?: "WAIT_SESSION" | "WAIT_FIRST_CANDLE" } {
   const { market: m } = input;
@@ -140,20 +144,41 @@ export function advanceBerto10Paper(input: {
   const calendar = calendarStatus(m.now);
   const closeRequested = input.manualClose === true;
   let state = stateFrom(book.berto10);
+  const quoteAt = Date.parse(m.quoteAt ?? "");
+  const freshQuote = Number.isFinite(quoteAt) && m.now.getTime() - quoteAt >= -1000 &&
+    m.now.getTime() - quoteAt <= AXI_MAX_QUOTE_AGE_MS;
+  // Rotation is based on the complete strategy day, including missed/paused
+  // signals, NOT on the selected portfolio's actual trades or reversals.
+  if (!input.rotationReplay && !closeRequested && state?.dayEligible &&
+    state.rotationPoints === undefined &&
+    m.now.getTime() >= Date.parse(localUtc(state.date, "17:01"))) {
+    const replayNow = new Date(localUtc(state.date, "17:01"));
+    const shadow = advanceBerto10Paper({ ...input, enabled: true, rotationReplay: true,
+      book: { positions: [], cash: 10_000, equity: 10_000, peak: 10_000, maxDrawdown: 0,
+        berto10: newState(state.date, state.levels, 5) },
+      market: { ...m, now: replayNow, activatedAt: new Date(localUtc(state.date, "00:00")),
+        quoteAt: replayNow.toISOString(), closedThrough: localUtc(state.date, "17:00"),
+        m1: m.m1.filter(bar => clock(bar.timestamp).date === state!.date) },
+    });
+    state.rotationReady = shadow.ready;
+    if (shadow.ready) state.rotationPoints = (shadow.book.berto10 as Berto10State).respPoints;
+  }
   const freshDay = !state || state.date !== local.date;
   if (freshDay) {
     const fullDays = closeRequested ? state?.fullDaysLeft ?? 5 : state
-      ? state.respPoints < 0 ? 5
+      ? (state.rotationPoints ?? 0) < 0 ? 5
         : state.dayEligible && state.fullDaysLeft > 0 ? state.fullDaysLeft - 1 : state.fullDaysLeft
       : 5;
-    const levels = closeRequested ? state?.levels ?? [] : buildLevels(m.qqqCandle, m.bid);
+    const levels = closeRequested || input.rotationReplay ? state?.levels ?? [] :
+      calendar.blocked && !m.qqqCandle ? [] : buildLevels(m.qqqCandle, m.bid);
+    const unresolvedRotation = state?.dayEligible && state.rotationPoints === undefined;
     state = newState(local.date, levels, Math.max(0, fullDays));
+    if (unresolvedRotation) state.rotationReady = false;
     book.lastBar = undefined;
   }
   state!.blockedReason = calendar.blocked;
   state!.dayEligible = !calendar.blocked;
   book.berto10 = state;
-  const quoteAt = Date.parse(m.quoteAt ?? "");
   if (closeRequested) {
     const open = book.positions.filter(position => position.status === "OPEN");
     if (open.length && (!Number.isFinite(quoteAt) || m.now.getTime() - quoteAt < -1000 ||
@@ -267,13 +292,23 @@ export function advanceBerto10Paper(input: {
     const at = bar.timestamp;
     const endAt = new Date(Date.parse(at) + 60_000).toISOString();
     const barTime = Date.parse(at);
+    // Fill all crossed legs before evaluating group exits. A bar reaching the
+    // shared stop necessarily crossed the second limit too.
+    for (const position of book.positions) {
+      if (position.status === "PENDING" && position.berto10?.method === "RESPINTA" &&
+        Date.parse(position.createdAt) <= barTime && barTime < lastRespEntry &&
+        input.enabled && freshQuote && !state!.dataGap &&
+        isCrossed(bar, position.entry, position.side)) fillPending(position, position.entry, at);
+    }
     const active = [...book.positions];
 
     for (const position of active) {
       const meta = position.berto10;
-      if (!meta || !book.positions.some(item => item.id === position.id)) continue;
+      if (!meta || Date.parse(position.createdAt) > barTime ||
+        !book.positions.some(item => item.id === position.id)) continue;
       if (position.status === "PENDING") {
-        if (barTime >= (meta.method === "RESPINTA" ? respEnd : allEnd)) {
+        if (!input.enabled || !freshQuote || state!.dataGap ||
+          barTime >= (meta.method === "RESPINTA" ? lastRespEntry : allEnd)) {
           book.positions = book.positions.filter(item => item.id !== position.id);
           continue;
         }
@@ -292,6 +327,10 @@ export function advanceBerto10Paper(input: {
         if (opened.length >= 2) {
           const target = meta.level - meta.arrival * 3;
           for (const item of opened) item.takeProfit = target;
+        } else {
+          const average = minuteEma(m.m1, at);
+          position.takeProfit = average !== null && -meta.arrival * (average - meta.level) >= 3
+            ? average : meta.level - meta.arrival * 6;
         }
       }
 
@@ -313,7 +352,7 @@ export function advanceBerto10Paper(input: {
             book.positions = book.positions.filter(item => item.id !== pending.id);
           }
           finalizeRespGroup(group, meta, endAt);
-          createReverse(meta, group, endAt);
+          createReverse(meta, group, endAt, exit);
         }
         continue;
       }
@@ -367,7 +406,9 @@ export function advanceBerto10Paper(input: {
     const levelState = state!.resp[keyOf(level)];
     if (!levelState || levelState.state !== "ARMED" || state!.respStopped || state!.respPoints >= 16 ||
       Date.parse(bar.timestamp) < respStart || Date.parse(bar.timestamp) >= lastRespEntry ||
-      spread > 3 || Math.abs(m.bid - level) > 60 || calendar.blocked) return;
+      spread > 3 || Math.abs((input.rotationReplay ? bar.open : m.bid) - level) > 60 ||
+      calendar.blocked || (!input.rotationReplay && (!freshQuote || state!.rotationReady === false ||
+        Date.parse(bar.timestamp) < m.activatedAt.getTime()))) return;
     levelState.groups++;
     levelState.state = "ACTIVE";
     const factor = state!.fullDaysLeft > 0 ? 1 : 0.5;
@@ -395,47 +436,50 @@ export function advanceBerto10Paper(input: {
     if (!groupState.length) levelState.state = "RETEST";
   }
 
-  function createReverse(meta: NonNullable<PaperPosition["berto10"]>, group: string, at: string) {
-    if (state!.reversedGroups.includes(group) || Date.parse(at) >= allEnd) return;
+  function createReverse(meta: NonNullable<PaperPosition["berto10"]>, group: string, at: string, stopFill: number) {
+    if (input.rotationReplay || state!.reversedGroups.includes(group) ||
+      Date.parse(at) >= allEnd || state!.dataGap) return;
     state!.reversedGroups.push(group);
     const fullLots = respLots(1);
     const lots = normalizedLots(fullLots * 2, m);
     if (!lots) return;
-    const entry = meta.level + meta.arrival * 20;
+    // The opposite STOP is triggered by the same move, not by a later retrace.
+    const entry = ROUND(stopFill + (meta.arrival === 1 ? spread : -spread) + meta.arrival * input.slippage);
     const side = SIDE(meta.arrival);
     const reverseGroup = `${group}:REV`;
     book.positions.push(makePosition({ id: `${reverseGroup}:1`, group: reverseGroup, market: m, side, entry,
       stop: entry - meta.arrival * 5, takeProfit: null, volume: lots,
       riskAmount: ROUND(lots * 5 * m.pointValue + lots * input.commission * 2),
       spread, exitAt: localUtc(local.date, "22:00"), createdAt: at, method: "REVERSAL",
-      level: meta.level, arrival: meta.arrival, session: meta.session, leg: 4, pending: true }));
+       level: meta.level, arrival: meta.arrival, session: meta.session, leg: 4 }));
   }
 
   function tryBreakout(level: number, signal: BreakoutState, at: string, bar?: GuideBar) {
+    if (input.rotationReplay) return;
     if (signal.state !== "WAITING") return;
     const atMs = Date.parse(at), trigger = level + signal.arrival * 15;
     const crossed = signal.arrival === 1 ? (bar ? bar.high >= trigger : m.bid >= trigger)
       : (bar ? bar.low <= trigger : m.bid <= trigger);
     if (!crossed) return;
     signal.state = "DONE";
-    if (!input.enabled || state!.dataGap || calendar.blocked ||
+    if (!input.enabled || !freshQuote || state!.dataGap || calendar.blocked ||
       atMs < breakoutStart || atMs >= lastBreakoutEntry || spread > 3) return;
     const latestBarAt = bar ? Date.parse(bar.timestamp) + 60_000 : atMs;
     if (m.now.getTime() - latestBarAt > 120_000 || m.now.getTime() - atMs > 120_000) return;
     const chase = signal.arrival * (m.bid - trigger);
     if (chase < -spread - 1e-8 || chase > 3 + 1e-8) return;
     const h1 = (m.h1 ?? []).filter(item => Date.parse(item.timestamp) + 3_600_000 <= atMs);
-    const emaH1 = ema(h1.map(item => item.close).slice(-50), 50);
-    if (emaH1 === null || signal.arrival * (trigger - emaH1) > 70) return;
+    const emaH1 = ema(h1.map(item => item.close), 50);
+    if (emaH1 === null || signal.arrival * (m.bid - emaH1) > 70) return;
     const risk = book.cash * 0.0025;
     const lots = normalizedLots(riskLots(risk, 5 + spread + input.slippage, m.pointValue, input.commission) , m);
     if (!lots) return;
     const side = SIDE(signal.arrival);
-    const entry = side === "buy" ? m.ask : m.bid;
+    const entry = ROUND((side === "buy" ? m.ask : m.bid) + signal.arrival * input.slippage);
     const group = `B10:RR:${local.date}:${signal.touchedAt}:${keyOf(level)}:${signal.arrival}`;
     book.positions.push(makePosition({ id: `${group}:1`, group, market: m, side, entry,
       stop: entry - signal.arrival * 5, takeProfit: null, volume: lots, riskAmount: ROUND(risk),
-      spread, exitAt: localUtc(local.date, "22:00"), createdAt: at, method: "ROTTURA15",
+      spread, exitAt: localUtc(local.date, "22:00"), createdAt: m.now.toISOString(), method: "ROTTURA15",
       level, arrival: signal.arrival, session: state!.breakoutSession as 1 | 2, leg: 1 }));
   }
 
@@ -478,12 +522,18 @@ export function advanceBerto10Paper(input: {
     for (const level of state!.levels) {
       const key = keyOf(level);
       const touched = bar.low <= level && bar.high >= level;
+      // The opening M1 consumes a touched Respinta level without a trade.
+      if (touched && (barMs === respStart || barMs === respUsReset) && state!.resp[key]) {
+        state!.resp[key]!.state = "EXCLUDED";
+      }
       if (barMs < respStart && touched) state!.preRespTouched = [...new Set([...state!.preRespTouched, key])];
        else if (sessionResp === 1 && touched && state!.resp[key]?.state === "ARMED") {
-        if (input.enabled && !state!.dataGap && m.now.getTime() - (barMs + 60_000) <= 120_000) createRespGroup(level, arrivalFor(level), 1, bar);
+        if (input.enabled && !state!.dataGap &&
+          (input.rotationReplay || m.now.getTime() - (barMs + 60_000) <= 120_000)) createRespGroup(level, arrivalFor(level), 1, bar);
         else state!.resp[key]!.state = "EXCLUDED";
       } else if (sessionResp === 2 && touched && state!.resp[key]?.state === "ARMED") {
-        if (input.enabled && !state!.dataGap && m.now.getTime() - (barMs + 60_000) <= 120_000) createRespGroup(level, arrivalFor(level), 2, bar);
+        if (input.enabled && !state!.dataGap &&
+          (input.rotationReplay || m.now.getTime() - (barMs + 60_000) <= 120_000)) createRespGroup(level, arrivalFor(level), 2, bar);
         else state!.resp[key]!.state = "EXCLUDED";
       }
 
@@ -522,15 +572,18 @@ export function advanceBerto10Paper(input: {
   // Existing positions are still managed from received bars; data gaps block
   // every new entry before signals are evaluated.
 
-  if (input.enabled && !state!.dataGap && !calendar.blocked && local.time >= "08:00" && local.time < "16:00") {
+  if (input.enabled && freshQuote && !state!.dataGap && !calendar.blocked &&
+    state!.respSession && local.time >= "08:00" && local.time < "16:00") {
     const freshTouch = latest && m.now.getTime() - Date.parse(latest.timestamp) <= 120_000;
     if (freshTouch) {
-      const level = state!.levels.find(value => Math.abs(m.bid - value) <= 0.5);
-      if (level) {
+      for (const level of state!.levels.filter(value => Math.abs(m.bid - value) <= 60)) {
         const levelState = state!.resp[keyOf(level)];
         const arrival: -1 | 1 = (m.bid < level ? 1 : -1);
-        if (levelState?.state === "ARMED" && Math.abs(m.bid - level) <= 60) {
-          createRespGroup(level, arrival, state!.respSession === 2 ? 2 : 1, latest!);
+        if (levelState?.state === "ARMED") {
+          // Pre-place internal limits near the verified quote. They cannot
+          // later fill from a candle preceding this actual creation time.
+          createRespGroup(level, arrival, state!.respSession === 2 ? 2 : 1,
+            { timestamp: m.now.toISOString(), open: m.bid, high: m.bid, low: m.bid, close: m.bid });
         }
       }
     }
@@ -553,12 +606,16 @@ export function advanceBerto10Paper(input: {
     }
   }
   finish();
-  const message = state!.dataGap
+  const message = state!.rotationReady === false
+    ? "WAIT_DATA: rotazione Respinta non verificata; nuovi ingressi Respinta bloccati."
+    : !freshQuote
+    ? "WAIT_QUOTE: prezzo Axi non aggiornato; nessun nuovo ingresso."
+    : state!.dataGap
     ? "WAIT_DATA: lacune o ritardo nelle candele M1; nessun nuovo ingresso."
     : calendar.blocked
       ? `Calendario USA: ${calendar.blocked}`
         : state!.respStopped || state!.respPoints >= 16
         ? "Respinta: limite giornaliero raggiunto; inversioni e Rottura 15 restano gestite."
         : "BERTO 10: Respinta stop + Rottura 15 valutate su dati Axi verificati; solo PAPER.";
-  return { book, trades, message, ready: !state!.dataGap };
+  return { book, trades, message, ready: !state!.dataGap && freshQuote && state!.rotationReady !== false };
 }

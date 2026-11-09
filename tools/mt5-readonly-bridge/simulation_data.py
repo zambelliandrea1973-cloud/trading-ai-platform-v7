@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from bridge import BridgeError, field, validate_query_keys
 
 METHOD_SYMBOLS = {
-    "BERTO_VARIANT_2": "US500", "BERTO_DAX_0910": "DAX", "BERTO_FADE_QQQ": "US500",
+    "BERTO_VARIANT_2": "US500", "BERTO_VARIANT_10": "US500", "BERTO_DAX_0910": "DAX", "BERTO_FADE_QQQ": "US500",
     "BERTO_GBPUSD_ASIA": "GBPUSD", "BERTO_NASDAQ_ASIA": "NASDAQ",
     "BERTO_STRADDLE_QQQ": "US500", "BERTO_USDJPY_ASIA": "USDJPY",
 }
@@ -53,17 +53,19 @@ def handle(service, endpoint, query):
         if tick is None:
             raise BridgeError("Native quote unavailable.", 503)
         specs = {"m1": ("M1", 2000)}
-        if shared or strategy not in ("BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_USDJPY_ASIA"):
+        if shared or strategy == "BERTO_VARIANT_10":
+            specs["h1"] = ("H1", 500)
+        if shared or strategy not in ("BERTO_VARIANT_2", "BERTO_VARIANT_10", "BERTO_FADE_QQQ", "BERTO_USDJPY_ASIA"):
             specs["d1"] = ("D1", 70)
         if shared or strategy == "BERTO_DAX_0910":
             specs["m15"] = ("M15", 2500)
         if shared or strategy == "BERTO_STRADDLE_QQQ":
             specs["m5"] = ("M5", 30)
-        bars = {"m1": [], "d1": [], "m5": [], "m15": []}
+        bars = {"m1": [], "d1": [], "m5": [], "m15": [], "h1": []}
         frame_errors = {}
         cache = getattr(service, "_simulation_history", {})
         for key, (frame, count) in specs.items():
-            seconds = {"M1": 60, "M5": 300, "M15": 900, "D1": 86400}[frame]
+            seconds = {"M1": 60, "M5": 300, "M15": 900, "H1": 3600, "D1": 86400}[frame]
             period = int(field(tick, "time")) // seconds
             cache_key = (str(field(account, "login")), symbol, frame, count, period)
             rows = cache.get(cache_key)

@@ -9,7 +9,7 @@ from outbound_client import _safe_command_path
 class Native:
     ACCOUNT_TRADE_MODE_DEMO = 0
     ORDER_TYPE_BUY = 0
-    TIMEFRAME_M1, TIMEFRAME_M5, TIMEFRAME_M15, TIMEFRAME_D1 = 1, 5, 15, 1440
+    TIMEFRAME_M1, TIMEFRAME_M5, TIMEFRAME_M15, TIMEFRAME_H1, TIMEFRAME_D1 = 1, 5, 15, 60, 1440
 
     def __init__(self):
         self.calls = []
@@ -28,7 +28,7 @@ class Native:
 
     def copy_rates_from_pos(self, symbol, frame, start, count):
         self.calls.append((symbol, frame, start, count))
-        seconds = {1: 60, 5: 300, 15: 900, 1440: 86400}[frame]
+        seconds = {1: 60, 5: 300, 15: 900, 60: 3600, 1440: 86400}[frame]
         period = self.server_time // seconds * seconds
         return [dict(time=period - n * seconds, open=100, high=101, low=99, close=100)
                 for n in (3, 2, 1)]
@@ -61,6 +61,13 @@ class FeedTests(unittest.TestCase):
         self.assertIn(("US500.exact", 1, 1, 2000), self.mt5.calls)
         self.assertTrue(r["closedBars"])
         self.assertEqual(r["bars"]["m1"][-1]["time"], self.mt5.server_time // 60 * 60 - 60)
+
+    def test_berto10_reads_native_h1_and_m1_without_orders_or_unused_daily_frames(self):
+        r = handle(self.service, "simulation/market-data", {"strategyId": ["BERTO_VARIANT_10"]})
+        self.assertEqual({frame for _, frame, _, _ in self.mt5.calls}, {1, 60})
+        self.assertIn(("US500.exact", 60, 1, 500), self.mt5.calls)
+        self.assertEqual(len(r["bars"]["h1"]), 3)
+        self.assertTrue(r["readOnly"])
 
     def test_unused_daily_history_cannot_block_breakout_fade_or_usdjpy(self):
         self.mt5.symbols += ("USDJPY",)
@@ -146,8 +153,8 @@ class FeedTests(unittest.TestCase):
                                 {"symbol": [asset], "brokerSymbol": [broker]})
                 self.assertTrue(result["readOnly"])
                 self.assertEqual(result["brokerSymbol"], broker)
-                self.assertEqual({frame for _, frame, _, _ in self.mt5.calls}, {1, 5, 15, 1440})
-                self.assertEqual(set(result["bars"]), {"m1", "m5", "m15", "d1"})
+                self.assertEqual({frame for _, frame, _, _ in self.mt5.calls}, {1, 5, 15, 60, 1440})
+                self.assertEqual(set(result["bars"]), {"m1", "m5", "m15", "h1", "d1"})
                 self.assertIsNotNone(_safe_command_path(
                     "simulation/market-data?symbol=" + asset + "&brokerSymbol=" + broker))
 
@@ -171,12 +178,12 @@ class FeedTests(unittest.TestCase):
     def test_history_cache_is_account_scoped_even_for_identical_contract_names(self):
         query = {"symbol": ["US500"], "brokerSymbol": ["US500.exact"]}
         handle(self.service, "simulation/market-data", query)
-        self.assertEqual(len(self.mt5.calls), 4)
+        self.assertEqual(len(self.mt5.calls), 5)
         handle(self.service, "simulation/market-data", query)
-        self.assertEqual(len(self.mt5.calls), 4)
+        self.assertEqual(len(self.mt5.calls), 5)
         self.account.login = "other-demo"
         handle(self.service, "simulation/market-data", query)
-        self.assertEqual(len(self.mt5.calls), 8)
+        self.assertEqual(len(self.mt5.calls), 10)
 
 
 if __name__ == "__main__":

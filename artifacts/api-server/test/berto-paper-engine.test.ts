@@ -72,7 +72,8 @@ function advance(m: Partial<PaperMarket>, ps: PaperPosition[], enabled = false) 
   return advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled, book, market: market(m), commission: 0, slippage: 0 });
 }
 test("numbered methods retain distinct guide risks and stop rules", () => {
-  assert.equal(PAPER_IDS.length, 7);
+  assert.equal(PAPER_IDS.length, 8);
+  assert.ok(PAPER_IDS.includes("BERTO_VARIANT_10"));
   assert.deepEqual(Object.values(GUIDE_METHODS).map(m => m.risk), [.5, 3, .5, .04, .21, .15]);
   assert.equal(GUIDE_METHODS.BERTO_USDJPY_ASIA.number, 8);
 });

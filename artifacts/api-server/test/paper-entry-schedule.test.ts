@@ -30,6 +30,20 @@ test("NYSE strategy starts are scheduled in New York time, including daylight sa
     newYork("2026-06-10", "10:00")), undefined);
 });
 
+test("BERTO 10 uses 08:00 Rome and skips holidays, half days and the following US weekday", () => {
+  const before = getPaperReadDeferral("BERTO_VARIANT_10", "US500", false, rome("2026-10-20", "07:59"));
+  assert.ok(before);
+  assert.equal(clock(before.wakeAt).time, "08:00");
+  assert.equal(getPaperReadDeferral("BERTO_VARIANT_10", "US500", false, rome("2026-10-20", "08:00")), undefined);
+  for (const date of ["2026-11-26", "2026-11-27", "2026-11-30"]) {
+    const waiting = getPaperReadDeferral("BERTO_VARIANT_10", "US500", false, rome(date, "10:00"));
+    assert.ok(waiting);
+    assert.equal(clock(waiting.wakeAt).date, "2026-12-01");
+  }
+  assert.equal(getPaperReadDeferral("BERTO_VARIANT_10", "US500", true,
+    rome("2026-11-26", "10:00")), undefined, "existing exposure must still be managed");
+});
+
 test("fade keeps the existing gap between its Europe and US entry windows", () => {
   const waiting = getPaperReadDeferral("BERTO_FADE_QQQ", "US500", false,
     rome("2026-06-10", "14:31"));

@@ -7,7 +7,7 @@ type SymbolRow = { brokerSymbol: string; description: string; symbol?: string; t
 type Context = { deviceId: string; accountId: string; currency: string; strategyId: string; symbol: string; brokerSymbol: string | null };
 // Access is independent of strategy rules. Every reader receives the same
 // available native frames; only the engine checks which ones its rules need.
-const SHARED_FRAMES = { M1: 2000, M5: 30, M15: 2500, D1: 70 };
+const SHARED_FRAMES = { M1: 2000, M5: 30, M15: 2500, H1: 500, D1: 70 };
 type RecordValue = Record<string, unknown>;
 const record = (v: unknown): RecordValue => {
   if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("Risposta MT5 non valida.");
@@ -149,7 +149,7 @@ export function createSharedBertoFeed(read: SharedRead, now = () => Date.now(),
     if (ctx.symbol !== "US500") throw new Error(`WAIT_DATA: ${ctx.symbol}: il bridge già collegato non espone il valore monetario del contratto per questo strumento. Nessun dato US500 viene sostituito.`);
     const bars: Record<string, unknown[]> = { m1: [], m5: [], m15: [], d1: [] };
     const frameErrors: Record<string, string> = {};
-    for (const [frame, count] of Object.entries({ ...SHARED_FRAMES, ...requiredFrames(strategyId) })) {
+    for (const [frame, count] of Object.entries(SHARED_FRAMES)) {
       if (!mapping.timeframes?.includes(frame)) continue;
       let response: unknown;
       try {

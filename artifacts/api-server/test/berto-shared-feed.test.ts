@@ -80,6 +80,16 @@ test("configured native frames are read without dropping the latest already-clos
   const s = await feed.snapshot({ ...ctx, strategyId: "BERTO_STRADDLE_QQQ" }) as any;
   assert.equal(s.bars.m5.length, 30); assert.equal(s.bars.d1.length, 70); assert.equal(s.closedBars, true);
 });
+test("BERTO 10 requires shared native H1; it never reconstructs it from M1", async () => {
+  const missing = await fixture().feed.snapshot({ ...ctx, strategyId: "BERTO_VARIANT_10" });
+  assert.throws(() => assertSimulationFrames(missing, "BERTO_VARIANT_10", "US500"), /nativi H1/);
+  const { feed, paths } = fixture({ frames: ["M1", "H1"] });
+  const snapshot = await feed.snapshot({ ...ctx, strategyId: "BERTO_VARIANT_10" }) as any;
+  assertSimulationFrames(snapshot, "BERTO_VARIANT_10", "US500");
+  assert.equal(snapshot.bars.h1.length, 500);
+  await feed.snapshot(ctx);
+  assert.equal(paths.filter(path => path.includes("timeframe=H1")).length, 1);
+});
 test("missing DAX is identified rather than replaced by US500 or fuzzy symbol guesses", async () => {
   const { feed } = fixture();
   await assert.rejects(feed.snapshot({ ...ctx, symbol: "DAX", strategyId: "BERTO_DAX_0910" }), /WAIT_MAPPING.*DAX/);

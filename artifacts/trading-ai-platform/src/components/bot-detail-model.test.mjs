@@ -66,7 +66,7 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
       evidence: {}, bertoLearning: {
         applied: true, sampleSize: 4, minimumSampleSize: 8, winRatePct: 62.5,
         baselineDecision: "SELL", baselineScore: 0.7,
-        sourceSummary: { BERTO_1_DEMO: { closedTrades: 3 }, BERTO_2_8_PAPER: { closedTrades: 6 } },
+        sourceSummary: { BERTO_1_DEMO: { closedTrades: 3 }, BERTO_2_10_PAPER: { closedTrades: 6 } },
       },
     },
     position: { side: "buy", entry: 100, stop: 95, volume: 1, riskAmount: 10, openedAt: at, openPnl: 5 },
@@ -89,7 +89,10 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
     currency: "EUR", balance: 1004, equity: 1006, netProfit: 4, openPnl: 2, maxDrawdownPct: 1,
     lastCycleAt: at, lastMarkedAt: at,
     position: { symbol: "US500", side: "buy", volume: 1, entry: 100, stop: 95, takeProfit: 110, riskAmount: 5 },
-    params: { riskPercent: 1 }, diagnostics: {}, brokerSymbols: { US500: "US500" },
+    params: { riskPercent: 1 }, diagnostics: {
+      berto10OutcomeEvidence: { closedTrades: 12, winRatePct: 75, realizedPnl: 123.45,
+        lastClosedAt: at, lookbackDays: 90, use: "EVIDENCE_ONLY_NOT_ADDED_TO_ANDREA9_PNL_OR_SIGNALS" },
+    }, brokerSymbols: { US500: "US500" },
     closedTrades: 1, winRate: 100, profitFactor: 2, expectancy: 4, validation: "PAPER",
     research: {
       status: "NOT_RUN", reason: "NO_VERIFIED_DATASET", source: "MT5_NATIVE_RATES_BRIDGE",
@@ -129,14 +132,21 @@ test("BERTO PAPER, Five Brains, and Andrea9 details use their own recorded trade
   assert.equal(andrea9.state, "cmp.stateActivePosition");
   assert.equal(andrea9.closedTrades[0].id, "a9-close");
   assert.equal(andrea9.closedCurve[0].netProfit, 4);
+  const evidence = andrea9.extraSections.find(section => section.title === "a9.berto10EvidenceTitle");
+  assert.ok(evidence);
+  assert.ok(evidence.fields.some(field => field.value === "123.45 EUR"));
+  assert.ok(evidence.fields.some(field => field.value === "a9.berto10EvidenceOnly"));
+  assert.equal(andrea9.openTrades[0].netProfit, 2, "B10 results must not alter Andrea9 open P&L");
   assert.ok(andrea9.marketStatuses.some((item) => item.label.endsWith("US500") && item.value.includes("cmp.marketStatus.OPEN")));
   assert.ok(andrea9.marketStatuses.some((item) => item.label.endsWith("US100") && item.value.includes("cmp.marketStatus.CLOSED")));
-  assert.equal(andrea9.extraSections[0].collapsible, true);
-  assert.ok(andrea9.extraSections[0].fields.some((field) => field.value === "a9.researchStatus.NOT_RUN"));
-  assert.ok(andrea9.extraSections[0].fields.some((field) => field.value === "a9.researchNoPeriod"));
-  assert.ok(andrea9.extraSections[0].fields.some((field) => field.value === "a9.researchNotCalculated"));
-  assert.ok(andrea9.extraSections[0].fields.some((field) => field.value.includes("USTECH") && field.value.includes("H1 500")));
-  assert.ok(andrea9.extraSections[1].fields.some((field) => field.value.includes("verified close")));
+  const research = andrea9.extraSections.find(section => section.title === "a9.researchTitle");
+  assert.ok(research);
+  assert.equal(research.collapsible, true);
+  assert.ok(research.fields.some((field) => field.value === "a9.researchStatus.NOT_RUN"));
+  assert.ok(research.fields.some((field) => field.value === "a9.researchNoPeriod"));
+  assert.ok(research.fields.some((field) => field.value === "a9.researchNotCalculated"));
+  assert.ok(research.fields.some((field) => field.value.includes("USTECH") && field.value.includes("H1 500")));
+  assert.ok(andrea9.extraSections.some(section => section.fields.some((field) => field.value.includes("verified close"))));
 });
 
 test("native BERTO keeps whole-account values separate and omits unverified P&L points", () => {
