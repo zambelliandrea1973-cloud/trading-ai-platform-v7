@@ -14,3 +14,9 @@ I filtri iniziali di trend, volatilità e rendimento/rischio sono ipotesi config
 **Why:** Il documento non specifica soglie già validate né fornisce storico quinquennale o risultati out-of-sample.
 
 **How to apply:** Esporre chiaramente l'assenza di validazione; non sbloccare ingressi usando candele ricostruite o controlli MT5 inventati. Separare l'esecuzione PAPER dalla ricerca storica e da qualsiasi futura approvazione broker.
+
+Le strategie esterne suggerite nella ricerca sono approvate soltanto per studio e simulazione separata, non per attivazione automatica sui bot.
+
+**Why:** L'utente ha scelto espressamente «Sì, solo studio e simulazione» per il confronto fra tendenza long/short, rottura, rientro e rapporto fra strumenti.
+
+**How to apply:** Mantenere distinti i risultati ipotetici e le prestazioni registrate dei bot; non cambiare le strategie operative o aggirare i limiti di lotto/rischio sulla base della classifica esplorativa.
