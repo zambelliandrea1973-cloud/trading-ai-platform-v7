@@ -14,9 +14,14 @@ export type RuleStats = {
 };
 export type LearningState = {
   version: 1; enabled: boolean; activatedAt: string; updatedAt: string | null;
-  phase: "COLLECTING" | "VALIDATED" | "DISABLED";
+  phase: "COLLECTING" | "EXPLORING" | "VALIDATED" | "DISABLED";
   profile: "baseline" | "responsive" | "selective" | "strict"; riskMultiplier: number;
   entryBlocked?: boolean;
+  exploration?: {
+    fingerprint: string; selectedAt: string; visits: Record<string, number>;
+    scores: { profile: string; observations: number; meanR: number | null; score: number }[];
+    sourceObservations: number; sourceMeanR: number | null;
+  };
   outcomes: RuleOutcome[]; shadows: Shadow[]; seen: Record<string, string>;
   report: RuleStats[]; bertoReport: RuleStats[];
   audit: { at: string; from: string; to: string; reason: string }[];

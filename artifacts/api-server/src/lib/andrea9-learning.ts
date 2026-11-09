@@ -1,6 +1,7 @@
 import { assessAndrea9, Andrea9Parameters, digest, type Params, type Bar, type Assessment } from "./andrea9-engine";
 import { advanceShadows, evaluateRules, LEARNING_PROFILES, newLearningState, openShadow, selectLearning,
   type LearningState, type RuleOutcome } from "./adaptive-paper-learning";
+import { explorePaper } from "./progressive-paper-exploration";
 
 export type SourceCombination = { rule: string; weight: number; testMeanR: number; drawdownR: number; lowerBoundR: number };
 export type Andrea9Learning = {
@@ -64,7 +65,6 @@ export function updateSourceLearning(learning: Andrea9Learning, evidence: {
     if (!combination.length && state.phase === "VALIDATED") {
       state.profile = "baseline"; state.phase = "COLLECTING";
       state.riskMultiplier = .25;
-      state.entryBlocked = true;
     }
     // BERTO rule mixtures directly size the following PAPER entries, not merely a displayed ranking.
     // A positive but fragile source mixture grants less of Andrea9's existing risk budget.
@@ -73,10 +73,12 @@ export function updateSourceLearning(learning: Andrea9Learning, evidence: {
         sum + s.weight * Math.max(.25, Math.min(1, s.lowerBoundR / (1 + s.drawdownR))), 0);
       state.riskMultiplier = Math.max(.25, Math.min(state.riskMultiplier, sourceRisk));
     }
+    // Certification thresholds do not prevent learning from starting.
+    if (!evidence.truncated) explorePaper(state, rows, now);
     const after = `${state.profile}; risk ×${state.riskMultiplier}; entries ${!state.entryBlocked}`;
     if (before !== after) learning.changes.push({ at: now, symbol, from: before, to: after,
-      reason: state.phase === "VALIDATED"
-        ? "VALIDATED_PROFILE_AND_SOURCE_MIXTURE" : "INSUFFICIENT_OR_ADVERSE_EVIDENCE" });
+      reason: state.phase === "VALIDATED" ? "VALIDATED_PROFILE_AND_SOURCE_MIXTURE"
+        : state.phase === "EXPLORING" ? "EXPLORATORY_PAPER_UPDATE" : "INSUFFICIENT_OR_ADVERSE_EVIDENCE" });
   }
   learning.changes = learning.changes.slice(-100);
 }

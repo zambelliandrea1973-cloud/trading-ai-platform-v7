@@ -52,6 +52,8 @@ try {
   await runAndrea9Cycle(await lease("entry"), "entry", deps);
   let state = (await row()).state as Book;
   assert.ok(state.position, JSON.stringify(state.diagnostics));
+  assert.equal(state.learning!.symbols.US500.phase, "EXPLORING", "An empty learning history must not prevent PAPER experimentation");
+  assert.equal(state.position.learningProfile, "responsive");
   assert.equal(state.position.symbol, "US500");
   assert.equal((await db.select().from(journal).where(eq(journal.type, "OPEN"))).length, 1);
   assert.equal(state.cash, 5000);
@@ -71,6 +73,11 @@ try {
   assert.ok(report.balance! < 5000);
   assert.equal(report.phase, "PAUSED");
   assert.ok(report.events.some(e => e.type === "CLOSE" && e.detail.reason === "STOP"));
+  const learned = ((await row()).state as Book).learning!.symbols.US500;
+  assert.equal(learned.outcomes.filter(o => o.kind === "RECORDED_PAPER").length, 1,
+    "An actual PAPER loss becomes learning evidence even before validation");
+  assert.equal(new Set(learned.outcomes.map(o => o.id)).size, learned.outcomes.length,
+    "The actual closure replaces its matching shadow result rather than doubling evidence");
   const before = report.balance;
   await controlAndrea9(user, { action: "start" }, false, deps);
   assert.equal(((await row()).state as Book).cash, before, "Restart never replenishes the portfolio");

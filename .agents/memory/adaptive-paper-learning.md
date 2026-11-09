@@ -32,3 +32,9 @@ Andrea9 exists to continuously evaluate the positive and negative results of the
 **Why:** The user confirmed «è il motivo per cui è stato creato» and reiterated «apprende sia dai risultati positivi che da quelli negativi».
 
 **How to apply:** Make negative evidence actionable through risk reduction, rejection or replacement of deteriorating alternatives, while continuing observation for recovery. Do not promise zero losses or an absolute optimum. The user accepted completing the integration while keeping the current risk limits for now; future increases still need explicit ceilings.
+
+In simulazione Andrea9 deve iniziare a sperimentare e modificare progressivamente le regole mentre la base dati cresce; non deve aspettare una validazione completa per iniziare a imparare.
+
+**Why:** L'utente ha corretto esplicitamente l'impostazione troppo restrittiva: «da qualche parte si deve pur iniziare ... siamo pur sempre in simulazione e in apprendimento».
+
+**How to apply:** Distinguere prove PAPER sperimentali, attive anche con campioni piccoli, da strategie dichiarate validate. Aggiornare le prove in modo tracciabile usando guadagni e perdite già osservati, senza dati futuri, profitti garantiti, modifiche retroattive alle posizioni o superamento dei limiti di rischio. I nuovi metodi esterni restano nello studio separato finché non è autorizzata un'integrazione operativa.

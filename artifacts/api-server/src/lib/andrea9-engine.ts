@@ -32,6 +32,7 @@ export type Position = {
   signalAt: string; entry: number; stop: number; takeProfit: number; volume: number; riskAmount: number;
   value: number; spread: number; slippage: number; commission: number; swapPerDay: number;
   lastBar?: string; heldBars: number; lastH1?: string; openPnl: number;
+  learningProfile?: "baseline" | "responsive" | "selective" | "strict";
 };
 export type Event = { id: string; at: string; type: string; symbol: string; detail: Record<string, unknown> };
 export type Book = {

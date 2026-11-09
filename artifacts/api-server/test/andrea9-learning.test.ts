@@ -23,16 +23,16 @@ const profitableLab = () => {
   return state;
 };
 
-test("BERTO results cannot fabricate an Andrea9 improvement, and other contracts are not transferred", () => {
+test("exploration starts without fabricated validation, and unrelated contracts are not transferred", () => {
   const state = initialLearning();
   updateSourceLearning(state, evidence(outcomes("BERTO_GBPUSD_ASIA", 2, 40, "GBPUSD")), now, now);
-  assert.equal(state.symbols.US500.phase, "COLLECTING");
-  assert.equal(state.symbols.US500.profile, "baseline");
+  assert.equal(state.symbols.US500.phase, "EXPLORING");
+  assert.equal(state.symbols.US500.profile, "responsive");
   assert.equal(state.combinations.US500.length, 0);
-  assert.equal(state.symbols.NASDAQ.riskMultiplier, 1);
+  assert.equal(state.symbols.NASDAQ.riskMultiplier, .5);
   updateSourceLearning(state, evidence(outcomes("BERTO_VARIANT_10:RESPINTA", 2)), now, now);
   assert.equal(state.combinations.US500.length, 1);
-  assert.equal(state.symbols.US500.phase, "COLLECTING", "Profitable BERTO is not proof about Andrea9's variant");
+  assert.equal(state.symbols.US500.phase, "EXPLORING", "Profitable BERTO is not proof about Andrea9's variant");
 });
 
 test("a validated alternative and BERTO mixture change actual entry settings and risk within ceilings", () => {
@@ -52,7 +52,7 @@ test("a validated alternative and BERTO mixture change actual entry settings and
   assert.equal(effective.params.stopAtr, DEFAULT_ANDREA9.stopAtr);
   assert.equal(effective.params.maxAggregateRiskPercent, DEFAULT_ANDREA9.maxAggregateRiskPercent);
   assert.equal(effective.assessment.candidate?.side, "buy");
-  assert.equal(learning.changes.length, 1);
+  assert.equal(learning.changes.filter(c => c.symbol === "US500").length, 1);
   const snapshot = JSON.stringify(learning);
   updateSourceLearning(learning, evidence(rows), now, now);
   assert.equal(JSON.stringify(learning), snapshot, "Repeated polling must not continually cut risk or duplicate changes");
@@ -92,7 +92,7 @@ test("later losses or an incomplete source snapshot revoke the previous winner",
   const state = learning.symbols.US500;
   state.outcomes = state.outcomes.map(o => o.rule === "responsive" ? { ...o, r: -1 } : o);
   updateSourceLearning(learning, evidence(source), now, now);
-  assert.equal(state.profile, "baseline", "Corrected outcomes with the same IDs invalidate the evidence fingerprint");
+  assert.notEqual(state.profile, "responsive", "Corrected losses invalidate the previous winner and guide a different experiment");
   state.outcomes = [...outcomes("baseline", .2), ...outcomes("responsive", 1)];
   updateSourceLearning(learning, { ...evidence(source), truncated: true }, now, now);
   assert.notEqual(state.phase, "VALIDATED");

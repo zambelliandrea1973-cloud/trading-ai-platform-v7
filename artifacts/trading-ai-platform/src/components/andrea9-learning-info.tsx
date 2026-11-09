@@ -4,6 +4,8 @@ import { useI18n } from "@/lib/i18n";
 type Stats = { rule: string; train: number; test: number; testMeanR: number | null; eligible: boolean };
 type SymbolReport = { phase: string; profile: string; riskMultiplier: number; entryBlocked: boolean;
   alternativesClosed: number; alternativesOpen: number;
+  exploration?: { selectedAt: string; sourceObservations: number; sourceMeanR: number | null;
+    scores: { profile: string; observations: number; meanR: number | null; score: number }[] } | null;
   rules: Stats[]; profiles: Stats[]; combination: { rule: string; weight: number }[] };
 type Report = { lastCheckedAt: string | null; minimumTraining: number; minimumTest: number; minimumDays: number;
   excluded: number; truncated: boolean;
@@ -40,8 +42,10 @@ export function Andrea9LearningInfo({ diagnostics }: { diagnostics?: Record<stri
         </div>
         {Object.entries(report.symbols).map(([symbol, s]) => <section key={symbol} className="space-y-1 rounded border border-border p-2">
           <p className="font-semibold"><span>{symbol === "NASDAQ" ? "US100" : symbol}</span>{" · "}
-            <span>{t(s.entryBlocked ? "a9.learning.lossBlocked" : s.phase === "VALIDATED" ? "a9.learning.validated" : "a9.learning.collecting")}</span></p>
+            <span>{t(s.entryBlocked ? "a9.learning.lossBlocked" : s.phase === "VALIDATED" ? "a9.learning.validated"
+              : s.phase === "EXPLORING" ? "a9.learning.exploring" : "a9.learning.collecting")}</span></p>
           {s.entryBlocked && <p className="text-amber">{t("a9.learning.lossExplanation")}</p>}
+          {s.phase === "EXPLORING" && <p className="text-amber">{t("a9.learning.exploringInfo")}</p>}
           <p><strong>{t("a9.learning.profile")}:</strong> <span>{t(`a9.learning.profile.${s.profile}` as Parameters<typeof t>[0])}</span>
             {" · "}{t("a9.learning.risk")} <span>×{num(s.riskMultiplier)}</span></p>
           <p><strong>{t("a9.learning.effective")}:</strong>{" Z ≥ "}
@@ -54,6 +58,14 @@ export function Andrea9LearningInfo({ diagnostics }: { diagnostics?: Record<stri
             : t("a9.learning.noCombination")}</p>
           <p>{t("a9.learning.alternatives")}: <span>{s.alternativesClosed}</span> {t("a9.learning.closed")}
             {" · "}<span>{s.alternativesOpen}</span> {t("a9.learning.open")}</p>
+          {s.exploration && <div>
+            <p>{t("a9.learning.earlySources")}: <span>{s.exploration.sourceObservations}</span></p>
+            {s.exploration.scores.map(row => <p className="text-muted-foreground" key={row.profile}>
+              <span>{t(`a9.learning.profile.${row.profile}` as Parameters<typeof t>[0])}</span>
+              {": "}<span>{row.observations}</span>{" · "}{t("a9.learning.earlyMean")}{" "}
+              <span>{row.meanR == null ? "—" : num(row.meanR)}</span>
+            </p>)}
+          </div>}
           {[...s.rules, ...s.profiles].map(row => <p className="text-muted-foreground" key={row.rule}>
             <span>{row.rule in names || row.rule.includes(":") ? ruleLabel(row.rule) : t(`a9.learning.profile.${row.rule}` as Parameters<typeof t>[0])}</span>
             {": "}<span>{row.train}</span> / <span>{row.test}</span>
@@ -65,7 +77,8 @@ export function Andrea9LearningInfo({ diagnostics }: { diagnostics?: Record<stri
           {!report.changes.length && <p>{t("a9.learning.noChanges")}</p>}
           {report.changes.map((c, i) => <p key={`${c.at}:${i}`}>
             <span>{date(c.at)}</span>{" · "}<span>{c.symbol}</span>{" · "}<span>{c.from}</span>{" → "}<span>{c.to}</span>
-            {" · "}<span>{t(c.reason === "VALIDATED_PROFILE_AND_SOURCE_MIXTURE" ? "a9.learning.changeValidated" : "a9.learning.changeRevoked")}</span>
+            {" · "}<span>{t(c.reason === "VALIDATED_PROFILE_AND_SOURCE_MIXTURE" ? "a9.learning.changeValidated"
+              : c.reason === "EXPLORATORY_PAPER_UPDATE" ? "a9.learning.changeExploratory" : "a9.learning.changeRevoked")}</span>
           </p>)}
         </div>
         <p className="text-muted-foreground">{t("a9.learning.limits")}</p>
