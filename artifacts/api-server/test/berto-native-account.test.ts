@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bertoPositionMetrics, createBertoAccountReader, projectBertoPositionEvidence } from "../src/lib/berto-native-account";
+import { bertoPositionMetrics, createBertoAccountReader, projectBertoPositionEvidence,
+  projectBertoPositionsRead } from "../src/lib/berto-native-account";
 import { cycleStatePatch } from "../src/lib/berto-demo-review";
 import { bertoReadFailureEndpoint } from "../src/lib/berto-transport-recovery";
 import { OutboundReadTimeoutError, OutboundRequestError } from "../src/lib/broker/outbound-store";
@@ -110,6 +111,40 @@ test("strategy P&L requires complete, fresh, same-account and same-currency evid
     assert.equal((await read({ ...input, state: { nativePositionMetrics: { ...evidence(), ...patch } } })).strategyOpenPnl, null);
   }
   assert.equal("nativePositionMetrics" in cycleStatePatch({ nativePositionMetrics: evidence(), phase: "WAIT_DATA" }), false);
+});
+
+test("direct MT5 positions produce BERTO-only metrics only with complete broker comments", () => {
+  const position = (externalId: string, comment: string, profit: number) => ({
+    externalId, symbol: "US500", side: "buy" as const, volume: 0.1, openPrice: 5000,
+    openedAt: new Date(at - 1000).toISOString(), comment, profit,
+  });
+  const result = projectBertoPositionsRead({
+    accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(),
+    commentPrefix: "BERTO_", strategyId: "BERTO_GOLDEN_SETUP",
+    positions: [
+      position("10", "BERTO_abc", 4.5),
+      position("11", "BERTOV2_def", -2),
+    ],
+  });
+  assert.equal(result?.metrics.status, "READY");
+  assert.equal(result?.metrics.openPositions, 1);
+  assert.equal(result?.metrics.openPnl, 4.5);
+  assert.deepEqual(result?.positions.map(item => item.externalId), ["10"]);
+
+  const verifiedFlat = projectBertoPositionsRead({
+    accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(),
+    commentPrefix: "BERTO_", positions: [position("11", "BERTOV2_def", -2)],
+  });
+  assert.equal(verifiedFlat?.metrics.openPositions, 0);
+  assert.equal(verifiedFlat?.metrics.openPnl, 0);
+  assert.equal(projectBertoPositionsRead({
+    accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(),
+    commentPrefix: "BERTO_", positions: [position("12", "", 1)],
+  }), null);
+  assert.equal(projectBertoPositionsRead({
+    accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(),
+    commentPrefix: "BERTO_", positions: [position("12", "BERTO_x", Number.NaN)],
+  })?.metrics.openPnl, null);
 });
 
 test("only positively typed read timeouts are labelled read errors; order timeouts remain uncertain", () => {

@@ -1085,6 +1085,10 @@ function normalizePosition(value: unknown): NormalizedPosition {
     stopLoss: optionalFiniteNumber(row.stopLoss),
     takeProfit: optionalFiniteNumber(row.takeProfit),
     openedAt: requireIsoDate(row.openedAt ?? row.openTime, "position.openedAt"),
+    ...(row.identifier !== undefined ? { identifier: requireIdentifier(row.identifier, "position.identifier") } : {}),
+    ...(typeof row.comment === "string" ? { comment: row.comment } : {}),
+    ...(row.magic !== undefined ? { magic: requireFiniteNumber(row.magic, "position.magic") } : {}),
+    ...(row.profit !== undefined ? { profit: requireFiniteNumber(row.profit, "position.profit") } : {}),
   };
 }
 

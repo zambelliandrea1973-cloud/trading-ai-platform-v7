@@ -4,14 +4,14 @@ import { and, eq, isNull, lt, lte, or, sql, desc } from "drizzle-orm";
 import { db, bertoSimulationsTable as portfolios, bertoSimulationTradesTable as trades,
   bertoDemoRunsTable as nativeRuns } from "@workspace/db";
 import type { BertoSimulationComparison, BertoSimulationPortfolio, BertoSimulationTrade } from "@workspace/api-zod";
-import { GUIDE_METHODS, isGuideMethod } from "./berto-profiles";
+import { BERTO_MAIN_ID, GUIDE_METHODS, bertoProfile, isGuideMethod } from "./berto-profiles";
 import { PAPER_IDS, paperId, initialPaperBook, advancePaper, paperStatistics,
   type PaperBook, type PaperId, type PaperMarket, type PaperPosition } from "./berto-paper-engine";
 import { clock, assertGuideBars, type GuideBar } from "./guide-strategies";
 import { getBertoDemoReport } from "./berto-demo-report";
 import { bertoVariantMetrics } from "./berto-variant-metrics";
 import { createDeviceAdapter, resolveOwnerExecutionDevice } from "./broker/execution-device";
-import { bertoPositionMetrics, createBertoAccountReader } from "./berto-native-account";
+import { bertoPositionMetrics, createBertoAccountReader, projectBertoPositionsRead } from "./berto-native-account";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { sharedMarketFeed, startSharedMarketFeed } from "./shared-market-feed-service";
 import { createSampleDrivenRunner, paperConsumerRetryAt } from "./sample-driven-runner";
@@ -29,6 +29,62 @@ import { configureSharedFiveBrains, getSharedFiveBrains, runSharedFiveBrains } f
 import { FIVE_BRAINS_MANUAL_PAUSE_PREFIX } from "./fiveBrainsEnrollment";
 import { FIVE_BRAINS_PAPER_ID } from "./fiveBrains-paper-engine";
 const readNativeAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
+type DirectNativePositionRead = NonNullable<ReturnType<typeof projectBertoPositionsRead>>;
+const directNativePositionReads = new Map<string, {
+  retryAt: number; value?: DirectNativePositionRead; pending?: Promise<void>;
+}>();
+
+/** Refresh MT5 positions outside the BERTO trading cycle without delaying dashboard responses. */
+function readDirectBertoPositions(input: {
+  userId: string; deviceId?: string; accountId?: string; currency?: string; online: boolean;
+}): DirectNativePositionRead | undefined {
+  if (!input.online || !input.deviceId || !input.accountId || !input.currency) return undefined;
+  const now = Date.now();
+  const key = JSON.stringify([input.userId, input.deviceId, input.accountId]);
+  let entry = directNativePositionReads.get(key);
+  if (!entry) {
+    entry = { retryAt: 0 };
+    directNativePositionReads.set(key, entry);
+  }
+  if (!entry.pending && now >= entry.retryAt) {
+    const target = entry;
+    target.retryAt = now + 30_000;
+    const adapter = createDeviceAdapter(input.deviceId);
+    target.pending = (async () => {
+      try {
+        const account = await adapter.getAccountSnapshot();
+        const receivedAt = Date.now();
+        if (account.externalAccountId !== input.accountId || account.accountIdentityVerified !== true ||
+          account.accountEnvironment !== "DEMO" || account.terminalType !== "MT5" ||
+          account.currency !== input.currency || !account.observedAt ||
+          receivedAt - Date.parse(account.observedAt) < -1_000 ||
+          receivedAt - Date.parse(account.observedAt) > 30_000) {
+          throw new Error("The fresh MT5 DEMO account identity was not verified.");
+        }
+        const positions = await adapter.getPositions();
+        const projected = projectBertoPositionsRead({
+          accountId: input.accountId!, currency: input.currency!,
+          observedAt: new Date(Date.now()).toISOString(), positions,
+          commentPrefix: bertoProfile(BERTO_MAIN_ID).commentPrefix,
+          strategyId: BERTO_MAIN_ID,
+        });
+        if (!projected) throw new Error("MT5 positions could not be attributed safely to BERTO 1.");
+        target.value = projected;
+      } catch (error) {
+        target.value = undefined;
+        logger.info({ err: error, strategyId: BERTO_MAIN_ID },
+          "Direct MT5 position read unavailable; preserving the last verified BERTO evidence");
+      } finally {
+        target.pending = undefined;
+        target.retryAt = Date.now() + 30_000;
+      }
+    })();
+  }
+  const value = entry.value;
+  return value && value.metrics.observedAt &&
+    Date.now() - Date.parse(value.metrics.observedAt) <= 30_000 ? value : undefined;
+}
+
 export const sharedFeed = createSharedBertoFeed((deviceId, path) => sharedMarketFeed.read(deviceId, path));
 const identity = (user: string, strategy: string) => createHash("sha256").update(JSON.stringify([user, strategy])).digest("hex");
 const qqqSource = createConfiguredGuideQqqSource(async url => {
@@ -89,9 +145,24 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
     Date.now() - device.lastSeenAt.getTime() <= 30000 && device.lastSeenAt.getTime() <= Date.now() + 5000;
   const nativeAccount = await readNativeAccount({ userId, deviceId: device?.deviceId,
     accountId: main?.accountId, online: sourceOnline, state: main?.state });
+  const persistedPositionMetrics = bertoPositionMetrics(main?.state, main?.accountId,
+    BERTO_MAIN_ID, state?.currency);
+  const directPositionRead = nativeAccount.status === "READY"
+    ? readDirectBertoPositions({ userId, deviceId: device?.deviceId, accountId: main?.accountId,
+      currency: nativeAccount.currency ?? state?.currency, online: sourceOnline })
+    : undefined;
+  const directMetric = directPositionRead?.metrics;
+  const preferDirect = directMetric?.status === "READY" &&
+    (persistedPositionMetrics.status !== "READY" ||
+      Date.parse(directMetric.observedAt ?? "") > Date.parse(persistedPositionMetrics.observedAt ?? ""));
+  const selectedPositionMetrics = preferDirect ? directMetric : persistedPositionMetrics;
+  const selectedNativePositions = preferDirect ? directPositionRead?.positions : undefined;
   // Account reads may await the bridge: qualify freshness again at response time.
-  native.positionMetrics = bertoPositionMetrics(main?.state, main?.accountId,
-    "BERTO_GOLDEN_SETUP", state?.currency);
+  native.positionMetrics = selectedPositionMetrics;
+  if (selectedPositionMetrics.status === "READY") {
+    nativeAccount.strategyOpenPnl = selectedPositionMetrics.openPnl;
+    nativeAccount.strategyObservedAt = selectedPositionMetrics.observedAt;
+  }
   const simulations: BertoSimulationPortfolio[] = PAPER_IDS.map(id => {
     const row = saved.find(r => r.strategyId === id), method = simulationMethod(id);
     const book = row?.state as PaperBook | undefined;
@@ -113,7 +184,8 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
   return { executionMode: "INTERNAL_SIMULATION", liveEnabled: false, native,
     fiveBrains: await getSharedFiveBrains(userId),
     nativeMetrics: bertoVariantMetrics(native, state?.initialBalance), nativeAccount, simulations,
-    capitalUsage: await getBotCapitalUsage({ userId, rows: saved, main, native, device }),
+    capitalUsage: await getBotCapitalUsage({ userId, rows: saved, main, native, device,
+      nativePositions: selectedNativePositions }),
     marketSessions: getBertoMarketSessions(new Date()),
     sourceDevice: device?.displayName ?? null,
     sourceOnline,

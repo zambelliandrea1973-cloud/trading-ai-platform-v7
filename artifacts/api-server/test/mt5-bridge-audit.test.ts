@@ -104,6 +104,28 @@ test("direct worker reads persist empty successful lists and malformed failures 
   assert.equal(status.dataStatus.account.status, "unknown");
 });
 
+test("MT5 position reads preserve strategy attribution and current profit internally", async () => {
+  const repository = new MemoryAuditRepository();
+  const now = new Date("2026-11-04T09:40:00Z");
+  const adapter = configuredAdapter(repository, {
+    now: () => now,
+    fetchImpl: async input => {
+      if (new URL(String(input)).pathname === "/positions") {
+        return Response.json({ positions: [{
+          ticket: 901, identifier: 902, symbol: "US500", type: "buy", volume: 0.1,
+          openPrice: 5000, openTime: now.toISOString(), comment: "BERTO_abc", magic: 11, profit: 3.25,
+        }] });
+      }
+      return healthFetch(now)(input);
+    },
+  });
+  assert.deepEqual(await adapter.getPositions(), [{
+    externalId: "901", identifier: "902", symbol: "US500", side: "buy", volume: 0.1,
+    openPrice: 5000, stopLoss: undefined, takeProfit: undefined, openedAt: now.toISOString(),
+    comment: "BERTO_abc", magic: 11, profit: 3.25,
+  }]);
+});
+
 async function withRouter<T>(
   adapter: Mt5BridgeAdapter,
   env: Record<string, string | undefined>,

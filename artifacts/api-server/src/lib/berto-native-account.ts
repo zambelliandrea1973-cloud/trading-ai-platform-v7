@@ -1,5 +1,5 @@
 import type { BertoNativeAccountMetrics, BertoNativePositionMetrics } from "@workspace/api-zod";
-import type { AccountSnapshot } from "./broker/contract";
+import type { AccountSnapshot, NormalizedPosition } from "./broker/contract";
 
 type PositionEvidence = {
   accountId: string; currency: string; observedAt: string; openPnl: number;
@@ -42,6 +42,35 @@ export function bertoPositionMetrics(state: unknown, accountId: string | undefin
     expiresAt: new Date(Date.parse(position.observedAt) + 30_000).toISOString(), currency: position.currency };
   if (!fresh(position.observedAt, now)) return { ...empty, ...times, status: "STALE" };
   return { ...empty, ...times, status: "READY", openPnl: position.openPnl, openPositions: position.openPositions };
+}
+
+/**
+ * Fallback projection from a fresh whole-account MT5 positions read. Every
+ * row must retain its native comment so an empty strategy match is meaningful.
+ */
+export function projectBertoPositionsRead(value: {
+  accountId: string; currency: string; observedAt: string; positions: NormalizedPosition[];
+  commentPrefix: string; strategyId?: string;
+}): { metrics: BertoNativePositionMetrics; positions: NormalizedPosition[] } | null {
+  if (!value.accountId || !value.currency || !value.commentPrefix ||
+    !Number.isFinite(Date.parse(value.observedAt))) return null;
+  if (value.positions.some(position => !position.externalId || !position.symbol ||
+    typeof position.comment !== "string" || !position.comment.trim()) ||
+    new Set(value.positions.map(position => position.externalId)).size !== value.positions.length) return null;
+  const positions = value.positions.filter(position => position.comment!.startsWith(value.commentPrefix));
+  const profits = positions.map(position => position.profit);
+  const openPnl = profits.every(finite)
+    ? Number(profits.reduce((sum, profit) => sum + profit, 0).toFixed(8))
+    : null;
+  const observedAt = value.observedAt;
+  return {
+    metrics: {
+      status: "READY", source: "AXI_DEMO_MT5", observedAt,
+      expiresAt: new Date(Date.parse(observedAt) + 30_000).toISOString(),
+      currency: value.currency, openPnl, openPositions: positions.length,
+    },
+    positions,
+  };
 }
 
 export function createBertoAccountReader(

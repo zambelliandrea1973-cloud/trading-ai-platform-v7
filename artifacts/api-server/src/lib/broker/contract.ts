@@ -97,7 +97,12 @@ export interface NormalizedM1Candle {
   low: number;
   close: number;
 }
-export interface NormalizedPosition { externalId: string; symbol: string; side: "buy" | "sell"; volume: number; openPrice: number; stopLoss?: number; takeProfit?: number; openedAt: string; }
+export interface NormalizedPosition {
+  externalId: string; symbol: string; side: "buy" | "sell"; volume: number; openPrice: number;
+  stopLoss?: number; takeProfit?: number; openedAt: string;
+  /** Read-only native metadata used to attribute account positions to one strategy. */
+  identifier?: string; comment?: string; magic?: number; profit?: number;
+}
 export interface AccountSnapshot {
   externalAccountId?: string;
   balance: number;

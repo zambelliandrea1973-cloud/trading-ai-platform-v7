@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { BotCapitalUsage, BertoDemoStatus } from "@workspace/api-zod";
 import { bertoSimulationsTable, bertoDemoRunsTable } from "@workspace/db";
+import type { NormalizedPosition } from "./broker/contract";
 import { Mt5OutboundService } from "./broker/outbound-store";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 
@@ -56,6 +57,7 @@ export function validateMarginEvidence(raw: unknown, accountId: string, currency
 
 export async function getBotCapitalUsage(input: {
   userId: string; rows: Portfolio[]; main?: Main; native: BertoDemoStatus; device?: Device | null;
+  nativePositions?: NormalizedPosition[] | null;
 }, deps = { request: (device: string, path: string) => transport.request(device, path, 10_000), now: Date.now }): Promise<BotCapitalUsage[]> {
   const now = deps.now(), main = input.main, device = input.device;
   const usages: BotCapitalUsage[] = [];
@@ -85,7 +87,13 @@ export async function getBotCapitalUsage(input: {
   }
   const metric = input.native.positionMetrics;
   const count = metric?.status === "READY" && fresh(metric.observedAt, now) ? metric.openPositions : null;
-  const openNative = input.native.orders.filter(o => o.status === "OPEN").sort((a, b) => a.id.localeCompare(b.id));
+  const openNative = input.nativePositions
+    ? input.nativePositions.map(position => ({
+      id: position.externalId, positionId: position.identifier ?? position.externalId,
+    })).sort((a, b) => a.id.localeCompare(b.id))
+    : input.native.orders.filter(o => o.status === "OPEN")
+      .map(order => ({ id: order.id, positionId: order.positionId }))
+      .sort((a, b) => a.id.localeCompare(b.id));
   const state = record(main?.state) ? main!.state : {};
   const native: BotCapitalUsage = {
     strategyId: "BERTO_GOLDEN_SETUP", mode: "DEMO", openPositions: count, margin: null,
