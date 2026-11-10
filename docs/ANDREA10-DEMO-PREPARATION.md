@@ -90,6 +90,35 @@ derivano dai deal broker. Commissione/slippage configurati sono stime: lo
 scostamento fra prezzo richiesto ed eseguito può essere analizzato collegando
 intento, ricevuta e riconciliazione. Non inventare prezzi d'eseguito mancanti.
 
+## Avvio semplificato e confronto
+
+L'utente ha chiesto di non dover ricavare o compilare personalmente i costi.
+La schermata propone quindi un modello iniziale esplicito di sperimentazione:
+riserva commissioni **5 unità della valuta del conto per lotto e lato** e
+slippage **2 punti indice per lato**. Sono ipotesi di riserva scelte per il
+dimensionamento, non tariffe del conto verificate, dati storici o garanzie
+sui costi effettivi. Non modificano il rischio massimo dello 0,25%, i controlli
+del bridge o il modello conservato per una posizione aperta.
+
+La documentazione Axi consultata distingue commissioni per tipologia di conto
+e finanziamento overnight; da una pagina pubblica non si può attribuire con
+certezza una tariffa al conto DEMO specifico. Non si assume quindi una
+commissione nulla per sbloccare l'interfaccia:
+- https://www.axi.com/int/fees-and-charges
+- https://help.axi.com/en-US/axiv2--axicorp-prod/article/fwmtid2J-fee-charges-on-indices-trading
+
+Lo spread continua a derivare dal bid/ask; le commissioni, swap e fee effettive
+dei risultati DEMO derivano dai deal MT5. Il finanziamento resta soggetto ai
+controlli nativi già previsti. I valori iniziali sono modificabili, ma campi
+vuoti/invalidi non autorizzano un comando. Il comando “Avvia DEMO” accompagna
+alla conferma, non invia un ordine senza di essa.
+
+La stessa istanza ANDREA10 è ora visibile nel confronto del Laboratorio, con
+modalità, fase, posizioni registrate, ordini da riconciliare e statistiche.
+La scheda apre i controlli dedicati e non invia comandi: nessuna seconda
+istanza, nessuna eredità dai pulsanti collettivi BERTO e nessun risultato
+DEMO spacciato per simulazione interna.
+
 ## Pacchetto e passaggi ancora soggetti ad approvazione
 
 Il pacchetto completo 1.7.6 contiene modulo, consenso e launcher ANDREA10.

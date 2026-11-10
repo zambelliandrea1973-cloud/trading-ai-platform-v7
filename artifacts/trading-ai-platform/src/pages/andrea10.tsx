@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { useUser } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getGetAndrea10QueryKey, useControlAndrea10, useGetAndrea10 } from '@workspace/api-client-react';
 import type { Andrea10Control, Andrea10Report } from '@workspace/api-client-react';
 import { useI18n } from '@/lib/i18n';
-import { buildAndrea10Control } from '@/lib/andrea10-control';
+import { ANDREA10_INITIAL_COSTS, buildAndrea10Control, readAndrea10Costs } from '@/lib/andrea10-control';
 
 type Mode = Andrea10Control['mode'];
 type TFn = ReturnType<typeof useI18n>['t'];
@@ -44,8 +45,10 @@ function Skeleton() {
 
 export function Andrea10Page() {
   const { t, locale } = useI18n();
+  const { user } = useUser();
   const qc = useQueryClient();
-  const query = useGetAndrea10({ query: { queryKey: getGetAndrea10QueryKey(), refetchInterval: 10_000 } });
+  const queryKey = [...getGetAndrea10QueryKey(), user?.id];
+  const query = useGetAndrea10({ query: { queryKey, enabled: !!user?.id, refetchInterval: 10_000 } });
   const control = useControlAndrea10({
     mutation: {
       onSettled: () => { void qc.invalidateQueries({ queryKey: getGetAndrea10QueryKey() }); },
@@ -53,8 +56,8 @@ export function Andrea10Page() {
   });
   const [pending, setPending] = useState<Mode | null>(null);
   const [ack, setAck] = useState(false);
-  const [commission, setCommission] = useState('');
-  const [slippage, setSlippage] = useState('');
+  const [commission, setCommission] = useState(String(ANDREA10_INITIAL_COSTS.commissionPerLot));
+  const [slippage, setSlippage] = useState(String(ANDREA10_INITIAL_COSTS.slippagePoints));
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const report = query.data;
@@ -69,18 +72,25 @@ export function Andrea10Page() {
     </div>;
   }
 
-  const c = commission.trim() === '' ? NaN : Number(commission);
-  const s = slippage.trim() === '' ? NaN : Number(slippage);
-  const costsValid = Number.isFinite(c) && Number.isFinite(s) && c >= 0 && c <= 100 && s >= 0 && s <= 100;
+  const costs = readAndrea10Costs(commission, slippage);
+  const c = costs.commission;
+  const costsValid = costs.valid;
 
-  const openConfirm = (m: Mode) => { setPending(m); setAck(false); setFeedback(null); };
+  const openConfirm = (m: Mode) => {
+    if (m !== 'OFF' && !costsValid) {
+      setFeedback({ ok: false, msg: t('a10.costsRequired') });
+      document.getElementById(`a10-${costs.invalidField}`)?.focus();
+      return;
+    }
+    setPending(m); setAck(false); setFeedback(null);
+  };
   const submit = () => {
     if (!pending || !ack) return;
     let data: Andrea10Control;
     try { data = buildAndrea10Control(pending, ack, report.demoAllowed, commission, slippage); }
     catch { return; }
     control.mutate({ data }, {
-      onSuccess: (next) => { qc.setQueryData(getGetAndrea10QueryKey(), next); setFeedback({ ok: true, msg: t('a10.success') }); setPending(null); },
+      onSuccess: (next) => { qc.setQueryData(queryKey, next); setFeedback({ ok: true, msg: t('a10.success') }); setPending(null); },
       onError: () => { setFeedback({ ok: false, msg: t('a10.mutError') }); },
     });
   };
@@ -183,26 +193,22 @@ function ControlPanel(p: {
     const active = report.mode === m;
     return <button type="button" disabled={disabled || active || p.busy} onClick={() => p.onSelect(m)}
       className={`rounded px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${active ? 'border border-border text-muted-foreground' : 'bg-primary text-primary-foreground hover:brightness-110'}`}
-      data-testid={`button-a10-mode-${m.toLowerCase()}`}>{active ? t('a10.current') : t('a10.select')}</button>;
+      data-testid={`button-a10-mode-${m.toLowerCase()}`}>{active ? t('a10.current') : t(`a10.action.${m}`)}</button>;
   };
   const row = 'flex flex-col gap-3 border-b border-border p-4 last:border-b-0';
   return <section className="panel fade-up delay-2">
     <h2 className="border-b border-border px-4 py-3 eyebrow">{t('a10.control')}</h2>
-    <div className={row}>
-      <div className="flex items-center justify-between gap-3"><span className="mono text-sm text-foreground">{t('a10.offTitle')}</span>{btn('OFF', false)}</div>
-      <p className="text-xs leading-relaxed text-muted-foreground">{t('a10.offHelp')}</p>
-    </div>
-    <div className={row}>
-      <div className="flex items-center justify-between gap-3"><span className="mono text-sm text-accent">{t('a10.simTitle')}</span>{btn('SIMULATION', !p.costsValid)}</div>
-      <p className="text-xs leading-relaxed text-muted-foreground">{t('a10.simHelp')}</p>
+    <fieldset className={row} aria-describedby="a10-costs-help">
+      <legend className="px-4 pt-3 text-xs font-semibold">{t('a10.costsTitle')}</legend>
+      <p id="a10-costs-help" className="text-xs leading-relaxed text-primary">{t('a10.initialCosts')}</p>
       <p className="text-xs leading-relaxed text-muted-foreground">{t('a10.sharedCosts')}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-xs"><span className="eyebrow">{t('a10.commission')}</span>
-          <input type="number" inputMode="decimal" min={0} max={100} step="any" value={p.commission} onChange={(e) => p.setCommission(e.target.value)} className="mt-1 w-full rounded border border-input bg-background px-2 py-1.5 mono text-sm text-foreground" data-testid="input-a10-commission" />
+          <input id="a10-commission" type="number" inputMode="decimal" min={0} max={100} step="any" required value={p.commission} onChange={(e) => p.setCommission(e.target.value)} className="mt-1 w-full rounded border border-input bg-background px-2 py-1.5 mono text-sm text-foreground" data-testid="input-a10-commission" />
           <span className="mt-1 block text-[11px] text-muted-foreground">{t('a10.commissionHelp')}</span>
         </label>
         <label className="text-xs"><span className="eyebrow">{t('a10.slippage')}</span>
-          <input type="number" inputMode="decimal" min={0} max={100} step="any" value={p.slippage} onChange={(e) => p.setSlippage(e.target.value)} className="mt-1 w-full rounded border border-input bg-background px-2 py-1.5 mono text-sm text-foreground" data-testid="input-a10-slippage" />
+          <input id="a10-slippage" type="number" inputMode="decimal" min={0} max={100} step="any" required value={p.slippage} onChange={(e) => p.setSlippage(e.target.value)} className="mt-1 w-full rounded border border-input bg-background px-2 py-1.5 mono text-sm text-foreground" data-testid="input-a10-slippage" />
           <span className="mt-1 block text-[11px] text-muted-foreground">{t('a10.slippageHelp')}</span>
         </label>
       </div>
@@ -210,10 +216,20 @@ function ControlPanel(p: {
         <span className="text-muted-foreground">{t('a10.roundTrip')}: <span className="mono text-foreground" data-testid="text-a10-roundtrip">{p.roundTrip === null ? t('a10.unavailable') : fmtNum(p.roundTrip, 4)}</span></span>
         {!p.costsValid && <span className="text-primary">{t('a10.costsInvalid')}</span>}
       </div>
+    </fieldset>
+    <div className={row}>
+      <div className="flex items-center justify-between gap-3"><span className="mono text-sm text-foreground">{t('a10.offTitle')}</span>{btn('OFF', false)}</div>
+      <p className="text-xs leading-relaxed text-muted-foreground">{t('a10.offHelp')}</p>
     </div>
     <div className={row}>
-      <div className="flex items-center justify-between gap-3"><span className="mono text-sm text-primary">{t('a10.demoTitle')}</span>{btn('DEMO', !report.demoAllowed || !p.costsValid)}</div>
+      <div className="flex items-center justify-between gap-3"><span className="mono text-sm text-accent">{t('a10.simTitle')}</span>{btn('SIMULATION', false)}</div>
+      <p className="text-xs leading-relaxed text-muted-foreground">{t('a10.simHelp')}</p>
+      {!p.costsValid && <p className="text-xs text-primary">{t('a10.costsRequired')}</p>}
+    </div>
+    <div className={row}>
+      <div className="flex items-center justify-between gap-3"><span className="mono text-sm text-primary">{t('a10.demoTitle')}</span>{btn('DEMO', !report.demoAllowed)}</div>
       <p className="text-xs leading-relaxed text-muted-foreground">{t('a10.demoHelp')}</p>
+      {!p.costsValid && report.demoAllowed && <p className="text-xs text-primary">{t('a10.costsRequired')}</p>}
       {!report.demoAllowed && <p className="rounded border border-primary/30 bg-primary/5 p-2 text-[11px] text-primary" data-testid="text-a10-demo-blocked">{t('a10.demoBlocked')}</p>}
     </div>
     {p.feedback && <p role="status" className={`m-4 mt-0 rounded border p-2 text-xs ${p.feedback.ok ? 'border-accent/40 bg-accent/10 text-accent' : 'border-primary/40 bg-primary/10 text-primary'}`} data-testid="text-a10-feedback">{p.feedback.msg}</p>}

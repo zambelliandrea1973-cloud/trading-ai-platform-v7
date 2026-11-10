@@ -5,7 +5,7 @@ import { createAndrea10Router } from "../src/routes/andrea10";
 import { ANDREA10_DEMO_EXPERIMENT_APPROVED, control } from "../src/lib/andrea10/service";
 // Load the real client helper through tsx at runtime without pulling the web
 // package and its DOM-only declarations into the server's TypeScript project.
-const { buildAndrea10Control } = await import(
+const { buildAndrea10Control, readAndrea10Costs, ANDREA10_INITIAL_COSTS } = await import(
   new URL("../../trading-ai-platform/src/lib/andrea10-control.ts", import.meta.url).href
 );
 
@@ -29,6 +29,20 @@ test("actual UI command includes explicit DEMO costs, and OFF remains available 
   }
   assert.throws(() => buildAndrea10Control("DEMO", false, true, "1", "1"), /CONFIRMATION/);
   assert.throws(() => buildAndrea10Control("DEMO", true, false, "1", "1"), /NOT_RELEASED/);
+});
+test("initial experiment reserves unlock the form, not the authorization or risk checks", () => {
+  assert.deepEqual(ANDREA10_INITIAL_COSTS, { commissionPerLot: 5, slippagePoints: 2 });
+  const c = String(ANDREA10_INITIAL_COSTS.commissionPerLot);
+  const s = String(ANDREA10_INITIAL_COSTS.slippagePoints);
+  assert.equal(readAndrea10Costs(c, s).valid, true);
+  assert.equal(readAndrea10Costs("", s).invalidField, "commission");
+  assert.equal(readAndrea10Costs(c, "").invalidField, "slippage");
+  assert.equal(readAndrea10Costs("NaN", s).valid, false);
+  assert.equal(readAndrea10Costs(c, "101").valid, false);
+  assert.throws(() => buildAndrea10Control("DEMO", false, true, c, s), /CONFIRMATION/);
+  assert.throws(() => buildAndrea10Control("DEMO", true, false, c, s), /NOT_RELEASED/);
+  assert.deepEqual(buildAndrea10Control("DEMO", true, true, c, s),
+    { mode: "DEMO", confirmDemo: true, commissionPerLot: 5, slippagePoints: 2 });
 });
 test("HTTP defaults OFF, strips no safety fields and rejects LIVE or injected account/approval", async () => {
   const app = express(); app.use(express.json());

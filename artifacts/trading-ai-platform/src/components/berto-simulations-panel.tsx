@@ -23,6 +23,7 @@ import { useI18n } from "@/lib/i18n";
 import { BertoComparisonGrid } from "@/components/berto-comparison-grid";
 import { SimulationRefreshStatus } from "@/components/simulation-refresh-status";
 import { Andrea9Panel, Andrea9ParametersEditor } from "@/components/andrea9-panel";
+import { Andrea10ComparisonCard } from "@/components/andrea10-comparison-card";
 import { BotDetailPanel } from "@/components/bot-detail-panel";
 import {
   buildAndrea9Detail,
@@ -338,10 +339,10 @@ export function BertoSimulationsPanel() {
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
             <BertoComparisonGrid s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
               pending={ctl.isPending || nativeCtl.isPending} now={now} startable={startable}
-              extraCards={<Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
+              extraCards={<><Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
                 capitalUsage={s.capitalUsage?.find(u => u.strategyId === "STATISTICAL_MEAN_REVERSION_V1")}
                 marketSessions={s.marketSessions}
-                onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} />}
+                onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} /><Andrea10ComparisonCard /></>}
               onSelect={selectBot}
               onStart={(id) => id === "FIVE_BRAINS_PAPER" ? send(id, { action: "start" }) : setConfirm(id)}
               onPause={(id) => send(id, { action: "pause" })} onClose={closeBot} />

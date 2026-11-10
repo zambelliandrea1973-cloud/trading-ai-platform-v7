@@ -58,6 +58,18 @@ autorizza merge o pubblicazione, che richiedono conferme distinte.
 Non ereditare consensi
 BERTO, non modificare BERTO e non abilitare LIVE.
 
+ANDREA10 deve essere visibile nella stessa pagina di confronto di tutti i bot,
+non soltanto nella propria pagina dedicata. L'utente non sa ricavare commissioni
+e slippage e ha chiesto che sia il programma a predisporre la configurazione.
+
+**Why:** L'utente vuole tutti i bot a vista e ha esplicitamente chiesto di non
+dover cercare né compilare personalmente questi parametri.
+
+**How to apply:** Distinguere sempre DEMO da simulazione interna e non collegare
+ANDREA10 ai comandi collettivi BERTO. Le riserve iniziali per la sperimentazione
+devono essere dichiarate stime, mai tariffe del conto verificate o limiti garantiti
+ai costi reali. Non scambiare il consenso già dato con l'effettivo avvio registrato.
+
 Il modulo Python MetaTrader5 5.0.6231 osservato sul PC Windows non espone
 `SYMBOL_FILLING_FOK`. Il bit FOK in `symbol_info().filling_mode` è 1;
 `ORDER_FILLING_FOK` è invece un valore dell'enumerazione degli ordini e non
