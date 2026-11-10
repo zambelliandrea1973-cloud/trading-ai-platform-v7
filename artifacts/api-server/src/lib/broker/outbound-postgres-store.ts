@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNotNull, isNull, lte, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { performance } from "node:perf_hooks";
 import { logger } from "../logger";
 import { assessBridgeInstallation } from "./bridge-installation";
@@ -31,6 +31,39 @@ import type {
 } from "./outbound-store";
 
 export class PostgresMt5OutboundStore implements Mt5OutboundStore {
+  /** One bounded, non-waiting batch across all devices, outside the read path. */
+  async cleanupRetainedCommands(now: Date = new Date(), batchSize = 100): Promise<number> {
+    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 500) {
+      throw new Error("Invalid outbound cleanup batch size.");
+    }
+    const cutoff = new Date(now.getTime() - 60 * 60 * 1000);
+    return db.transaction(async tx => {
+      await tx.execute(sql`SET LOCAL lock_timeout = '100ms'`);
+      await tx.execute(sql`SET LOCAL statement_timeout = '1000ms'`);
+      const lease = await tx.execute(sql`SELECT pg_try_advisory_xact_lock(
+        hashtext('mt5-outbound-retention'), 1) AS acquired`);
+      if (!lease.rows[0]?.acquired) return 0;
+      // SKIP LOCKED protects in-flight result/ACK processing. Even an old row
+      // remains available while its result-collection window is still open.
+      const deleted = await tx.execute(sql`
+        WITH candidates AS (
+          SELECT id FROM ${mt5OutboundCommandsTable}
+          WHERE created_at < ${cutoff}
+            AND status IN ('queued', 'claimed', 'completed', 'expired')
+            AND expires_at <= ${now}
+            AND (result_collection_until IS NULL OR result_collection_until <= ${now})
+          ORDER BY created_at, id
+          LIMIT ${batchSize}
+          FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM ${mt5OutboundCommandsTable} AS commands
+        USING candidates WHERE commands.id = candidates.id
+        RETURNING commands.id
+      `);
+      return deleted.rows.length;
+    });
+  }
+
   async createPairing(
     clerkUserId: string,
     pairingCodeHash: string,
@@ -195,19 +228,6 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
             lte(mt5OutboundCommandsTable.expiresAt, now)),
         ),
       ));
-    const retentionCutoff = new Date(now.getTime() - 60 * 60 * 1_000);
-    await tx
-      .delete(mt5OutboundCommandsTable)
-      .where(
-        and(
-          eq(mt5OutboundCommandsTable.deviceId, deviceId),
-          lt(mt5OutboundCommandsTable.createdAt, retentionCutoff),
-          or(
-            eq(mt5OutboundCommandsTable.status, "completed"),
-            eq(mt5OutboundCommandsTable.status, "expired"),
-          ),
-        ),
-      );
     const [device] = await tx
       .select({ id: mt5OutboundDevicesTable.id })
       .from(mt5OutboundDevicesTable)

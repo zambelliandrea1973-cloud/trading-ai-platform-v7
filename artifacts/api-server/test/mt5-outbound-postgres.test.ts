@@ -11,6 +11,82 @@ import { once } from "node:events";
 import expectedRelease from "../src/lib/broker/bridge-release.json";
 import { createMt5OutboundRouter, createMt5OutboundMachineRouter } from "../src/routes/mt5-outbound";
 import { GetMt5OutboundDeviceStatusResponse } from "@workspace/api-zod";
+import { hashOutboundResult, hashSecret } from "../src/lib/broker/outbound-contract";
+
+test("background retention skips locked inactive PCs, bounds batches and preserves live ACK windows", {
+  skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
+}, async () => {
+  const ids = [randomUUID(), randomUUID()];
+  const now = new Date(), old = new Date(now.getTime() - 7_200_000);
+  const future = new Date(now.getTime() + 60_000);
+  const store = new PostgresMt5OutboundStore();
+  const lockedId = randomUUID(), ackId = randomUUID(), leaseId = randomUUID();
+  const recentId = randomUUID(), boundaryId = randomUUID();
+  let release: (() => void) | undefined;
+  let holder: Promise<unknown> | undefined;
+  try {
+    await db.insert(mt5OutboundDevicesTable).values(ids.map(id => ({
+      id, clerkUserId: `retention-fixture-${id}`, tokenHash: "fixture", status: "paired",
+    })));
+    const row = (id: string, status: string, createdAt = old) => ({
+      id, deviceId: ids[1]!, path: "health", status, createdAt,
+      expiresAt: old, callerDeadlineAt: old,
+    });
+    await db.insert(mt5OutboundCommandsTable).values([
+      ...["queued", "claimed", "expired", "completed"].map(status => row(randomUUID(), status)),
+      row(lockedId, "expired"),
+      { ...row(ackId, "completed"), resultCollectionUntil: future,
+        claimTokenHash: hashSecret("test-claim"), responseHash: hashOutboundResult(200, { ok: true }) },
+      { ...row(leaseId, "claimed"), resultCollectionUntil: future },
+      row(recentId, "completed", now),
+      row(boundaryId, "expired", new Date(now.getTime() - 3_600_000)),
+    ]);
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let ready!: () => void;
+    const locked = new Promise<void>(resolve => { ready = resolve; });
+    holder = db.transaction(async tx => {
+      await tx.execute(sql`SELECT id FROM mt5_outbound_commands WHERE id = ${lockedId} FOR UPDATE`);
+      ready();
+      await gate;
+    });
+    await locked;
+    const run = async () => {
+      const [deleted, command] = await Promise.all([
+        store.cleanupRetainedCommands(now, 2),
+        store.enqueue(ids[0]!, "health", new Date(now.getTime() + 10000), now),
+      ]);
+      assert.equal(deleted, 2, "cleanup processes at most the requested batch");
+      assert.equal((await store.claimNext(ids[0]!, now))?.id, command.id,
+        "the active PC can enqueue and claim while the inactive PC holds a row lock");
+      assert.equal(await store.cleanupRetainedCommands(now, 2), 2);
+    };
+    // The lock remains held until after these assertions: a blocking cleanup
+    // cannot pass by merely waiting for the test to release it.
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([run(), new Promise<never>((_, reject) => {
+        deadline = setTimeout(() => reject(new Error("Retention delayed active reads")), 2000);
+      })]);
+    } finally { clearTimeout(deadline); }
+    assert.deepEqual(await store.complete(ids[1]!, ackId, "test-claim", 200, { ok: true }, now),
+      { state: "duplicate", late: false });
+    for (const id of [lockedId, ackId, leaseId, recentId, boundaryId]) {
+      assert.ok(await store.getCommand(id), `protected row ${id} must survive`);
+    }
+    release!();
+    await holder;
+    assert.equal(await store.cleanupRetainedCommands(now, 100), 1, "previously locked row is retried later");
+    assert.equal(await store.getCommand(lockedId), undefined);
+    assert.equal(await store.cleanupRetainedCommands(new Date(future.getTime() + 1), 100), 3,
+      "expired collection windows and the elapsed retention boundary become eligible");
+    assert.ok(await store.getCommand(recentId));
+  } finally {
+    release?.();
+    await holder;
+    await db.delete(mt5OutboundCommandsTable).where(inArray(mt5OutboundCommandsTable.deviceId, ids));
+    await db.delete(mt5OutboundDevicesTable).where(inArray(mt5OutboundDevicesTable.id, ids));
+  }
+});
 
 test("PostgreSQL leases replay all four documented queue timings and atomically deduplicate ACKs", {
   skip: process.env.MT5_OUTBOUND_POSTGRES_TEST !== "true",
@@ -180,8 +256,8 @@ test("old requests on another PC cannot block enqueue or be cleaned by the activ
       "enqueue must not inspect/update/delete another PC's stale rows");
     const own = await db.select().from(mt5OutboundCommandsTable)
       .where(eq(mt5OutboundCommandsTable.deviceId, ids[0]!));
-    assert.equal(own.length, 1, "own expired retention is still cleaned");
-    assert.equal(own[0]!.path, "berto/state");
+    assert.equal(own.length, 4, "enqueue leaves retention to the separate background worker");
+    assert.ok(own.some(row => row.path === "berto/state" && row.status === "queued"));
   } finally {
     release?.();
     await holder;
