@@ -99,6 +99,18 @@ export interface Andrea10Report {
   lastCycleAt: string | null;
   strategy: string;
   validation: string;
+  /** @nullable */
+  initialCapital?: number | null;
+  /** @nullable */
+  balance?: number | null;
+  /** @nullable */
+  openProfit?: number | null;
+  /** @nullable */
+  equity?: number | null;
+  /** @nullable */
+  stopRisk?: number | null;
+  /** @nullable */
+  marketObservedAt?: string | null;
 }
 
 export type BertoSettingsInputDataSource = typeof BertoSettingsInputDataSource[keyof typeof BertoSettingsInputDataSource];

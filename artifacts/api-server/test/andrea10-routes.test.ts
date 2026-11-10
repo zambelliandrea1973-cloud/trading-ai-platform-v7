@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { createAndrea10Router } from "../src/routes/andrea10";
-import { ANDREA10_DEMO_EXPERIMENT_APPROVED, control } from "../src/lib/andrea10/service";
+import { ANDREA10_DEMO_EXPERIMENT_APPROVED, control, paperService } from "../src/lib/andrea10/service";
 // Load the real client helper through tsx at runtime without pulling the web
 // package and its DOM-only declarations into the server's TypeScript project.
 const { buildAndrea10Control, readAndrea10Costs, ANDREA10_INITIAL_COSTS } = await import(
@@ -11,12 +11,56 @@ const { buildAndrea10Control, readAndrea10Costs, ANDREA10_INITIAL_COSTS } = awai
 
 const empty = { botId: "ANDREA10", mode: "OFF", phase: "OFF", reason: "OFF",
   liveEnabled: false, demoAllowed: true, blockers: [], signals: [], trades: [], closedTrades: 0,
-  netProfit: null, winRate: null, lastCycleAt: null, strategy: "H1_BREAKOUT_20_1R_V1", validation: "NOT_VALIDATED" };
+  netProfit: null, winRate: null, lastCycleAt: null, strategy: "H1_BREAKOUT_20_1R_V1", validation: "NOT_VALIDATED",
+  initialCapital: null, balance: null, openProfit: null, equity: null, stopRisk: null, marketObservedAt: null };
 test("approved experiment still rejects missing confirmation or costs before DB/network writes", async () => {
   assert.equal(ANDREA10_DEMO_EXPERIMENT_APPROVED, true);
   await assert.rejects(control("no-execution", { mode: "DEMO", commissionPerLot: 1, slippagePoints: .1 }), /DEMO bloccato/);
   await assert.rejects(control("no-execution", { mode: "DEMO", confirmDemo: true }), /commissioni/);
   await assert.rejects(control("no-execution", { mode: "DEMO", confirmDemo: true, commissionPerLot: NaN, slippagePoints: .1 }), /commissioni/);
+  await assert.rejects(paperService.control("no-execution", {
+    mode: "DEMO", confirmDemo: true, commissionPerLot: 5, slippagePoints: 2,
+  }), /simulazione non può/);
+});
+test("PAPER and DEMO HTTP controls and readbacks are independent, never start on GET", async () => {
+  const app = express(); app.use(express.json());
+  type Report = Awaited<ReturnType<typeof control>>;
+  let brokerMode = "DEMO", paperMode = "OFF", brokerWrites = 0, paperWrites = 0;
+  const broker = {
+    owner: () => "owner",
+    report: async () => ({ ...empty, mode: brokerMode } as Report),
+    control: async () => { brokerWrites++; throw new Error("Unexpected DEMO mutation"); },
+  };
+  app.use(createAndrea10Router(broker, {
+    ...paperService,
+    report: async () => ({ ...empty, mode: paperMode } as Report),
+    control: async (_user, input) => { paperWrites++; paperMode = input.mode;
+      return { ...empty, mode: paperMode } as Report; },
+  }));
+  const server = app.listen(0);
+  await new Promise<void>(resolve => server.on("listening", resolve));
+  const addr = server.address(); assert.ok(addr && typeof addr !== "string");
+  const base = `http://127.0.0.1:${addr.port}/andrea10`;
+  const get = async (path: string) => (await (await fetch(path)).json()) as { mode: string };
+  const post = (data: object) => fetch(`${base}/simulation`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+  });
+  try {
+    assert.equal((await get(base)).mode, "DEMO");
+    assert.equal((await get(`${base}/simulation`)).mode, "OFF");
+    assert.equal(paperWrites + brokerWrites, 0);
+    assert.equal((await post({ mode: "SIMULATION", commissionPerLot: 5, slippagePoints: 2 })).status, 200);
+    assert.equal((await get(`${base}/simulation`)).mode, "SIMULATION");
+    assert.equal((await get(base)).mode, "DEMO");
+    assert.equal((await post({ mode: "OFF" })).status, 200);
+    assert.equal((await get(`${base}/simulation`)).mode, "OFF");
+    assert.equal((await get(base)).mode, "DEMO");
+    for (const mode of ["DEMO", "LIVE"]) {
+      assert.equal((await post({ mode, confirmDemo: true })).status, 400);
+    }
+    assert.equal(paperWrites, 2);
+    assert.equal(brokerWrites, 0);
+  } finally { server.close(); }
 });
 test("actual UI command includes explicit DEMO costs, and OFF remains available with blank costs", () => {
   assert.deepEqual(buildAndrea10Control("DEMO", true, true, "1.5", "0.25"),

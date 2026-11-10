@@ -104,6 +104,171 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getGetAndrea10SimulationUrl = () => {
+
+
+
+
+  return `/api/andrea10/simulation`
+}
+
+/**
+ * @summary Independent PAPER report; never starts either execution channel
+ */
+export const getAndrea10Simulation = async ( options?: Parameters<typeof customFetch>[1]): Promise<Andrea10Report> => {
+
+  return customFetch<Andrea10Report>(getGetAndrea10SimulationUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAndrea10SimulationQueryKey = () => {
+    return [
+    `/api/andrea10/simulation`
+    ] as const;
+    }
+
+
+export const getGetAndrea10SimulationQueryOptions = <TData = Awaited<ReturnType<typeof getAndrea10Simulation>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAndrea10Simulation>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAndrea10SimulationQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAndrea10Simulation>>> = ({ signal }) => getAndrea10Simulation({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAndrea10Simulation>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAndrea10SimulationQueryResult = NonNullable<Awaited<ReturnType<typeof getAndrea10Simulation>>>
+export type GetAndrea10SimulationQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Independent PAPER report; never starts either execution channel
+ */
+
+export function useGetAndrea10Simulation<TData = Awaited<ReturnType<typeof getAndrea10Simulation>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAndrea10Simulation>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAndrea10SimulationQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getControlAndrea10SimulationUrl = () => {
+
+
+
+
+  return `/api/andrea10/simulation`
+}
+
+/**
+ * @summary Start or stop PAPER only; DEMO is rejected
+ */
+export const controlAndrea10Simulation = async (andrea10Control: Andrea10Control, options?: Parameters<typeof customFetch>[1]): Promise<Andrea10Report> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Andrea10Report>(getControlAndrea10SimulationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(andrea10Control)
+  }
+);}
+
+
+
+
+
+export const getControlAndrea10SimulationMutationKey = () => ['controlAndrea10Simulation'] as const;
+
+export const getControlAndrea10SimulationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlAndrea10Simulation>>, TError,ControlAndrea10SimulationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof controlAndrea10Simulation>>, TError,ControlAndrea10SimulationMutationVariables, TContext> => {
+
+const mutationKey = getControlAndrea10SimulationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof controlAndrea10Simulation>>, ControlAndrea10SimulationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  controlAndrea10Simulation(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ControlAndrea10SimulationMutationResult = NonNullable<Awaited<ReturnType<typeof controlAndrea10Simulation>>>
+    export type ControlAndrea10SimulationMutationBody = BodyType<Andrea10Control>
+    export type ControlAndrea10SimulationMutationError = ErrorType<void>
+    export type ControlAndrea10SimulationMutationVariables = {data: BodyType<Andrea10Control>}
+
+    /**
+ * @summary Start or stop PAPER only; DEMO is rejected
+ */
+export const useControlAndrea10Simulation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlAndrea10Simulation>>, TError,ControlAndrea10SimulationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof controlAndrea10Simulation>>,
+        TError,
+        ControlAndrea10SimulationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getControlAndrea10SimulationMutationOptions(options));
+    }
+
 export const getGetAndrea10Url = () => {
 
 

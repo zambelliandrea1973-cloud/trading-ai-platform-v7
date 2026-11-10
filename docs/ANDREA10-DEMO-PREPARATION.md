@@ -113,11 +113,33 @@ controlli nativi già previsti. I valori iniziali sono modificabili, ma campi
 vuoti/invalidi non autorizzano un comando. Il comando “Avvia DEMO” accompagna
 alla conferma, non invia un ordine senza di essa.
 
-La stessa istanza ANDREA10 è ora visibile nel confronto del Laboratorio, con
-modalità, fase, posizioni registrate, ordini da riconciliare e statistiche.
-La scheda apre i controlli dedicati e non invia comandi: nessuna seconda
-istanza, nessuna eredità dai pulsanti collettivi BERTO e nessun risultato
-DEMO spacciato per simulazione interna.
+ANDREA10 dispone di due canali concorrenti e indipendenti:
+- `/andrea10`: controllo e risultati DEMO sul conto Axi;
+- Laboratorio: portafoglio PAPER con avvio/pausa dedicati, stessa struttura
+  grafica e componenti metriche degli altri bot.
+
+I due canali condividono il motore di strategia e il feed Axi, non le posizioni,
+i lease, il capitale o i risultati. Una sola posizione broker e una sola
+posizione simulata; fermare uno non ferma l'altro. Il canale PAPER rifiuta
+DEMO sia nella route sia nel servizio e non può eseguire dispatch nativo.
+Nessuna attivazione su lettura, aggiornamento o pubblicazione. Nessuna
+eredità dai comandi collettivi BERTO. Gli eventuali vecchi record nel canale
+originario sono conservati, non convertiti né cancellati.
+
+Il confronto mostra P&L, percentuale, P&L aperto, rischio iniziale a stop,
+equity, capitale e chiusure PAPER. Margine non misurato resta indisponibile.
+Il mark aperto include bid/ask eseguibile, riserve commissioni/slippage e
+finanziamento; mark ed equity aperta sono nascosti quando scaduti o in attesa
+dati. I risultati DEMO non sono mai presentati come esiti PAPER.
+
+A parità di evidenza H1 e parametri il segnale del motore è lo stesso.
+Non si garantiscono ingressi o profitti uguali: esecuzione, capitale, stato
+del portafoglio, vincoli di rischio e costi effettivi possono differire.
+
+Validazione tecnica: typecheck librerie, frontend e API; 27 test motore,
+validazione e route; 31 test PostgreSQL e regressioni BERTO selezionate.
+Fixture DB isolate con rollback, nessun comando al broker. Il vincolo
+una-posizione è verificato separatamente per i due portafogli.
 
 ## Pacchetto e passaggi ancora soggetti ad approvazione
 

@@ -59,11 +59,15 @@ Non ereditare consensi
 BERTO, non modificare BERTO e non abilitare LIVE.
 
 ANDREA10 deve essere visibile nella stessa pagina di confronto di tutti i bot,
-non soltanto nella propria pagina dedicata. L'utente non sa ricavare commissioni
+con la stessa grafica degli altri bot. DEMO e simulazione interna devono poter
+funzionare contemporaneamente, non essere modalità alternative; i due portafogli
+restano separati, con una sola posizione broker e una sola posizione simulata.
+L'utente non sa ricavare commissioni
 e slippage e ha chiesto che sia il programma a predisporre la configurazione.
 
-**Why:** L'utente vuole tutti i bot a vista e ha esplicitamente chiesto di non
-dover cercare né compilare personalmente questi parametri.
+**Why:** L'utente ha corretto esplicitamente la grafica diversa e la scelta
+esclusiva tra DEMO e simulazione. Vuole tutti i bot a vista e non dover cercare
+né compilare personalmente questi parametri.
 
 **How to apply:** Distinguere sempre DEMO da simulazione interna e non collegare
 ANDREA10 ai comandi collettivi BERTO. Le riserve iniziali per la sperimentazione

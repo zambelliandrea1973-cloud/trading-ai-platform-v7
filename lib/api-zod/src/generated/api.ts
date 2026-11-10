@@ -9,6 +9,123 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Independent PAPER report; never starts either execution channel
+ */
+export const GetAndrea10SimulationResponse = zod.object({
+  "botId": zod.enum(['ANDREA10']),
+  "mode": zod.enum(['OFF', 'SIMULATION', 'DEMO']),
+  "phase": zod.string(),
+  "reason": zod.string(),
+  "liveEnabled": zod.literal(false),
+  "demoAllowed": zod.boolean(),
+  "blockers": zod.array(zod.string()),
+  "signals": zod.array(zod.object({
+  "symbol": zod.string(),
+  "status": zod.string(),
+  "reason": zod.string(),
+  "signalAt": zod.string().nullish(),
+  "side": zod.string().nullish(),
+  "entry": zod.number().nullish(),
+  "stop": zod.number().nullish(),
+  "target": zod.number().nullish(),
+  "volume": zod.number().nullish()
+})),
+  "trades": zod.array(zod.object({
+  "id": zod.string(),
+  "mode": zod.string(),
+  "symbol": zod.string(),
+  "side": zod.string(),
+  "status": zod.string(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string().nullish(),
+  "entry": zod.number(),
+  "stop": zod.number(),
+  "target": zod.number(),
+  "volume": zod.number(),
+  "netProfit": zod.number().nullish()
+})),
+  "closedTrades": zod.int(),
+  "netProfit": zod.number().nullable(),
+  "winRate": zod.number().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "strategy": zod.string(),
+  "validation": zod.string(),
+  "initialCapital": zod.number().nullish(),
+  "balance": zod.number().nullish(),
+  "openProfit": zod.number().nullish(),
+  "equity": zod.number().nullish(),
+  "stopRisk": zod.number().nullish(),
+  "marketObservedAt": zod.string().nullish()
+})
+
+
+/**
+ * @summary Start or stop PAPER only; DEMO is rejected
+ */
+export const controlAndrea10SimulationBodyCommissionPerLotMin = 0;
+export const controlAndrea10SimulationBodyCommissionPerLotMax = 100;
+
+export const controlAndrea10SimulationBodySlippagePointsMin = 0;
+export const controlAndrea10SimulationBodySlippagePointsMax = 100;
+
+
+
+export const ControlAndrea10SimulationBody = zod.object({
+  "mode": zod.enum(['OFF', 'SIMULATION', 'DEMO']),
+  "confirmDemo": zod.boolean().optional(),
+  "commissionPerLot": zod.number().min(controlAndrea10SimulationBodyCommissionPerLotMin).max(controlAndrea10SimulationBodyCommissionPerLotMax).optional(),
+  "slippagePoints": zod.number().min(controlAndrea10SimulationBodySlippagePointsMin).max(controlAndrea10SimulationBodySlippagePointsMax).optional()
+})
+
+export const ControlAndrea10SimulationResponse = zod.object({
+  "botId": zod.enum(['ANDREA10']),
+  "mode": zod.enum(['OFF', 'SIMULATION', 'DEMO']),
+  "phase": zod.string(),
+  "reason": zod.string(),
+  "liveEnabled": zod.literal(false),
+  "demoAllowed": zod.boolean(),
+  "blockers": zod.array(zod.string()),
+  "signals": zod.array(zod.object({
+  "symbol": zod.string(),
+  "status": zod.string(),
+  "reason": zod.string(),
+  "signalAt": zod.string().nullish(),
+  "side": zod.string().nullish(),
+  "entry": zod.number().nullish(),
+  "stop": zod.number().nullish(),
+  "target": zod.number().nullish(),
+  "volume": zod.number().nullish()
+})),
+  "trades": zod.array(zod.object({
+  "id": zod.string(),
+  "mode": zod.string(),
+  "symbol": zod.string(),
+  "side": zod.string(),
+  "status": zod.string(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string().nullish(),
+  "entry": zod.number(),
+  "stop": zod.number(),
+  "target": zod.number(),
+  "volume": zod.number(),
+  "netProfit": zod.number().nullish()
+})),
+  "closedTrades": zod.int(),
+  "netProfit": zod.number().nullable(),
+  "winRate": zod.number().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "strategy": zod.string(),
+  "validation": zod.string(),
+  "initialCapital": zod.number().nullish(),
+  "balance": zod.number().nullish(),
+  "openProfit": zod.number().nullish(),
+  "equity": zod.number().nullish(),
+  "stopRisk": zod.number().nullish(),
+  "marketObservedAt": zod.string().nullish()
+})
+
+
+/**
  * @summary Independent ANDREA10 report; never starts trading
  */
 export const GetAndrea10Response = zod.object({
@@ -49,7 +166,13 @@ export const GetAndrea10Response = zod.object({
   "winRate": zod.number().nullable(),
   "lastCycleAt": zod.string().nullable(),
   "strategy": zod.string(),
-  "validation": zod.string()
+  "validation": zod.string(),
+  "initialCapital": zod.number().nullish(),
+  "balance": zod.number().nullish(),
+  "openProfit": zod.number().nullish(),
+  "equity": zod.number().nullish(),
+  "stopRisk": zod.number().nullish(),
+  "marketObservedAt": zod.string().nullish()
 })
 
 
@@ -106,7 +229,13 @@ export const ControlAndrea10Response = zod.object({
   "winRate": zod.number().nullable(),
   "lastCycleAt": zod.string().nullable(),
   "strategy": zod.string(),
-  "validation": zod.string()
+  "validation": zod.string(),
+  "initialCapital": zod.number().nullish(),
+  "balance": zod.number().nullish(),
+  "openProfit": zod.number().nullish(),
+  "equity": zod.number().nullish(),
+  "stopRisk": zod.number().nullish(),
+  "marketObservedAt": zod.string().nullish()
 })
 
 

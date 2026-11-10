@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db, andrea10RunsTable as runs, andrea10TradesTable as trades, andrea10EventsTable as events,
+import { db, andrea10RunsTable, andrea10TradesTable, andrea10PaperRunsTable, andrea10PaperTradesTable, andrea10EventsTable as events,
   mt5ExecutionSelectionsTable as selections, mt5OutboundDevicesTable as devices } from "@workspace/db";
 import { sharedMarketFeed } from "../shared-market-feed-service";
 import { resolveSharedSymbol } from "../berto-shared-feed";
@@ -9,18 +9,18 @@ import { StrategyModeManager } from "../strategyModeManager";
 import { Mt5OutboundService } from "../broker/outbound-store";
 import { mt5OutboundStore } from "../broker/outbound-postgres-store";
 import { logger } from "../logger";
-import { approveRisk, BOT_ID, digest, exit, scan, size, STRATEGY, type Costs, type Position } from "./engine";
+import { approveRisk, BOT_ID, digest, exit, financingCost, scan, size, STRATEGY, type Costs, type Position } from "./engine";
 import { market } from "./market";
 import { encodeIntent, type Andrea10Intent } from "./native-command";
 import { nativeStateSchema, reconcileIntent } from "./reconciliation";
 import { auditEvent } from "./audit";
 
 export type Mode = "OFF" | "SIMULATION" | "DEMO";
-type State = { phase: string; reason: string; costs?: Costs; signals: SignalReport[]; position?: Position;
+type State = { phase: string; reason: string; costs?: Costs; signals: SignalReport[]; position?: Position; openProfit?: number; marketObservedAt?: string;
   cash?: number; initialCapital?: number; executionMode?: Mode };
 type SignalReport = { symbol: string; status: string; reason: string; signalAt?: string; side?: string;
   entry?: number; stop?: number; target?: number; volume?: number };
-type Row = typeof runs.$inferSelect;
+type Row = typeof andrea10RunsTable.$inferSelect;
 // Owner explicitly approved the DEMO experiment after local DEMO/hedging/FOK,
 // build identity and read-only native-state checks. This is NOT profitability
 // validation, a request to start, or consent inherited from BERTO.
@@ -29,6 +29,10 @@ export const DEMO_BLOCKERS: string[] = ANDREA10_DEMO_EXPERIMENT_APPROVED ? [] :
   ["Sperimentazione DEMO ANDREA10 non ancora autorizzata."];
 const transport = new Mt5OutboundService(mt5OutboundStore);
 const riskManager = new StrategyModeManager();
+// Both channels reuse the verified engine but never share a lease or position slot.
+// The PAPER instance is incapable of dispatching DEMO, including after restart.
+export function createAndrea10Service(runs: typeof andrea10RunsTable,
+  trades: typeof andrea10TradesTable, paperOnly = false) {
 const initial = (): State => ({ phase: "OFF", reason: "ANDREA10 disattivato; nessuna autorizzazione ereditata.", signals: [] });
 const stateOf = (row?: Row): State => row ? row.state as State : initial();
 const modeOf = (row?: Row): Mode => row && ["OFF", "SIMULATION", "DEMO"].includes(row.mode) ? row.mode as Mode : "OFF";
@@ -39,9 +43,13 @@ const proofSchema = z.object({ riskAmount: z.number().positive(), margin: z.numb
   nativeProtected: z.boolean(), exposureSymbols: z.array(z.string()), observedAt: z.string(), entry: z.number().positive() });
 const swapProofSchema = z.object({ swapPerLotPerDay: z.number().finite().nonnegative(), swapTripleDay: z.number().int().min(1).max(5) });
 
-export async function report(user: string) {
+async function report(user: string) {
   const row = await readRow(user), state = stateOf(row);
-  const records = await db.select().from(trades).where(eq(trades.userId, user)).orderBy(desc(trades.openedAt)).limit(100);
+  const markFresh = !state.position || (state.position.lastQuoteAt <= Date.now() + 1000 &&
+    Date.now() - state.position.lastQuoteAt <= 10000 && state.phase === "POSITION_OPEN");
+  const records = await db.select().from(trades).where(and(eq(trades.userId, user),
+    row ? eq(trades.accountId, row.accountId) : sql`false`,
+    eq(trades.mode, state.executionMode ?? "SIMULATION"))).orderBy(desc(trades.openedAt)).limit(100);
   const [stats] = await db.select({
     count: sql<number>`count(*)::int`,
     wins: sql<number>`count(*) FILTER (WHERE (detail->>'netProfit')::numeric > 0)::int`,
@@ -52,7 +60,7 @@ export async function report(user: string) {
   // Do not pool simulated and broker results, or figures from another account.
   const mode = modeOf(row);
   return { botId: BOT_ID, mode, phase: state.phase ?? "OFF", reason: state.reason ?? "",
-    liveEnabled: false as const, demoAllowed: ANDREA10_DEMO_EXPERIMENT_APPROVED, blockers: [...DEMO_BLOCKERS],
+    liveEnabled: false as const, demoAllowed: !paperOnly && ANDREA10_DEMO_EXPERIMENT_APPROVED, blockers: [...DEMO_BLOCKERS],
     signals: state.signals ?? [], trades: records.map(r => {
       const p = r.detail as Position & { netProfit?: number };
       return { id: r.id, mode: r.mode, symbol: p.symbol, side: p.side, status: r.status,
@@ -61,12 +69,20 @@ export async function report(user: string) {
     }), closedTrades: stats?.count ?? 0, netProfit: stats?.count ? Number(stats.profit) : null,
     winRate: stats?.count ? 100 * stats.wins / stats.count : null,
     lastCycleAt: row?.lastCycleAt?.toISOString() ?? null, strategy: STRATEGY,
+    initialCapital: paperOnly ? state.initialCapital ?? null : null,
+    balance: paperOnly ? state.cash ?? null : null,
+    openProfit: paperOnly && markFresh ? state.position ? state.openProfit ?? null : state.cash != null ? 0 : null : null,
+    equity: paperOnly && markFresh && state.cash != null && (!state.position || state.openProfit != null)
+      ? state.cash + (state.position ? state.openProfit! : 0) : null,
+    stopRisk: paperOnly && state.cash != null ? state.position?.riskAmount ?? 0 : null,
+    marketObservedAt: state.marketObservedAt ?? null,
     validation: "SPERIMENTAZIONE DEMO AUTORIZZATA; redditività fuori campione NON verificata. Avvio e consenso locale restano espliciti." };
 }
 
-export async function control(user: string, input: {
+async function control(user: string, input: {
   mode: Mode; confirmDemo?: boolean; commissionPerLot?: number; slippagePoints?: number;
 }) {
+  if (paperOnly && input.mode === "DEMO") throw new Error("Il canale simulazione non può inviare ordini DEMO.");
   if (input.mode === "DEMO" && (!ANDREA10_DEMO_EXPERIMENT_APPROVED || input.confirmDemo !== true))
     throw new Error("DEMO bloccato: autorizzazione sperimentale e conferma ANDREA10 dedicate richieste.");
   if (input.mode === "OFF") {
@@ -163,13 +179,16 @@ async function commit(row: Row, lease: string, state: State, position?: Position
   });
 }
 
-export async function cycle(user: string) {
+async function cycle(user: string) {
   const lease = randomUUID(), now = new Date();
   const [row] = await db.update(runs).set({ leaseOwner: lease, leaseUntil: new Date(now.getTime() + 90000) })
     .where(and(eq(runs.userId, user), or(isNull(runs.leaseUntil), lt(runs.leaseUntil, now)),
       or(isNull(runs.nextCycleAt), lt(runs.nextCycleAt, now)))).returning();
   if (!row) return;
   let state = structuredClone(stateOf(row));
+  if (paperOnly && (row.mode === "DEMO" || state.executionMode === "DEMO")) {
+    await commit(row, lease, { ...state, phase: "BLOCKED", reason: "Modalità DEMO non ammessa nel canale PAPER." }); return;
+  }
   if (row.mode === "OFF" && !state.position) {
     await commit(row, lease, { ...state, phase: "OFF", reason: "ANDREA10 disattivato." }); return;
   }
@@ -199,16 +218,24 @@ export async function cycle(user: string) {
         stopAtr: "2", slippageAtr: ".01", commissionPerLot: String(costs.commissionPerLot) });
       const raw = await sharedMarketFeed.read(row.deviceId, `simulation/statistical-data?${query}`, BOT_ID);
       const m = market(raw, row.accountId, mapping.brokerSymbol, Date.now());
+      state.marketObservedAt = new Date(m.quote.at).toISOString();
       if (state.position) {
         const closed = exit(state.position, m.quote, Date.now(), m.contract.pointValue);
         if (closed) {
           state.cash = (state.cash ?? 5000) + closed.netProfit;
+          state.openProfit = 0;
           delete state.position;
           state.phase = row.mode === "OFF" ? "OFF" : "WAIT_NEXT_SIGNAL";
           state.reason = `Posizione simulata chiusa: ${closed.reason}.`;
           await commit(row, lease, state, undefined, closed); return;
         }
         state.position.lastQuoteAt = Math.max(state.position.lastQuoteAt, m.quote.at);
+        // Executable side, with the same explicit cost reserves as the exit engine.
+        const p = state.position;
+        const mark = p.side === "BUY" ? m.quote.bid : m.quote.ask;
+        state.openProfit = (mark - p.entry) * (p.side === "BUY" ? 1 : -1) *
+          m.contract.pointValue * p.volume - 2 * p.commissionPerLot * p.volume -
+          p.slippagePoints * m.contract.pointValue * p.volume - financingCost(p, m.quote.at);
         state.phase = "POSITION_OPEN"; state.reason = "Protezione stop/target su quotazioni eseguibili verificate.";
         await commit(row, lease, state); return;
       }
@@ -242,6 +269,7 @@ export async function cycle(user: string) {
       // Preflight is a potentially slow read; never use it to refresh the original tick.
       if (Date.now() - m.quote.at > 10000 || Date.now() - signal.signalAt > 90000) throw new Error("SIGNAL_OR_QUOTE_EXPIRED");
       state.position = p;
+      delete state.openProfit;
       state.phase = row.mode === "DEMO" ? "RECONCILING" : "POSITION_OPEN";
       state.reason = row.mode === "DEMO" ? "Intento DEMO registrato; verifica nativa dedicata." : "Posizione PAPER ANDREA10; nessun ordine broker.";
       signalReport.status = row.mode === "DEMO" ? "SUBMITTING" : "SIMULATED_ENTRY";
@@ -332,7 +360,7 @@ async function reconcile(row: Row, state: State, lease: string) {
  * Row locking serializes a simultaneous OFF request with this one dispatch.
  */
 async function submitDemo(row: Row, p: Position) {
-  if (!ANDREA10_DEMO_EXPERIMENT_APPROVED) return;
+  if (paperOnly || !ANDREA10_DEMO_EXPERIMENT_APPROVED) return;
   await db.transaction(async tx => {
     const [current] = await tx.select().from(runs).where(eq(runs.userId, row.userId)).for("update");
     const [selected] = await tx.select().from(selections).where(eq(selections.userId, row.userId));
@@ -377,7 +405,7 @@ async function submitDemo(row: Row, p: Position) {
 }
 
 let started = false;
-export function startAndrea10Scheduler() {
+function startScheduler() {
   if (started) return;
   started = true;
   let busy = false;
@@ -393,4 +421,14 @@ export function startAndrea10Scheduler() {
   };
   const timer = setInterval(() => { void tick(); }, 5000);
   timer.unref();
+}
+return { report, control, cycle, startScheduler };
+}
+
+const brokerService = createAndrea10Service(andrea10RunsTable, andrea10TradesTable);
+export const paperService = createAndrea10Service(andrea10PaperRunsTable, andrea10PaperTradesTable, true);
+export const { report, control, cycle } = brokerService;
+export function startAndrea10Scheduler() {
+  brokerService.startScheduler();
+  paperService.startScheduler();
 }

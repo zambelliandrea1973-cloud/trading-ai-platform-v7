@@ -3,7 +3,9 @@ import { useUser } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getGetAndrea10QueryKey, useControlAndrea10, useGetAndrea10 } from '@workspace/api-client-react';
 import type { Andrea10Control, Andrea10Report } from '@workspace/api-client-react';
+import { Link } from 'wouter';
 import { useI18n } from '@/lib/i18n';
+import { apiErrorReason } from '@/components/andrea10-comparison-card';
 import { ANDREA10_INITIAL_COSTS, buildAndrea10Control, readAndrea10Costs } from '@/lib/andrea10-control';
 
 type Mode = Andrea10Control['mode'];
@@ -51,7 +53,7 @@ export function Andrea10Page() {
   const query = useGetAndrea10({ query: { queryKey, enabled: !!user?.id, refetchInterval: 10_000 } });
   const control = useControlAndrea10({
     mutation: {
-      onSettled: () => { void qc.invalidateQueries({ queryKey: getGetAndrea10QueryKey() }); },
+      onSettled: () => { void qc.invalidateQueries({ queryKey: [...getGetAndrea10QueryKey(), user?.id] }); },
     },
   });
   const [pending, setPending] = useState<Mode | null>(null);
@@ -67,6 +69,7 @@ export function Andrea10Page() {
     return <div className="content-wrap">
       <section className="panel border-primary/40 p-5" role="alert">
         <p className="text-sm font-semibold text-foreground" data-testid="text-a10-load-error">{t('a10.loadError')}</p>
+        {apiErrorReason(query.error) && <p className="mt-1 text-xs text-muted-foreground">{apiErrorReason(query.error)}</p>}
         <button type="button" onClick={() => void query.refetch()} className="mt-3 rounded bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" data-testid="button-a10-retry">{t('a10.retry')}</button>
       </section>
     </div>;
@@ -91,13 +94,19 @@ export function Andrea10Page() {
     catch { return; }
     control.mutate({ data }, {
       onSuccess: (next) => { qc.setQueryData(queryKey, next); setFeedback({ ok: true, msg: t('a10.success') }); setPending(null); },
-      onError: () => { setFeedback({ ok: false, msg: t('a10.mutError') }); },
+      onError: (e) => { setFeedback({ ok: false, msg: apiErrorReason(e) ?? t('a10.mutError') }); },
     });
   };
 
   return <div className="content-wrap space-y-5">
     <Header report={report} t={t} locale={locale} refreshError={query.isError} fetching={query.isFetching} />
-    <Stats report={report} t={t} />
+    <section className="panel flex flex-wrap items-center justify-between gap-3 p-4 text-xs fade-up" data-testid="text-a10-parallel">
+      <p className="max-w-3xl leading-relaxed text-muted-foreground">{t('a10.parallel')}</p>
+      <Link href="/laboratory" className="rounded border border-accent/40 px-3 py-1.5 font-semibold text-accent no-underline" data-testid="link-a10-lab">{t('a10.toLab')}</Link>
+    </section>
+    {query.isError
+      ? <section className="panel border-primary/40 p-4 text-xs text-primary" role="alert" data-testid="text-a10-stats-hidden">{t('a10.statsHidden')}</section>
+      : <Stats report={report} t={t} />}
     <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
       <ControlPanel
         report={report} t={t} commission={commission} slippage={slippage}
@@ -118,7 +127,7 @@ export function Andrea10Page() {
           <span className={`rounded border px-2 py-0.5 mono text-xs ${modeTone(pending)}`} data-testid="text-a10-confirm-mode">{t(`a10.mode.${pending}`)}</span>
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-          {pending === 'OFF' ? t('a10.offHelp') : pending === 'SIMULATION' ? t('a10.simHelp') : t('a10.demoHelp')}
+          {pending === 'OFF' ? t('a10.demoOffHelp') : t('a10.demoHelp')}
         </p>
         {pending !== 'OFF' && <dl className="mt-3 grid grid-cols-2 gap-2 mono text-xs">
           <div className="rounded bg-secondary/60 p-2"><dt className="eyebrow">{t('a10.commission')}</dt><dd className="mt-1">{commission}</dd></div>
@@ -220,11 +229,6 @@ function ControlPanel(p: {
     <div className={row}>
       <div className="flex items-center justify-between gap-3"><span className="mono text-sm text-foreground">{t('a10.offTitle')}</span>{btn('OFF', false)}</div>
       <p className="text-xs leading-relaxed text-muted-foreground">{t('a10.offHelp')}</p>
-    </div>
-    <div className={row}>
-      <div className="flex items-center justify-between gap-3"><span className="mono text-sm text-accent">{t('a10.simTitle')}</span>{btn('SIMULATION', false)}</div>
-      <p className="text-xs leading-relaxed text-muted-foreground">{t('a10.simHelp')}</p>
-      {!p.costsValid && <p className="text-xs text-primary">{t('a10.costsRequired')}</p>}
     </div>
     <div className={row}>
       <div className="flex items-center justify-between gap-3"><span className="mono text-sm text-primary">{t('a10.demoTitle')}</span>{btn('DEMO', !report.demoAllowed)}</div>

@@ -17,6 +17,37 @@ tags:
   - name: comparison
     description: Strategy comparison snapshots and entitlement-scoped measurement audit
 paths:
+  /andrea10/simulation:
+    get:
+      operationId: getAndrea10Simulation
+      tags: [trading]
+      summary: Independent PAPER report; never starts either execution channel
+      responses:
+        "200":
+          description: Owner-scoped PAPER report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Andrea10Report"
+    post:
+      operationId: controlAndrea10Simulation
+      tags: [trading]
+      summary: Start or stop PAPER only; DEMO is rejected
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Andrea10Control"
+      responses:
+        "200":
+          description: Updated PAPER report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Andrea10Report"
+        "409":
+          description: Prerequisites not met
   /andrea10:
     get:
       operationId: getAndrea10
@@ -836,6 +867,12 @@ components:
         lastCycleAt: { type: [string, "null"] }
         strategy: { type: string }
         validation: { type: string }
+        initialCapital: { type: [number, "null"] }
+        balance: { type: [number, "null"] }
+        openProfit: { type: [number, "null"] }
+        equity: { type: [number, "null"] }
+        stopRisk: { type: [number, "null"] }
+        marketObservedAt: { type: [string, "null"] }
     BertoSettingsInput:
       type: object
       additionalProperties: false
