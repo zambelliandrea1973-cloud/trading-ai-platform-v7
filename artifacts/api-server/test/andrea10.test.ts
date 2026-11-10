@@ -29,7 +29,7 @@ test("only completed H1 breakout; exact equality is not a breakout", () => {
 });
 test("gaps, duplicates, future, invalid prices and stale signal fail closed", () => {
   const gap = makeBars(); gap[10]!.at += HOUR;
-  assert.equal(scan("US500", gap, now, now).reason, "H1_GAP_OR_DUPLICATE");
+  assert.equal(scan("US500", gap, now, now).reason, "H1_MISSING_OPEN_OR_UNVERIFIED_EXCEPTION");
   const invalid = makeBars(); invalid[5]!.close = NaN;
   assert.equal(scan("US500", invalid, now, now).reason, "INVALID_H1");
   assert.equal(scan("US500", makeBars(), now + 90001, now + 90001).reason, "SIGNAL_EXPIRED");

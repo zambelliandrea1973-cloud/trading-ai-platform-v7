@@ -24,7 +24,7 @@
     "test:shared-market-feed": "tsx --test test/shared-market-feed.test.ts test/shared-market-feed-storage.test.ts test/request-body-parsers.test.ts",
     "test:shared-market-feed-postgres": "tsx --test test/shared-market-feed-postgres.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:andrea10": "tsx --test test/andrea10.test.ts test/andrea10-routes.test.ts test/andrea10-postgres.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_andrea10.py",
+    "test:andrea10": "tsx --test test/andrea10.test.ts test/andrea10-validation.test.ts test/andrea10-routes.test.ts test/andrea10-postgres.test.ts && python -m unittest discover -s ../../tools/mt5-readonly-bridge -p test_andrea10.py",
     "backtest:andrea10": "tsx scripts/backtest-andrea10.ts"
   },
   "dependencies": {

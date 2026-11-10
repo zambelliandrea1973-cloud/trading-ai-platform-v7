@@ -53,19 +53,23 @@ un terminale fittizio locale. Le fixture PostgreSQL vengono annullate.
 
 1. **Backtest Axi reale fuori campione non eseguito.** Non è stato fornito nel
    workspace un dataset bid/ask Axi completo con costi storici verificabili.
+   La successiva ispezione in sola lettura della produzione ha confermato
+   la presenza di OHLC H1 e snapshot correnti, non di un archivio bid/ask completo.
    Il replay testato con fixture dimostra il comportamento del codice, non
    un rendimento atteso. Non viene presentata alcuna stima di profitto.
-2. Il replay storico attuale è per singolo strumento. Prima dell'accettazione
-   occorre un replay di portafoglio US500+USTECH che rispetti l'unica posizione
-   complessiva e il calendario reale dei due strumenti.
-3. Il replay rifiuta posizioni overnight senza storia dei costi di finanziamento.
-   Non è ancora uno studio multi-giorno completo. PAPER utilizza una stima
+2. Il replay di portafoglio US500+USTECH è ora implementato, con un solo capitale
+   e una sola posizione complessiva. Priorità a parità di timestamp US500 poi
+   Nasdaq, stabilita prima dei risultati; periodi IS/OOS indipendenti.
+3. Il replay addebita finanziamenti storici documentati, richiedendo un evento
+   esplicito per ciascun rollover NY17 attraversato. In assenza di evidenza
+   resta bloccato, senza presumere costo zero. PAPER utilizza una stima
    conservativa dello swap nativo noto, senza presumere crediti, mentre in
    DEMO i risultati devono derivare dai deal effettivi.
-4. Le lacune H1 sono bloccate in modo conservativo: anche una pausa di mercato
-   nel campione delle 21 barre interrompe la continuità. Dopo certe chiusure
-   lo scanner attende nuovamente abbastanza barre contigue. Non sono state
-   inventate candele per aumentare i segnali.
+4. Le normali pause Axi non interrompono più il campione delle 21 barre reali.
+   Le barre mancanti durante orari aperti e le eccezioni non documentate restano
+   bloccanti. Nel campione reale di 500 H1 per strumento sono state rilevate
+   22 chiusure programmate e nessuna lacuna inspiegata, per ciascuno. Questo
+   non dimostra la continuità dello storico tick né certifica tutte le festività.
 5. L'esecutore richiede FOK; non sostituisce silenziosamente un'altra politica
    di riempimento. Supporto del broker, consenso dedicato e riconciliazione
    devono ancora essere verificati sul Windows reale, previa autorizzazione.
@@ -80,7 +84,7 @@ un terminale fittizio locale. Le fixture PostgreSQL vengono annullate.
 
 ## Verifiche tecniche
 
-- Ultima suite dedicata: **15 test TypeScript e 13 test Python superati**,
+- Ultima suite dedicata della prima integrazione: **15 test TypeScript e 13 test Python superati**,
   inclusi PostgreSQL e la proibizione del netting.
 - Verifica browser autenticata su desktop e mobile superata: OFF dopo
   caricamento e ricaricamento, nessuna POST di attivazione, LIVE disabilitato,
@@ -112,9 +116,14 @@ python scripts/check-mt5-bridge-release.py
 ```
 
 Il runner di ricerca è `pnpm --filter @workspace/api-server run backtest:andrea10
-<dataset.json> <data-split-UTC>`. Lo schema dati è nel modulo `andrea10/backtest.ts`;
+<dataset.json> <data-split-UTC>`. Un array dei due strumenti avvia il portafoglio;
+un singolo oggetto mantiene la compatibilità della ricerca mono-strumento.
+Lo schema dati è in `andrea10/historical-types.ts`;
 le evidenze di provenienza e costi devono essere verificate prima di attribuire
 i risultati ad Axi. Monte Carlo non viene utilizzato.
+
+Il rapporto della seconda fase, con disponibilità dati reali e metriche
+esplicitamente non verificabili, è `ANDREA10-VALIDATION-2026-11-10.html`.
 
 ## Accettazione ancora richiesta
 

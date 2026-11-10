@@ -120,3 +120,17 @@ mtime_ms = 1794252555340
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/0df3b9db-20b7-4141-be74-6259564109ab/e52ad3f3-8fb5-440e-8bfe-d202ee45b35d"
 storage_version_token = "1794252587997080"
 content_type = "text/html"
+
+[[outputs]]
+id = "AmyYqOGUsrgV9gEvL-q1N"
+uri = "file://docs/ANDREA10-VALIDATION-2026-11-10.html"
+type = "html"
+title = "ANDREA10 — Rapporto di validazione"
+description = "Dati Axi realmente osservati, correzione del calendario H1, test del portafoglio, metriche non verificabili e requisiti FOK/hedging ancora da accertare. Nessuna operatività attivata."
+logical_id = "d7835ce5-f78d-42c3-bd5a-58259cd91e37"
+content_hash = "sha256:93dbb530372c04b73855a1262390ebf3dd566fb2edbb95acbb136557e52a7ca0"
+size = 12285
+mtime_ms = 1794322883353
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/d7835ce5-f78d-42c3-bd5a-58259cd91e37/f062ae6f-7dcd-4992-ab93-019fffd861a6"
+storage_version_token = "1794323030295419"
+content_type = "text/html"

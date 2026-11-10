@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { evaluateRiskBudget, type RiskControls } from "../strategyModeManager";
+import { explainH1Gap, type VerifiedClosure } from "./session-calendar";
 
 export const BOT_ID = "ANDREA10" as const;
 export const HOUR = 3_600_000;
@@ -24,7 +25,7 @@ export function freshQuote(q: Quote, now: number) {
 }
 
 /** Bars are native bid bars; last H1 must be proved closed by the terminal tick. */
-export function scan(symbol: string, bars: Bar[], now: number, quoteAt: number):
+export function scan(symbol: string, bars: Bar[], now: number, quoteAt: number, closures: VerifiedClosure[] = []):
   { reason: string; signal?: Signal } {
   if (!["US500", "NASDAQ"].includes(symbol)) return { reason: "SYMBOL_NOT_APPROVED" };
   if (bars.length < 21) return { reason: "INSUFFICIENT_CLOSED_H1" };
@@ -34,7 +35,12 @@ export function scan(symbol: string, bars: Bar[], now: number, quoteAt: number):
     if (![b.open, b.high, b.low, b.close].every(positive) || !finite(b.at) ||
       b.at % HOUR !== 0 || b.low > Math.min(b.open, b.close) ||
       b.high < Math.max(b.open, b.close) || b.low > b.high) return { reason: "INVALID_H1" };
-    if (i && b.at - sample[i - 1]!.at !== HOUR) return { reason: "H1_GAP_OR_DUPLICATE" };
+    if (i) {
+      const gap = explainH1Gap(symbol, sample[i - 1]!.at, b.at, closures);
+      if (gap === "INVALID_ORDER") return { reason: "H1_GAP_OR_DUPLICATE" };
+      if (gap === "MISSING_OPEN_H1_OR_UNVERIFIED_EXCEPTION")
+        return { reason: "H1_MISSING_OPEN_OR_UNVERIFIED_EXCEPTION" };
+    }
     if (b.at + HOUR > Math.min(now, quoteAt)) return { reason: "H1_NOT_CLOSED" };
   }
   const last = sample.at(-1)!;
@@ -91,7 +97,8 @@ export function approveRisk(controls: RiskControls, input: {
 /** Exit on first subsequent verified executable quote, including adverse gaps.
  * A historical stop/target is never used as an invented fill.
  */
-export function exit(p: Position, q: Quote, now: number, pointValue = p.value) {
+export function exit(p: Position, q: Quote, now: number, pointValue = p.value, documentedFinancing?: number) {
+  if (documentedFinancing !== undefined && !finite(documentedFinancing)) throw new Error("INVALID_DOCUMENTED_FINANCING");
   if (!positive(pointValue)) return null;
   if (!freshQuote(q, now) || q.at <= p.lastQuoteAt || q.at < Date.parse(p.openedAt)) return null;
   const sign = p.side === "BUY" ? 1 : -1, executable = sign === 1 ? q.bid : q.ask;
@@ -101,7 +108,7 @@ export function exit(p: Position, q: Quote, now: number, pointValue = p.value) {
   const price = executable - sign * p.slippagePoints;
   return { price, at: new Date(q.at).toISOString(), reason: stopped ? "STOP" : "TARGET",
     netProfit: sign * (price - p.entry) * p.volume * pointValue -
-      2 * p.commissionPerLot * p.volume - financingCost(p, q.at) };
+      2 * p.commissionPerLot * p.volume - (documentedFinancing ?? financingCost(p, q.at)) };
 }
 
 /** Conservative PAPER expense, not broker-realized swap or assumed swap credit.

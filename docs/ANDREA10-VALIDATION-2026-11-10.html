@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ANDREA10 — Validazione tecnica e disponibilità dati Axi</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#172536;background:#f3f5f7;line-height:1.65}
+body{margin:0}main{max-width:980px;margin:auto;padding:42px 24px 70px}h1{font-size:clamp(1.7rem,4vw,2.5rem);line-height:1.15;letter-spacing:-.035em;margin:.5em 0}
+h2{font-size:1.35rem;line-height:1.3;margin-top:2em}h3{font-size:1.05rem}p,li{max-width:84ch}.eyebrow{font-size:.8rem;text-transform:uppercase;letter-spacing:.12em;color:#506071}
+.status{background:#fff3db;border-left:5px solid #bd790e;padding:16px 20px;border-radius:6px;margin:24px 0}
+.note{background:#e9eff5;border-radius:6px;padding:15px 20px}.table{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:white;font-size:.93rem}th,td{padding:12px 14px;text-align:left;vertical-align:top;border-bottom:1px solid #dce2e8}
+th{background:#e7edf3;font-weight:650}small,.muted{color:#526274}code{font-size:.88em;background:#e9edf2;padding:2px 5px;overflow-wrap:anywhere}a{color:#165996}
+ul,ol{padding-left:1.4em}footer{margin-top:45px;border-top:1px solid #ccd5df;padding-top:20px;font-size:.85rem}
+@media print{body{background:white}main{padding:0}h2{break-after:avoid}tr,.status{break-inside:avoid}}
+</style></head>
+<body><main>
+<div class="eyebrow">VECTOR / AI · 10 novembre 2026 · sola lettura e ricerca</div>
+<h1>ANDREA10: controllo H1 corretto, portafoglio implementato; redditività non ancora verificabile</h1>
+<div class="status"><strong>OFF mantenuto. LIVE disabilitato. Nessuna operatività attivata.</strong><br>
+Nessun ordine DEMO, installazione del bridge, merge GitHub o pubblicazione.
+La validazione economica resta bloccata per mancanza di serie eseguibili e costi storici documentati,
+non perché il conto sia stato dimostrato incompatibile.</div>
+
+<h2>1. Le 22 interruzioni H1 sono normali chiusure, per entrambi gli strumenti</h2>
+<p>Ispezione in sola lettura dell'archivio condiviso Axi/MT5 di produzione,
+snapshot ricevuto il <strong>10/11/2026 alle 14:56:01 UTC</strong>
+(15:56:01 Europe/Zurich). Per ciascuno strumento ci sono 500 barre H1 reali;
+i timestamp MT Axi sono stati convertiti con la funzione già adottata dal programma.</p>
+<div class="table"><table>
+<thead><tr><th>Dato osservato</th><th>US500</th><th>USTECH / Nasdaq cash</th></tr></thead>
+<tbody>
+<tr><td>Barre H1 disponibili</td><td>500</td><td>500</td></tr>
+<tr><td>Prima apertura H1, UTC</td><td>09/10/2026 19:00</td><td>09/10/2026 19:00</td></tr>
+<tr><td>Ultima apertura H1, UTC</td><td>10/11/2026 13:00</td><td>10/11/2026 13:00</td></tr>
+<tr><td>Intervalli consecutivi da un'ora</td><td>477</td><td>477</td></tr>
+<tr><td>Interruzioni spiegate dalle chiusure Axi</td><td>22</td><td>22</td></tr>
+<tr><td>Lacune H1 non spiegate nel campione</td><td>0</td><td>0</td></tr>
+<tr><td>Spread dell'unico snapshot corrente citato, unità di prezzo</td><td>0,37</td><td>0,70</td></tr>
+</tbody></table></div>
+<p><strong>Limite dell'evidenza:</strong> la continuità delle H1 non prova quella dei tick.
+Gli spread sopra sono una singola osservazione del 10/11/2026 alle 14:56:00 UTC,
+non medie storiche né costi da applicare a tutto il backtest.</p>
+<p>Gli orari ordinari sono stati ricontrollati sulla
+<a href="https://www.axi.com/int/digital-product-schedule?category=indices&amp;subcategory=index_cash">scheda ufficiale Axi degli indici cash</a>:
+apertura domenica 18:00, chiusura venerdì 16:59, pause 16:15–16:30 e 16:59–18:00,
+in <strong>America/New_York</strong>. Il codice considera l'ora legale statunitense.</p>
+<p>Il nuovo controllo salta solo ore integralmente chiuse. Una pausa di 15 minuti non giustifica
+la mancanza dell'intera H1. Festività ed eccezioni richiedono una comunicazione Axi documentata:
+non vengono dedotte automaticamente dal calendario della borsa. La piattaforma del conto
+prevale sull'orario pubblico in caso di differenze. Nessuna candela viene inventata.</p>
+
+<h2>2. Lo storico osservato non basta per una prova di redditività</h2>
+<p>Le strutture persistite del feed condiviso conservano serie OHLC; il bid/ask è presente
+negli snapshot correnti e in alcune risposte recenti conservate temporaneamente, non come
+archivio continuo dei tick per tutto il periodo delle H1. La conservazione a breve termine
+delle risposte del bridge non sostituisce un archivio di ricerca.</p>
+<div class="table"><table>
+<thead><tr><th>Requisito</th><th>Riscontro effettivo</th></tr></thead><tbody>
+<tr><td>H1 reali dei due cash Axi</td><td>Disponibili nel campione sopra, senza futures sostitutivi.</td></tr>
+<tr><td>Storico completo bid e ask contemporanei</td><td>Non disponibile nell'archivio ispezionato; disponibilità ulteriore sul terminale/broker non ancora verificata.</td></tr>
+<tr><td>Spread storico variabile</td><td>Non verificabile da OHLC e singole quotazioni recenti.</td></tr>
+<tr><td>Commissioni reali per lato, lotto e periodo</td><td>Nessuna serie tariffaria storica verificata. Il modello PAPER conservativo esistente non è una tariffa broker certificata.</td></tr>
+<tr><td>Slippage realistico</td><td>Distribuzione di eseguiti comparabili non disponibile per questo studio; nessuna stima inventata.</td></tr>
+<tr><td>Finanziamenti e aggiustamenti overnight</td><td>Occorrono eventi storici per simbolo/direzione e importi EUR per lotto, con multipli già documentati.</td></tr>
+<tr><td>Specifiche monetarie storiche e conversione EUR</td><td>Le specifiche correnti non dimostrano che conversioni e condizioni fossero identiche in tutto il passato.</td></tr>
+</tbody></table></div>
+<p>Non sono stati ricostruiti prezzi ask da un bid storico aggiungendo lo spread odierno,
+né usati dati sintetici, Monte Carlo o dati di altri provider per affermare un profitto.</p>
+
+<h2>3. Replay di portafoglio pronto come strumento di ricerca, non come certificazione DEMO</h2>
+<ul>
+<li>US500 e USTECH confluiscono in un solo capitale e in un unico posto disponibile per una posizione.</li>
+<li>A parità di timestamp, priorità prefissata US500 poi Nasdaq, non scelta in base ai risultati.</li>
+<li>Segnali su 20 H1 precedenti realmente chiuse; nessuna barra futura, ingresso sul bid/ask successivo.</li>
+<li>Rischio iniziale 0,25%, stop opposto, target 1R, nessun trailing; lotti arrotondati verso il basso.</li>
+<li>Uscite sul primo prezzo eseguibile fornito, con spread e slippage, senza riempimenti inventati sul livello teorico.</li>
+<li>I vuoti di quotazione oltre 10 secondi durante sessioni aperte bloccano lo studio;
+le chiusure documentate sono distinte dai buchi di feed.</li>
+<li>Costi per ingresso e uscita applicabili al loro timestamp. Lo slippage è espresso in unità di prezzo,
+non automaticamente in pip o nel campo MT <code>point</code>.</li>
+<li>Per ogni rollover feriale NY17 attraversato serve un evento documentato; un costo zero deve essere
+esplicito e documentato. Multipli e crediti non vengono presunti; i crediti sono ammessi solo se attestati.</li>
+<li>Divisione cronologica IS/OOS fornita prima dello studio, strategia fissa, nessuna ottimizzazione sul test.
+I due periodi sono esperimenti indipendenti con capitale iniziale uguale: le posizioni non chiuse alla
+frontiera sono segnalate aperte, non liquidate a prezzi ipotetici e non trasferite al test.</li>
+<li>Statistiche descrittive mensili e per strumento, con campione insufficiente segnalato.
+Il drawdown è calcolato sul valore di liquidazione dei tick forniti, inclusi costi e finanziamenti.</li>
+</ul>
+<p class="note"><strong>Distinzione importante:</strong> questo replay studia la strategia.
+Non certifica l'accettazione del broker, i margini storici, l'esposizione storica degli altri bot
+o la redditività futura. In esecuzione restano obbligatori Risk Brain e verifiche native.
+Il limite iniziale 0,25% non garantisce la perdita finale in presenza di gap o costi futuri.</p>
+
+<h2>4. Metriche economiche reali: non verificabili in questa fase</h2>
+<div class="table"><table><thead><tr><th>Metrica fuori campione</th><th>Risultato pubblicabile</th></tr></thead><tbody>
+<tr><td>Numero di operazioni del backtest reale</td><td>N/D — studio reale non eseguito per dati insufficienti; non equivale a zero operazioni.</td></tr>
+<tr><td>Profit factor</td><td>N/D</td></tr>
+<tr><td>Aspettativa netta, EUR per operazione</td><td>N/D</td></tr>
+<tr><td>Drawdown massimo, EUR e %</td><td>N/D</td></tr>
+<tr><td>Stabilità per mese / strumento e tra IS e OOS</td><td>N/D</td></tr>
+</tbody></table></div>
+<p>I test automatici usano prezzi fittizi esclusivamente per verificare codice, costi,
+sequenza degli eventi e isolamento: i loro utili o perdite non vengono presentati come risultati Axi.</p>
+
+<h2>5. FOK e hedging: DEMO confermato, compatibilità non ancora dimostrata</h2>
+<p>Le letture reali del conto identificano l'ambiente <strong>DEMO</strong>. Le risposte salvate
+di conto, inventario simboli e stato nativo BERTO non espongono però
+<code>account_info().margin_mode</code> né <code>symbol_info().filling_mode</code>
+per i due cash. Non è corretto dedurre hedging da DEMO o FOK dalla semplice disponibilità del feed.</p>
+<div class="table"><table><thead><tr><th>Verifica</th><th>Esito</th></tr></thead><tbody>
+<tr><td>Ambiente Axi DEMO</td><td>Confermato dalle letture reali conservate del 10/11/2026.</td></tr>
+<tr><td>Conto hedging</td><td>Non verificabile dai campi esposti; non è una dichiarazione di incompatibilità.</td></tr>
+<tr><td>FOK per US500</td><td>Non verificabile dai campi esposti.</td></tr>
+<tr><td>FOK per USTECH</td><td>Non verificabile dai campi esposti.</td></tr>
+</tbody></table></div>
+<p>Non sono stati usati ordini di prova, <code>order_send</code> o attivazioni per ottenere la risposta.
+Il vincolo hedging resta invariato: senza modificare BERTO, un conto netting non garantirebbe
+che ingressi successivi delle due strategie restino posizioni indipendenti.</p>
+
+<h2>6. Verifiche tecniche e regressioni</h2>
+<div class="table"><table><thead><tr><th>Suite</th><th>Risultato</th></tr></thead><tbody>
+<tr><td>ANDREA10 TypeScript, inclusi portafoglio, calendario, overnight, API e database</td><td>24 test superati</td></tr>
+<tr><td>ANDREA10 Python su terminale fittizio</td><td>13 test superati</td></tr>
+<tr><td>Regressioni BERTO TypeScript</td><td>73 test superati</td></tr>
+<tr><td>Regressioni BERTO Python</td><td>26 test superati</td></tr>
+<tr><td>Bridge Python completo</td><td>166 test: 164 superati, 2 saltati perché specifici di Windows</td></tr>
+<tr><td>Trasporto outbound</td><td>36 superati, 1 PostgreSQL opzionale saltato</td></tr>
+<tr><td>TypeScript API e identità sorgente/pacchetto bridge</td><td>Controlli superati</td></tr>
+</tbody></table></div>
+<p>I conteggi si sovrappongono: i 13 test ANDREA10 e i 26 BERTO Python fanno parte
+della suite Python completa. Non sono prove di accettazione sul PC Windows effettivo.</p>
+
+<h2>7. Proposte per chiudere le verifiche mancanti</h2>
+<ol>
+<li>Una diagnostica locale temporanea, in sola lettura e senza installazione, per rilevare
+modalità del conto e flags FOK dei due simboli. Se manca una dipendenza, fermarsi senza installarla.</li>
+<li>Verificare sullo stesso terminale Axi la profondità disponibile dei tick bid/ask tramite
+l'interfaccia storica nativa; esportare in blocchi con timezone, limiti di copertura e provenienza,
+senza avviare un secondo feed live.</li>
+<li>Acquisire evidenze dei costi e del finanziamento per il periodo scelto; quindi eseguire
+lo studio reale IS/OOS con split prefissato e analisi di sensibilità dei costi chiaramente etichettata.</li>
+</ol>
+<p><strong>Queste sono proposte, non attività già eseguite sul PC e non autorizzazioni
+all'operatività.</strong> ANDREA10 resta OFF e il blocco DEMO server-side resta attivo.
+Le strategie degli altri bot non sono state modificate.</p>
+<footer>Fonte calendario: Axi Digital Product Schedule, categoria indici cash, consultata il 10/11/2026.
+Fonte dati: letture SQL della replica di produzione e snapshot condivisi Axi/MT5;
+nessuna credenziale o identificazione del conto inclusa. Documento statico senza richieste di rete.
+Non costituisce una promessa di rendimento.</footer>
+</main></body></html>

@@ -29,3 +29,13 @@ OFF e il divieto di ereditare autorizzazioni BERTO.
 **How to apply:** Le modifiche future non devono sostituire questi strumenti
 o trasformare i test del motore in prova di redditività; cambiare le regole
 confermate richiede una nuova decisione esplicita.
+
+La validazione economica deve utilizzare storico reale Axi US500/USTECH con
+bid/ask, spread e costi documentati, compreso il finanziamento overnight
+quando applicabile. I dati sintetici non dimostrano redditività. Il controllo
+delle lacune H1 deve distinguere chiusure Axi programmate da interruzioni del feed.
+
+**Why:** L'utente ha richiesto esplicitamente queste condizioni per la validazione.
+
+**How to apply:** Non ricostruire lo storico ask con uno spread corrente né
+presentare metriche economiche come verificate quando manca l'evidenza.
