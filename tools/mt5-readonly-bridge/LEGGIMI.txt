@@ -1,3 +1,11 @@
+ANDREA10 — estensione 1.7.6 (sviluppo, non attivata)
+Il pacchetto aggiunge lettura, preflight e ordini DEMO dedicati ad ANDREA10.
+Il normale aggiornamento NON crea il consenso ANDREA10 e NON avvia il bot.
+Il consenso BERTO non autorizza ANDREA10. LIVE resta disabilitato.
+AUTORIZZA_ANDREA10_DEMO.cmd e' un consenso separato: NON eseguirlo prima
+della validazione storica/operativa e della conferma esplicita dell'utente.
+Configurazione, consenso e journal ANDREA10 restano nella cartella privata.
+
 Aggiunte della release 1.7.5
 - Lettura diretta delle posizioni MT5 con identificativo, commento strategia,
   magic e profitto corrente, per attribuire le metriche a BERTO 1.

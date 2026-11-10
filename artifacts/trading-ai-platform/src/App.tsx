@@ -13,6 +13,7 @@ import { AppLogo, APP_LOGO_SRC } from '@/components/app-logo';
 import { I18nProvider, useI18n } from '@/lib/i18n';
 import { DashboardV71Page } from '@/pages/dashboard-v71';
 import { AxiDemoPage } from '@/pages/axi-demo';
+import { Andrea10Page } from '@/pages/andrea10';
 import { StrategyComparisonPage } from '@/pages/strategy-comparison';
 import { StrategyControlPage } from '@/pages/strategy-control';
 import { AssetPage, BacktestPage, MarketsPage, NewsPage, SettingsPage, SystemPage } from '@/pages/platform';
@@ -192,6 +193,7 @@ function AppRoutes() {
     <Route path="/" component={HomeRoute} />
     <Route path="/dashboard"><ProtectedArea><Shell><DashboardV71Page /></Shell></ProtectedArea></Route>
     <Route path="/axi-demo"><ProtectedArea><Shell><AxiDemoPage /></Shell></ProtectedArea></Route>
+    <Route path="/andrea10"><ProtectedArea><Shell><Andrea10Page /></Shell></ProtectedArea></Route>
     <Route path="/laboratory"><ProtectedArea><Shell><ErrorBoundary FallbackComponent={StrategyComparisonErrorFallback}><StrategyComparisonPage /></ErrorBoundary></Shell></ProtectedArea></Route>
     <Route path="/strategies"><Redirect to="/axi-demo" /></Route>
     <Route path="/strategy-control"><ProtectedArea><Shell><StrategyControlPage /></Shell></ProtectedArea></Route>

@@ -37,6 +37,8 @@ MAX_PATH_LENGTH = 1536
 MAX_QUERY_LENGTH = 1024
 MAX_RESULT_BODY_BYTES = 2 * 1024 * 1024
 READ_ENDPOINTS = {
+    "andrea10/state": set(),
+    "andrea10/preflight": {"intent"},
     "berto/account-history": set(),
     "simulation/inventory": set(),
     "simulation/position-margins": {"accountId", "items", "native"},
@@ -303,6 +305,11 @@ def enroll(app_url: str, pairing_code: str, transport: HttpsTransport) -> tuple[
 
 
 def _safe_command_path(value: Any) -> tuple[str, dict[str, list[str]]] | None:
+    if isinstance(value, str) and value.startswith("andrea10/execute?intent="):
+        encoded = value[len("andrea10/execute?intent="):]
+        if 0 < len(encoded) <= 1800 and all(c in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-" for c in encoded):
+            return "andrea10/execute", {"intent": [encoded]}
+        return None
     # Separate closed DEMO intent family. Old read-path validation is unchanged.
     if isinstance(value, str) and value.startswith("berto/execute?intent="):
         encoded = value[len("berto/execute?intent="):]
@@ -771,6 +778,7 @@ def main() -> int:
         else:
             loaded = first_run(path, transport)
         service = BridgeService(loaded["service_config"], _load_mt5())
+        service.andrea10_storage = path.parent
         demo_marker = path.with_name("berto-demo.enabled")
         if args.berto_demo:
             demo_marker.write_text("1", encoding="ascii")

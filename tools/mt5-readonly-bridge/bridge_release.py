@@ -2,9 +2,10 @@
 import hashlib
 from pathlib import Path
 
-RELEASE_VERSION = "1.7.5"
+RELEASE_VERSION = "1.7.6"
 PROTOCOL_VERSION = 2
 CAPABILITIES = (
+    "andrea10-dedicated-demo-v1",
     "outbound-lease-v2",
     "continuous-market-broadcast-v1",
     "numbered-native-h1-readonly-v1",
@@ -19,6 +20,7 @@ CAPABILITIES = (
     "closed-m1-window-v1", "axi-server-epoch-v1", "berto-demo-orders-v1",
 )
 CODE_FILES = (
+    "andrea10_demo.py", "andrea10_consent.py", "AUTORIZZA_ANDREA10_DEMO.cmd",
     "bridge.py", "outbound_client.py", "outbound_diagnostics.py", "bridge_release.py",
     "AVVIA_BRIDGE.cmd", "INSTALLA_AVVIO_AUTOMATICO.cmd",
     "berto_demo.py", "account_cash_flows.py", "simulation_data.py", "position_margins.py", "statistical_data.py", "statistical_swap.py", "market_broadcast.py", "AVVIA_BERTO_DEMO.cmd",

@@ -15,6 +15,7 @@ try {
     }
     $program = Join-Path $state 'program'
     $files = @('bridge.py', 'outbound_client.py', 'outbound_diagnostics.py', 'bridge_release.py', 'berto_demo.py',
+        'andrea10_demo.py', 'andrea10_consent.py', 'AUTORIZZA_ANDREA10_DEMO.cmd',
         'AVVIA_BRIDGE.cmd', 'AVVIA_BERTO_DEMO.cmd', 'AVVIA_BERTO_DEMO_DIAGNOSTICA.cmd',
         'INSTALLA_AVVIO_AUTOMATICO.cmd', 'Python-Preflight.cmd',
         'simulation_data.py', 'position_margins.py', 'statistical_data.py', 'statistical_swap.py', 'market_broadcast.py', 'account_cash_flows.py',

@@ -5,6 +5,102 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type Andrea10ControlMode = typeof Andrea10ControlMode[keyof typeof Andrea10ControlMode];
+
+
+export const Andrea10ControlMode = {
+  OFF: 'OFF',
+  SIMULATION: 'SIMULATION',
+  DEMO: 'DEMO',
+} as const;
+
+export interface Andrea10Control {
+  mode: Andrea10ControlMode;
+  confirmDemo?: boolean;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  commissionPerLot?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  slippagePoints?: number;
+}
+
+export interface Andrea10Signal {
+  symbol: string;
+  status: string;
+  reason: string;
+  /** @nullable */
+  signalAt?: string | null;
+  /** @nullable */
+  side?: string | null;
+  /** @nullable */
+  entry?: number | null;
+  /** @nullable */
+  stop?: number | null;
+  /** @nullable */
+  target?: number | null;
+  /** @nullable */
+  volume?: number | null;
+}
+
+export interface Andrea10Trade {
+  id: string;
+  mode: string;
+  symbol: string;
+  side: string;
+  status: string;
+  openedAt: string;
+  /** @nullable */
+  closedAt?: string | null;
+  entry: number;
+  stop: number;
+  target: number;
+  volume: number;
+  /** @nullable */
+  netProfit?: number | null;
+}
+
+export type Andrea10ReportBotId = typeof Andrea10ReportBotId[keyof typeof Andrea10ReportBotId];
+
+
+export const Andrea10ReportBotId = {
+  ANDREA10: 'ANDREA10',
+} as const;
+
+export type Andrea10ReportMode = typeof Andrea10ReportMode[keyof typeof Andrea10ReportMode];
+
+
+export const Andrea10ReportMode = {
+  OFF: 'OFF',
+  SIMULATION: 'SIMULATION',
+  DEMO: 'DEMO',
+} as const;
+
+export interface Andrea10Report {
+  botId: Andrea10ReportBotId;
+  mode: Andrea10ReportMode;
+  phase: string;
+  reason: string;
+  liveEnabled: false;
+  demoAllowed: boolean;
+  blockers: string[];
+  signals: Andrea10Signal[];
+  trades: Andrea10Trade[];
+  closedTrades: number;
+  /** @nullable */
+  netProfit: number | null;
+  /** @nullable */
+  winRate: number | null;
+  /** @nullable */
+  lastCycleAt: string | null;
+  strategy: string;
+  validation: string;
+}
+
 export type BertoSettingsInputDataSource = typeof BertoSettingsInputDataSource[keyof typeof BertoSettingsInputDataSource];
 
 

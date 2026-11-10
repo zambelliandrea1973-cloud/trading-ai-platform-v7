@@ -291,6 +291,21 @@ class BridgeService:
         query: dict[str, list[str]],
         operation_deadline_monotonic: float | None,
     ) -> dict[str, Any]:
+        if endpoint == "andrea10/state":
+            validate_query_keys(query, set())
+            from andrea10_demo import state
+            return state(self)
+        if endpoint in ("andrea10/preflight", "andrea10/execute"):
+            validate_query_keys(query, {"intent"})
+            if len(query.get("intent", [])) != 1:
+                raise BridgeError("One dedicated ANDREA10 intent is required.", 400)
+            from andrea10_demo import decode, preflight, execute
+            if endpoint == "andrea10/preflight":
+                body = decode(query["intent"][0])
+                if body["accountId"] != self.config["account_id"]:
+                    raise BridgeError("ANDREA10 preflight account mismatch.", 409)
+                return self._with_terminal(lambda account: preflight(self, body, account))
+            return execute(self, query["intent"][0], operation_deadline_monotonic)
         if endpoint == "berto/account-history":
             validate_query_keys(query, set())
             from berto_demo import native_account_history

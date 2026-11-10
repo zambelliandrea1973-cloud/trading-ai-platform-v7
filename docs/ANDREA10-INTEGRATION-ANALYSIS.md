@@ -2,9 +2,10 @@
 
 ## Stato
 
-Analisi iniziale; sviluppo, integrazione e validazione non ancora eseguiti.
-Nessun ordine inviato, nessuna modifica alle strategie esistenti, nessun merge
-o pubblicazione.
+Documento dell'analisi iniziale, seguito dallo sviluppo autorizzato.
+Per lo stato aggiornato di implementazione, test e limiti vedere
+`ANDREA10-VALIDATION.md`. Nessun ordine reale di test è stato inviato,
+nessuna strategia esistente è stata modificata, nessun merge o pubblicazione.
 
 ## Fonte esaminata
 
@@ -51,11 +52,12 @@ confidenza e motivazioni; non è un esecutore né un'approvazione di rischio.
 Andrea9 è una strategia distinta di rientro H1/H4; non va rinominata o duplicata
 per ottenere ANDREA10.
 
-## Decisioni necessarie prima dello sviluppo
+## Specifica successivamente confermata dall'utente
 
-Confermare una specifica iniziale completa: strumenti, timeframe, rischio,
-concorrenza delle posizioni e uscite. La PR fornisce il nucleo breakout ma non
-queste regole. Eventuali valori proposti sono ipotesi iniziali, non ottimizzati.
+US500 e Nasdaq cash USTECH già mappati, H1 chiuse, breakout delle 20 precedenti,
+ingresso bid/ask successivo, rischio massimo iniziale 0,25%, una posizione
+complessiva, stop sul lato opposto e target 1R, nessun trailing.
+Sono ipotesi iniziali da validare, non parametri ottimizzati.
 
 Per DEMO autonomo serve progettare un esecutore distinto con autorizzazione
 specifica, idempotenza persistente, riconciliazione e gestione di esiti incerti.

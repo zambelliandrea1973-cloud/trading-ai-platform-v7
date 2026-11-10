@@ -17,6 +17,36 @@ tags:
   - name: comparison
     description: Strategy comparison snapshots and entitlement-scoped measurement audit
 paths:
+  /andrea10:
+    get:
+      operationId: getAndrea10
+      tags: [trading]
+      summary: Independent ANDREA10 report; never starts trading
+      responses:
+        "200":
+          description: Owner-scoped report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Andrea10Report"
+    post:
+      operationId: controlAndrea10
+      tags: [trading]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Andrea10Control"
+      responses:
+        "200":
+          description: Updated owner-scoped report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Andrea10Report"
+        "409":
+          description: Activation prerequisites not met
   /healthz:
     get:
       operationId: healthCheck
@@ -743,6 +773,69 @@ components:
       in: header
       name: x-broker-read-key
   schemas:
+    Andrea10Control:
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [OFF, SIMULATION, DEMO] }
+        confirmDemo: { type: boolean }
+        commissionPerLot: { type: number, minimum: 0, maximum: 100 }
+        slippagePoints: { type: number, minimum: 0, maximum: 100 }
+    Andrea10Signal:
+      type: object
+      required: [symbol, status, reason]
+      properties:
+        symbol: { type: string }
+        status: { type: string }
+        reason: { type: string }
+        signalAt: { type: [string, "null"] }
+        side: { type: [string, "null"] }
+        entry: { type: [number, "null"] }
+        stop: { type: [number, "null"] }
+        target: { type: [number, "null"] }
+        volume: { type: [number, "null"] }
+    Andrea10Trade:
+      type: object
+      required: [id, mode, symbol, side, status, openedAt, entry, stop, target, volume]
+      properties:
+        id: { type: string }
+        mode: { type: string }
+        symbol: { type: string }
+        side: { type: string }
+        status: { type: string }
+        openedAt: { type: string }
+        closedAt: { type: [string, "null"] }
+        entry: { type: number }
+        stop: { type: number }
+        target: { type: number }
+        volume: { type: number }
+        netProfit: { type: [number, "null"] }
+    Andrea10Report:
+      type: object
+      required: [botId, mode, phase, reason, liveEnabled, demoAllowed, blockers, signals, trades, closedTrades, netProfit, winRate, lastCycleAt, strategy, validation]
+      properties:
+        botId: { type: string, enum: [ANDREA10] }
+        mode: { type: string, enum: [OFF, SIMULATION, DEMO] }
+        phase: { type: string }
+        reason: { type: string }
+        liveEnabled: { type: boolean, enum: [false] }
+        demoAllowed: { type: boolean }
+        blockers:
+          type: array
+          items: { type: string }
+        signals:
+          type: array
+          items: { $ref: "#/components/schemas/Andrea10Signal" }
+        trades:
+          type: array
+          items: { $ref: "#/components/schemas/Andrea10Trade" }
+        closedTrades: { type: integer }
+        netProfit: { type: [number, "null"] }
+        winRate: { type: [number, "null"] }
+        lastCycleAt: { type: [string, "null"] }
+        strategy: { type: string }
+        validation: { type: string }
     BertoSettingsInput:
       type: object
       additionalProperties: false

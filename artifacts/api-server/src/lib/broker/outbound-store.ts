@@ -15,6 +15,7 @@ import {
   type OutboundDeviceStatus,
 } from "./outbound-contract";
 import { isBertoCommandPath } from "./berto-command";
+import { isAndrea10CommandPath } from "../andrea10/native-command";
 import { coalesceQueuedRead, type PendingOutboundRead } from "./queued-read-coalescer";
 
 export interface OutboundPairingRecord {
@@ -280,9 +281,11 @@ export class Mt5OutboundService {
     deviceId: string,
     path: string,
     timeoutMs: number,
-    bertoExecution = false,
+    executionFamily: boolean | "ANDREA10" = false,
   ): Promise<unknown> {
-    if (!(bertoExecution ? isBertoCommandPath(path) : isWhitelistedReadPath(path))) {
+    const bertoExecution = executionFamily !== false;
+    if (!(executionFamily === "ANDREA10" ? isAndrea10CommandPath(path) :
+      bertoExecution ? isBertoCommandPath(path) : isWhitelistedReadPath(path))) {
       throw new OutboundRequestError("Outbound bridge path is not an allowed read endpoint.", 400);
     }
     const boundedTimeout = Math.min(

@@ -1,4 +1,4 @@
-import { BarChart3, FlaskConical, Landmark, Cpu, History, LayoutDashboard, LineChart, LogOut, Menu, Newspaper, Radar, Settings, ShieldCheck, SlidersHorizontal, ToggleLeft, WalletCards, X } from 'lucide-react';
+import { BarChart3, FlaskConical, Landmark, Cpu, Bot, History, LayoutDashboard, LineChart, LogOut, Menu, Newspaper, Radar, Settings, ShieldCheck, SlidersHorizontal, ToggleLeft, WalletCards, X } from 'lucide-react';
 import { useClerk, useUser } from '@clerk/react';
 import { Link, useLocation } from 'wouter';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -20,6 +20,7 @@ const navGroups = [
   ]},
   { key: 'execution', items: [
     { href: '/axi-demo', key: 'axiDemo', icon: Landmark },
+    { href: '/andrea10', key: 'andrea10', icon: Bot },
   ]},
   { key: 'laboratory', items: [
     { href: '/laboratory', key: 'laboratory', icon: FlaskConical },

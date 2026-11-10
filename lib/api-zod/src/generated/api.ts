@@ -9,6 +9,108 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Independent ANDREA10 report; never starts trading
+ */
+export const GetAndrea10Response = zod.object({
+  "botId": zod.enum(['ANDREA10']),
+  "mode": zod.enum(['OFF', 'SIMULATION', 'DEMO']),
+  "phase": zod.string(),
+  "reason": zod.string(),
+  "liveEnabled": zod.literal(false),
+  "demoAllowed": zod.boolean(),
+  "blockers": zod.array(zod.string()),
+  "signals": zod.array(zod.object({
+  "symbol": zod.string(),
+  "status": zod.string(),
+  "reason": zod.string(),
+  "signalAt": zod.string().nullish(),
+  "side": zod.string().nullish(),
+  "entry": zod.number().nullish(),
+  "stop": zod.number().nullish(),
+  "target": zod.number().nullish(),
+  "volume": zod.number().nullish()
+})),
+  "trades": zod.array(zod.object({
+  "id": zod.string(),
+  "mode": zod.string(),
+  "symbol": zod.string(),
+  "side": zod.string(),
+  "status": zod.string(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string().nullish(),
+  "entry": zod.number(),
+  "stop": zod.number(),
+  "target": zod.number(),
+  "volume": zod.number(),
+  "netProfit": zod.number().nullish()
+})),
+  "closedTrades": zod.int(),
+  "netProfit": zod.number().nullable(),
+  "winRate": zod.number().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "strategy": zod.string(),
+  "validation": zod.string()
+})
+
+
+export const controlAndrea10BodyCommissionPerLotMin = 0;
+export const controlAndrea10BodyCommissionPerLotMax = 100;
+
+export const controlAndrea10BodySlippagePointsMin = 0;
+export const controlAndrea10BodySlippagePointsMax = 100;
+
+
+
+export const ControlAndrea10Body = zod.object({
+  "mode": zod.enum(['OFF', 'SIMULATION', 'DEMO']),
+  "confirmDemo": zod.boolean().optional(),
+  "commissionPerLot": zod.number().min(controlAndrea10BodyCommissionPerLotMin).max(controlAndrea10BodyCommissionPerLotMax).optional(),
+  "slippagePoints": zod.number().min(controlAndrea10BodySlippagePointsMin).max(controlAndrea10BodySlippagePointsMax).optional()
+})
+
+export const ControlAndrea10Response = zod.object({
+  "botId": zod.enum(['ANDREA10']),
+  "mode": zod.enum(['OFF', 'SIMULATION', 'DEMO']),
+  "phase": zod.string(),
+  "reason": zod.string(),
+  "liveEnabled": zod.literal(false),
+  "demoAllowed": zod.boolean(),
+  "blockers": zod.array(zod.string()),
+  "signals": zod.array(zod.object({
+  "symbol": zod.string(),
+  "status": zod.string(),
+  "reason": zod.string(),
+  "signalAt": zod.string().nullish(),
+  "side": zod.string().nullish(),
+  "entry": zod.number().nullish(),
+  "stop": zod.number().nullish(),
+  "target": zod.number().nullish(),
+  "volume": zod.number().nullish()
+})),
+  "trades": zod.array(zod.object({
+  "id": zod.string(),
+  "mode": zod.string(),
+  "symbol": zod.string(),
+  "side": zod.string(),
+  "status": zod.string(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string().nullish(),
+  "entry": zod.number(),
+  "stop": zod.number(),
+  "target": zod.number(),
+  "volume": zod.number(),
+  "netProfit": zod.number().nullish()
+})),
+  "closedTrades": zod.int(),
+  "netProfit": zod.number().nullable(),
+  "winRate": zod.number().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "strategy": zod.string(),
+  "validation": zod.string()
+})
+
+
+/**
  * Returns server health status
  * @summary Health check
  */

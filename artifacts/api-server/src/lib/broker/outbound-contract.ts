@@ -108,6 +108,8 @@ export function isWhitelistedReadPath(path: unknown): path is string {
       "rates",
       "rates/m1",
       "berto/state",
+      "andrea10/state",
+      "andrea10/preflight",
       "berto/account-history",
       "simulation/inventory",
       "simulation/position-margins",
