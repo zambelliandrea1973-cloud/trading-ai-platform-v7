@@ -423,9 +423,18 @@ class BridgeService:
                    for normalized, item in self.config["symbols"].items()}
         rows = []
         for item in positions:
+            ticket = field(item, "ticket")
+            identifier = field(item, "identifier")
+            comment = field(item, "comment")
+            magic = field(item, "magic")
+            profit = field(item, "profit")
             side = side_name(field(item, "type"))
             rows.append({
-                "externalId": str(field(item, "ticket")),
+                "externalId": str(ticket),
+                "identifier": str(identifier) if identifier is not None else None,
+                "comment": str(comment) if comment is not None else None,
+                "magic": finite_number(magic, "position.magic", nonnegative=True) if magic is not None else None,
+                "profit": finite_number(profit, "position.profit") if profit is not None else None,
                 "symbol": reverse.get(field(item, "symbol"), field(item, "symbol")),
                 "type": side,
                 "volume": finite_number(field(item, "volume"), "position.volume", positive=True),

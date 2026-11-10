@@ -30,6 +30,7 @@ class FakeMT5:
         self.shutdown_calls = 0
         self.rates = []
         self.history = []
+        self.positions = []
 
     def initialize(self, path):
         self.init_calls.append(path)
@@ -67,7 +68,7 @@ class FakeMT5:
         return {"bid": 6000.0, "ask": 6000.5, "time": 1_750_000_000}
 
     def positions_get(self):
-        return []
+        return self.positions
 
     def history_deals_get(self, start, end):
         return self.history
@@ -165,6 +166,38 @@ class BridgeHTTPTests(unittest.TestCase):
         self.assertEqual(status, 403)
         self.assertIn("DEMO", payload["error"])
         self.assertEqual(self.mt5.shutdown_calls, 1)
+
+    def test_positions_include_readonly_strategy_attribution_fields(self):
+        self.mt5.positions = [{
+            "ticket": 101, "identifier": 1001, "symbol": "US500.cash", "type": 0,
+            "volume": 0.2, "price_open": 6000.0, "sl": 5990.0, "tp": 6020.0,
+            "time": 1_750_000_000, "comment": "BERTO_GOLDEN_SETUP-abc123",
+            "magic": 730001, "profit": 12.5,
+        }]
+
+        status, payload = self.request("/api/positions")
+
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["positions"], [{
+            "externalId": "101",
+            "identifier": "1001",
+            "comment": "BERTO_GOLDEN_SETUP-abc123",
+            "magic": 730001.0,
+            "profit": 12.5,
+            "symbol": "US500",
+            "type": "buy",
+            "volume": 0.2,
+            "openPrice": 6000.0,
+            "stopLoss": 5990.0,
+            "takeProfit": 6020.0,
+            "openTime": "2025-06-15T15:06:40.000Z",
+        }])
+        self.assertEqual(self.mt5.positions, [{
+            "ticket": 101, "identifier": 1001, "symbol": "US500.cash", "type": 0,
+            "volume": 0.2, "price_open": 6000.0, "sl": 5990.0, "tp": 6020.0,
+            "time": 1_750_000_000, "comment": "BERTO_GOLDEN_SETUP-abc123",
+            "magic": 730001, "profit": 12.5,
+        }])
 
     def test_account_switch_during_read_fails_closed(self):
         self.mt5.logins = ["12345", "67890"]
