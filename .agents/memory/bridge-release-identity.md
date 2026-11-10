@@ -108,3 +108,13 @@ when the Windows installer maintains a separate file list.
 
 **How to apply:** Require parity between the canonical release files and the
 installer copy list whenever adding modules or optional launchers.
+
+Nel prossimo bridge, numerare in ordine di apertura gli script che l'utente
+deve aprire in sequenza.
+
+**Why:** l'utente ha chiesto esplicitamente di rendere chiaro l'ordine degli
+script nel prossimo pacchetto.
+
+**How to apply:** Applicare la numerazione alla prossima release, mantenendo
+distinti i percorsi di installazione, avvio, diagnostica e consenso operativo;
+un consenso DEMO non deve diventare un passaggio obbligatorio dell'aggiornamento.
