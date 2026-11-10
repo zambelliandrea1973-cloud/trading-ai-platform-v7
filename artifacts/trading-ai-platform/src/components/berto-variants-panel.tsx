@@ -121,7 +121,7 @@ export function BertoVariantsPanel() {
                 <span className="mono text-foreground">{c.level} {o.level} · {c.ticket} {o.brokerOrderId ?? c.na}</span>
                 <Badge tone={bertoOutcomeTone(o)}>{t(bertoOutcomeKey(o))}</Badge>
               </div>
-              <p className="mt-1 text-muted-foreground">{date(o.createdAt)} · {o.fills.length} {c.fills} · {money(o.netProfit, b.report.currency)}</p>
+              <p className="mt-1 text-muted-foreground">{o.fills.length} {c.fills} · {money(o.netProfit, b.report.currency)}</p>
               <BertoOrderReason order={o} />
             </li>
           ))}

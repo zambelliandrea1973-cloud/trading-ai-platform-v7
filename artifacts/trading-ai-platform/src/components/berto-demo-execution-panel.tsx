@@ -179,7 +179,7 @@ export function BertoDemoExecutionPanel() {
                       <BertoOrderReason order={o} />
                       {isOpen && (
                         <div className="mt-2 overflow-x-auto" data-testid={`table-bde-fills-${o.id}`}>
-                          <p className="mono mb-1 text-[11px] text-muted-foreground">{t("bde.broker")}: {o.brokerOrderId ?? dash} · {t("bde.pos")}: {o.positionId ?? dash} · {fmt(o.updatedAt)}</p>
+                          <p className="mono mb-1 text-[11px] text-muted-foreground">{t("bde.broker")}: {o.brokerOrderId ?? dash} · {t("bde.pos")}: {o.positionId ?? dash} · {t("outcome.recordUpdatedAt")}: {fmt(o.updatedAt)}</p>
                           {o.fills.length === 0 ? <p className="text-xs text-muted-foreground">{t("bde.noFills")}</p> : (
                             <table className="w-full min-w-[640px] text-xs">
                               <thead className="bg-secondary/45 text-muted-foreground"><tr>{(["ticket", "entry", "price", "vol", "profit", "cost", "at"] as const).map((k) => <th key={k} className={th}>{t(`bde.${k}`)}</th>)}</tr></thead>

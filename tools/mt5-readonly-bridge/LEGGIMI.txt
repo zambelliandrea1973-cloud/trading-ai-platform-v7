@@ -1,3 +1,11 @@
+Aggiunte della release 1.7.5
+- Lettura diretta delle posizioni MT5 con identificativo, commento strategia,
+  magic e profitto corrente, per attribuire le metriche a BERTO 1.
+- Le posizioni del conto non vengono confuse con i risultati di BERTO 1.
+- Nessun nuovo permesso di trading e nessun ordine inviato dalla lettura.
+- Include margini, moduli e correzioni delle release precedenti.
+- Aggiornamento unico: backup verificato, abbinamento e consensi conservati.
+
 Aggiunte della release 1.7.4
 - Lettura sola DEMO dei margini MT5 per le posizioni PAPER e BERTO DEMO.
 - Calcoli per singola posizione: non riservano fondi e non inviano ordini.

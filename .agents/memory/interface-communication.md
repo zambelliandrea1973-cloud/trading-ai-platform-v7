@@ -86,3 +86,9 @@ Le scritte rosse devono indicare solo problemi gravi che richiedono l'intervento
 **Why:** L'utente ha precisato esplicitamente il significato operativo dei due colori.
 
 **How to apply:** Non colorare automaticamente di rosso qualsiasi errore tecnico o esito incerto. Distinguere un tentativo automatico fallito da un impedimento identificato che richiede una correzione manuale. Rendere coerenti schede, registri, dettagli e legenda, mantenendo invariati blocchi di sicurezza e riconciliazione.
+
+Mostrare data e ora negli eventi del registro; un vecchio rifiuto non dimostra un impedimento attuale.
+
+**Why:** L'utente ha richiesto «una data e orario dell'evento» dopo che alcuni rifiuti storici apparivano come richieste attuali d'intervento.
+
+**How to apply:** Indicare il fuso orario e distinguere il momento della richiesta dall'aggiornamento successivo del registro. Non usare la data di riconciliazione come momento del rifiuto e non inventare un orario dell'esito se non è stato registrato.

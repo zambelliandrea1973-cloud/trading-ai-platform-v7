@@ -37,21 +37,39 @@ export function bertoOutcomeKey(order: Pick<BertoDemoOrder, "status" | "outcomeK
 }
 
 export function bertoOutcomeTone(order: Pick<BertoDemoOrder, "status" | "outcomeKind" | "error">) {
-  if (requiresActionText(order.error)) return "negative" as const;
+  // A stored attempt is historical evidence, not proof of a current fault.
+  // Only the separate live-status diagnostic can request intervention.
   return order.status === "REJECTED" || order.status === "UNCERTAIN" ||
     order.outcomeKind === "TECHNICAL_ERROR" ? "amber" as const : "neutral" as const;
 }
 
-/** Expected refusals stay amber; technical evidence remains available on request. */
+/** Request time is not the reconciliation/update time, nor a known fill time. */
 export function BertoOrderReason({ order }: { order: BertoDemoOrder }) {
-  const { t } = useI18n();
-  if (!order.error) return null;
-  const negative = bertoOutcomeTone(order) === "negative";
-  return <div className={`mt-1 flex items-center gap-2 text-xs ${negative ? "text-destructive" : "text-amber"}`}>
-    <span>{negative ? `${t("outcome.intervention")}: ` : ""}{t(bertoOutcomeKey(order))}</span>
-    <InfoButton title={t("outcome.details")} testId={`order-reason-${order.id}`}>
-      {order.outcomeKind === "RISK_BLOCK" && <p>{t("outcome.riskHelp")}</p>}
-      <p className="mono break-words">{order.error}</p>
-    </InfoButton>
+  const { t, locale } = useI18n();
+  const formatTime = (value: string | undefined) => {
+    if (!value || !Number.isFinite(Date.parse(value))) return null;
+    return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "it-IT", {
+      timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+      timeZoneName: "short",
+    }).format(new Date(value));
+  };
+  const requestedAt = formatTime(order.createdAt);
+  const updatedAt = formatTime(order.updatedAt);
+  const permissionBlocked = order.error?.includes("Terminal/account automated trading permission is disabled.");
+  return <div className="mt-1 space-y-1">
+    <p className="text-[11px] text-muted-foreground" data-testid={`order-request-time-${order.id}`}>
+      <span>{t("outcome.requestedAt")}: </span>
+      {requestedAt ? <time dateTime={order.createdAt} className="mono">{requestedAt}</time> : <span>{t("outcome.timeUnavailable")}</span>}
+    </p>
+    {order.error && <div className="flex items-center gap-2 text-xs text-amber">
+      <span>{t("outcome.recorded")}: {t(permissionBlocked ? "outcome.permissionAtRequest" : bertoOutcomeKey(order))}</span>
+      <InfoButton title={t("outcome.details")} testId={`order-reason-${order.id}`}>
+        <p>{t("outcome.historicalHelp")}</p>
+        {order.outcomeKind === "RISK_BLOCK" && <p>{t("outcome.riskHelp")}</p>}
+        <p className="mono break-words">{order.error}</p>
+        {updatedAt && <p><span>{t("outcome.recordUpdatedAt")}: </span><time dateTime={order.updatedAt}>{updatedAt}</time></p>}
+      </InfoButton>
+    </div>}
   </div>;
 }

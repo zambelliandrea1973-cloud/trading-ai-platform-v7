@@ -7,8 +7,9 @@ import { I18nProvider } from "../lib/i18n.tsx";
 
 globalThis.React = React;
 
-test("risk blocks and automatic reconciliation stay amber; permission faults require intervention", () => {
-  const risk = { id: "7669", status: "REJECTED", outcomeKind: "RISK_BLOCK", error: "BERTO native spread/chase limit exceeded." };
+test("historical attempts stay amber and show their request time, not a later record update", () => {
+  const risk = { id: "7669", status: "REJECTED", outcomeKind: "RISK_BLOCK", error: "BERTO native spread/chase limit exceeded.",
+    createdAt: "2026-10-28T18:43:12.692Z", updatedAt: "2026-11-09T20:54:57.454Z" };
   assert.equal(bertoOutcomeKey(risk), "outcome.RISK_BLOCK");
   assert.equal(bertoOutcomeTone(risk), "amber");
   assert.equal(bertoOutcomeKey({ status: "REJECTED" }), "outcome.BROKER_REJECTION");
@@ -16,14 +17,27 @@ test("risk blocks and automatic reconciliation stay amber; permission faults req
   assert.equal(bertoOutcomeTone({ status: "REJECTED", outcomeKind: "TECHNICAL_ERROR",
     error: "BERTO intent expired before broker execution." }), "amber");
   assert.equal(bertoOutcomeTone({ status: "REJECTED", outcomeKind: "PRECONDITION_BLOCK",
-    error: "Terminal/account automated trading permission is disabled." }), "negative");
+    error: "Terminal/account automated trading permission is disabled." }), "amber");
   const previousWindow = globalThis.window;
   try {
     globalThis.window = { localStorage: { getItem: () => "it", setItem() {} } };
     const html = renderToStaticMarkup(React.createElement(I18nProvider, null,
       React.createElement(BertoOrderReason, { order: risk })));
     assert.match(html, /Ordine bloccato dal filtro di rischio/);
+    assert.match(html, /Richiesta del/);
+    assert.match(html, /28\/10\/2026/);
+    assert.match(html, /19:43:12/);
+    assert.match(html, /dateTime="2026-10-28T18:43:12.692Z"/);
+    assert.doesNotMatch(html, /09\/11\/2026/);
     assert.doesNotMatch(html, /text-destructive|role="alert"/);
+    const permission = renderToStaticMarkup(React.createElement(I18nProvider, null,
+      React.createElement(BertoOrderReason, { order: { ...risk, outcomeKind: "PRECONDITION_BLOCK",
+        error: "Terminal/account automated trading permission is disabled." } })));
+    assert.match(permission, /Trading automatico non autorizzato al momento della richiesta/);
+    assert.doesNotMatch(permission, /Intervento richiesto|text-destructive/);
+    const missing = renderToStaticMarkup(React.createElement(I18nProvider, null,
+      React.createElement(BertoOrderReason, { order: { ...risk, createdAt: "invalid" } })));
+    assert.match(missing, /Data non disponibile/);
   } finally {
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;

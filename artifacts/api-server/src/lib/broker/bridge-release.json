@@ -1,12 +1,13 @@
 {
-  "release": "1.7.4",
-  "buildId": "sha256:e15fbd445c713d913eca1bf18da53eb771d9c4d571c76426ea019de474df550f",
+  "release": "1.7.5",
+  "buildId": "sha256:7725f856f1f7cc473d001eb2f6eb9047995e07a7188cfc1c039bd81fe84b8516",
   "protocol": 2,
   "capabilities": [
     "outbound-lease-v2",
     "continuous-market-broadcast-v1",
     "numbered-native-h1-readonly-v1",
     "position-margin-readonly-v1",
+    "tagged-position-readonly-v1",
     "statistical-h1-h4-risk-readonly-v1",
     "statistical-swap-currency-interest-v1",
     "account-cash-flows-readonly-v1",
