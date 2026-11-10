@@ -39,3 +39,19 @@ delle lacune H1 deve distinguere chiusure Axi programmate da interruzioni del fe
 
 **How to apply:** Non ricostruire lo storico ask con uno spread corrente né
 presentare metriche economiche come verificate quando manca l'evidenza.
+
+L'utente autorizza la preparazione di una sperimentazione operativa Axi DEMO
+senza attendere il completamento del backtest storico. Prima dell'attivazione
+richiede verifica sul terminale reale di conto DEMO, hedging e riempimento
+US500/USTECH, isolamento, Risk Brain, deduplicazione e una prova di connessione
+e riconciliazione senza ordini. Richiede la registrazione di segnali, ordini,
+rifiuti, costi, eseguiti, anomalie e risultati.
+
+**Why:** L'utente ha cambiato esplicitamente l'approccio dalla validazione
+storica preventiva alla sperimentazione DEMO con analisi statistica progressiva.
+
+**How to apply:** Il backtest incompleto resta una limitazione economica da
+dichiarare, non un divieto permanente di sperimentazione DEMO. Mantenere OFF
+fino alla conferma finale richiesta dopo le verifiche; installazione e
+pubblicazione richiedono comunque conferme distinte. Non ereditare consensi
+BERTO, non modificare BERTO e non abilitare LIVE.
