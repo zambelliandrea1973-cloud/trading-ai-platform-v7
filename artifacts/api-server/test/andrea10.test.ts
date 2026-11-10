@@ -6,6 +6,18 @@ import { reconcileIntent, type NativeState } from "../src/lib/andrea10/reconcili
 import { isAndrea10CommandPath, encodeIntent } from "../src/lib/andrea10/native-command";
 import { isBertoCommandPath } from "../src/lib/broker/berto-command";
 import { market } from "../src/lib/andrea10/market";
+import { auditEvent } from "../src/lib/andrea10/audit";
+
+test("audit scopes and deduplicates identical evidence without merging modes or outcomes", () => {
+  const scope = { userId: "fixture", accountId: "test", mode: "DEMO", privateField: "never-copy" };
+  const signal = auditEvent(scope, "SIGNAL", { side: "BUY" }, "signal", "same-signal");
+  assert.equal("privateField" in signal, false);
+  assert.equal(signal.id, auditEvent(scope, "SIGNAL", { side: "BUY" }, "signal", "same-signal").id);
+  assert.notEqual(signal.id, auditEvent({ ...scope, mode: "SIMULATION" }, "SIGNAL", {}, "signal", "same-signal").id);
+  assert.notEqual(signal.id, auditEvent(scope, "ORDER_RECEIPT", {}, "signal", "same-signal").id);
+  assert.notEqual(auditEvent(scope, "ANOMALY", {}).id, auditEvent(scope, "ANOMALY", {}).id);
+  assert.ok(signal.observedAt instanceof Date);
+});
 
 const base = Date.UTC(2026, 10, 9);
 const makeBars = (side = "BUY"): Bar[] => Array.from({ length: 21 }, (_, i) => ({

@@ -2,6 +2,11 @@
 
 Data: 10 novembre 2026. Solo workspace di sviluppo.
 
+Aggiornamento: l'utente ha richiesto la preparazione di una sperimentazione
+DEMO senza attendere il backtest completo. Verifiche locali e prerequisiti
+operativi aggiornati: [ANDREA10-DEMO-PREPARATION.md](ANDREA10-DEMO-PREPARATION.md).
+La validazione economica resta incompleta; non equivale al consenso operativo.
+
 ## Esito
 
 Il nuovo bot è integrato nel codice e nell'interfaccia, ma **non è ancora
@@ -71,9 +76,11 @@ un terminale fittizio locale. Le fixture PostgreSQL vengono annullate.
    22 chiusure programmate e nessuna lacuna inspiegata, per ciascuno. Questo
    non dimostra la continuità dello storico tick né certifica tutte le festività.
 5. L'esecutore richiede FOK; non sostituisce silenziosamente un'altra politica
-   di riempimento. Supporto del broker, consenso dedicato e riconciliazione
-   devono ancora essere verificati sul Windows reale, previa autorizzazione.
+   di riempimento. Il terminale Windows reale ha ora confermato il bit FOK
+   per US500 e USTECH; questo non prova l'accettazione di un futuro ordine.
+   Consenso dedicato e riconciliazione locale aggiornata restano da completare.
 6. L'esecuzione ANDREA10 DEMO richiede un conto hedging; il netting è bloccato.
+   Il conto associato è stato confermato DEMO e hedging dalla diagnostica locale.
    Senza cambiare BERTO, sul netting non sarebbe possibile garantire che un suo
    futuro ingresso non si fonda con una posizione ANDREA10 già aperta. Anche
    su hedging una posizione altrui sul simbolo o ordini pendenti non qualificati

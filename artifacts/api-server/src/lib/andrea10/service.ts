@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db, andrea10RunsTable as runs, andrea10TradesTable as trades,
+import { db, andrea10RunsTable as runs, andrea10TradesTable as trades, andrea10EventsTable as events,
   mt5ExecutionSelectionsTable as selections, mt5OutboundDevicesTable as devices } from "@workspace/db";
 import { sharedMarketFeed } from "../shared-market-feed-service";
 import { resolveSharedSymbol } from "../berto-shared-feed";
@@ -13,6 +13,7 @@ import { approveRisk, BOT_ID, digest, exit, scan, size, STRATEGY, type Costs, ty
 import { market } from "./market";
 import { encodeIntent, type Andrea10Intent } from "./native-command";
 import { nativeStateSchema, reconcileIntent } from "./reconciliation";
+import { auditEvent } from "./audit";
 
 export type Mode = "OFF" | "SIMULATION" | "DEMO";
 type State = { phase: string; reason: string; costs?: Costs; signals: SignalReport[]; position?: Position;
@@ -24,7 +25,7 @@ type Row = typeof runs.$inferSelect;
 // environment variable, BERTO permission, or a favorable Monte Carlo result.
 export const ANDREA10_DEMO_VALIDATED = false;
 export const DEMO_BLOCKERS = [
-  "Backtest Axi cronologico e fuori campione non ancora validato.",
+  "Sperimentazione DEMO da autorizzare separatamente; redditività storica non verificata.",
   "Nuovo componente Windows ANDREA10 e consenso DEMO dedicato da verificare.",
   "Prova DEMO di riconciliazione e isolamento da completare prima dell'abilitazione.",
 ];
@@ -79,6 +80,8 @@ export async function control(user: string, input: {
         reason: state.position ? "Ingressi fermati; gestione della posizione conservata." : "ANDREA10 disattivato." },
         // A running cycle is invalidated; it must check its lease and mode before committing.
         leaseOwner: null, leaseUntil: null, nextCycleAt: null }).where(eq(runs.userId, user));
+      await tx.insert(events).values(auditEvent({ ...row, mode: "OFF" }, "CONTROL",
+        { requestedMode: "OFF", positionRetained: Boolean(state.position) }));
     });
     return report(user);
   }
@@ -107,6 +110,8 @@ export async function control(user: string, input: {
     await tx.insert(runs).values({ userId: user, mode: input.mode, deviceId: source.deviceId, accountId: sourceAccountId, state })
       .onConflictDoUpdate({ target: runs.userId, set: { mode: input.mode, deviceId: source.deviceId,
         accountId: sourceAccountId, state, leaseOwner: null, leaseUntil: null, nextCycleAt: null } });
+    await tx.insert(events).values(auditEvent({ userId: user, accountId: sourceAccountId, mode: input.mode },
+      "CONTROL", { requestedMode: input.mode, costs: state.costs, confirmDemo: input.confirmDemo === true }));
   });
   return report(user);
 }
@@ -137,11 +142,22 @@ async function commit(row: Row, lease: string, state: State, position?: Position
         mode: row.mode, signalKey: position.signalKey, status: row.mode === "DEMO" ? "SUBMITTING" : "OPEN",
         detail: position, openedAt: new Date(position.openedAt) }).onConflictDoNothing().returning({ id: trades.id });
       if (!inserted.length) return false;
+      await tx.insert(events).values(auditEvent(row, "ENTRY_INTENT",
+        { position, status: row.mode === "DEMO" ? "SUBMITTING" : "OPEN", deviceId: row.deviceId },
+        position.id, position.id)).onConflictDoNothing();
     }
     if (closing && stateOf(row).position) {
       const old = stateOf(row).position!;
       await tx.update(trades).set({ status: "CLOSED", closedAt: new Date(closing.at),
         detail: { ...old, ...closing } }).where(and(eq(trades.id, old.id), eq(trades.userId, row.userId), eq(trades.status, "OPEN")));
+      await tx.insert(events).values(auditEvent(row, "PAPER_EXIT", { position: old, result: closing },
+        old.id, old.id)).onConflictDoNothing();
+    }
+    const previous = stateOf(current);
+    if (previous.phase !== state.phase || previous.reason !== state.reason ||
+      JSON.stringify(previous.signals) !== JSON.stringify(state.signals)) {
+      await tx.insert(events).values(auditEvent(row, "CYCLE_STATE",
+        { phase: state.phase, reason: state.reason, signals: state.signals }, state.position?.id));
     }
     await tx.update(runs).set({ state, lastCycleAt: new Date(), nextCycleAt: new Date(Date.now() + 5000),
       leaseOwner: null, leaseUntil: null }).where(eq(runs.userId, row.userId));
@@ -204,6 +220,9 @@ export async function cycle(user: string) {
       state.signals.push(signalReport);
       if (!result.signal) continue;
       const signal = result.signal;
+       await db.insert(events).values(auditEvent(row, "SIGNAL", { signal, quote: m.quote,
+         contract: m.contract, costs, strategy: STRATEGY }, signal.key, signal.key,
+         new Date(m.quote.at))).onConflictDoNothing();
       const sized = size(signal, m.quote, m.contract, costs, Math.min(state.cash ?? 5000, m.equity), Date.now());
       const p: Position = { id: digest([user, row.accountId, row.mode, signal.key]), symbol,
         brokerSymbol: mapping.brokerSymbol, side: signal.side, ...sized, value: m.contract.pointValue, ...costs,
@@ -219,6 +238,8 @@ export async function cycle(user: string) {
       const controls = await riskManager.getRiskControls(user);
       const risk = approveRisk(controls, { ...proof, brokerSymbol: p.brokerSymbol,
         equity: Math.min(state.cash ?? 5000, proof.equity), riskAmount: Math.max(proof.riskAmount, p.riskAmount) });
+       await db.insert(events).values(auditEvent(row, "RISK_ASSESSMENT",
+         { signalKey: signal.key, sized, proof, controls, result: risk }, signal.key));
       if (!risk.allowed) { signalReport.status = "RISK_BLOCK"; signalReport.reason = risk.reasons.join("; "); continue; }
       // Preflight is a potentially slow read; never use it to refresh the original tick.
       if (Date.now() - m.quote.at > 10000 || Date.now() - signal.signalAt > 90000) throw new Error("SIGNAL_OR_QUOTE_EXPIRED");
@@ -235,8 +256,11 @@ export async function cycle(user: string) {
       }
       return;
       } catch (error) {
+        const reason = error instanceof Error ? error.message : "WAIT_DATA";
+        await db.insert(events).values(auditEvent(row, "ANOMALY",
+          { symbol, reason, recovery: "RETRY_FRESH_DATA_NO_ORDER_REPLAY" }));
         state.signals = state.signals.filter(s => s.symbol !== symbol);
-        state.signals.push({ symbol, status: "WAIT_DATA", reason: error instanceof Error ? error.message : "WAIT_DATA" });
+        state.signals.push({ symbol, status: "WAIT_DATA", reason });
         if (state.position) throw error;
       }
     }
@@ -246,6 +270,9 @@ export async function cycle(user: string) {
   } catch (error) {
     state.phase = "WAIT_DATA";
     state.reason = error instanceof Error ? error.message : "WAIT_DATA";
+    await db.insert(events).values(auditEvent(row, "ANOMALY",
+      { reason: state.reason, positionRetained: Boolean(state.position), recovery: "RECONCILE_BEFORE_NEW_ENTRY" },
+      state.position?.id));
     // Retain the existing position; disconnected never means closed.
     await commit(row, lease, state);
     await db.update(runs).set({ nextCycleAt: new Date(Date.now() + 15000) })
@@ -270,7 +297,10 @@ async function reconcile(row: Row, state: State, lease: string) {
       const protection: Andrea10Intent = { ...intentFor(row, { ...p, entry: result.entry, stop: result.stop, target: desired }),
         action: "protect", positionId: result.positionId,
         requestId: digest([requestId, "REANCHOR_1R", result.positionId, result.entry, result.stop]) };
-      await transport.request(row.deviceId, `andrea10/execute?intent=${encodeIntent(protection)}`, 10000, "ANDREA10");
+      await db.insert(events).values(auditEvent(row, "PROTECTION_INTENT", { intent: protection },
+        p.id, protection.requestId)).onConflictDoNothing();
+      const receipt = await transport.request(row.deviceId, `andrea10/execute?intent=${encodeIntent(protection)}`, 10000, "ANDREA10");
+      await db.insert(events).values(auditEvent(row, "ORDER_RECEIPT", { intent: protection, receipt }, p.id));
       // Only a later native state proves the protective update was applied.
       throw new Error("WAIT_NATIVE_1R_PROTECTION_CONFIRMATION");
     }
@@ -278,6 +308,9 @@ async function reconcile(row: Row, state: State, lease: string) {
   await db.transaction(async tx => {
     const [current] = await tx.select().from(runs).where(eq(runs.userId, row.userId)).for("update");
     if (current?.leaseOwner !== lease) throw new Error("ANDREA10_CONTROL_CHANGED");
+    await tx.insert(events).values(auditEvent(row, "NATIVE_RECONCILIATION",
+      { result, native }, p.id, digest([p.id, result, native.positions, native.orders, native.deals])))
+      .onConflictDoNothing();
     if (result.status === "CLOSED") {
       await tx.update(trades).set({ status: "CLOSED", closedAt: new Date(result.closedAt),
         detail: { ...p, ...result } }).where(and(eq(trades.id, p.id), eq(trades.userId, row.userId)));
@@ -310,6 +343,8 @@ async function submitDemo(row: Row, p: Position) {
       current.accountId !== row.accountId || selected?.deviceId !== row.deviceId || Date.now() - p.lastQuoteAt > 10000) {
       await tx.update(trades).set({ status: "NOT_SENT", detail: { ...p, reason: "CONTROL_CHANGED_OR_QUOTE_EXPIRED_BEFORE_DISPATCH" } })
         .where(eq(trades.id, p.id));
+      await tx.insert(events).values(auditEvent(row, "ORDER_NOT_SENT",
+        { reason: "CONTROL_CHANGED_OR_QUOTE_EXPIRED_BEFORE_DISPATCH" }, p.id));
       const stopped = stateOf(current);
       delete stopped.position;
       stopped.phase = current.mode === "OFF" ? "OFF" : "WAIT_NEXT_SIGNAL";
@@ -320,6 +355,7 @@ async function submitDemo(row: Row, p: Position) {
     const intent = intentFor(row, p, await riskManager.getRiskControls(row.userId));
     try {
       const receipt = await transport.request(row.deviceId, `andrea10/execute?intent=${encodeIntent(intent)}`, 10000, "ANDREA10");
+      await tx.insert(events).values(auditEvent(row, "ORDER_RECEIPT", { intent, receipt }, p.id));
       const rejection = z.object({ outcome: z.literal("NOT_SENT"), reason: z.string() }).safeParse(receipt);
       if (rejection.success) {
         await tx.update(trades).set({ status: "NOT_SENT", detail: { ...p, receipt } }).where(eq(trades.id, p.id));
@@ -333,6 +369,8 @@ async function submitDemo(row: Row, p: Position) {
       await tx.update(trades).set({ status: "UNCERTAIN", detail: { ...p, receipt } })
         .where(and(eq(trades.id, p.id), eq(trades.userId, row.userId)));
     } catch (error) {
+      await tx.insert(events).values(auditEvent(row, "TRANSPORT_UNCERTAIN", {
+        reason: error instanceof Error ? error.message : "UNKNOWN", retryOrder: false }, p.id));
       await tx.update(trades).set({ status: "UNCERTAIN", detail: { ...p,
         transportReason: error instanceof Error ? error.message : "UNKNOWN" } })
         .where(and(eq(trades.id, p.id), eq(trades.userId, row.userId)));
