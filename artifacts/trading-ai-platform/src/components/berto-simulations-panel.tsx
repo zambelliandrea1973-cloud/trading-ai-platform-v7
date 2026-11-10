@@ -14,7 +14,7 @@ import {
   useGetBertoSimulations,
   useGetStrategyOperationalStatus,
 } from "@workspace/api-client-react";
-import type { BertoSimulationComparison, BertoSimulationControlInput, BertoSimulationPortfolio } from "@workspace/api-client-react";
+import type { BertoSimulationComparison, BertoSimulationControlInput, BertoSimulationPortfolio, BertoSimulationTrade } from "@workspace/api-client-react";
 import { Badge, Notice, SectionLabel } from "@/components/common";
 import { isBertoReadRecovering, bertoNeedsIntervention, bertoRequestNeedsIntervention } from "./berto-outcome";
 import { InfoButton } from "@/components/info-button";
@@ -75,6 +75,7 @@ type FiveBrainsGridData = {
       riskAmount: number | null;
       openPnl: number | null;
     };
+    trades?: BertoSimulationTrade[];
   };
 };
 

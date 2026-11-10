@@ -17,7 +17,7 @@ For the Five Brains strategy-comparison card, show its own recorded PAPER perfor
 
 **Why:** The user explicitly requested the same economic comparison section for Five Brains after its PAPER trading was enabled. This supersedes the earlier proposal-only presentation; learning from BERTO is still not a Five Brains trading result.
 
-**How to apply:** Use the Five Brains PAPER ledger only, never counterfactual learning books or another bot's profits. A missing report is unavailable, not zero profit; an existing empty ledger may truthfully report no trades.
+**How to apply:** Use the Five Brains PAPER ledger only, never counterfactual learning books or another bot's profits. Enable comparative figures only when the complete, unique closed-trade ledger reconciles with its PAPER balance; incomplete or inconsistent history is not simulated/unavailable, not zero profit. A capped history may require a separately verified aggregate to support totals.
 
 La pagina Mercati deve estrapolare «solo dati e grafici che noi utilizziamo nei nostri trade demo o simulati».
 

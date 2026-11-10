@@ -16,6 +16,8 @@ import {
   ComparisonStandardMetrics,
   comparisonMetricTone,
 } from "./comparison-standard-metrics";
+import { hasVerifiedFiveBrainsPerformance } from "./five-brains-verified-performance";
+import type { BertoSimulationTrade } from "@workspace/api-client-react";
 const MARKET_LABEL_KEYS: Record<BertoMarketSession["marketId"], string> = {
   US500: "cmp.marketName.us500",
   QQQ: "cmp.marketName.qqq",
@@ -71,6 +73,7 @@ type Props = {
         riskAmount: number | null;
         openPnl: number | null;
       };
+      trades?: BertoSimulationTrade[];
     };
   };
   tx: Tx;
@@ -142,6 +145,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   };
   const fbPaper = fiveBrains.paper;
   const fbHasOpen = !!fbPaper?.position;
+  const fbPerformanceVerified = hasVerifiedFiveBrainsPerformance(fbPaper, fbPaper?.trades);
   const fbStale = !!fbPaper?.enabled && (!fbPaper.lastCycleAt ||
     now - Date.parse(fbPaper.lastCycleAt) > BERTO_STATUS_STALE_MS);
   const fbMarketStatus = marketSessions.get(1)?.status;
@@ -282,14 +286,17 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
             openPositions={fbPaper ? (fbHasOpen ? 1 : 0) : null} capital={fbPaper?.initialCapital}
             currency={fbPaper?.currency} tx={tx} f={f} testId="capital-five-brains" />
           <ComparisonStandardMetrics
-            totalPnl={fbPaper?.equity != null && fbPaper.initialCapital != null
+            totalPnl={fbPerformanceVerified && fbPaper?.equity != null && fbPaper.initialCapital != null
               ? fbPaper.equity - fbPaper.initialCapital : null}
-            totalPct={fbPaper?.equity != null && fbPaper.initialCapital != null && fbPaper.initialCapital > 0
+            totalPct={fbPerformanceVerified && fbPaper?.equity != null && fbPaper.initialCapital != null && fbPaper.initialCapital > 0
               ? (fbPaper.equity - fbPaper.initialCapital) / fbPaper.initialCapital * 100 : null}
-            openPnl={fbPaper?.openPnl ?? null}
-            riskAtStop={fbPaper ? fbHasOpen ? fbPaper.riskAtStop : 0 : null}
-            equity={fbPaper?.equity ?? null} capital={fbPaper?.initialCapital ?? null}
-            closedTrades={fbPaper?.closedTrades ?? null} currency={fbPaper?.currency}
+            openPnl={fbPerformanceVerified ? fbPaper?.openPnl ?? null : null}
+            riskAtStop={fbPerformanceVerified ? fbHasOpen ? fbPaper?.riskAtStop ?? null : 0 : null}
+            equity={fbPerformanceVerified ? fbPaper?.equity ?? null : null}
+            capital={fbPerformanceVerified ? fbPaper?.initialCapital ?? null : null}
+            closedTrades={fbPerformanceVerified ? fbPaper?.closedTrades ?? null : null}
+            currency={fbPaper?.currency} notStarted={!fbPerformanceVerified}
+            notStartedLabel={tx("bsp.fiveBrainsNotSimulated")}
             tx={tx} f={f} testIdPrefix="text-five-brains" />
           <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5" data-testid="metrics-five-brains">
             <Cell k={tx("bsp.fiveBrainsLatestCycle")}
