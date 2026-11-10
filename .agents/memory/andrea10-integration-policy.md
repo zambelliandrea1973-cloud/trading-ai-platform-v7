@@ -55,3 +55,15 @@ dichiarare, non un divieto permanente di sperimentazione DEMO. Mantenere OFF
 fino alla conferma finale richiesta dopo le verifiche; installazione e
 pubblicazione richiedono comunque conferme distinte. Non ereditare consensi
 BERTO, non modificare BERTO e non abilitare LIVE.
+
+Il modulo Python MetaTrader5 5.0.6231 osservato sul PC Windows non espone
+`SYMBOL_FILLING_FOK`. Il bit FOK in `symbol_info().filling_mode` è 1;
+`ORDER_FILLING_FOK` è invece un valore dell'enumerazione degli ordini e non
+deve essere usato come maschera del simbolo.
+
+**Why:** Una diagnostica locale ha confermato DEMO e hedging, poi si è
+interrotta per l'attributo SDK assente, senza inviare ordini.
+
+**How to apply:** Nei controlli diagnostici usare il bit documentato 1 o una
+costante con fallback esplicito; un attributo Python assente non dimostra
+incompatibilità FOK del conto. Rileggere sempre le capacità native.
