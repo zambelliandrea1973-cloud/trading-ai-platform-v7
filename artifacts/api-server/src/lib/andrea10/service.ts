@@ -21,14 +21,12 @@ type State = { phase: string; reason: string; costs?: Costs; signals: SignalRepo
 type SignalReport = { symbol: string; status: string; reason: string; signalAt?: string; side?: string;
   entry?: number; stop?: number; target?: number; volume?: number };
 type Row = typeof runs.$inferSelect;
-// This is a reviewed release gate, not a switch supplied by an API caller,
-// environment variable, BERTO permission, or a favorable Monte Carlo result.
-export const ANDREA10_DEMO_VALIDATED = false;
-export const DEMO_BLOCKERS = [
-  "Sperimentazione DEMO da autorizzare separatamente; redditività storica non verificata.",
-  "Nuovo componente Windows ANDREA10 e consenso DEMO dedicato da verificare.",
-  "Prova DEMO di riconciliazione e isolamento da completare prima dell'abilitazione.",
-];
+// Owner explicitly approved the DEMO experiment after local DEMO/hedging/FOK,
+// build identity and read-only native-state checks. This is NOT profitability
+// validation, a request to start, or consent inherited from BERTO.
+export const ANDREA10_DEMO_EXPERIMENT_APPROVED = true;
+export const DEMO_BLOCKERS: string[] = ANDREA10_DEMO_EXPERIMENT_APPROVED ? [] :
+  ["Sperimentazione DEMO ANDREA10 non ancora autorizzata."];
 const transport = new Mt5OutboundService(mt5OutboundStore);
 const riskManager = new StrategyModeManager();
 const initial = (): State => ({ phase: "OFF", reason: "ANDREA10 disattivato; nessuna autorizzazione ereditata.", signals: [] });
@@ -54,7 +52,7 @@ export async function report(user: string) {
   // Do not pool simulated and broker results, or figures from another account.
   const mode = modeOf(row);
   return { botId: BOT_ID, mode, phase: state.phase ?? "OFF", reason: state.reason ?? "",
-    liveEnabled: false as const, demoAllowed: ANDREA10_DEMO_VALIDATED, blockers: [...DEMO_BLOCKERS],
+    liveEnabled: false as const, demoAllowed: ANDREA10_DEMO_EXPERIMENT_APPROVED, blockers: [...DEMO_BLOCKERS],
     signals: state.signals ?? [], trades: records.map(r => {
       const p = r.detail as Position & { netProfit?: number };
       return { id: r.id, mode: r.mode, symbol: p.symbol, side: p.side, status: r.status,
@@ -63,14 +61,14 @@ export async function report(user: string) {
     }), closedTrades: stats?.count ?? 0, netProfit: stats?.count ? Number(stats.profit) : null,
     winRate: stats?.count ? 100 * stats.wins / stats.count : null,
     lastCycleAt: row?.lastCycleAt?.toISOString() ?? null, strategy: STRATEGY,
-    validation: "NON VALIDATO: test tecnici e simulazione non dimostrano redditività fuori campione." };
+    validation: "SPERIMENTAZIONE DEMO AUTORIZZATA; redditività fuori campione NON verificata. Avvio e consenso locale restano espliciti." };
 }
 
 export async function control(user: string, input: {
   mode: Mode; confirmDemo?: boolean; commissionPerLot?: number; slippagePoints?: number;
 }) {
-  if (input.mode === "DEMO" && (!ANDREA10_DEMO_VALIDATED || !input.confirmDemo))
-    throw new Error("DEMO bloccato: validazione e autorizzazione ANDREA10 dedicate richieste.");
+  if (input.mode === "DEMO" && (!ANDREA10_DEMO_EXPERIMENT_APPROVED || input.confirmDemo !== true))
+    throw new Error("DEMO bloccato: autorizzazione sperimentale e conferma ANDREA10 dedicate richieste.");
   if (input.mode === "OFF") {
     await db.transaction(async tx => {
       const [row] = await tx.select().from(runs).where(eq(runs.userId, user)).for("update");
@@ -182,7 +180,7 @@ export async function cycle(user: string) {
     if (state.executionMode === "DEMO") {
       // Reading/reconciliation is allowed even after the release gate is closed.
       await reconcile(row, state, lease);
-      if (state.position || row.mode === "OFF" || !ANDREA10_DEMO_VALIDATED) {
+      if (state.position || row.mode === "OFF" || !ANDREA10_DEMO_EXPERIMENT_APPROVED) {
         await commit(row, lease, state); return;
       }
     }
@@ -334,7 +332,7 @@ async function reconcile(row: Row, state: State, lease: string) {
  * Row locking serializes a simultaneous OFF request with this one dispatch.
  */
 async function submitDemo(row: Row, p: Position) {
-  if (!ANDREA10_DEMO_VALIDATED) return;
+  if (!ANDREA10_DEMO_EXPERIMENT_APPROVED) return;
   await db.transaction(async tx => {
     const [current] = await tx.select().from(runs).where(eq(runs.userId, row.userId)).for("update");
     const [selected] = await tx.select().from(selections).where(eq(selections.userId, row.userId));

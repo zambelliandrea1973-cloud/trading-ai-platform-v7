@@ -1,14 +1,16 @@
 # ANDREA10 — preparazione della sperimentazione DEMO
 
-Data: 10 novembre 2026. Nessuna attivazione, installazione, pubblicazione,
-merge GitHub o invio ordini effettuato durante queste verifiche.
+Data: 10 novembre 2026. Bridge 1.7.6 installato dall'utente con autorizzazione
+separata; nessuna attivazione ANDREA10, pubblicazione, merge GitHub o invio
+ordini effettuato durante queste verifiche.
 
 ## Ambito autorizzato
 
 L'utente vuole preparare una sperimentazione Axi DEMO senza attendere il
 completamento del backtest. Non è una validazione di redditività.
-Resta necessaria una conferma finale distinta per l'attivazione, dopo la prova
-di connessione e riconciliazione senza ordini. LIVE resta disabilitato.
+La conferma finale per la sperimentazione DEMO è stata ricevuta dopo la prova
+di connessione e riconciliazione senza ordini. L'avvio resta esplicito;
+pubblicazione e consenso locale sono passaggi separati. LIVE resta disabilitato.
 Rischio iniziale massimo stimato 0,25%, una posizione ANDREA10 complessiva.
 BERTO non viene modificato e il suo consenso non autorizza ANDREA10.
 
@@ -45,7 +47,7 @@ prima di interrompere il bridge ricontrollare l'esposizione.
 
 ## Controlli tecnici completati
 
-- ANDREA10: 25 test TypeScript e 13 test Python superati.
+- ANDREA10: 26 test TypeScript e 13 test Python superati.
 - BERTO: 73 test TypeScript e 26 test Python superati, senza modifiche al bot.
 - Trasporto/installazione: 36 test superati, 1 test PostgreSQL opzionale saltato.
 - Typecheck librerie e API superati; identità sorgente/ZIP/API del bridge coerente.
@@ -75,8 +77,12 @@ sul terminale reale aggiornato.
   Un audit fallito non autorizza nuovi ordini; un esito di trasporto incerto
   richiede riconciliazione, mai un reinvio automatico.
 - Persistenza di sviluppo aggiornata; nessuna modifica al database produzione.
-- Il blocco DEMO server-side rimane chiuso. Il messaggio distingue ora
-  l'autorizzazione sperimentale dalla redditività storica non verificata.
+- Gate sperimentale DEMO sbloccato nello sviluppo dopo la conferma finale:
+  nessun avvio su GET o riavvio del server e nessun run attivo creato.
+  La redditività storica resta non verificata.
+- Corretto il comando della schermata DEMO: ora trasmette commissione e
+  slippage espliciti come richiesto dal server. Nessuno zero implicito da
+  campi vuoti; OFF non richiede il modello costi.
 
 Gli eventi sono conservati nel database per l'analisi successiva; non è stata
 aggiunta una schermata di esportazione eventi. Commissioni/swap/fee realizzati
@@ -86,22 +92,20 @@ intento, ricevuta e riconciliazione. Non inventare prezzi d'eseguito mancanti.
 
 ## Pacchetto e passaggi ancora soggetti ad approvazione
 
-Il pacchetto completo 1.7.6, già preparato nello sviluppo, contiene modulo,
-consenso e launcher ANDREA10. Nessuna modifica al codice Windows in questo
-passaggio. L'installatore crea/verifica un backup del programma esistente e
-preserva associazione e configurazione private. L'aggiornamento ordinario
-non crea il consenso ANDREA10 e non avvia il bot.
+Il pacchetto completo 1.7.6 contiene modulo, consenso e launcher ANDREA10.
+L'utente ha autorizzato l'aggiornamento locale e una breve interruzione del
+feed nonostante due posizioni PAPER aperte, senza chiuderle. Prima dello stop,
+la lettura Axi riportava zero posizioni e ordini nativi, nessun invio BERTO in
+attesa. Nessuna modifica al codice Windows in questo passaggio.
 
-1. Ottenere conferma esplicita all'aggiornamento locale e concordare la breve
-   interruzione del bridge condiviso, ricontrollando prima l'esposizione.
-2. Distribuire un solo ZIP completo dallo sviluppo, non scaricare per errore
-   la vecchia copia dal sito pubblicato. Nessun aggiornamento automatico.
-3. Dopo l'installazione autorizzata, verificare identità del processo e stato
-   ANDREA10 in sola lettura: posizioni, ordini e storico nativi dedicati.
-4. Preparare il consenso locale dedicato senza eseguirlo implicitamente;
-   pubblicazione e consenso operativo richiedono le rispettive conferme.
-5. Presentare l'esito end-to-end e richiedere la conferma finale DEMO.
+Verificata l'identità del processo 1.7.6 in contatto: build corrispondente al
+pacchetto, capacità ANDREA10 dichiarata, conto DEMO collegato. La successiva
+lettura locale dedicata, mostrata nello screenshot dell'utente alle
+16:04:10 UTC, riporta zero posizioni, ordini pendenti e deal ANDREA10.
+Questo prova la lettura/reconciliazione vuota, non un eseguito reale.
 
-Non dichiarare il bot pronto o autorizzato finché queste verifiche mancano.
-Non rimuovere automaticamente il gate DEMO sulla base dei soli test o dei
-flag FOK/hedging. Nessun risultato economico fuori campione è stato prodotto.
+L'aggiornamento ordinario non crea consenso ANDREA10 e non avvia il bot.
+Resta da completare esplicitamente il consenso locale dedicato e ottenere
+l'autorizzazione separata alla pubblicazione. Solo dopo l'avvio confermato,
+con costi espliciti, saranno possibili ordini DEMO subordinati ai controlli.
+Nessun risultato economico fuori campione è stato prodotto.

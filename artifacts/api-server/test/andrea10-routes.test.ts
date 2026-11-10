@@ -2,21 +2,43 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { createAndrea10Router } from "../src/routes/andrea10";
-import { ANDREA10_DEMO_VALIDATED, control } from "../src/lib/andrea10/service";
+import { ANDREA10_DEMO_EXPERIMENT_APPROVED, control } from "../src/lib/andrea10/service";
+// Load the real client helper through tsx at runtime without pulling the web
+// package and its DOM-only declarations into the server's TypeScript project.
+const { buildAndrea10Control } = await import(
+  new URL("../../trading-ai-platform/src/lib/andrea10-control.ts", import.meta.url).href
+);
 
 const empty = { botId: "ANDREA10", mode: "OFF", phase: "OFF", reason: "OFF",
-  liveEnabled: false, demoAllowed: false, blockers: [], signals: [], trades: [], closedTrades: 0,
+  liveEnabled: false, demoAllowed: true, blockers: [], signals: [], trades: [], closedTrades: 0,
   netProfit: null, winRate: null, lastCycleAt: null, strategy: "H1_BREAKOUT_20_1R_V1", validation: "NOT_VALIDATED" };
-test("real DEMO control is blocked before any DB/network write, even with caller confirmation", async () => {
-  assert.equal(ANDREA10_DEMO_VALIDATED, false);
-  await assert.rejects(control("no-execution", { mode: "DEMO", confirmDemo: true }), /DEMO bloccato/);
+test("approved experiment still rejects missing confirmation or costs before DB/network writes", async () => {
+  assert.equal(ANDREA10_DEMO_EXPERIMENT_APPROVED, true);
+  await assert.rejects(control("no-execution", { mode: "DEMO", commissionPerLot: 1, slippagePoints: .1 }), /DEMO bloccato/);
+  await assert.rejects(control("no-execution", { mode: "DEMO", confirmDemo: true }), /commissioni/);
+  await assert.rejects(control("no-execution", { mode: "DEMO", confirmDemo: true, commissionPerLot: NaN, slippagePoints: .1 }), /commissioni/);
+});
+test("actual UI command includes explicit DEMO costs, and OFF remains available with blank costs", () => {
+  assert.deepEqual(buildAndrea10Control("DEMO", true, true, "1.5", "0.25"),
+    { mode: "DEMO", confirmDemo: true, commissionPerLot: 1.5, slippagePoints: .25 });
+  assert.deepEqual(buildAndrea10Control("SIMULATION", true, false, "0", "0"),
+    { mode: "SIMULATION", commissionPerLot: 0, slippagePoints: 0 });
+  assert.deepEqual(buildAndrea10Control("OFF", true, false, "", ""), { mode: "OFF" });
+  for (const [c, s] of [["", "1"], ["1", " "], ["-1", "1"], ["Infinity", "1"], ["1", "101"]]) {
+    assert.throws(() => buildAndrea10Control("DEMO", true, true, c!, s!), /COST_MODEL/);
+  }
+  assert.throws(() => buildAndrea10Control("DEMO", false, true, "1", "1"), /CONFIRMATION/);
+  assert.throws(() => buildAndrea10Control("DEMO", true, false, "1", "1"), /NOT_RELEASED/);
 });
 test("HTTP defaults OFF, strips no safety fields and rejects LIVE or injected account/approval", async () => {
   const app = express(); app.use(express.json());
   let mutations = 0;
   app.use(createAndrea10Router({ owner: () => "owner", report: async user => {
     assert.equal(user, "owner"); return empty as Awaited<ReturnType<typeof import("../src/lib/andrea10/service").report>>;
-  }, control: async (_user, _input) => { mutations++; return empty as Awaited<ReturnType<typeof import("../src/lib/andrea10/service").report>>; } }));
+  }, control: async (_user, input) => {
+    assert.deepEqual(input, { mode: "DEMO", confirmDemo: true, commissionPerLot: 1.5, slippagePoints: .25 });
+    mutations++; return empty as Awaited<ReturnType<typeof import("../src/lib/andrea10/service").report>>;
+  } }));
   const server = app.listen(0);
   await new Promise<void>(resolve => server.on("listening", resolve));
   const address = server.address(); assert.ok(address && typeof address !== "string");
@@ -27,11 +49,15 @@ test("HTTP defaults OFF, strips no safety fields and rejects LIVE or injected ac
     const json = await response.json() as { mode: string; netProfit: number | null };
     assert.equal(json.mode, "OFF"); assert.equal(json.netProfit, null);
     assert.equal(mutations, 0);
+    const command = buildAndrea10Control("DEMO", true, true, "1.5", "0.25");
+    assert.equal((await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(command) })).status, 200);
+    assert.equal(mutations, 1, "only the explicit test command reaches the inert stub");
     for (const body of [{ mode: "LIVE" }, { mode: "DEMO", accountId: "foreign" },
       { mode: "SIMULATION", risk_authorized: true }]) {
       assert.equal((await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body) })).status, 400);
     }
-    assert.equal(mutations, 0);
+    assert.equal(mutations, 1, "invalid requests cannot reach control after the one inert explicit test request");
   } finally { server.close(); }
 });

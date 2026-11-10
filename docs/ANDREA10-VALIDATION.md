@@ -9,10 +9,11 @@ La validazione economica resta incompleta; non equivale al consenso operativo.
 
 ## Esito
 
-Il nuovo bot è integrato nel codice e nell'interfaccia, ma **non è ancora
-validato né autorizzato per l'operatività DEMO**. Il blocco di release DEMO
-è server-side e non può essere rimosso da un flag nel browser, da un consenso
-BERTO o da una variabile d'ambiente. Stato iniziale OFF; LIVE non è un'opzione.
+Il nuovo bot è integrato nel codice e nell'interfaccia. **La sperimentazione
+DEMO è stata autorizzata dall'utente**, senza validazione di redditività.
+Il gate dedicato è stato aperto nello sviluppo dopo le verifiche tecniche e
+locali; non equivale a un avvio, né eredita consenso BERTO.
+Stato iniziale OFF; LIVE non è un'opzione. Pubblicazione separatamente autorizzata.
 
 Nessun merge GitHub, nessuna pubblicazione, nessuna attivazione e nessun ordine
 inviato a un broker durante lo sviluppo. I test di invio usano esclusivamente

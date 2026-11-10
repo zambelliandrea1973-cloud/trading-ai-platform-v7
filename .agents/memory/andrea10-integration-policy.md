@@ -52,8 +52,10 @@ storica preventiva alla sperimentazione DEMO con analisi statistica progressiva.
 
 **How to apply:** Il backtest incompleto resta una limitazione economica da
 dichiarare, non un divieto permanente di sperimentazione DEMO. Mantenere OFF
-fino alla conferma finale richiesta dopo le verifiche; installazione e
-pubblicazione richiedono comunque conferme distinte. Non ereditare consensi
+fino all'avvio esplicito: l'utente ha confermato la sperimentazione solo DEMO
+dopo le verifiche e la lettura locale senza ordini. Questa conferma non
+autorizza merge o pubblicazione, che richiedono conferme distinte.
+Non ereditare consensi
 BERTO, non modificare BERTO e non abilitare LIVE.
 
 Il modulo Python MetaTrader5 5.0.6231 osservato sul PC Windows non espone

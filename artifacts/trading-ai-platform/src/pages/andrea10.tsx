@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getGetAndrea10QueryKey, useControlAndrea10, useGetAndrea10 } from '@workspace/api-client-react';
 import type { Andrea10Control, Andrea10Report } from '@workspace/api-client-react';
 import { useI18n } from '@/lib/i18n';
+import { buildAndrea10Control } from '@/lib/andrea10-control';
 
 type Mode = Andrea10Control['mode'];
 type TFn = ReturnType<typeof useI18n>['t'];
@@ -75,9 +76,9 @@ export function Andrea10Page() {
   const openConfirm = (m: Mode) => { setPending(m); setAck(false); setFeedback(null); };
   const submit = () => {
     if (!pending || !ack) return;
-    const data: Andrea10Control = { mode: pending };
-    if (pending === 'SIMULATION') { if (!costsValid) return; data.commissionPerLot = c; data.slippagePoints = s; }
-    if (pending === 'DEMO') { if (!report.demoAllowed) return; data.confirmDemo = true; }
+    let data: Andrea10Control;
+    try { data = buildAndrea10Control(pending, ack, report.demoAllowed, commission, slippage); }
+    catch { return; }
     control.mutate({ data }, {
       onSuccess: (next) => { qc.setQueryData(getGetAndrea10QueryKey(), next); setFeedback({ ok: true, msg: t('a10.success') }); setPending(null); },
       onError: () => { setFeedback({ ok: false, msg: t('a10.mutError') }); },
@@ -109,7 +110,7 @@ export function Andrea10Page() {
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
           {pending === 'OFF' ? t('a10.offHelp') : pending === 'SIMULATION' ? t('a10.simHelp') : t('a10.demoHelp')}
         </p>
-        {pending === 'SIMULATION' && <dl className="mt-3 grid grid-cols-2 gap-2 mono text-xs">
+        {pending !== 'OFF' && <dl className="mt-3 grid grid-cols-2 gap-2 mono text-xs">
           <div className="rounded bg-secondary/60 p-2"><dt className="eyebrow">{t('a10.commission')}</dt><dd className="mt-1">{commission}</dd></div>
           <div className="rounded bg-secondary/60 p-2"><dt className="eyebrow">{t('a10.slippage')}</dt><dd className="mt-1">{slippage}</dd></div>
         </dl>}
@@ -194,6 +195,7 @@ function ControlPanel(p: {
     <div className={row}>
       <div className="flex items-center justify-between gap-3"><span className="mono text-sm text-accent">{t('a10.simTitle')}</span>{btn('SIMULATION', !p.costsValid)}</div>
       <p className="text-xs leading-relaxed text-muted-foreground">{t('a10.simHelp')}</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">{t('a10.sharedCosts')}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-xs"><span className="eyebrow">{t('a10.commission')}</span>
           <input type="number" inputMode="decimal" min={0} max={100} step="any" value={p.commission} onChange={(e) => p.setCommission(e.target.value)} className="mt-1 w-full rounded border border-input bg-background px-2 py-1.5 mono text-sm text-foreground" data-testid="input-a10-commission" />
@@ -210,7 +212,7 @@ function ControlPanel(p: {
       </div>
     </div>
     <div className={row}>
-      <div className="flex items-center justify-between gap-3"><span className="mono text-sm text-primary">{t('a10.demoTitle')}</span>{btn('DEMO', !report.demoAllowed)}</div>
+      <div className="flex items-center justify-between gap-3"><span className="mono text-sm text-primary">{t('a10.demoTitle')}</span>{btn('DEMO', !report.demoAllowed || !p.costsValid)}</div>
       <p className="text-xs leading-relaxed text-muted-foreground">{t('a10.demoHelp')}</p>
       {!report.demoAllowed && <p className="rounded border border-primary/30 bg-primary/5 p-2 text-[11px] text-primary" data-testid="text-a10-demo-blocked">{t('a10.demoBlocked')}</p>}
     </div>
