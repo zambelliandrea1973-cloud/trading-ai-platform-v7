@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { advancePaper, initialPaperBook, paperStatistics, PAPER_IDS, type PaperMarket, type PaperPosition } from "../src/lib/berto-paper-engine";
 import { evaluateGuide, localUtc, businessExit, type GuideInput } from "../src/lib/guide-strategies";
+import { DEFAULT_BERTO_SETTINGS } from "../src/lib/bertoGoldenSetup";
 import { GUIDE_METHODS } from "../src/lib/berto-profiles";
 const now = new Date("2026-10-20T10:01:03Z");
 test("Breakout distinguishes US opening, first M1 and actual missing data without trades or capital changes", () => {
@@ -30,6 +31,30 @@ test("Breakout distinguishes US opening, first M1 and actual missing data withou
     assert.deepEqual(result.trades, []);
     assert.deepEqual(result.book.positions, []);
   }
+});
+test("BERTO 1 PAPER is a distinct, fail-closed channel that requires its settings snapshot", () => {
+  assert.equal(PAPER_IDS.length, 9);
+  assert.ok(PAPER_IDS.includes("BERTO_GOLDEN_SETUP_PAPER"));
+  const emptyBook = initialPaperBook(5000);
+  const noSettings = advancePaper({ id: "BERTO_GOLDEN_SETUP_PAPER", owner: "fixture", enabled: false,
+    book: emptyBook, market: market(), commission: 0, slippage: 0 });
+  assert.equal(noSettings.ready, false);
+  assert.match(noSettings.message, /Configurazione BERTO 1 PAPER/);
+  assert.equal(noSettings.book.cash, 5000);
+  assert.deepEqual(noSettings.book.positions, []);
+  assert.deepEqual(noSettings.trades, []);
+
+  const configuredBook = initialPaperBook(5000);
+  configuredBook.bertoSettings = { ...DEFAULT_BERTO_SETTINGS };
+  const configured = advancePaper({ id: "BERTO_GOLDEN_SETUP_PAPER", owner: "fixture", enabled: false,
+    book: configuredBook,
+    market: market({ now: new Date("2026-10-23T13:30:30Z"),
+      qqqCandle: { open: 102, high: 102.37, low: 101.87, close: 101.9 } }),
+    commission: 0, slippage: 0 });
+  assert.equal(configured.waitPhase, "WAIT_FIRST_CANDLE");
+  assert.equal(configured.book.cash, 5000);
+  assert.deepEqual(configured.book.positions, []);
+  assert.deepEqual(configured.trades, []);
 });
 
 test("European and FX methods report their own session wait without a US-session dependency", () => {
@@ -72,7 +97,7 @@ function advance(m: Partial<PaperMarket>, ps: PaperPosition[], enabled = false) 
   return advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled, book, market: market(m), commission: 0, slippage: 0 });
 }
 test("numbered methods retain distinct guide risks and stop rules", () => {
-  assert.equal(PAPER_IDS.length, 8);
+  assert.equal(PAPER_IDS.length, 9);
   assert.ok(PAPER_IDS.includes("BERTO_VARIANT_10"));
   assert.deepEqual(Object.values(GUIDE_METHODS).map(m => m.risk), [.5, 3, .5, .04, .21, .15]);
   assert.equal(GUIDE_METHODS.BERTO_USDJPY_ASIA.number, 8);

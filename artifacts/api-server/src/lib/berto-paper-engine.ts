@@ -1,16 +1,17 @@
 import { createHash } from "node:crypto";
 import type { BertoSimulationTrade } from "@workspace/api-zod";
-import { evaluateGuide, clock, GuideExpectedWait, type GuideBook, type GuideBar, type GuideSignal, type GuideInput } from "./guide-strategies";
+import { evaluateGuide, clock, localUtc, GuideExpectedWait, type GuideBook, type GuideBar, type GuideSignal, type GuideInput } from "./guide-strategies";
 import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
-import { isGuideMethod, type GuideMethodId } from "./berto-profiles";
+import { BERTO_MAIN_PAPER_ID, isGuideMethod, type GuideMethodId } from "./berto-profiles";
 import { BERTO_VARIANT_2_SETTINGS } from "./berto-profiles";
-import { createBertoDailyPlan, evaluateFirstTouch, type BertoLevelState, type QqqDailyCandle } from "./bertoGoldenSetup";
+import { BERTO_RULES, createBertoDailyPlan, evaluateFirstTouch, updateBertoTrailingStop,
+  type BertoLevelState, type BertoSettings, type QqqDailyCandle } from "./bertoGoldenSetup";
 import { derivePreviousSession } from "./strategyDemoCycle";
 import { getNyseSession, resolveNyseSessions } from "./nyseCalendar";
 import { newBerto2ProfitProtection, protectBerto2Profit, type Berto2ProfitProtection } from "./berto2-profit-protection";
 import { advanceBerto10Paper } from "./berto10-paper-engine";
 
-export const PAPER_IDS = ["BERTO_VARIANT_2", "BERTO_DAX_0910", "BERTO_FADE_QQQ", "BERTO_GBPUSD_ASIA",
+export const PAPER_IDS = [BERTO_MAIN_PAPER_ID, "BERTO_VARIANT_2", "BERTO_DAX_0910", "BERTO_FADE_QQQ", "BERTO_GBPUSD_ASIA",
   "BERTO_NASDAQ_ASIA", "BERTO_STRADDLE_QQQ", "BERTO_USDJPY_ASIA", "BERTO_VARIANT_10"] as const;
 export type PaperId = typeof PAPER_IDS[number];
 export const paperId = (v: string): v is PaperId => (PAPER_IDS as readonly string[]).includes(v);
@@ -38,12 +39,15 @@ export type PaperPosition = {
     session: 1 | 2;
     leg: number;
   };
+  /** The independent BERTO 1 PAPER channel snapshots its approved settings at activation. */
+  bertoMain?: { level: number; initialStop: number; trailingDistancePoints: number };
 };
 export type PaperBook = GuideBook & {
   positions: PaperPosition[]; cash: number; equity: number; peak: number; maxDrawdown: number;
   lastBar?: string; breakout?: BertoLevelState[]; breakoutDate?: string; activeFrom?: string;
   manualCloseRequestedAt?: string;
   berto10?: Record<string, unknown>;
+  bertoSettings?: BertoSettings;
 };
 export type PaperMarket = Omit<GuideInput, "id" | "book" | "balance" | "equity" | "hasExposure"> & {
   pointValue: number; minimumLot: number; maximumLot: number; lotStep: number;
@@ -191,10 +195,21 @@ export function advancePaper(input: {
         if (candle || id === "BERTO_USDJPY_ASIA") p.extreme = buy ? Math.max(p.extreme, hi) : Math.min(p.extreme, lo + conservativeSpread);
         if (p.breakEvenAfterProfit && (p.extreme - p.entry) * s > 0 &&
           (p.stop - p.entry) * s < 0) p.stop = p.entry;
-        const distance = id === "BERTO_VARIANT_2" ? 25 : id === "BERTO_NASDAQ_ASIA" ? 2 * p.initialRisk :
+        const distance = id === BERTO_MAIN_PAPER_ID ? p.bertoMain?.trailingDistancePoints :
+          id === "BERTO_VARIANT_2" ? 25 : id === "BERTO_NASDAQ_ASIA" ? 2 * p.initialRisk :
           id === "BERTO_USDJPY_ASIA" ? 3 * p.initialRisk : trailingAt(at);
         const activation = id === "BERTO_DAX_0910" ? 1.5 * p.initialRisk : 0;
-        if (distance && (p.extreme - p.entry) * s >= activation) {
+        if (id === BERTO_MAIN_PAPER_ID && p.bertoMain && candle) {
+          const level: BertoLevelState = { price: p.bertoMain.level, state: "POSITION_OPEN",
+            order: { direction: buy ? "LONG" : "SHORT", kind: "STOP", entryStop: p.entry,
+              stopLoss: p.bertoMain.initialStop, takeProfit: p.takeProfit,
+              trailingDistancePoints: p.bertoMain.trailingDistancePoints,
+              riskPercent: p.riskAmount > 0 ? p.riskAmount / Math.max(book.cash, 1) * 100 : 0 },
+            currentStop: p.stop, favorableExtreme: p.extreme };
+          const next = updateBertoTrailingStop(level, { low: lo, high: hi });
+          if (next.favorableExtreme !== undefined) p.extreme = next.favorableExtreme;
+          if (next.currentStop !== undefined) p.stop = next.currentStop;
+        } else if (distance && (p.extreme - p.entry) * s >= activation) {
           const target = p.extreme - s * distance, step = id === "BERTO_USDJPY_ASIA" ? m.pip * 0.5 : 1e-8;
           if ((target - p.stop) * s >= step) p.stop = rnd(target);
         }
@@ -227,8 +242,12 @@ export function advancePaper(input: {
   book.equity = markedEquity();
   let decision, ready = true;
   try {
+    if (id === BERTO_MAIN_PAPER_ID && !book.bertoSettings) {
+      throw new Error("Configurazione BERTO 1 PAPER non acquisita; nessun ingresso simulato.");
+    }
     decision = isGuideMethod(id) ? evaluateGuide({ ...m, id, book, balance: book.cash, equity: book.equity,
-      hasExposure: book.positions.length > 0 }) : breakout(m, book);
+      hasExposure: book.positions.length > 0 }) : breakout(m, book, id,
+        id === BERTO_MAIN_PAPER_ID ? book.bertoSettings! : BERTO_VARIANT_2_SETTINGS);
     if ("ready" in decision) ready = decision.ready;
   } catch (error) {
     ready = false;
@@ -251,13 +270,18 @@ export function advancePaper(input: {
       if (spread > maxSpread) continue;
       const s = signOf(signal.side), quote = signal.side === "buy" ? m.ask : m.bid;
       const chase = (quote - signal.entry) * s;
-      const chaseMax = ["BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ"].includes(id) ? 2 :
+      const chaseMax = [BERTO_MAIN_PAPER_ID, "BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ"].includes(id) ? 2 :
         Math.abs(signal.entry - signal.stop) / 2;
       if (signal.kind !== "limit" && chase > chaseMax + 1e-8) continue;
-      const legs = signal.groupLegs ?? 1, risk = book.cash * signal.riskPercent / 100;
+      const legs = signal.groupLegs ?? 1, risk = signal.riskPercent > 0
+        ? book.cash * signal.riskPercent / 100
+        : id === BERTO_MAIN_PAPER_ID ? (book.bertoSettings?.fixedLots ?? 0.01) : 0;
       const distances = signal.groupDistances?.reduce((a, b) => a + b, 0) ?? Math.abs(signal.entry - signal.stop);
-      const lots = Math.floor(Math.min(risk / ((distances + legs * (spread + input.slippage) + 2 * legs * input.commission / m.pointValue) * m.pointValue),
-        m.maximumLot, 50) / m.lotStep + 1e-8) * m.lotStep;
+      const maxLots = id === BERTO_MAIN_PAPER_ID ? (book.bertoSettings?.maximumLots ?? 50) : 50;
+      const rawLots = signal.riskPercent > 0
+        ? risk / ((distances + legs * (spread + input.slippage) + 2 * legs * input.commission / m.pointValue) * m.pointValue)
+        : risk;
+      const lots = Math.floor(Math.min(rawLots, m.maximumLot, maxLots) / m.lotStep + 1e-8) * m.lotStep;
       if (lots < m.minimumLot || !Number.isFinite(lots)) continue;
       for (let leg = 0; leg < legs; leg++) {
         const key = hash([input.owner, id, signal.key, leg]);
@@ -270,6 +294,11 @@ export function advancePaper(input: {
           riskAmount: lots * (distances + legs * spread) * m.pointValue,
           spread, extreme: entry, initialRisk: Math.abs(entry - signal.stop), groupTarget: signal.groupTarget,
           invalidateAt: signal.invalidateAt, oco: signal.oco,
+          ...(id === BERTO_MAIN_PAPER_ID ? { bertoMain: {
+            level: signal.entry - s * BERTO_RULES.breakoutPoints,
+            initialStop: signal.stop,
+            trailingDistancePoints: book.bertoSettings!.trailingDistancePoints,
+          } } : {}),
           ...(id === "BERTO_VARIANT_2" ? { profitProtection: newBerto2ProfitProtection() } : {}),
           ...(id === "BERTO_GBPUSD_ASIA" ? { breakEvenAfterProfit: true } : {}) };
         book.positions.push(p);
@@ -284,11 +313,11 @@ export function advancePaper(input: {
     waitPhase: "waitPhase" in decision ? decision.waitPhase : undefined };
 }
 
-function breakout(m: PaperMarket, book: PaperBook) {
+function breakout(m: PaperMarket, book: PaperBook, id: PaperId, settings: BertoSettings) {
   const date = clock(m.now, "America/New_York").date;
   const cal = resolveNyseSessions(date), calendarSession = getNyseSession(date);
   const empty = { book: {} as GuideBook, signals: [] as GuideSignal[], message: "Dati della sessione USA non verificati.",
-    trailingDistance: 25, trailingActivation: 0, ready: false,
+    trailingDistance: settings.trailingDistancePoints, trailingActivation: BERTO_RULES.trailingActivationFromLevelPoints, ready: false,
     waitPhase: undefined as "WAIT_SESSION" | "WAIT_FIRST_CANDLE" | undefined };
   if (calendarSession.state === "READY" && calendarSession.session.kind === "CLOSED") {
     return { ...empty, waitPhase: "WAIT_SESSION" as const, message: "Sessione USA chiusa: nessun nuovo ingresso." };
@@ -296,7 +325,10 @@ function breakout(m: PaperMarket, book: PaperBook) {
   if (cal.state !== "READY") return { ...empty, message: cal.reason };
   const current = cal.current, previous = cal.previous;
   if (!current.openAt || !current.forcedExitAt) return empty;
-  if (m.now.getTime() < Date.parse(current.openAt) || m.now.getTime() >= Date.parse(current.forcedExitAt)) {
+  const exitAt = Date.parse(localUtc(clock(m.now, "Europe/Rome").date, "21:55"));
+  const sessionExitAt = id === BERTO_MAIN_PAPER_ID
+    ? idExitAt(current.forcedExitAt, exitAt) : current.forcedExitAt;
+  if (m.now.getTime() < Date.parse(current.openAt) || m.now.getTime() >= Date.parse(sessionExitAt)) {
     return { ...empty, waitPhase: "WAIT_SESSION" as const,
       message: m.now.getTime() < Date.parse(current.openAt) ? "In attesa dell'apertura della sessione USA."
         : "Finestra dei nuovi ingressi USA terminata per oggi." };
@@ -311,7 +343,7 @@ function breakout(m: PaperMarket, book: PaperBook) {
   previous.date, previous.kind as "REGULAR" | "HALF_DAY");
   if (!prior.value) throw new Error("Seduta precedente incompleta per Breakout QQQ simulato.");
   const plan = createBertoDailyPlan(m.qqqCandle, opening.open, { previousSession: prior.value,
-    sessionKind: current.kind, settings: BERTO_VARIANT_2_SETTINGS });
+    sessionKind: current.kind, settings });
   if (!plan.active || plan.direction === "NONE") return { ...empty, ready: true, message: plan.suspensionReason ?? empty.message };
   let levels = book.breakoutDate === current.date && book.breakout ? structuredClone(book.breakout) :
     plan.levels.map(l => ({ price: l.price, state: "ARMED" as const }));
@@ -323,19 +355,25 @@ function breakout(m: PaperMarket, book: PaperBook) {
     levels = levels.map(level => {
       if (level.state !== "ARMED") return level;
       const next = evaluateFirstTouch(level, { low: b.low, high: b.high, previousClose: session[i - 1]?.close ?? b.open,
-        at: b.timestamp }, plan.direction as "LONG" | "SHORT", current.kind as "REGULAR" | "HALF_DAY", BERTO_VARIANT_2_SETTINGS);
+        at: b.timestamp }, plan.direction as "LONG" | "SHORT", current.kind as "REGULAR" | "HALF_DAY", settings);
+      const candleClosedAt = Date.parse(b.timestamp) + 60000;
+      const signalLifetime = id === BERTO_MAIN_PAPER_ID ? 15000 : 120000;
       if (next.state === "PENDING_BREAKOUT" && (Date.parse(b.timestamp) < m.activatedAt.getTime() ||
-        m.now.getTime() - Date.parse(b.timestamp) >= 120000)) return { ...next, state: "EXPIRED" };
+        m.now.getTime() - candleClosedAt >= signalLifetime)) return { ...next, state: "EXPIRED" };
       if (next.state === "PENDING_BREAKOUT" && next.order && !book.positions.length) {
         const o = next.order, key = `${current.date}:${level.price}`;
         signals.push({ key, group: key, side: o.direction === "LONG" ? "buy" : "sell", kind: "stop",
-          entry: o.entryStop, stop: o.stopLoss, tp: null, riskPercent: 2, exitAt: current.forcedExitAt! });
+          entry: o.entryStop, stop: o.stopLoss, tp: o.takeProfit, riskPercent: o.riskPercent, exitAt: sessionExitAt });
       }
       return next;
     });
   }
   book.breakout = levels; book.breakoutDate = current.date;
   return { ...empty, ready: true, signals, message: "Breakout QQQ: condizioni valutate con dati Axi, esecuzioni solo simulate." };
+}
+
+function idExitAt(nyseExit: string, romeExit: number) {
+  return new Date(Math.min(Date.parse(nyseExit), romeExit)).toISOString();
 }
 
 export function paperStatistics(trades: BertoSimulationTrade[]) {

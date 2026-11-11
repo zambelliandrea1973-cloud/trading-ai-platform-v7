@@ -94,6 +94,11 @@ test("every configured Rome entry window parks before and after its boundaries",
 });
 
 test("native BERTO preserves its 21:55 Rome exit and earlier half-day closure", () => {
+  assert.equal(
+    getPaperReadDeferral("BERTO_GOLDEN_SETUP_PAPER", "US500", false, rome("2026-11-05", "21:55"))?.wakeAt.getTime(),
+    getPaperReadDeferral("BERTO_GOLDEN_SETUP", "US500", false, rome("2026-11-05", "21:55"))?.wakeAt.getTime(),
+    "BERTO 1 PAPER uses the same entry-window boundary as its DEMO strategy",
+  );
   assert.equal(getPaperReadDeferral("BERTO_GOLDEN_SETUP", "US500", false,
     rome("2026-11-05", "21:54")), undefined);
   const closed = getPaperReadDeferral("BERTO_GOLDEN_SETUP", "US500", false,

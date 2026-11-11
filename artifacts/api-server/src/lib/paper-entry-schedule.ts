@@ -1,6 +1,7 @@
 import { getAxiTradingStatus } from "./axi-trading-hours";
 import { clock, guideClosedDayReason, localUtc } from "./guide-strategies";
 import type { GuideMethodId } from "./berto-profiles";
+import { BERTO_MAIN_PAPER_ID } from "./berto-profiles";
 import { getNyseSession } from "./nyseCalendar";
 
 type EntryWindow = { startAt: Date; endAt: Date };
@@ -46,7 +47,7 @@ function windowsFor(
     return windows;
   }
 
-  if (strategyId === "BERTO_VARIANT_2" || strategyId === "BERTO_GOLDEN_SETUP") {
+  if (strategyId === "BERTO_VARIANT_2" || strategyId === "BERTO_GOLDEN_SETUP" || strategyId === BERTO_MAIN_PAPER_ID) {
     const nyDate = clock(now, "America/New_York").date;
     const windows: EntryWindow[] = [];
     for (let offset = 0; offset <= lookaheadDays; offset++) {
@@ -55,7 +56,7 @@ function windowsFor(
         !session.session.openAt || !session.session.forcedExitAt) continue;
       // Native BERTO 1 already stops at 21:55 Rome, or the earlier NYSE exit.
       // Scheduling must use that same boundary, not extend its entry session.
-      const endAt = strategyId === "BERTO_GOLDEN_SETUP"
+      const endAt = strategyId === "BERTO_GOLDEN_SETUP" || strategyId === BERTO_MAIN_PAPER_ID
         ? new Date(Math.min(Date.parse(session.session.forcedExitAt),
           Date.parse(localUtc(session.session.date, "21:55"))))
         : new Date(session.session.forcedExitAt);

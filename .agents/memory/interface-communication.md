@@ -116,3 +116,9 @@ Anche la dicitura «Salute dati» deve seguire lo stesso intervallo visivo di qu
 **Why:** L'utente ha chiesto esplicitamente che «salute dati deve dare come aggiornati per lo stesso timming».
 
 **How to apply:** Allineare la dicitura visibile ai valori conservati; mantenere verifiche operative e cause effettive consultabili in Info. Non mascherare problemi gravi che richiedono intervento né trasformare OFF e attese programmate in dati verificati.
+
+BERTO 1 e ANDREA10 hanno due canali separati, DEMO Axi e simulazione interna; gli altri bot sono simulazioni interne pure basate sui dati Axi e devono mantenere schede uniformi. L'utente ha approvato un canale PAPER indipendente anche per BERTO 1.
+
+**Why:** L'utente ha chiarito che BERTO 1 e ANDREA10 devono poter operare in DEMO e comparire anche nel Laboratorio, mentre tutti gli altri bot sono simulazioni pure.
+
+**How to apply:** Tenere separati stati, posizioni, risultati e autorizzazioni tra DEMO e PAPER; il canale PAPER di BERTO 1 riusa le sue regole/impostazioni e il feed condiviso, ma resta inizialmente spento e non invia ordini. Le card dei bot solo PAPER condividono grafica, layout e funzioni.

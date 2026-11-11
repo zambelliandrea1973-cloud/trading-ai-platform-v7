@@ -12,6 +12,7 @@ import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoC
 import { ComparisonStandardMetrics, comparisonMetricTone } from "@/components/comparison-standard-metrics";
 import { ManualCloseButton } from "@/components/manual-close-button";
 import { BotCapitalMetrics } from "./bot-capital-metrics";
+import { BotRiskDisclosure } from "./bot-risk-disclosure";
 import { Andrea9LearningInfo } from "./andrea9-learning-info";
 import type { BotCapitalUsage } from "@workspace/api-client-react";
 import { botCardAppearance, financialTone, linkTone } from "./bot-card-appearance";
@@ -193,7 +194,11 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
       stale={staleFields(rv, { equity: "equity", "open-pnl": "openPnl" }, {
         pnl: { value: totalPnl, from: "equity" }, pct: { value: totalPct, from: "equity" } })}
       closedTrades={r?.closedTrades ?? null} currency={r?.currency} notStarted={r?.phase === "NOT_STARTED"}
-      tx={t} f={f} testIdPrefix="text-andrea9" />
+      tx={t} f={f} testIdPrefix="text-andrea9" showRiskAtStop={false} />
+    <BotRiskDisclosure riskAtStop={riskAtStop} capital={r?.initialCapital ?? null}
+      currency={r?.currency} tx={t} f={f} testId="risk-controls-andrea9">
+      <p className="text-[10px] text-muted-foreground">{t("a9.riskCap")}</p>
+    </BotRiskDisclosure>
     {q.isError && <Notice tone="amber">{t("a9.error")}</Notice>}
     {q.isLoading && !r && <p className="mt-1 text-[10px] text-muted-foreground">{t("a9.loading")}</p>}
     {error && <p className="mt-2 text-xs text-negative" role="alert">{error}</p>}

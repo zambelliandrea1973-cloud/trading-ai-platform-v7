@@ -21,9 +21,19 @@ test("margin shows euro amount and percent of assigned capital, never initial ri
     report, openPositions: 1, mode: "PAPER", tx, f, testId: "capital",
   });
   assert.match(html, /data-testid="capital-count">1/);
+  assert.match(html, /capital\.positionOpen/);
   assert.match(html, /capital.paper/);
   assert.match(html, /250 EUR · 5%/);
   assert.match(html, /data-testid="capital-info"/);
+});
+
+test("the same position count distinguishes open, flat and unavailable across bot cards", () => {
+  const make = (openPositions) => render({
+    report: undefined, openPositions, mode: "PAPER", tx, f, testId: "position-state",
+  });
+  assert.match(make(1), /capital\.positionOpen/);
+  assert.match(make(0), /capital\.positionFlat/);
+  assert.match(make(null), /capital\.positionUnknown/);
 });
 
 test("unknown and expired margins stay unavailable; a verified flat book shows zero", () => {

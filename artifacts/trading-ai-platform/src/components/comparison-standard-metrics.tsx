@@ -59,6 +59,7 @@ type Props = {
   capital: number | null;
   closedTrades: number | null;
   closedTradesLabel?: string;
+  showRiskAtStop?: boolean;
   openPositions?: number;
   pendingPositions?: number;
   currency?: string | null;
@@ -74,6 +75,7 @@ type Props = {
 export function ComparisonStandardMetrics({
   totalPnl, totalPct, openPnl, riskAtStop, equity, capital, closedTrades,
   currency, notStarted = false, notStartedLabel, tx, f, testIdPrefix, testIdSuffix, closedTradesLabel,
+  showRiskAtStop = true,
   openPositions, pendingPositions, stale = {},
 }: Props) {
   const na = tx("cmp.unavailable");
@@ -93,9 +95,9 @@ export function ComparisonStandardMetrics({
         cls={notStarted ? "text-muted-foreground" : comparisonMetricTone(totalPct)} testId={id("pct")} stale={s("pct")} tx={tx} f={f} />
       <ComparisonMetricCell k={tx("cmp.openPnl")} v={notStarted ? idle : f.money(openPnl, currency)}
         cls={notStarted ? "text-muted-foreground" : comparisonMetricTone(openPnl)} testId={id("open-pnl")} stale={s("open-pnl")} tx={tx} f={f} />
-      <ComparisonMetricCell k={tx("cmp.riskAtStop")} v={notStarted ? idle : riskText}
+      {showRiskAtStop && <ComparisonMetricCell k={tx("cmp.riskAtStop")} v={notStarted ? idle : riskText}
         cls={!notStarted && riskAtStop != null && riskAtStop > 0 ? "text-orange-300" : "text-muted-foreground"}
-        testId={id("risk")} stale={s("risk")} tx={tx} f={f} />
+        testId={id("risk")} stale={s("risk")} tx={tx} f={f} />}
       <ComparisonMetricCell k={tx("cmp.equity")} v={notStarted ? idle : f.money(equity, currency)} testId={id("equity")} stale={s("equity")} tx={tx} f={f} />
       <ComparisonMetricCell k={tx("cmp.capital")} v={notStarted ? idle : f.money(capital, currency)} testId={id("capital")} stale={s("capital")} tx={tx} f={f} />
       <ComparisonMetricCell k={closedTradesLabel ?? tx("cmp.trades")} v={notStarted ? idle : closedTrades == null ? na : String(closedTrades)} testId={id("trades")} stale={s("trades")} tx={tx} f={f} />

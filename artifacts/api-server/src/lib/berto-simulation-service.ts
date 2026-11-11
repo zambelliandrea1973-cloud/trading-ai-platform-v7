@@ -4,10 +4,10 @@ import { and, eq, isNull, lt, lte, or, sql, desc } from "drizzle-orm";
 import { db, bertoSimulationsTable as portfolios, bertoSimulationTradesTable as trades,
   bertoDemoRunsTable as nativeRuns } from "@workspace/db";
 import type { BertoSimulationComparison, BertoSimulationPortfolio, BertoSimulationTrade } from "@workspace/api-zod";
-import { BERTO_MAIN_ID, GUIDE_METHODS, bertoProfile, isGuideMethod } from "./berto-profiles";
+import { BERTO_MAIN_ID, BERTO_MAIN_PAPER_ID, GUIDE_METHODS, bertoProfile, isGuideMethod } from "./berto-profiles";
 import { PAPER_IDS, paperId, initialPaperBook, advancePaper, paperStatistics,
   type PaperBook, type PaperId, type PaperMarket, type PaperPosition } from "./berto-paper-engine";
-import { clock, assertGuideBars, type GuideBar } from "./guide-strategies";
+import { clock, localUtc, assertGuideBars, type GuideBar } from "./guide-strategies";
 import { getBertoDemoReport } from "./berto-demo-report";
 import { bertoVariantMetrics } from "./berto-variant-metrics";
 import { createDeviceAdapter, resolveOwnerExecutionDevice } from "./broker/execution-device";
@@ -28,6 +28,8 @@ import { assertSimulationFrames, createSharedBertoFeed } from "./berto-shared-fe
 import { configureSharedFiveBrains, getSharedFiveBrains, runSharedFiveBrains } from "./fiveBrains-shared-simulation";
 import { FIVE_BRAINS_MANUAL_PAUSE_PREFIX } from "./fiveBrainsEnrollment";
 import { FIVE_BRAINS_PAPER_ID } from "./fiveBrains-paper-engine";
+import { DEFAULT_BERTO_SETTINGS, type BertoSettings } from "./bertoGoldenSetup";
+import { getBertoSettings } from "./bertoSettingsStore";
 const readNativeAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
 type DirectNativePositionRead = NonNullable<ReturnType<typeof projectBertoPositionsRead>>;
 const directNativePositionReads = new Map<string, {
@@ -92,7 +94,13 @@ const qqqSource = createConfiguredGuideQqqSource(async url => {
   if (!r.ok) throw new Error("Fonte QQQ non disponibile.");
   return r.json();
 });
-export const simulationMethod = (id: PaperId) => isGuideMethod(id) ? {
+export const simulationMethod = (id: PaperId, mainSettings?: BertoSettings) => id === BERTO_MAIN_PAPER_ID ? {
+  number: 1, label: "BERTO 1", symbol: "US500", riskPercent: mainSettings?.riskPercent ?? DEFAULT_BERTO_SETTINGS.riskPercent,
+  riskBasis: "TRADE",
+  rules: ["Stessa strategia Breakout QQQ di BERTO 1 DEMO; letture Axi condivise, nessun ordine al broker.",
+    `Rischio ${mainSettings?.riskPercent ?? DEFAULT_BERTO_SETTINGS.riskPercent}%; stop ${mainSettings?.stopPoints ?? DEFAULT_BERTO_SETTINGS.stopPoints} punti.`,
+    `Trailing ${mainSettings?.trailingDistancePoints ?? DEFAULT_BERTO_SETTINGS.trailingDistancePoints} punti; sessione e limiti derivano dalle impostazioni BERTO 1.`],
+} : isGuideMethod(id) ? {
   number: GUIDE_METHODS[id].number, label: `BERTO ${GUIDE_METHODS[id].number}`, symbol: GUIDE_METHODS[id].symbol,
   riskPercent: GUIDE_METHODS[id].risk, riskBasis: id === "BERTO_FADE_QQQ" ? "LEVEL_GROUP" : "TRADE",
   rules: [GUIDE_METHODS[id].stop, GUIDE_METHODS[id].trailing, GUIDE_METHODS[id].exit, ...GUIDE_METHODS[id].rules],
@@ -164,8 +172,8 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
     nativeAccount.strategyObservedAt = selectedPositionMetrics.observedAt;
   }
   const simulations: BertoSimulationPortfolio[] = PAPER_IDS.map(id => {
-    const row = saved.find(r => r.strategyId === id), method = simulationMethod(id);
-    const book = row?.state as PaperBook | undefined;
+    const row = saved.find(r => r.strategyId === id), book = row?.state as PaperBook | undefined;
+    const method = simulationMethod(id, book?.bertoSettings);
     const ownTrades = ledger.filter(t => t.strategyId === id).map(t => t.evidence as BertoSimulationTrade);
     const activeGroups = new Set(book?.positions.map(p => p.group) ?? []);
     const completed = ownTrades.filter(t => !activeGroups.has(t.group));
@@ -258,6 +266,8 @@ export async function controlSimulation(userId: string, id: string, input: Simul
   }
   const { device, main } = await source(userId), nativeState = main?.state as { initialBalance?: number; currency?: string } | undefined;
   if (!main || !nativeState?.currency) throw new Error("Avvia prima la lettura DEMO di BERTO per verificare conto e valuta.");
+  const bertoPaperSettings = ids.includes(BERTO_MAIN_PAPER_ID) && input.action === "start"
+    ? await getBertoSettings(userId) : undefined;
   if (ids.includes(FIVE_BRAINS_PAPER_ID)) {
     if (input.action === "configure" || input.initialCapital !== undefined || input.brokerSymbol !== undefined ||
       input.commissionPerLot !== undefined || input.slippagePoints !== undefined) {
@@ -299,9 +309,14 @@ export async function controlSimulation(userId: string, id: string, input: Simul
       const brokerSymbol = selected ?? old?.brokerSymbol ?? null;
       const mapped = simulationMethod(method).symbol === "US500" || brokerSymbol !== null;
       const enabled = input.action === "start";
+      const nextBook = old?.state as PaperBook | undefined;
+      const nextState = enabled && !old?.enabled
+        ? { ...(nextBook ?? initialPaperBook(capital)), activeFrom: new Date().toISOString(),
+            ...(method === BERTO_MAIN_PAPER_ID && bertoPaperSettings && !nextBook?.positions.length
+              ? { bertoSettings: bertoPaperSettings } : {}) }
+        : nextBook;
       const values = { brokerSymbol, enabled,
-        ...(enabled && !old?.enabled ? { state: { ...(old?.state as PaperBook ?? initialPaperBook(capital)),
-          activeFrom: new Date().toISOString() } } : {}),
+        ...(nextState ? { state: nextState } : {}),
         phase: enabled ? mapped ? "WAIT_DATA" : "WAIT_MAPPING" : "PAUSED",
         reason: enabled ? mapped ? "Attendo dati Axi DEMO verificati; nessun ordine sarà inviato." : "Seleziona il simbolo esatto del broker." :
           "Configurazione salvata; simulazione in pausa.",
@@ -361,20 +376,32 @@ export async function runSimulation(row: Portfolio, lease: string, readMarket?: 
   const now = new Date();
   const cal = resolveNyseSessions(clock(now, "America/New_York").date);
   let qqq, usa, qqqReason: string | undefined;
+  const mainSettings = row.strategyId === BERTO_MAIN_PAPER_ID
+    ? (row.state as PaperBook).bertoSettings : undefined;
+  if (row.strategyId === BERTO_MAIN_PAPER_ID && !mainSettings && !closeRequested) {
+    throw new Error("Configurazione BERTO 1 PAPER mancante; nessuna operatività simulata.");
+  }
   if (!closeRequested && cal.state === "READY") {
-    usa = { openAt: cal.current.openAt!, exitAt: cal.current.forcedExitAt!, halfDay: cal.current.kind === "HALF_DAY" };
-    if (["BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ", "BERTO_VARIANT_10"].includes(row.strategyId)) {
+    const nyseExitAt = cal.current.forcedExitAt!;
+    usa = { openAt: cal.current.openAt!,
+      exitAt: row.strategyId === BERTO_MAIN_PAPER_ID
+        ? new Date(Math.min(Date.parse(nyseExitAt),
+            Date.parse(localUtc(clock(now, "Europe/Rome").date, "21:55")))).toISOString()
+        : nyseExitAt,
+      halfDay: cal.current.kind === "HALF_DAY" };
+    if ([BERTO_MAIN_PAPER_ID, "BERTO_VARIANT_2", "BERTO_FADE_QQQ", "BERTO_STRADDLE_QQQ", "BERTO_VARIANT_10"].includes(row.strategyId)) {
       const answer = await qqqSource.getPreviousDaily({ sessionDate: cal.current.date, previousSessionDate: cal.previous.date,
         sessionKind: cal.current.kind as "REGULAR" | "HALF_DAY", previousSessionKind: cal.previous.kind as "REGULAR" | "HALF_DAY",
-        dataSource: "YAHOO", now });
+        dataSource: row.strategyId === BERTO_MAIN_PAPER_ID ? mainSettings!.dataSource : "YAHOO", now });
       if (answer.state === "READY") qqq = answer.data.candle;
       else qqqReason = `WAIT_DATA: dato QQQ precedente non verificato: ${answer.reason}`;
     }
   }
+  const feedStrategyId = row.strategyId === BERTO_MAIN_PAPER_ID ? BERTO_MAIN_ID : row.strategyId;
   const snapshot = validatePaperSnapshot(await (readMarket ? readMarket() : sharedFeed.snapshot({ deviceId: row.deviceId, accountId: row.accountId,
-    currency: row.currency, strategyId: row.strategyId, symbol: simulationMethod(row.strategyId).symbol,
+    currency: row.currency, strategyId: feedStrategyId, symbol: simulationMethod(row.strategyId, mainSettings).symbol,
     brokerSymbol: row.brokerSymbol })), row.accountId, row.currency, new Date());
-  assertSimulationFrames(snapshot, row.strategyId, simulationMethod(row.strategyId).symbol);
+  assertSimulationFrames(snapshot, feedStrategyId, simulationMethod(row.strategyId, mainSettings).symbol);
   if (row.brokerSymbol && snapshot.brokerSymbol !== row.brokerSymbol) throw new Error("Simbolo ricevuto diverso dalla mappatura scelta.");
   const market: PaperMarket = { ...snapshot, now: new Date(),
     activatedAt: new Date((row.state as PaperBook).activeFrom ?? row.startedAt),
@@ -482,7 +509,8 @@ export function startSimulationScheduler() {
       for (const candidate of candidates) {
         if (!paperId(candidate.strategyId) && candidate.strategyId !== FIVE_BRAINS_PAPER_ID) continue;
         const symbol = candidate.strategyId === FIVE_BRAINS_PAPER_ID
-          ? "US500" : simulationMethod(candidate.strategyId as PaperId).symbol;
+          ? "US500" : simulationMethod(candidate.strategyId as PaperId,
+            (candidate.state as PaperBook).bertoSettings).symbol;
         const state = candidate.state as { position?: unknown; positions?: unknown[] };
         const closePending = typeof (candidate.state as { manualCloseRequestedAt?: unknown }).manualCloseRequestedAt === "string";
         const hasOpenPosition = candidate.strategyId === FIVE_BRAINS_PAPER_ID
@@ -516,8 +544,11 @@ export function startSimulationScheduler() {
           const key = brokerSymbol ?? "";
           let pending = marketReads.get(key);
           if (!pending) {
+            const feedStrategyId = c.strategyId === BERTO_MAIN_PAPER_ID ? BERTO_MAIN_ID : c.strategyId;
             pending = sharedFeed.snapshot({ deviceId: c.deviceId, accountId: c.accountId, currency: c.currency,
-              strategyId: c.strategyId, symbol: c.strategyId === FIVE_BRAINS_PAPER_ID ? "US500" : simulationMethod(c.strategyId as PaperId).symbol, brokerSymbol });
+              strategyId: feedStrategyId, symbol: c.strategyId === FIVE_BRAINS_PAPER_ID
+                ? "US500" : simulationMethod(c.strategyId as PaperId,
+                  (c.state as PaperBook).bertoSettings).symbol, brokerSymbol });
             marketReads.set(key, pending);
           }
           // No strategy may mutate another strategy's market snapshot.

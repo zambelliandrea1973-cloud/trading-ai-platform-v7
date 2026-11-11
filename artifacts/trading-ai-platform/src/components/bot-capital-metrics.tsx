@@ -125,7 +125,11 @@ export function BotCapitalMetrics({ report, openPositions, capital, currency, mo
         <dd className="mono text-xs" data-testid={`${testId}-count`} data-stale={countMark ? "true" : undefined}>
           {countMark ? <span className={staleMetricClass(countValue, true)}>{countValue ?? tx("capital.unavailable")}</span>
             : countValue === null ? tx("capital.unavailable") : countValue}
-          {countMark && countValue !== null && <span className="metric-stale-note">{staleNoteText(countMark, tx, f)}</span>}</dd></div>
+          {countMark && countValue !== null && <span className="metric-stale-note">{staleNoteText(countMark, tx, f)}</span>}
+          <span className="block text-[10px] text-muted-foreground" data-testid={`${testId}-position-state`}>
+            {countValue == null ? tx("capital.positionUnknown")
+              : countValue > 0 ? tx("capital.positionOpen") : tx("capital.positionFlat")}
+          </span></dd></div>
       <div><dt className="text-[9px] uppercase tracking-wider text-muted-foreground">{tx(mode === "PAPER" ? "capital.paper" : "capital.demo")}</dt>
         <dd className="mono break-words text-xs" data-testid={`${testId}-margin`} data-stale={amountMark ? "true" : undefined}>
           {amountMark ? <span className={staleMetricClass(amount?.value ?? null, true)}>{marginText}</span> : marginText}

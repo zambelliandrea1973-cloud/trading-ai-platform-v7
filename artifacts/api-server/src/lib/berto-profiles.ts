@@ -1,6 +1,7 @@
 import { DEFAULT_BERTO_SETTINGS, resolveBertoSettings, type BertoSettings } from "./bertoGoldenSetup";
 
 export const BERTO_MAIN_ID = "BERTO_GOLDEN_SETUP";
+export const BERTO_MAIN_PAPER_ID = "BERTO_GOLDEN_SETUP_PAPER";
 export const BERTO_VARIANT_2_ID = "BERTO_VARIANT_2";
 export type BertoProfileId = keyof typeof BERTO_PROFILES;
 

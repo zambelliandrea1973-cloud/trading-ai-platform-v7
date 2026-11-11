@@ -209,6 +209,12 @@ test("comparison cards explain method windows separately from market hours", asy
     "bsp.fiveBrainsPaperWaitSignal": "In attesa di segnale",
     "bsp.fiveBrainsNoBrokerOrders": "nessun ordine Axi",
     "bsp.fiveBrainsNotSimulated": "Non simulato",
+    "bsp.riskControlsTitle": "Controlli di rischio",
+    "cmp.riskAtStop": "Rischio iniziale allo stop",
+    "cmp.unavailable": "Non disponibile",
+    "capital.positionOpen": "Posizione aperta",
+    "capital.positionFlat": "Nessuna posizione aperta",
+    "capital.positionUnknown": "Stato posizione non disponibile",
   };
   const sims = phases.map((phase, i) => ({
     number: i + 2, strategyId: `fixture-${i}`, phase, enabled: true, positions: [],
@@ -268,7 +274,7 @@ test("comparison cards explain method windows separately from market hours", asy
    assert.match(doc.querySelector("[data-testid=card-compare-berto-7]").textContent, /Finestra di ingresso orario impostato BOT non attiva/);
    assert.match(doc.querySelector("[data-testid=card-compare-berto-5]").textContent, /Attivo, in attesa del segnale per ingresso/);
    assert.match(doc.querySelector("[data-testid=card-compare-berto-6]").textContent, /Attivo, posizione aperta/);
-  assert.match(doc.querySelector("[data-testid=text-compare-risk-6]").textContent, /125\.00 EUR · 2\.50/);
+   assert.match(doc.querySelector("[data-testid=risk-controls-berto-6]").textContent, /125\.00 EUR · 2\.50/);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-8]").textContent, /Attivo, in attesa del segnale/);
   const fiveBrainsStatus = doc.querySelector("[data-testid=status-compare-five-brains]").textContent;
    assert.match(fiveBrainsStatus, /Attivo, in attesa del segnale per ingresso/);
@@ -302,8 +308,8 @@ test("comparison cards explain method windows separately from market hours", asy
   assert.deepEqual(
     metricLabels(doc.querySelector("[data-testid=card-compare-five-brains]")),
     [
-      "cmp.totalPnl", "cmp.totalPct", "cmp.openPnl", "cmp.riskAtStop",
-      "cmp.equity", "cmp.capital", "cmp.trades",
+       "cmp.totalPnl", "cmp.totalPct", "cmp.openPnl",
+       "cmp.equity", "cmp.capital", "cmp.trades",
       "bsp.fiveBrainsLatestCycle",
       "bsp.fiveBrainsDecision",
       "bsp.fiveBrainsScore",
@@ -313,8 +319,16 @@ test("comparison cards explain method windows separately from market hours", asy
       "bsp.fiveBrainsBerto1Closed",
       "bsp.fiveBrainsBertoPaperClosed",
       "bsp.fiveBrainsBaseline",
+       "Rischio iniziale allo stop",
     ],
   );
+   for (const id of ["risk-controls-berto-1", "five-brains-risk-controls", "risk-controls-berto-6"]) {
+     const disclosure = doc.querySelector(`[data-testid=${id}]`);
+     assert.ok(disclosure);
+     assert.equal(disclosure.hasAttribute("open"), false, `${id} starts collapsed`);
+   }
+   assert.match(doc.querySelector("[data-testid=capital-berto-6-position-state]").textContent, /Posizione aperta/);
+   assert.match(doc.querySelector("[data-testid=capital-five-brains-position-state]").textContent, /Nessuna posizione aperta/);
   assert.equal(doc.querySelector("[data-testid=text-five-brains-pnl]").textContent, "Non simulato");
   const withAndrea9 = render(React.createElement("li", { "data-testid": "card-compare-andrea9" }, "Andrea9"));
   const cards = Array.from(withAndrea9.querySelector("[data-testid=grid-berto-compare]").children);
@@ -438,10 +452,11 @@ test("Five Brains comparison separates its PAPER performance from cycle and BERT
     assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-equity"]').textContent, labels.notSimulated);
     assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-capital"]').textContent, labels.notSimulated);
     assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-trades"]').textContent, labels.notSimulated);
-    for (const key of ["pnl", "pct", "open-pnl", "risk", "equity", "capital", "trades"]) {
+    for (const key of ["pnl", "pct", "open-pnl", "equity", "capital", "trades"]) {
       assert.equal(latestCycle.querySelector(`[data-testid="text-five-brains-${key}"]`).textContent,
         labels.notSimulated, `unverified Five Brains metric ${key} must not be reported`);
     }
+    assert.match(latestCycle.querySelector('[data-testid="five-brains-risk-controls"]').textContent, /Unavailable|Non disponibile/);
     const open = renderLocale(locale, {
       state: "POSITION_OPEN", score: null, baselineScore: null,
       paper: {
@@ -478,7 +493,7 @@ test("Five Brains comparison separates its PAPER performance from cycle and BERT
     assert.equal(verified.querySelector('[data-testid="text-five-brains-open-pnl"]').textContent, "-10.00 EUR");
     assert.equal(verified.querySelector('[data-testid="text-five-brains-equity"]').textContent, "5091.00 EUR");
     assert.equal(verified.querySelector('[data-testid="text-five-brains-trades"]').textContent, "1");
-    assert.equal(verified.querySelector('[data-testid="text-five-brains-risk"]').textContent, "50.00 EUR · 1.00%");
+    assert.match(verified.querySelector('[data-testid="five-brains-risk-controls"]').textContent, /50\.00 EUR · 1\.00%/);
     assert.equal(verified.querySelector('[data-testid="text-five-brains-learning-berto1-closed"]').textContent, "2");
     assert.equal(verified.querySelector('[data-testid="text-five-brains-learning-berto-paper-closed"]').textContent, "1");
   }

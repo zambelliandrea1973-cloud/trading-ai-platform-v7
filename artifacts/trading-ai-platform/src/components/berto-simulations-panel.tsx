@@ -157,6 +157,7 @@ export function BertoSimulationsPanel() {
     paper: paper ? { ...paper, reason: paper.reason ?? undefined } : undefined,
   };
   const sims = [...(s?.simulations ?? [])].sort((a, b) => a.number - b.number);
+  const mainPaper = sims.find((x) => x.strategyId === "BERTO_GOLDEN_SETUP_PAPER");
   const selectedBotId = sel ?? sims[0]?.strategyId;
   const p = sims.find((x) => x.strategyId === selectedBotId);
   const nativeSettingsQuery = useGetStrategyOperationalStatus({ query: {
@@ -357,13 +358,13 @@ export function BertoSimulationsPanel() {
             {capMismatch && <Notice><span>{tx("bsp.capitalMismatch")}</span></Notice>}
             {confirmBox}
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
-            <BertoComparisonGrid ownerId={user?.id ?? null} readFailed={q.isError} receivedAt={q.dataUpdatedAt} s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
+            <BertoComparisonGrid ownerId={user?.id ?? null} readFailed={q.isError} receivedAt={q.dataUpdatedAt} s={s} sims={sims} mainPaper={mainPaper} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
               pending={ctl.isPending || nativeCtl.isPending} now={now} startable={startable}
               extraCards={<><Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
                 capitalUsage={s.capitalUsage?.find(u => u.strategyId === "STATISTICAL_MEAN_REVERSION_V1")}
                 marketSessions={s.marketSessions}
                 onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} />
-                <Andrea10ComparisonCard selected={selectedBotId === "ANDREA10_PAPER"}
+                <Andrea10ComparisonCard marketSessions={s.marketSessions} selected={selectedBotId === "ANDREA10_PAPER"}
                   onSelect={() => selectBot("ANDREA10_PAPER")} /></>}
               onSelect={selectBot}
               onStart={(id) => id === "FIVE_BRAINS_PAPER" ? send(id, { action: "start" }) : setConfirm(id)}
