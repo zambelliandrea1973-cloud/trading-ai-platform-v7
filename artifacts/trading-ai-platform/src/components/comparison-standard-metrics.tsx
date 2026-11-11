@@ -1,3 +1,4 @@
+import React from "react";
 import type { Fmt, Tx } from "@/components/berto-simulation-detail";
 import type { RetentionView } from "@/lib/metric-retention";
 import { staleMetricClass } from "./bot-card-appearance";
@@ -59,6 +60,8 @@ type Props = {
   capital: number | null;
   closedTrades: number | null;
   closedTradesLabel?: string;
+  capitalLabel?: string;
+  equityLabel?: string;
   showRiskAtStop?: boolean;
   openPositions?: number;
   pendingPositions?: number;
@@ -76,7 +79,7 @@ export function ComparisonStandardMetrics({
   totalPnl, totalPct, openPnl, riskAtStop, equity, capital, closedTrades,
   currency, notStarted = false, notStartedLabel, tx, f, testIdPrefix, testIdSuffix, closedTradesLabel,
   showRiskAtStop = true,
-  openPositions, pendingPositions, stale = {},
+  openPositions, pendingPositions, stale = {}, capitalLabel, equityLabel,
 }: Props) {
   const na = tx("cmp.unavailable");
   const idle = notStartedLabel ?? na;
@@ -98,8 +101,8 @@ export function ComparisonStandardMetrics({
       {showRiskAtStop && <ComparisonMetricCell k={tx("cmp.riskAtStop")} v={notStarted ? idle : riskText}
         cls={!notStarted && riskAtStop != null && riskAtStop > 0 ? "text-orange-300" : "text-muted-foreground"}
         testId={id("risk")} stale={s("risk")} tx={tx} f={f} />}
-      <ComparisonMetricCell k={tx("cmp.equity")} v={notStarted ? idle : f.money(equity, currency)} testId={id("equity")} stale={s("equity")} tx={tx} f={f} />
-      <ComparisonMetricCell k={tx("cmp.capital")} v={notStarted ? idle : f.money(capital, currency)} testId={id("capital")} stale={s("capital")} tx={tx} f={f} />
+      <ComparisonMetricCell k={equityLabel ?? tx("cmp.equity")} v={notStarted ? idle : f.money(equity, currency)} testId={id("equity")} stale={s("equity")} tx={tx} f={f} />
+      <ComparisonMetricCell k={capitalLabel ?? tx("cmp.capital")} v={notStarted ? idle : f.money(capital, currency)} testId={id("capital")} stale={s("capital")} tx={tx} f={f} />
       <ComparisonMetricCell k={closedTradesLabel ?? tx("cmp.trades")} v={notStarted ? idle : closedTrades == null ? na : String(closedTrades)} testId={id("trades")} stale={s("trades")} tx={tx} f={f} />
       {openPositions !== undefined && <ComparisonMetricCell k={tx("botDetail.openPositions")}
         v={notStarted ? idle : String(openPositions)} testId={id("open-positions")} />}

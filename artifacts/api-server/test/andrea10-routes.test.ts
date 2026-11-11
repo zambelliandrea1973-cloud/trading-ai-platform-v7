@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import { GetAndrea10Response } from "@workspace/api-zod";
 import { createAndrea10Router } from "../src/routes/andrea10";
 import { ANDREA10_DEMO_EXPERIMENT_APPROVED, control, paperService } from "../src/lib/andrea10/service";
 // Load the real client helper through tsx at runtime without pulling the web
@@ -12,7 +13,21 @@ const { buildAndrea10Control, readAndrea10Costs, ANDREA10_INITIAL_COSTS } = awai
 const empty = { botId: "ANDREA10", mode: "OFF", phase: "OFF", reason: "OFF",
   liveEnabled: false, demoAllowed: true, blockers: [], signals: [], trades: [], closedTrades: 0,
   netProfit: null, winRate: null, lastCycleAt: null, strategy: "H1_BREAKOUT_20_1R_V1", validation: "NOT_VALIDATED",
-  initialCapital: null, balance: null, openProfit: null, equity: null, stopRisk: null, marketObservedAt: null };
+  initialCapital: null, balance: null, openProfit: null, equity: null, stopRisk: null, marketObservedAt: null,
+  nativeAccount: null, nativeAccountScope: null };
+test("HTTP response contract preserves separate PAPER capital and verified DEMO account evidence", () => {
+  const paper = GetAndrea10Response.parse({ ...empty, initialCapital: 5000, balance: 5000,
+    nativeAccount: null, nativeAccountScope: null });
+  assert.equal(paper.initialCapital, 5000);
+  const demo = GetAndrea10Response.parse({ ...empty, mode: "DEMO", nativeAccountScope: "account-fingerprint",
+    nativeAccount: { status: "READY", reason: null, currency: "EUR", observedAt: "2026-11-11T16:00:00Z",
+      balance: 5100, equity: 5150, margin: 10, freeMargin: 5140, strategyOpenPnl: null, strategyObservedAt: null } });
+  assert.equal(demo.nativeAccount?.balance, 5100);
+  assert.equal(demo.nativeAccount?.equity, 5150);
+  assert.equal(demo.nativeAccountScope, "account-fingerprint");
+  assert.equal(demo.initialCapital, null);
+  assert.equal(demo.netProfit, null);
+});
 test("approved experiment still rejects missing confirmation or costs before DB/network writes", async () => {
   assert.equal(ANDREA10_DEMO_EXPERIMENT_APPROVED, true);
   await assert.rejects(control("no-execution", { mode: "DEMO", commissionPerLot: 1, slippagePoints: .1 }), /DEMO bloccato/);
@@ -21,6 +36,33 @@ test("approved experiment still rejects missing confirmation or costs before DB/
   await assert.rejects(paperService.control("no-execution", {
     mode: "DEMO", confirmDemo: true, commissionPerLot: 5, slippagePoints: 2,
   }), /simulazione non può/);
+});
+test("read-only HTTP reports expose broker account values and recorded PAPER allocation independently", async () => {
+  const app = express();
+  const account = { status: "READY" as const, reason: null, currency: "EUR",
+    observedAt: "2026-11-11T16:00:00Z", balance: 5100, equity: 5150,
+    margin: 10, freeMargin: 5140, strategyOpenPnl: null, strategyObservedAt: null };
+  const noControl = async () => { throw new Error("A report must not invoke controls"); };
+  type Report = Awaited<ReturnType<typeof control>>;
+  app.use(createAndrea10Router({
+    owner: () => "owner", control: noControl,
+    report: async () => ({ ...empty, mode: "DEMO", nativeAccount: account, nativeAccountScope: "scope" } as Report),
+  }, { ...paperService, control: noControl,
+    report: async () => ({ ...empty, mode: "SIMULATION", initialCapital: 5000, balance: 5000 } as Report) }));
+  const server = app.listen(0);
+  await new Promise<void>(resolve => server.on("listening", resolve));
+  const address = server.address(); assert.ok(address && typeof address !== "string");
+  try {
+    const root = `http://127.0.0.1:${address.port}/andrea10`;
+    const demo = GetAndrea10Response.parse(await (await fetch(root)).json());
+    const paper = GetAndrea10Response.parse(await (await fetch(`${root}/simulation`)).json());
+    assert.equal(demo.nativeAccount?.balance, 5100);
+    assert.equal(demo.nativeAccount?.equity, 5150);
+    assert.equal(demo.initialCapital, null);
+    assert.equal(demo.netProfit, null);
+    assert.equal(paper.initialCapital, 5000);
+    assert.equal(paper.nativeAccount, null);
+  } finally { server.close(); }
 });
 test("PAPER and DEMO HTTP controls and readbacks are independent, never start on GET", async () => {
   const app = express(); app.use(express.json());

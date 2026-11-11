@@ -420,7 +420,7 @@ test("Five Brains keeps common PAPER metrics visible and hides learning details 
     assert.ok(initial.querySelector('[data-testid="button-info-five-brains-learning"]'));
     assert.equal(initial.querySelector('[data-testid="metrics-five-brains"]'), null);
     assert.equal(initial.querySelector('[data-testid="text-five-brains-pnl"]').textContent, labels.notSimulated);
-    assert.match(initialCard.textContent, /SHADOW/);
+    assert.match(initialCard.textContent, locale === "it" ? /SIMULAZIONE/ : /SIMULATION/);
     assert.ok(initial.querySelector('[data-testid="text-five-brains-trades"]'));
 
     const latestCycle = renderLocale(locale, {
@@ -440,7 +440,7 @@ test("Five Brains keeps common PAPER metrics visible and hides learning details 
     assert.ok(latestCycle.querySelector('[data-testid="button-info-five-brains-learning"]'));
     assert.equal(latestCycle.querySelector('[data-testid="metrics-five-brains"]'), null);
     assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-pnl"]').textContent, labels.notSimulated);
-    assert.match(latestCard.textContent, /SHADOW/);
+    assert.match(latestCard.textContent, locale === "it" ? /SIMULAZIONE/ : /SIMULATION/);
     assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-pct"]').textContent, labels.notSimulated);
     assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-open-pnl"]').textContent, labels.notSimulated);
     assert.equal(latestCycle.querySelector('[data-testid="text-five-brains-equity"]').textContent, labels.notSimulated);

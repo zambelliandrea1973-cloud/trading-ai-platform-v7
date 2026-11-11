@@ -14,6 +14,11 @@ import { market } from "./market";
 import { encodeIntent, type Andrea10Intent } from "./native-command";
 import { nativeStateSchema, reconcileIntent } from "./reconciliation";
 import { auditEvent } from "./audit";
+import { createBertoAccountReader } from "../berto-native-account";
+import { createDeviceAdapter } from "../broker/execution-device";
+
+// Read-only, account-bound reporting. Never borrow BERTO strategy results or authorizations.
+const readReportingAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
 
 export type Mode = "OFF" | "SIMULATION" | "DEMO";
 type State = { phase: string; reason: string; costs?: Costs; signals: SignalReport[]; position?: Position; openProfit?: number; marketObservedAt?: string;
@@ -45,6 +50,13 @@ const swapProofSchema = z.object({ swapPerLotPerDay: z.number().finite().nonnega
 
 async function report(user: string) {
   const row = await readRow(user), state = stateOf(row);
+  const [device] = !paperOnly && row?.deviceId ? await db.select().from(devices)
+    .where(and(eq(devices.id, row.deviceId), eq(devices.clerkUserId, user))).limit(1) : [];
+  const contactAge = device?.lastSeenAt ? Date.now() - device.lastSeenAt.getTime() : Infinity;
+  const nativeAccount = !paperOnly && row ? await readReportingAccount({
+    userId: user, deviceId: device?.id, accountId: row.accountId,
+    online: device?.status === "paired" && contactAge >= -1000 && contactAge <= 30000,
+  }) : null;
   const markFresh = !state.position || (state.position.lastQuoteAt <= Date.now() + 1000 &&
     Date.now() - state.position.lastQuoteAt <= 10000 && state.phase === "POSITION_OPEN");
   const records = await db.select().from(trades).where(and(eq(trades.userId, user),
@@ -70,6 +82,8 @@ async function report(user: string) {
     winRate: stats?.count ? 100 * stats.wins / stats.count : null,
     lastCycleAt: row?.lastCycleAt?.toISOString() ?? null, strategy: STRATEGY,
     initialCapital: paperOnly ? state.initialCapital ?? null : null,
+    nativeAccountScope: !paperOnly && row ? digest([user, row.deviceId, row.accountId]) : null,
+    nativeAccount,
     balance: paperOnly ? state.cash ?? null : null,
     openProfit: paperOnly && markFresh ? state.position ? state.openProfit ?? null : state.cash != null ? 0 : null : null,
     equity: paperOnly && markFresh && state.cash != null && (!state.position || state.openProfit != null)

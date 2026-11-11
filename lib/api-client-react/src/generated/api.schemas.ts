@@ -80,6 +80,36 @@ export const Andrea10ReportMode = {
   DEMO: 'DEMO',
 } as const;
 
+export type BertoNativeAccountMetricsStatus = typeof BertoNativeAccountMetricsStatus[keyof typeof BertoNativeAccountMetricsStatus];
+
+
+export const BertoNativeAccountMetricsStatus = {
+  READY: 'READY',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+export interface BertoNativeAccountMetrics {
+  status: BertoNativeAccountMetricsStatus;
+  /** @nullable */
+  reason: string | null;
+  /** @nullable */
+  currency: string | null;
+  /** @nullable */
+  observedAt: string | null;
+  /** @nullable */
+  balance: number | null;
+  /** @nullable */
+  equity: number | null;
+  /** @nullable */
+  margin: number | null;
+  /** @nullable */
+  freeMargin: number | null;
+  /** @nullable */
+  strategyOpenPnl: number | null;
+  /** @nullable */
+  strategyObservedAt: string | null;
+}
+
 export interface Andrea10Report {
   botId: Andrea10ReportBotId;
   mode: Andrea10ReportMode;
@@ -111,6 +141,9 @@ export interface Andrea10Report {
   stopRisk?: number | null;
   /** @nullable */
   marketObservedAt?: string | null;
+  /** @nullable */
+  nativeAccountScope?: string | null;
+  nativeAccount?: BertoNativeAccountMetrics | null;
 }
 
 export type BertoSettingsInputDataSource = typeof BertoSettingsInputDataSource[keyof typeof BertoSettingsInputDataSource];
@@ -1070,36 +1103,6 @@ export type SharedFiveBrainsReport = {
   /** @nullable */
   position: SharedFiveBrainsReportPosition;
 } | null;
-
-export type BertoNativeAccountMetricsStatus = typeof BertoNativeAccountMetricsStatus[keyof typeof BertoNativeAccountMetricsStatus];
-
-
-export const BertoNativeAccountMetricsStatus = {
-  READY: 'READY',
-  UNAVAILABLE: 'UNAVAILABLE',
-} as const;
-
-export interface BertoNativeAccountMetrics {
-  status: BertoNativeAccountMetricsStatus;
-  /** @nullable */
-  reason: string | null;
-  /** @nullable */
-  currency: string | null;
-  /** @nullable */
-  observedAt: string | null;
-  /** @nullable */
-  balance: number | null;
-  /** @nullable */
-  equity: number | null;
-  /** @nullable */
-  margin: number | null;
-  /** @nullable */
-  freeMargin: number | null;
-  /** @nullable */
-  strategyOpenPnl: number | null;
-  /** @nullable */
-  strategyObservedAt: string | null;
-}
 
 export type BertoMarketSessionNumber = typeof BertoMarketSessionNumber[keyof typeof BertoMarketSessionNumber];
 

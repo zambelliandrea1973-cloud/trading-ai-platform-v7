@@ -49,3 +49,4 @@
 - [Adaptive PAPER learning](adaptive-paper-learning.md) — user wants both Five Brains and Andrea9 to adapt their own entry parameters from BERTO outcomes, beyond evidence-only reporting.
 - [Bot operational evidence](bot-operational-evidence.md) — exposure and verified operating phases stay separate from quote freshness; failure detection never proves uninterrupted outage.
 - [ANDREA10 integration](andrea10-integration-policy.md) — independent bot, shared Axi feed, default OFF; DEMO activation, main merge and publishing each require approval; LIVE disabled.
+- [Bot channel labels](bot-channel-labels.md) — NATIVO DEMO for broker execution; SIMULAZIONE for internal PAPER, including Five Brains; dual-channel bots show both.

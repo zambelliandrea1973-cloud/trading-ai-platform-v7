@@ -9,6 +9,7 @@ import type { Andrea10ReportBotId } from './andrea10ReportBotId';
 import type { Andrea10ReportMode } from './andrea10ReportMode';
 import type { Andrea10Signal } from './andrea10Signal';
 import type { Andrea10Trade } from './andrea10Trade';
+import type { BertoNativeAccountMetrics } from './bertoNativeAccountMetrics';
 
 export interface Andrea10Report {
   botId: Andrea10ReportBotId;
@@ -41,4 +42,7 @@ export interface Andrea10Report {
   stopRisk?: number | null;
   /** @nullable */
   marketObservedAt?: string | null;
+  /** @nullable */
+  nativeAccountScope?: string | null;
+  nativeAccount?: BertoNativeAccountMetrics | null;
 }

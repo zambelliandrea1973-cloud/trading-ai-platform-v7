@@ -23,6 +23,7 @@ import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoC
 import { ANDREA10_INITIAL_COSTS, buildAndrea10Control, readAndrea10Costs } from "@/lib/andrea10-control";
 import { ComparisonMarketLine } from "./comparison-market-line";
 import { OpenPositionMarket } from "./open-position-market";
+import { andrea10AccountSamples, andrea10PaperCapital } from "@/lib/andrea10-reporting-view";
 
 type Pending = "SIMULATION" | "OFF";
 
@@ -144,7 +145,21 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
     openCount: { value: openCount, at: r.lastCycleAt, epoch: null },
   } } }).a10 ?? {};
   const hasRetained = Object.keys(rv).length > 0;
-  const cap = metricValue(rv, "capital");
+  const cap = andrea10PaperCapital(r, metricValue(rv, "capital"));
+  const lastAccountScope = useRef<string | null>(null);
+  const currentAccountScope = demoReport?.nativeAccountScope
+    ? retentionScope(user?.id, "ANDREA10", "DEMO", [demoReport.nativeAccountScope]) : null;
+  if (currentAccountScope) lastAccountScope.current = currentAccountScope;
+  if (!user?.id || !lastAccountScope.current?.startsWith(`${user.id}|`)) lastAccountScope.current = null;
+  const accountScope = currentAccountScope ?? (demo.isError ? lastAccountScope.current : null);
+  const account = demoReport?.nativeAccount;
+  const accountCurrency = useRef<{ scope: string; currency: string } | null>(null);
+  if (accountScope && account?.currency) accountCurrency.current = { scope: accountScope, currency: account.currency };
+  const currency = accountCurrency.current?.scope === accountScope ? accountCurrency.current?.currency : null;
+  const accountView = useMetricRetentionGroup(user?.id, { account: {
+    scope: accountScope, receivedAt: demo.dataUpdatedAt,
+    samples: andrea10AccountSamples(account, now, demo.isError),
+  } }).account ?? {};
   const eq = metricValue(rv, "equity");
   const totalPnl = eq != null && cap != null ? eq - cap : null;
   const totalPct = totalPnl != null && cap != null && cap > 0 ? totalPnl / cap * 100 : null;
@@ -185,7 +200,7 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
       <div className="min-w-0"><h3 className="mono text-sm font-bold uppercase text-foreground">ANDREA10</h3>
         <p className="truncate text-[10px] text-muted-foreground">{t("a10.overviewSub")}</p></div>
       <span className="flex shrink-0 gap-1">
-        <Badge tone="amber">{t("a10.mode.DEMO")}</Badge>
+        <Badge tone="teal">{t("cmp.native")}</Badge>
         <Badge tone="teal">{t("cmp.virtual")}</Badge>
       </span>
     </button>
@@ -235,9 +250,17 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
           tx={tx} f={f} testId="capital-andrea10-demo" retainScope={demoScope}
           readFailed={demo.isError} countStale={demoCountStale} receivedAt={demo.dataUpdatedAt} />
         <ComparisonStandardMetrics totalPnl={null} totalPct={null} openPnl={null} riskAtStop={null}
-          equity={null} capital={null} closedTrades={demoClosedCount} notStarted={demoNotStarted}
+          equity={metricValue(accountView, "equity")} capital={metricValue(accountView, "balance")}
+          equityLabel={tx("cmp.accountEquity")} capitalLabel={tx("cmp.accountBalance")} currency={currency}
+          stale={staleFields(accountView, { equity: "equity", capital: "balance" })}
+          closedTrades={demoClosedCount} notStarted={demoNotStarted &&
+            metricValue(accountView, "balance") == null && metricValue(accountView, "equity") == null}
           notStartedLabel={tx("bsp.notStarted")} tx={tx} f={f} testIdPrefix="text-andrea10-demo"
           showRiskAtStop={false} />
+        <InfoButton title={tx("cmp.axiReadOnly")} testId="button-andrea10-account-info">
+          <p>{t("a10.accountInfo")}</p>
+          <p>{tx("capital.asOf")}: {date(account?.observedAt ?? accountView.balance?.at ?? null)}</p>
+        </InfoButton>
         <BotRiskDisclosure riskAtStop={null} capital={null} tx={tx} f={f}
           testId="risk-controls-andrea10-demo">
           <p className="text-[10px] text-muted-foreground">{t("a10.riskCap")}</p>

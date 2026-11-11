@@ -418,7 +418,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
         <button type="button" onClick={() => onSelect("FIVE_BRAINS_PAPER")} aria-pressed={fiveBrainsSelected}
           className={`comparison-card-head flex items-start justify-between gap-1 text-left ${fiveBrainsSelected ? "rounded-sm ring-1 ring-foreground/40" : ""}`} data-testid="button-compare-select-five-brains">
           <div className="min-w-0"><p className="mono text-sm font-bold uppercase text-foreground">{tx("bsp.fiveBrainsTitle")}</p><p className="truncate text-[10px] text-muted-foreground">US500 / USTECH · PAPER</p></div>
-          <Badge tone="teal">{tx("bsp.fiveBrainsShadow")}</Badge>
+          <Badge tone="teal">{tx("cmp.virtual")}</Badge>
         </button>
         <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${fbStatus.text}`} title={fbStatusLabel} data-testid="status-compare-five-brains">
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${fbStatus.dot}`} /><span>{fbStatusLabel}</span>

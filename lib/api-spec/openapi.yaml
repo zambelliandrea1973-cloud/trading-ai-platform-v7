@@ -873,6 +873,11 @@ components:
         equity: { type: [number, "null"] }
         stopRisk: { type: [number, "null"] }
         marketObservedAt: { type: [string, "null"] }
+        nativeAccountScope: { type: [string, "null"] }
+        nativeAccount:
+          anyOf:
+            - { $ref: "#/components/schemas/BertoNativeAccountMetrics" }
+            - { type: "null" }
     BertoSettingsInput:
       type: object
       additionalProperties: false

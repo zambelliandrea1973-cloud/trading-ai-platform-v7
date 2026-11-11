@@ -55,7 +55,20 @@ export const GetAndrea10SimulationResponse = zod.object({
   "openProfit": zod.number().nullish(),
   "equity": zod.number().nullish(),
   "stopRisk": zod.number().nullish(),
-  "marketObservedAt": zod.string().nullish()
+  "marketObservedAt": zod.string().nullish(),
+  "nativeAccountScope": zod.string().nullish(),
+  "nativeAccount": zod.union([zod.object({
+  "status": zod.enum(['READY', 'UNAVAILABLE']),
+  "reason": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "observedAt": zod.string().nullable(),
+  "balance": zod.number().nullable(),
+  "equity": zod.number().nullable(),
+  "margin": zod.number().nullable(),
+  "freeMargin": zod.number().nullable(),
+  "strategyOpenPnl": zod.number().nullable(),
+  "strategyObservedAt": zod.string().nullable()
+}),zod.null()]).optional()
 })
 
 
@@ -121,7 +134,20 @@ export const ControlAndrea10SimulationResponse = zod.object({
   "openProfit": zod.number().nullish(),
   "equity": zod.number().nullish(),
   "stopRisk": zod.number().nullish(),
-  "marketObservedAt": zod.string().nullish()
+  "marketObservedAt": zod.string().nullish(),
+  "nativeAccountScope": zod.string().nullish(),
+  "nativeAccount": zod.union([zod.object({
+  "status": zod.enum(['READY', 'UNAVAILABLE']),
+  "reason": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "observedAt": zod.string().nullable(),
+  "balance": zod.number().nullable(),
+  "equity": zod.number().nullable(),
+  "margin": zod.number().nullable(),
+  "freeMargin": zod.number().nullable(),
+  "strategyOpenPnl": zod.number().nullable(),
+  "strategyObservedAt": zod.string().nullable()
+}),zod.null()]).optional()
 })
 
 
@@ -172,7 +198,20 @@ export const GetAndrea10Response = zod.object({
   "openProfit": zod.number().nullish(),
   "equity": zod.number().nullish(),
   "stopRisk": zod.number().nullish(),
-  "marketObservedAt": zod.string().nullish()
+  "marketObservedAt": zod.string().nullish(),
+  "nativeAccountScope": zod.string().nullish(),
+  "nativeAccount": zod.union([zod.object({
+  "status": zod.enum(['READY', 'UNAVAILABLE']),
+  "reason": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "observedAt": zod.string().nullable(),
+  "balance": zod.number().nullable(),
+  "equity": zod.number().nullable(),
+  "margin": zod.number().nullable(),
+  "freeMargin": zod.number().nullable(),
+  "strategyOpenPnl": zod.number().nullable(),
+  "strategyObservedAt": zod.string().nullable()
+}),zod.null()]).optional()
 })
 
 
@@ -235,7 +274,20 @@ export const ControlAndrea10Response = zod.object({
   "openProfit": zod.number().nullish(),
   "equity": zod.number().nullish(),
   "stopRisk": zod.number().nullish(),
-  "marketObservedAt": zod.string().nullish()
+  "marketObservedAt": zod.string().nullish(),
+  "nativeAccountScope": zod.string().nullish(),
+  "nativeAccount": zod.union([zod.object({
+  "status": zod.enum(['READY', 'UNAVAILABLE']),
+  "reason": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "observedAt": zod.string().nullable(),
+  "balance": zod.number().nullable(),
+  "equity": zod.number().nullable(),
+  "margin": zod.number().nullable(),
+  "freeMargin": zod.number().nullable(),
+  "strategyOpenPnl": zod.number().nullable(),
+  "strategyObservedAt": zod.string().nullable()
+}),zod.null()]).optional()
 })
 
 
