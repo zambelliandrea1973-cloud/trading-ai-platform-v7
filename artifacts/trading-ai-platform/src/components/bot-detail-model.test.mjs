@@ -8,6 +8,7 @@ import { berto10TradeContext } from "./berto10-trade-context.ts";
 import { ComparisonStandardMetrics } from "./comparison-standard-metrics.tsx";
 import { I18nProvider } from "../lib/i18n.tsx";
 import {
+  buildAndrea10Detail,
   buildAndrea9Detail,
   buildBertoSimulationDetail,
   buildFiveBrainsDetail,
@@ -32,6 +33,31 @@ const f = {
 const trade = (id, netProfit, closedAt = at) => ({
   id, group: id, side: "buy", entry: 100, exit: 110, volume: 1, netProfit, costs: 0,
   riskAmount: 5, openedAt: at, closedAt, reason: "verified close",
+});
+
+test("ANDREA10 PAPER detail builds an isolated closed-trade performance curve", () => {
+  const model = buildAndrea10Detail({
+    botId: "ANDREA10", mode: "SIMULATION", phase: "MONITORING", reason: "",
+    liveEnabled: false, demoAllowed: false, blockers: [], signals: [],
+    closedTrades: 1, netProfit: 12.5, winRate: 100, lastCycleAt: at,
+    strategy: "H1 breakout", validation: "Out-of-sample profitability not verified.",
+    initialCapital: 5000, equity: 5012.5, openProfit: 0, stopRisk: 0,
+    marketObservedAt: at,
+    trades: [
+      { id: "paper-closed", mode: "SIMULATION", symbol: "US500", side: "BUY", status: "CLOSED",
+        openedAt: at, closedAt: at, entry: 100, stop: 90, target: 110, volume: 1, netProfit: 12.5 },
+      { id: "demo-closed", mode: "DEMO", symbol: "USTECH", side: "SELL", status: "CLOSED",
+        openedAt: at, closedAt: at, entry: 100, stop: 110, target: 90, volume: 1, netProfit: 99 },
+      { id: "paper-open", mode: "SIMULATION", symbol: "USTECH", side: "BUY", status: "OPEN",
+        openedAt: at, closedAt: null, entry: 100, stop: 90, target: 110, volume: 1, netProfit: null },
+    ],
+  }, tx, f);
+  assert.equal(model.id, "ANDREA10_PAPER");
+  assert.equal(model.closedTrades.length, 1);
+  assert.equal(model.openTrades.length, 1);
+  assert.equal(model.closedCurve.length, 1);
+  assert.equal(model.closedCurve[0].netProfit, 12.5);
+  assert.equal(model.closedTrades[0].id, "paper-closed");
 });
 
 test("BERTO 10 separates closed groups from four open positions and labels their recorded methods", () => {

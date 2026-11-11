@@ -5,12 +5,14 @@ import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   getGetAndrea9QueryKey,
+  getGetAndrea10SimulationQueryKey,
   getGetBertoDemoExecutionQueryKey,
   getGetBertoSimulationsQueryKey,
   getGetStrategyOperationalStatusQueryKey,
   useControlBertoDemoExecution,
   useControlBertoSimulation,
   useGetAndrea9,
+  useGetAndrea10Simulation,
   useGetBertoSimulations,
   useGetStrategyOperationalStatus,
 } from "@workspace/api-client-react";
@@ -26,6 +28,7 @@ import { Andrea9Panel, Andrea9ParametersEditor } from "@/components/andrea9-pane
 import { Andrea10ComparisonCard } from "@/components/andrea10-comparison-card";
 import { BotDetailPanel } from "@/components/bot-detail-panel";
 import {
+  buildAndrea10Detail,
   buildAndrea9Detail,
   buildBertoSimulationDetail,
   buildFiveBrainsDetail,
@@ -111,6 +114,12 @@ export function BertoSimulationsPanel() {
   const [sel, setSel] = useState<string>();
   const [confirm, setConfirm] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
+  const andrea10SimulationQuery = useGetAndrea10Simulation({ query: {
+    queryKey: [...getGetAndrea10SimulationQueryKey(), user?.id],
+    enabled: !!user?.id && sel === "ANDREA10_PAPER",
+    refetchInterval: 10_000,
+    retry: false,
+  } });
 
   const reportUnavailable = tx("botHealth.reportUnavailable");
   const s = q.isError && q.data ? {
@@ -217,6 +226,8 @@ export function BertoSimulationsPanel() {
   });
   const now = useObservationClock();
   const detailModel = !selectedBotId || !s ? null
+    : selectedBotId === "ANDREA10_PAPER"
+      ? andrea10SimulationQuery.data ? buildAndrea10Detail(andrea10SimulationQuery.data, tx, f) : null
     : selectedBotId === "BERTO_GOLDEN_SETUP" ? buildNativeBertoDetail(s, tx, f, now,
       nativeSettingsQuery.data?.settings, nativeSettingsQuery.isLoading, nativeSettingsQuery.isError,
       nativeSettingsQuery.data?.settingsUpdatedAt)
@@ -226,10 +237,12 @@ export function BertoSimulationsPanel() {
           : p ? buildBertoSimulationDetail(p, tx, f, now, s.marketSessions.find((session) => session.number === p.number)) : null;
   const detailLoading = !!selectedBotId && (
     (!s && q.isLoading) ||
+    (selectedBotId === "ANDREA10_PAPER" && !andrea10SimulationQuery.data && andrea10SimulationQuery.isLoading) ||
     (selectedBotId === "STATISTICAL_MEAN_REVERSION_V1" && !andreaQuery.data && andreaQuery.isLoading)
   );
   const detailUnavailable = !!selectedBotId && (
     (!s && q.isError) ||
+    (selectedBotId === "ANDREA10_PAPER" && andrea10SimulationQuery.isError && !andrea10SimulationQuery.data) ||
     (selectedBotId === "STATISTICAL_MEAN_REVERSION_V1" && andreaQuery.isError && !andreaQuery.data)
   );
   const selectBot = (id: string) => {
@@ -349,7 +362,9 @@ export function BertoSimulationsPanel() {
               extraCards={<><Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
                 capitalUsage={s.capitalUsage?.find(u => u.strategyId === "STATISTICAL_MEAN_REVERSION_V1")}
                 marketSessions={s.marketSessions}
-                onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} /><Andrea10ComparisonCard /></>}
+                onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} />
+                <Andrea10ComparisonCard selected={selectedBotId === "ANDREA10_PAPER"}
+                  onSelect={() => selectBot("ANDREA10_PAPER")} /></>}
               onSelect={selectBot}
               onStart={(id) => id === "FIVE_BRAINS_PAPER" ? send(id, { action: "start" }) : setConfirm(id)}
               onPause={(id) => send(id, { action: "pause" })} onClose={closeBot} />
@@ -424,6 +439,7 @@ export function BertoSimulationsPanel() {
                 <option value="BERTO_GOLDEN_SETUP">BERTO 1 — {name(1)}</option>
                 <option value="FIVE_BRAINS_PAPER">{tx("bsp.fiveBrainsTitle")}</option>
                 <option value="STATISTICAL_MEAN_REVERSION_V1">Andrea9</option>
+                <option value="ANDREA10_PAPER">ANDREA10 — PAPER</option>
                 {sims.map((x) => <option key={x.strategyId} value={x.strategyId}>BERTO {x.number} — {name(x.number) || x.label}</option>)}
               </select>
               <BotDetailPanel model={detailModel} tx={tx} f={f} loading={detailLoading}

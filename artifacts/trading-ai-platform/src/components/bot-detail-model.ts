@@ -1,4 +1,5 @@
 import type {
+  Andrea10Report,
   Andrea9Report,
   BertoDemoOrder,
   BertoSettingsInput,
@@ -536,6 +537,81 @@ export function buildAndrea9Detail(
     ],
     openTrades, pendingTrades: [], closedTrades,
     closedCurve: curveFromTrades(closedTrades), historyLabel: tx("botDetail.historyPaginated"),
+  };
+}
+
+/** ANDREA10 Laboratory detail is strictly the internal PAPER ledger. */
+export function buildAndrea10Detail(
+  report: Andrea10Report,
+  tx: Tx,
+  f: Fmt,
+): BotDetailModel {
+  const trades: BotDetailTrade[] = report.trades
+    .filter((trade) => trade.mode === "SIMULATION")
+    .map((trade) => ({
+      id: trade.id,
+      status: trade.status,
+      currency: null,
+      symbol: trade.symbol,
+      side: trade.side,
+      volume: trade.volume,
+      entry: trade.entry,
+      stop: trade.stop,
+      target: trade.target,
+      openedAt: trade.openedAt,
+      closedAt: trade.closedAt,
+      netProfit: trade.netProfit ?? null,
+    }));
+  const openTrades = trades.filter((trade) => trade.status === "OPEN");
+  const pendingTrades = trades.filter((trade) => !["OPEN", "CLOSED"].includes(trade.status));
+  const closedTrades = trades.filter((trade) => trade.status === "CLOSED");
+  const total = report.equity != null && report.initialCapital != null
+    ? report.equity - report.initialCapital : null;
+  const totalPct = total != null && report.initialCapital! > 0
+    ? total / report.initialCapital! * 100 : null;
+  const signalFields = report.signals.map((signal) => metric(
+    `${signal.symbol} · ${signal.side?.toUpperCase() ?? "—"} · ${signal.signalAt ? f.date(signal.signalAt) : tx("botDetail.notRecorded")}`,
+    [signal.status, signal.reason, signal.entry == null ? null : `${tx("a10.col.entry")}: ${f.num(signal.entry)}`,
+      signal.stop == null ? null : `${tx("a10.col.stop")}: ${f.num(signal.stop)}`,
+      signal.target == null ? null : `${tx("a10.col.target")}: ${f.num(signal.target)}`,
+      signal.volume == null ? null : `${tx("a10.col.volume")}: ${f.num(signal.volume)}`]
+      .filter(Boolean).join(" · "),
+  ));
+  return {
+    id: "ANDREA10_PAPER",
+    title: "ANDREA10",
+    execution: tx("a10.lab.paperOnly"),
+    state: `${tx(`a10.mode.${report.mode}`)} · ${tx(`bvp.phase.${report.phase}`, report.phase)}`,
+    stateTone: report.mode === "SIMULATION" ? "positive" : "neutral",
+    reason: report.reason || null,
+    lastCycleAt: report.lastCycleAt,
+    currency: null,
+    metrics: [
+      metric(tx("a10.closedTrades"), String(report.closedTrades)),
+      metric(tx("a10.netProfit"), f.money(report.netProfit), sign(report.netProfit)),
+      metric(tx("a10.winRate"), f.num(report.winRate, "%")),
+      metric(tx("cmp.openPnl"), f.money(report.openProfit ?? null), sign(report.openProfit ?? null)),
+      metric(tx("cmp.totalPnl"), f.money(total), sign(total)),
+      metric(tx("botDetail.totalReturn"), f.num(totalPct, "%"), sign(totalPct)),
+      metric(tx("bsp.capital"), f.money(report.initialCapital ?? null)),
+      metric(tx("bsp.equity"), f.money(report.equity ?? null)),
+      metric(tx("a10.riskAtStop", "Rischio iniziale"), f.money(report.stopRisk ?? null)),
+      metric(tx("a10.marketObservedAt", "Ultima quotazione verificata"),
+        report.marketObservedAt ? f.date(report.marketObservedAt) : tx("botDetail.notRecorded")),
+    ],
+    parameters: [
+      metric(tx("a10.strategy"), report.strategy),
+      metric(tx("a10.validation"), report.validation),
+    ],
+    extraSections: [{
+      title: tx("a10.scanner"),
+      fields: signalFields,
+    }],
+    openTrades,
+    pendingTrades,
+    closedTrades,
+    closedCurve: curveFromTrades(closedTrades),
+    historyLabel: tx("botDetail.historyRecentTrades"),
   };
 }
 

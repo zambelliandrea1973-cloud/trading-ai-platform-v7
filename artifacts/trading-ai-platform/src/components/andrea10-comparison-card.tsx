@@ -30,7 +30,10 @@ export function apiErrorReason(e: unknown): string | undefined {
 
 /** LAB card: ANDREA10 PAPER channel only. Independent of the DEMO channel on /andrea10.
  * Never sends a command on mount or on read; commands only after explicit confirmation. */
-export function Andrea10ComparisonCard() {
+export function Andrea10ComparisonCard({ onSelect, selected = false }: {
+  onSelect: () => void;
+  selected?: boolean;
+}) {
   const { user } = useUser();
   const { t, locale } = useI18n();
   const tx = (k: string, fb?: string) => (t as (key: string) => string)(k) ?? fb ?? k;
@@ -117,8 +120,8 @@ export function Andrea10ComparisonCard() {
     });
   };
 
-  return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${look.className}`}
-    data-session-state={status.state} {...look.data} data-testid="card-andrea10-comparison">
+  return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${look.className} ${selected ? "ring-1 ring-foreground/40" : ""}`}
+    data-session-state={status.state} {...look.data} data-selected={selected || undefined} data-testid="card-andrea10-comparison">
     <div className="comparison-card-head flex items-start justify-between gap-1">
       <div className="min-w-0"><h3 className="mono text-sm font-bold text-foreground">ANDREA10</h3>
         <p className="truncate text-[10px] text-muted-foreground">{t("a10.overviewSub")}</p></div>
@@ -173,6 +176,8 @@ export function Andrea10ComparisonCard() {
             className={`${btn} border border-destructive/50 text-destructive`} data-testid="button-andrea10-lab-pause">{t("bsp.pause")}</button>
         : <button type="button" disabled={ctl.isPending || !r} onClick={() => { setPending("SIMULATION"); setAck(false); setMsg(null); }}
             className={`${btn} bg-primary text-primary-foreground`} data-testid="button-andrea10-lab-start">{t("bsp.start")}</button>}
+      <button type="button" onClick={onSelect} aria-pressed={selected}
+        className={`${btn} border border-border text-foreground`} data-testid="button-andrea10-detail">{t("cmp.detail")}</button>
       <Link href="/andrea10" className="flex min-h-8 flex-1 items-center justify-center rounded-md border border-accent/40 px-2 text-[11px] font-semibold text-accent no-underline" data-testid="link-andrea10-comparison-controls">{t("a10.lab.toDemo")}</Link>
     </div>
 
