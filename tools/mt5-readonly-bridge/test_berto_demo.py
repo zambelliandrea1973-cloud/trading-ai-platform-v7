@@ -359,6 +359,44 @@ class SafetyTests(unittest.TestCase):
         self.send(intent)
         self.assertEqual(len(self.mt5.sent), 1)
 
+    def test_preflight_refusal_records_native_code_comment_and_request_without_sending(self):
+        self.mt5.order_check = lambda request: Obj(retcode=10019, comment="No money", secret="not exported")
+        result = self.send(self.intent())
+        self.assertEqual(result["status"], "REJECTED")
+        self.assertEqual(result["retcode"], 10019)
+        evidence = result["preflight"]
+        self.assertEqual(evidence["stage"], "MT5_ORDER_CHECK")
+        self.assertEqual(evidence["comment"], "No money")
+        self.assertEqual(evidence["request"]["symbol"], "US500.cash")
+        self.assertEqual(evidence["request"]["type_filling"], self.mt5.ORDER_FILLING_RETURN)
+        self.assertEqual(evidence["request"]["sl"], self.intent()["stopLoss"])
+        self.assertIsNotNone(datetime.fromisoformat(evidence["observedAt"]).tzinfo)
+        self.assertIn("No money", result["reason"])
+        self.assertNotIn("secret", json.dumps(evidence))
+        self.assertNotIn("account", evidence["request"])
+        self.assertEqual(self.mt5.sent, [])
+
+    def test_empty_preflight_records_terminal_last_error_not_an_invented_broker_code(self):
+        self.mt5.order_check = lambda request: None
+        self.mt5.last_error = lambda: (-10004, "No IPC connection")
+        result = self.send(self.intent())
+        self.assertEqual(result["status"], "REJECTED")
+        self.assertNotIn("retcode", result)
+        self.assertEqual(result["preflight"]["lastError"], {"code": -10004, "message": "No IPC connection"})
+        self.assertIn("MT5 order_check failed without a result", result["reason"])
+        self.assertIn("No IPC connection", result["reason"])
+        self.assertEqual(self.mt5.sent, [])
+
+    def test_diagnostic_collection_failure_never_sends_an_order(self):
+        self.mt5.order_check = lambda request: None
+        def unavailable():
+            raise RuntimeError("terminal disconnected")
+        self.mt5.last_error = unavailable
+        result = self.send(self.intent())
+        self.assertEqual(result["status"], "REJECTED")
+        self.assertIsNone(result["preflight"]["lastError"])
+        self.assertEqual(self.mt5.sent, [])
+
     def test_stop_cannot_loosen_or_act_on_unowned_position(self):
         position = Obj(ticket=99, magic=MAGIC, symbol="US500.cash", type=0, volume=1, sl=5988, tp=0)
         self.mt5.positions = [position]

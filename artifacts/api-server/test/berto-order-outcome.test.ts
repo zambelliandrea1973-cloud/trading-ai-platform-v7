@@ -38,3 +38,26 @@ test("historical refusal evidence receives classification and survives the publi
   assert.equal(report.closedTrades, 0);
   assert.equal(report.failureKind, "READ_INTERRUPTION");
 });
+
+test("native preflight details reach the existing order detail without changing its outcome", () => {
+  const at = new Date("2026-11-11T15:52:09Z");
+  for (const [reason, retcode, kind] of [
+    ["Native broker preflight rejected the BERTO request. order_check retcode: 10019; comment: No money.", 10019, "BROKER_REJECTION"],
+    ["MT5 order_check failed without a result; BERTO request was not sent. last_error: -10004 No IPC connection.", undefined, "TECHNICAL_ERROR"],
+  ] as const) {
+    const order = projectNativeOrder({
+      id: "preflight", status: "REJECTED", accountId: "123", level: "7605",
+      brokerOrderId: null, positionId: null, createdAt: at, updatedAt: at,
+      error: null, fills: [], receipt: { reason, ...(retcode === undefined ? {} : { retcode }) },
+    } as Parameters<typeof projectNativeOrder>[0]);
+    const report = GetBertoDemoExecutionResponse.parse({
+      enabled: true, liveEnabled: false, phase: "MONITORING", message: "", error: null,
+      activatedAt: at.toISOString(), lastCycleAt: at.toISOString(), currency: "EUR",
+      closedTrades: 0, netProfit: null, orders: [order],
+    });
+    assert.equal(report.orders[0]!.outcomeKind, kind);
+    assert.ok(report.orders[0]!.error?.includes(reason));
+    assert.equal(report.orders[0]!.createdAt, at.toISOString());
+    assert.equal(report.orders[0]!.brokerOrderId, null);
+  }
+});

@@ -27,6 +27,47 @@ def positive(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
 
 
+def preflight_failure_evidence(mt5, checked, request):
+    """Allowlisted diagnostics only; never retry or change the broker request."""
+    def text(value):
+        return " ".join(value.split())[:300] if isinstance(value, str) else None
+
+    def number(value):
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+
+    code = number(field(checked, "retcode")) if checked is not None else None
+    comment = text(field(checked, "comment")) if checked is not None else None
+    last_error = None
+    if checked is None:
+        # Read immediately, before another terminal call can overwrite it.
+        try:
+            native_error = mt5.last_error()
+            if isinstance(native_error, (tuple, list)) and len(native_error) >= 2:
+                last_error = {"code": number(native_error[0]), "message": text(native_error[1])}
+        except Exception:
+            # Diagnostics must never change the refusal or authorize execution.
+            pass
+    observed_at = datetime.now(timezone.utc).isoformat()
+    safe_request = {key: number(request[key]) for key in
+                    ("action", "type", "volume", "price", "sl", "tp", "type_filling", "type_time", "expiration")
+                    if key in request}
+    safe_request["symbol"] = text(request.get("symbol"))
+    reason = ("MT5 order_check failed without a result; BERTO request was not sent."
+              if checked is None else "Native broker preflight rejected the BERTO request.")
+    detail = (f"last_error: {last_error['code']} {last_error['message']}" if last_error else
+              f"order_check retcode: {code}; comment: {comment or 'not provided'}")
+    reason += (f" {detail}. UTC: {observed_at}; symbol: {safe_request.get('symbol')};"
+               f" volume: {safe_request.get('volume')}; price: {safe_request.get('price')};"
+               f" SL: {safe_request.get('sl')}; filling: {safe_request.get('type_filling')}.")
+    evidence = {"reason": reason, "preflight": {
+        "stage": "MT5_ORDER_CHECK", "observedAt": observed_at,
+        "retcode": code, "comment": comment, "lastError": last_error, "request": safe_request,
+    }}
+    if code is not None:
+        evidence["retcode"] = code
+    return evidence
+
+
 def axi_offset(moment):
     """Axi follows US DST, independently of the Windows/Rome clock (2007+)."""
     year = moment.year
@@ -179,6 +220,7 @@ def execute(service, encoded, journal_path, operation_deadline_monotonic=None):
         journal.commit()
 
         attempted = False
+        preflight_evidence = {}
         def send(account):
             nonlocal attempted
             mt5 = service.mt5
@@ -278,6 +320,7 @@ def execute(service, encoded, journal_path, operation_deadline_monotonic=None):
                                    deviation=0, type_filling=mt5.ORDER_FILLING_FOK)
             checked = mt5.order_check(request)
             if checked is None or field(checked, "retcode") != 0:
+                preflight_evidence.update(preflight_failure_evidence(mt5, checked, request))
                 raise BridgeError("Native broker preflight rejected the BERTO request.", 409)
             # The transport deadline is rechecked after native queueing and
             # preflight, immediately before the irreversible broker effect.
@@ -308,6 +351,7 @@ def execute(service, encoded, journal_path, operation_deadline_monotonic=None):
                 raise
             result = {"status": "REJECTED", "requestId": body["requestId"], "accountId": body["accountId"],
                        "reason": str(error)}
+            result.update(preflight_evidence)
             # A preflight refusal has no broker side effect. Protection/closure
             # may safely be attempted later with a fresh quote.
             journal.execute("DELETE FROM intents WHERE id=?", (body["requestId"],))
