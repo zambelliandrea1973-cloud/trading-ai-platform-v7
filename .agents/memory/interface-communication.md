@@ -93,7 +93,7 @@ Mostrare data e ora negli eventi del registro; un vecchio rifiuto non dimostra u
 
 **How to apply:** Indicare il fuso orario e distinguere il momento della richiesta dall'aggiornamento successivo del registro. Non usare la data di riconciliazione come momento del rifiuto e non inventare un orario dell'esito se non è stato registrato.
 
-La perdita di comunicazione non deve eliminare gli ultimi dati visualizzati. Per valori non freschi l'utente propone un lampeggio verde se positivi, rosso se negativi.
+La perdita di comunicazione non deve eliminare gli ultimi dati visualizzati. L'utente ha confermato una pulsazione solo dei valori non aggiornati: verde se positivi, rosso se negativi, mantenendo leggibile l'ultimo valore rilevato per comunicare attesa/standby. Non far pulsare tutta la card.
 
 **Why:** L'utente ha mostrato valori economici che scompaiono tra due aggiornamenti e ha chiesto di conservarli distinguendone la freschezza.
 
