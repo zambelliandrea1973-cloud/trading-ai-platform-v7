@@ -19,8 +19,9 @@ import { ComparisonMetricCell as Cell, ComparisonStandardMetrics, staleFields } 
 import { botCardAppearance, financialTone, linkTone } from "./bot-card-appearance";
 import { useMetricRetentionGroup } from "@/hooks/use-metric-retention";
 import { isSourceCurrent, metricValue, retentionScope } from "@/lib/metric-retention";
-import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "./berto-card-status";
+import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "./berto-card-status";
 import { ANDREA10_INITIAL_COSTS, buildAndrea10Control, readAndrea10Costs } from "@/lib/andrea10-control";
+import { ComparisonMarketLine } from "./comparison-market-line";
 
 type Pending = "SIMULATION" | "OFF";
 
@@ -75,10 +76,31 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
   const stateInput = { phase, enabled, stale, hasOpen, now,
     dataHealth: { lastVerifiedAt: r?.marketObservedAt ?? null, operationalPhase: phase,
       issueSince: null, cause: sim.isError ? t("a10.lab.readError") : null } };
-  const status = bertoCardStatus(stateInput);
+  const paperStatus = bertoCardStatus(stateInput);
   const demoOpenTrades = demoReport?.trades.filter(trade => trade.mode === "DEMO" &&
     ["OPEN", "SUBMITTING", "UNCERTAIN"].includes(trade.status.toUpperCase())) ?? null;
   const demoOpenCount = demoOpenTrades?.length ?? null;
+  const demoClosedCount = demoReport?.closedTrades ?? null;
+  const demoNotStarted = demoReport?.mode === "OFF" && demoClosedCount === 0 && (demoOpenCount ?? 0) === 0;
+  const demoObservedAt = demoReport?.marketObservedAt ?? demoReport?.lastCycleAt ?? null;
+  const demoEnabled = demoReport?.mode === "DEMO";
+  const demoPhase = demoReport?.phase === "WAIT_SIGNAL" || demoReport?.phase === "WAIT_NEXT_SIGNAL"
+    ? "MONITORING" : demoReport?.phase ?? "NOT_STARTED";
+  const demoMarketStatus = aggregateMarketStatus([
+    marketSessions.find(market => market.marketId === "US500")?.status,
+    marketSessions.find(market => market.marketId === "NASDAQ")?.status,
+  ]);
+  const demoStateInput = {
+    phase: demoPhase, enabled: demoEnabled, stale: demoEnabled &&
+      (!demoObservedAt || now - Date.parse(demoObservedAt) > BERTO_STATUS_STALE_MS),
+    hasOpen: (demoOpenCount ?? 0) > 0,
+    hasPending: !!demoReport?.trades.some(trade => ["PENDING", "SUBMITTING", "UNCERTAIN"]
+      .includes(trade.status.toUpperCase())),
+    marketStatus: demoMarketStatus, now,
+    dataHealth: { lastVerifiedAt: demoObservedAt, operationalPhase: demoPhase, issueSince: null,
+      cause: demo.isError ? apiErrorReason(demo.error) ?? t("a10.lab.readError") : null },
+  };
+  const demoStatus = bertoCardStatus(demoStateInput);
   const demoOpenIds = demoOpenTrades ? demoOpenTrades.map(trade => trade.id).sort().join("+") || "flat" : null;
   const demoLastScope = useRef<string | null>(null);
   const liveDemoScope = demoReport ? retentionScope(user?.id, "ANDREA10", "DEMO", ["DEMO"]) : null;
@@ -93,7 +115,12 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
   const demoPositionCount = metricValue(demoRetained, "openCount");
   const demoCountStale = demoRetained.openCount?.stale
     ? { at: demoRetained.openCount.at, value: demoRetained.openCount.value } : undefined;
-  const statusLabel = !r ? (sim.isError ? t("a10.lab.readError") : t("a10.loading")) : tx(bertoCardLabelKey(stateInput));
+  const statusLabel = !demoReport
+    ? (demo.isError ? apiErrorReason(demo.error) ?? t("a10.lab.readError") : t("a10.loading"))
+    : tx(bertoCardLabelKey(demoStateInput));
+  const paperStatusLabel = !r
+    ? (sim.isError ? t("a10.lab.readError") : t("a10.loading"))
+    : tx(bertoCardLabelKey(stateInput));
   // The server nulls equity/openProfit when its mark is older than 10 s; retain per field in the UI only.
   const openIds = r ? r.trades.filter(x => x.status === "OPEN").map(x => x.id).sort().join("+") || "flat" : null;
   // No server portfolio/reset identity: memory-only. The last scope is kept in a ref so a read
@@ -123,7 +150,7 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
   const notStarted = !!r && r.mode === "OFF" && r.closedTrades === 0 && !hasOpen && r.initialCapital == null;
   const look = botCardAppearance(
     financialTone({ totalPnl, noVerifiedTrades: notStarted || (!!r && r.closedTrades === 0 && !hasOpen) }),
-    linkTone(stateInput, { readFailed: sim.isError }));
+    linkTone(demoStateInput, { readFailed: demo.isError }));
   const markStale = (k: string) => rv[k]?.stale ? { at: rv[k]!.at, value: rv[k]!.value } : undefined;
   const costs = readAndrea10Costs(commission, slippage);
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
@@ -131,14 +158,9 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
   const marketLine = (symbol: string, marketId: BertoMarketSession["marketId"]) => {
     const market = marketById.get(marketId);
     const marketState = market?.status ?? "UNKNOWN";
-    const tone = marketState === "OPEN" ? "positive" : marketState === "CLOSED" ? "amber" : "neutral";
-    return <div key={symbol} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 text-[10px]"
-      data-testid={`status-market-andrea10-${symbol.toLowerCase()}`}>
-      <span className="text-foreground">{tx("cmp.market")}: <span className="mono">{symbol}</span></span>
-      <Badge tone={tone}>{tx(`cmp.marketStatus.${marketState}`)}</Badge>
-      <span className="col-span-2 text-muted-foreground">{market?.checkedAt
-        ? `${tx("cmp.marketAsOf")} ${date(market.checkedAt)}` : "\u00a0"}</span>
-    </div>;
+    return <ComparisonMarketLine key={symbol} symbol={symbol} status={marketState}
+      checkedAt={market?.checkedAt} tx={tx} f={f}
+      testId={`status-market-andrea10-${symbol.toLowerCase()}`} />;
   };
 
   const submit = () => {
@@ -154,47 +176,81 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
   };
 
   return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${look.className} ${selected ? "ring-1 ring-foreground/40" : ""}`}
-    data-session-state={status.state} {...look.data} data-selected={selected || undefined} data-testid="card-andrea10-comparison">
-    <div className="comparison-card-head flex items-start justify-between gap-1">
-      <div className="min-w-0"><h3 className="mono text-sm font-bold text-foreground">ANDREA10</h3>
+    data-session-state={demoStatus.state} {...look.data} data-selected={selected || undefined}
+    data-testid="card-compare-andrea10" data-panel-testid="card-andrea10-comparison">
+    <button type="button" onClick={onSelect} aria-pressed={selected}
+      className={`comparison-card-head flex items-start justify-between gap-1 text-left ${selected ? "rounded-sm ring-1 ring-foreground/40" : ""}`}
+      data-testid="button-compare-select-andrea10">
+      <div className="min-w-0"><h3 className="mono text-sm font-bold uppercase text-foreground">ANDREA10</h3>
         <p className="truncate text-[10px] text-muted-foreground">{t("a10.overviewSub")}</p></div>
       <span className="flex shrink-0 gap-1">
         <Badge tone="amber">{t("a10.mode.DEMO")}</Badge>
         <Badge tone="teal">{t("cmp.virtual")}</Badge>
       </span>
-    </div>
-    <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${status.text}`} title={statusLabel} data-testid="status-compare-andrea10">
-      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} />
-      <span>{statusLabel}{r ? ` · ${r.reason}` : ""}</span>
+    </button>
+    <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${demoStatus.text}`} title={statusLabel} data-testid="status-compare-andrea10">
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${demoStatus.dot}`} />
+      <span>{statusLabel}</span>
     </p>
     <div className="comparison-card-rules">
-      <InfoButton title={`${t("bsp.rules")} — ANDREA10`} label={t("bsp.rules")} testId="button-info-andrea10-comparison">
+      <InfoButton title={`${t("info.label")} — ANDREA10`} label={t("info.label")} testId="button-info-andrea10-comparison">
         <p>{t("a10.lab.channels")}</p>
         <p className="mt-2">{t("a10.lab.onePosition")}</p>
         <p className="mt-2">{t("a10.lab.noAuto")}</p>
         <p className="mt-2">{t("a10.offHelp")}</p>
         <p className="mt-2">{t("a10.liveOff")}</p>
+        {demoReport?.reason && <p className="mt-2">{demoReport.reason}</p>}
+        {(r || hasRetained) && <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
+          <Cell k={t("a10.netProfit")} v={f.money(metricValue(rv, "netProfit"))}
+            testId="text-andrea10-net" stale={markStale("netProfit")} tx={tx} f={f} />
+          <Cell k={t("a10.winRate")} v={f.num(metricValue(rv, "winRate"), "%")}
+            testId="text-andrea10-winrate" stale={markStale("winRate")} tx={tx} f={f} />
+        </dl>}
+        <p className="mt-2">{t("a10.lab.noCurrency")}</p>
+        <p className="mt-2">{t("a10.lab.paperOnly")}</p>
       </InfoButton>
     </div>
-    <div className="comparison-card-markets space-y-1 text-[10px]" data-testid="markets-andrea10">
+    <div className="comparison-card-markets" data-testid="markets-andrea10">
       {marketLine("US500", "US500")}
       {marketLine("USTECH", "NASDAQ")}
-      <p className="text-foreground">{t("a10.lab.channel")}: <span className="mono">PAPER</span></p>
-      <p className="mt-1 text-muted-foreground">{t("a10.lab.paperOnly")}</p>
-      <p className="mt-1 text-foreground" data-testid="status-andrea10-demo-independent">
-        {t("a10.lab.demoChannel")} · {demoReport ? t(`a10.mode.${demoReport.mode}` as Parameters<typeof t>[0]) : t("a10.unavailable")}
-      </p>
     </div>
     <div className="comparison-card-body" data-testid="body-compare-andrea10">
-      <section className="mb-2 rounded-md border border-border/70 bg-secondary/15 p-2" data-testid="panel-andrea10-demo">
-        <p className="mono text-[11px] font-bold text-foreground">ANDREA10 · DEMO AXI</p>
+      <section className="comparison-channel mb-2 rounded-md border border-border/70 bg-secondary/15 p-2" data-testid="panel-andrea10-demo">
+        <div className="comparison-channel-heading flex items-center justify-between gap-2">
+          <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">ANDREA10 · DEMO AXI</p>
+          <span className="flex items-center gap-1.5">
+            <Badge tone={demoReport?.mode === "DEMO" ? "amber" : "neutral"}>
+              {demoReport ? tx(`a10.mode.${demoReport.mode}`) : t("a10.unavailable")}
+            </Badge>
+            <Link href="/andrea10" className="text-[10px] font-semibold text-accent no-underline" data-testid="link-andrea10-comparison-controls">{t("a10.lab.toDemo")}</Link>
+          </span>
+        </div>
+        <BotDataHealth input={demoStateInput} tx={tx} f={f} scope={demoScope}
+          receivedAt={demo.dataUpdatedAt} />
         <BotCapitalMetrics openPositions={demoPositionCount} capital={null} currency={null} mode="DEMO"
           tx={tx} f={f} testId="capital-andrea10-demo" retainScope={demoScope}
           readFailed={demo.isError} countStale={demoCountStale} receivedAt={demo.dataUpdatedAt} />
-        {demoReport?.reason && <p className="mt-1 text-[10px] text-muted-foreground">{demoReport.reason}</p>}
+        <ComparisonStandardMetrics totalPnl={null} totalPct={null} openPnl={null} riskAtStop={null}
+          equity={null} capital={null} closedTrades={demoClosedCount} notStarted={demoNotStarted}
+          notStartedLabel={tx("bsp.notStarted")} tx={tx} f={f} testIdPrefix="text-andrea10-demo"
+          showRiskAtStop={false} />
+        <BotRiskDisclosure riskAtStop={null} capital={null} tx={tx} f={f}
+          testId="risk-controls-andrea10-demo">
+          <p className="text-[10px] text-muted-foreground">{t("a10.riskCap")}</p>
+        </BotRiskDisclosure>
         {demo.isError && <p className="mt-1 text-[10px] text-orange-300" role="status">{apiErrorReason(demo.error) ?? t("a10.unavailable")}</p>}
+        <p className="mt-1 text-[10px] text-muted-foreground">{t("cmp.lastCycle")}: {demoReport ? date(demoReport.lastCycleAt) : t("a10.unavailable")}</p>
       </section>
-      <p className="mono text-[11px] font-bold text-foreground">ANDREA10 · PAPER</p>
+      <section className="comparison-channel rounded-md border border-border/70 bg-secondary/15 p-2" data-testid="panel-andrea10-paper">
+      <div className="comparison-channel-heading flex items-center justify-between gap-2">
+      <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">ANDREA10 · PAPER</p>
+        <Badge tone={r?.mode === "SIMULATION" ? "teal" : "neutral"}>{r ? tx(`a10.mode.${r.mode}`) : t("a10.unavailable")}</Badge>
+      </div>
+      <p className={`comparison-channel-state flex items-center gap-1.5 text-[10px] font-semibold ${paperStatus.text}`}
+        title={paperStatusLabel} data-testid="status-compare-andrea10-paper">
+        <span className={`inline-block h-1.5 w-1.5 rounded-full ${paperStatus.dot}`} />
+        <span>{paperStatusLabel}</span>
+      </p>
       <BotDataHealth input={stateInput} tx={tx} f={f} scope={a10Scope} receivedAt={sim.dataUpdatedAt} />
       <BotCapitalMetrics openPositions={metricValue(rv, "openCount")} capital={cap} currency={null} tx={tx} f={f} testId="capital-andrea10"
         receivedAt={sim.dataUpdatedAt} readFailed={sim.isError} countStale={markStale("openCount")} />
@@ -214,13 +270,9 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
       </> : !sim.isError && <div className="mt-2 space-y-2" aria-hidden="true">
           {[0, 1, 2].map(i => <div key={i} className="skeleton h-8" />)}
         </div>}
-      {(r || hasRetained) && <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
-        <Cell k={t("a10.netProfit")} v={f.money(metricValue(rv, "netProfit"))} testId="text-andrea10-net" stale={markStale("netProfit")} tx={tx} f={f} />
-        <Cell k={t("a10.winRate")} v={f.num(metricValue(rv, "winRate"), "%")} testId="text-andrea10-winrate" stale={markStale("winRate")} tx={tx} f={f} />
-      </dl>}
-      <p className="mt-2 text-[10px] text-muted-foreground">{t("a10.lab.noCurrency")}</p>
       <p className="mt-1 text-[10px] text-muted-foreground">{t("cmp.lastCycle")}: {r ? date(r.lastCycleAt) : t("a10.unavailable")}</p>
       {msg && <p role="status" className={`mt-2 text-[11px] ${msg.ok ? "text-positive" : "text-orange-300"}`} data-testid="text-andrea10-lab-message">{msg.text}</p>}
+      </section>
     </div>
     <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
       {enabled
@@ -230,7 +282,6 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
             className={`${btn} bg-primary text-primary-foreground`} data-testid="button-andrea10-lab-start">{t("bsp.start")}</button>}
       <button type="button" onClick={onSelect} aria-pressed={selected}
         className={`${btn} border border-border text-foreground`} data-testid="button-andrea10-detail">{t("cmp.detail")}</button>
-      <Link href="/andrea10" className="flex min-h-8 flex-1 items-center justify-center rounded-md border border-accent/40 px-2 text-[11px] font-semibold text-accent no-underline" data-testid="link-andrea10-comparison-controls">{t("a10.lab.toDemo")}</Link>
     </div>
 
     {pending && <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4" role="dialog" aria-modal="true" aria-labelledby="a10-lab-confirm-title">

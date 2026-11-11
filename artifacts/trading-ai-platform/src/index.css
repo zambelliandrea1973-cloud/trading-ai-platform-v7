@@ -303,7 +303,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .comparison-grid .comparison-card-rules { height: 2rem; flex-shrink: 0; display: flex; align-items: center; gap: .375rem; }
 .comparison-grid .comparison-card-markets { height: 5.5rem; flex-shrink: 0; overflow: hidden; }
 .comparison-grid .comparison-card-body {
-  min-width: 0; flex: 1 0 auto;
+  min-width: 0; display: flex; flex: 1 0 auto; flex-direction: column;
   overflow: visible;
   padding-right: 0; padding-bottom: .5rem;
 }
@@ -325,6 +325,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .comparison-market-line { min-width: 0; }
 .comparison-market-line > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .comparison-grid .comparison-card-actions { min-height: 3rem; flex-shrink: 0; position: relative; flex-wrap: wrap; }
+.comparison-channel { min-width: 0; }
+.comparison-channel-heading { min-height: 1.5rem; }
+.comparison-channel-title { line-height: 1rem; }
+.comparison-channel-state { min-height: 1rem; line-height: 1rem; }
+.comparison-grid .comparison-channel [data-capital-metrics] { margin-top: .25rem; }
+.comparison-grid .comparison-channel .comparison-card-body dl { margin-top: .5rem; }
 .panel-hover { transition: border-color .2s ease, transform .2s ease, background-color .2s ease; }
 .panel-hover:hover { border-color: hsl(var(--primary) / .45); transform: translateY(-2px); background: hsl(222 25% 12%); }
 .text-positive { color: hsl(var(--accent)); }

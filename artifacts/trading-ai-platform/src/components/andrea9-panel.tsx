@@ -9,7 +9,7 @@ import { Badge, Notice } from "./common";
 import { useI18n } from "@/lib/i18n";
 import { InfoButton } from "@/components/info-button";
 import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus, unavailableBotReport } from "@/components/berto-card-status";
-import { ComparisonStandardMetrics, comparisonMetricTone } from "@/components/comparison-standard-metrics";
+import { ComparisonStandardMetrics } from "@/components/comparison-standard-metrics";
 import { ManualCloseButton } from "@/components/manual-close-button";
 import { BotCapitalMetrics } from "./bot-capital-metrics";
 import { BotRiskDisclosure } from "./bot-risk-disclosure";
@@ -19,6 +19,7 @@ import { botCardAppearance, financialTone, linkTone } from "./bot-card-appearanc
 import { staleFields } from "./comparison-standard-metrics";
 import { useMetricRetentionGroup } from "@/hooks/use-metric-retention";
 import { isSourceCurrent, metricValue, retentionScope } from "@/lib/metric-retention";
+import { ComparisonMarketLine } from "./comparison-market-line";
 
 export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], capitalUsage }: {
   selected?: boolean;
@@ -41,17 +42,10 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
   const marketLine = (symbol: "US500" | "US100", number: 1 | 6, marketId: "US500" | "NASDAQ") => {
     const market = marketSessions.find((item) => item.number === number && item.marketId === marketId);
     const state = market?.status ?? "UNKNOWN";
-    const badgeTone = state === "OPEN" ? "positive" : state === "CLOSED" ? "amber" : "neutral";
-    const checkedAt = market?.checkedAt ? new Intl.DateTimeFormat(language, {
-      hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome",
-    }).format(new Date(market.checkedAt)) : null;
-    return <div key={symbol} className="comparison-market-line mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 text-[10px]"
-      data-testid={`status-market-andrea9-${symbol}`}>
-      <span className="text-foreground" title={`${t("cmp.market")}: ${symbol}`}>{t("cmp.market")}: {symbol}</span>
-      <Badge tone={badgeTone}>{t(`cmp.marketStatus.${state}`)}</Badge>
-      <span className="col-span-2 text-muted-foreground">{checkedAt
-        ? `${t("cmp.marketAsOf")} ${checkedAt}` : "\u00a0"}</span>
-    </div>;
+    const tx = (key: string, fallback?: string) => (t as (value: string) => string)(key) ?? fallback ?? key;
+    return <ComparisonMarketLine key={symbol} symbol={symbol === "US100" ? "USTECH" : symbol}
+      status={state} checkedAt={market?.checkedAt} tx={tx} f={f}
+      testId={`status-market-andrea9-${symbol}`} />;
   };
   const stale = !!r?.enabled && (!r.lastCycleAt || Date.now() - Date.parse(r.lastCycleAt) > BERTO_STATUS_STALE_MS);
   const hasPosition = !!r?.position;
@@ -112,10 +106,12 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
   return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${look.className} ${selected ? "ring-1 ring-foreground/40" : ""}`}
     data-session-state={cardStatus.state} {...look.data} data-selected={selected || undefined} data-testid="card-compare-andrea9" data-panel-testid="panel-andrea9">
-    <div className="comparison-card-head flex items-start justify-between gap-1">
-      <div className="min-w-0"><h3 className="mono text-sm font-bold text-foreground">Andrea9</h3><p className="truncate text-[10px] text-muted-foreground">{t("a9.subtitle")}</p></div>
+    <button type="button" onClick={onSelect} aria-pressed={selected}
+      className={`comparison-card-head flex items-start justify-between gap-1 text-left ${selected ? "rounded-sm ring-1 ring-foreground/40" : ""}`}
+      data-testid="button-compare-select-andrea9">
+      <div className="min-w-0"><h3 className="mono text-sm font-bold uppercase text-foreground">ANDREA9</h3><p className="truncate text-[10px] text-muted-foreground">{t("a9.subtitle")}</p></div>
       <Badge tone="teal">{t("cmp.virtual")}</Badge>
-    </div>
+    </button>
     <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${cardStatus.text}`} title={statusLabel} data-testid="status-compare-andrea9">
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${cardStatus.dot}`} /><span>{statusLabel}</span>
     </p>
@@ -199,6 +195,7 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
       currency={r?.currency} tx={t} f={f} testId="risk-controls-andrea9">
       <p className="text-[10px] text-muted-foreground">{t("a9.riskCap")}</p>
     </BotRiskDisclosure>
+    <p className="mt-1 text-[10px] text-muted-foreground">{t("cmp.lastCycle")}: {f.date(r?.lastCycleAt ?? null)}</p>
     {q.isError && <Notice tone="amber">{t("a9.error")}</Notice>}
     {q.isLoading && !r && <p className="mt-1 text-[10px] text-muted-foreground">{t("a9.loading")}</p>}
     {error && <p className="mt-2 text-xs text-negative" role="alert">{error}</p>}

@@ -28,7 +28,7 @@ export function Andrea9LearningInfo({ diagnostics }: { diagnostics?: Record<stri
   const report = raw && typeof raw === "object" && "symbols" in raw && "sources" in raw ? raw as Report : null;
   const date = (s: string | null) => s ? new Date(s).toLocaleString(locale === "it" ? "it-IT" : "en-GB", { timeZone: "Europe/Rome" }) : "—";
   const num = (n: number) => n.toLocaleString(locale === "it" ? "it-IT" : "en-GB", { maximumFractionDigits: 3 });
-  return <InfoButton title={t("a9.learning.title")} label={t("a9.learning.title")} testId="button-info-andrea9-learning">
+  return <InfoButton title={t("a9.learning.title")} label={t("info.label")} testId="button-info-andrea9-learning">
     <div className="space-y-3" data-testid="andrea9-learning-report">
       <p>{t("a9.learning.explanation")}</p>
       {!report ? <p className="text-amber">{t("a9.learning.unavailable")}</p> : <>

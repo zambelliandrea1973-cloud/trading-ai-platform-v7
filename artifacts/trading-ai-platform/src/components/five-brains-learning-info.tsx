@@ -1,11 +1,16 @@
 import { InfoButton } from "./info-button";
+import type { ReactNode } from "react";
 import { useI18n } from "@/lib/i18n";
 
 const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const number = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v.toFixed(2) : "—";
 
-export function FiveBrainsLearningInfo({ runtime }: { runtime?: Record<string, unknown> }) {
+export function FiveBrainsLearningInfo({ runtime, children, buttonLabel }: {
+  runtime?: Record<string, unknown>;
+  children?: ReactNode;
+  buttonLabel?: string;
+}) {
   const { t, locale } = useI18n();
   const learning = record(runtime?.adaptiveLearning), readiness = record(runtime?.brainReadiness);
   const proposal = record(runtime?.entryProposal ?? runtime?.proposal);
@@ -13,7 +18,7 @@ export function FiveBrainsLearningInfo({ runtime }: { runtime?: Record<string, u
   const rows = Array.isArray(learning.scores) ? learning.scores.map(record) : [];
   const rules = Array.isArray(learning.bertoReport) ? learning.bertoReport.map(record) : [];
   const time = typeof runtime?.evaluatedAt === "string" ? new Date(runtime.evaluatedAt) : null;
-  return <InfoButton title={t("fb.learning.title")} label={t("fb.learning.title")} testId="button-info-five-brains-learning">
+  return <InfoButton title={t("fb.learning.title")} label={buttonLabel ?? t("fb.learning.title")} testId="button-info-five-brains-learning">
     <div className="space-y-3" data-testid="five-brains-learning-report">
       <p>{t("fb.learning.explanation")}</p>
       {runtime?.newsOptionalInPaper === true && <section>
@@ -62,6 +67,7 @@ export function FiveBrainsLearningInfo({ runtime }: { runtime?: Record<string, u
       <p>{t("fb.learning.permissions")}</p>
       {runtime?.newsPolicy === "PAPER_LATEST_AVAILABLE" && <p className="text-amber">{t("botData.paperLatestNews")}</p>}
       <p>{t("fb.learning.limits")}</p>
+      {children}
     </div>
   </InfoButton>;
 }

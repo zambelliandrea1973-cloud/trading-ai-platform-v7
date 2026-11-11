@@ -360,12 +360,12 @@ export function BertoSimulationsPanel() {
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
             <BertoComparisonGrid ownerId={user?.id ?? null} readFailed={q.isError} receivedAt={q.dataUpdatedAt} s={s} sims={sims} mainPaper={mainPaper} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
               pending={ctl.isPending || nativeCtl.isPending} now={now} startable={startable}
-              extraCards={<><Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
-                capitalUsage={s.capitalUsage?.find(u => u.strategyId === "STATISTICAL_MEAN_REVERSION_V1")}
-                marketSessions={s.marketSessions}
-                onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} />
-                <Andrea10ComparisonCard marketSessions={s.marketSessions} selected={selectedBotId === "ANDREA10_PAPER"}
-                  onSelect={() => selectBot("ANDREA10_PAPER")} /></>}
+              extraCards={<><Andrea10ComparisonCard marketSessions={s.marketSessions} selected={selectedBotId === "ANDREA10_PAPER"}
+                  onSelect={() => selectBot("ANDREA10_PAPER")} />
+                <Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
+                  capitalUsage={s.capitalUsage?.find(u => u.strategyId === "STATISTICAL_MEAN_REVERSION_V1")}
+                  marketSessions={s.marketSessions}
+                  onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} /></>}
               onSelect={selectBot}
               onStart={(id) => id === "FIVE_BRAINS_PAPER" ? send(id, { action: "start" }) : setConfirm(id)}
               onPause={(id) => send(id, { action: "pause" })} onClose={closeBot} />
@@ -438,9 +438,9 @@ export function BertoSimulationsPanel() {
               <label className="sr-only" htmlFor="bsp-method">{tx("bsp.method")}</label>
               <select id="bsp-method" value={selectedBotId} onChange={(e) => setSel(e.target.value)} className="w-full min-w-0 rounded-md border border-input bg-background px-2 py-2 text-sm font-semibold text-foreground sm:hidden" data-testid="select-sim-method">
                 <option value="BERTO_GOLDEN_SETUP">BERTO 1 — {name(1)}</option>
-                <option value="FIVE_BRAINS_PAPER">{tx("bsp.fiveBrainsTitle")}</option>
-                <option value="STATISTICAL_MEAN_REVERSION_V1">Andrea9</option>
                 <option value="ANDREA10_PAPER">ANDREA10 — PAPER</option>
+                <option value="STATISTICAL_MEAN_REVERSION_V1">ANDREA9</option>
+                <option value="FIVE_BRAINS_PAPER">{tx("bsp.fiveBrainsTitle")}</option>
                 {sims.map((x) => <option key={x.strategyId} value={x.strategyId}>BERTO {x.number} — {name(x.number) || x.label}</option>)}
               </select>
               <BotDetailPanel model={detailModel} tx={tx} f={f} loading={detailLoading}

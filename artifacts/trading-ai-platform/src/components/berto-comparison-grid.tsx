@@ -15,7 +15,6 @@ import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus, isBertoSched
 import {
   ComparisonMetricCell as Cell,
   ComparisonStandardMetrics,
-  comparisonMetricTone,
 } from "./comparison-standard-metrics";
 import { hasVerifiedFiveBrainsPerformance } from "./five-brains-verified-performance";
 import type { BertoSimulationTrade } from "@workspace/api-client-react";
@@ -23,13 +22,14 @@ import { botCardAppearance, financialTone, linkTone } from "./bot-card-appearanc
 import { staleFields } from "./comparison-standard-metrics";
 import { useMetricRetentionGroup, type RetentionEntry } from "@/hooks/use-metric-retention";
 import { isSourceCurrent, metricValue, retentionScope } from "@/lib/metric-retention";
-const MARKET_LABEL_KEYS: Record<BertoMarketSession["marketId"], string> = {
-  US500: "cmp.marketName.us500",
-  QQQ: "cmp.marketName.qqq",
-  DAX_XETRA: "cmp.marketName.dax",
-  NASDAQ: "cmp.marketName.nasdaq",
-  GBPUSD_FX: "cmp.marketName.gbpusd",
-  USDJPY_FX: "cmp.marketName.usdjpy",
+import { ComparisonMarketLine } from "./comparison-market-line";
+const MARKET_SYMBOLS: Record<BertoMarketSession["marketId"], string> = {
+  US500: "US500",
+  QQQ: "QQQ",
+  DAX_XETRA: "DAX",
+  NASDAQ: "USTECH",
+  GBPUSD_FX: "GBPUSD",
+  USDJPY_FX: "USDJPY",
 };
 
 type Props = {
@@ -141,22 +141,8 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
   const marketLine = (number: number, testId = String(number)) => {
     const market = marketSessions.get(number);
     const state = market?.status ?? "UNKNOWN";
-    const badgeTone = state === "OPEN" ? "positive" : state === "CLOSED" ? "amber" : "neutral";
-    const labelKey = market ? MARKET_LABEL_KEYS[market.marketId] : "cmp.marketName.unknown";
-    const checkedAt = market ? new Intl.DateTimeFormat("en-GB", {
-      hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome",
-    }).format(new Date(market.checkedAt)) : null;
-    return (
-      <div className="comparison-market-line mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 text-[10px]"
-        data-testid={`status-market-${testId}`}>
-        <span className="text-foreground" title={`${tx("cmp.market")}: ${tx(labelKey)}`}>
-          {tx("cmp.market")}: {tx(labelKey)}
-        </span>
-        <Badge tone={badgeTone}>{tx(`cmp.marketStatus.${state}`)}</Badge>
-        <span className="col-span-2 text-muted-foreground">{checkedAt
-          ? `${tx("cmp.marketAsOf")} ${checkedAt}` : "\u00a0"}</span>
-      </div>
-    );
+    return <ComparisonMarketLine symbol={market ? MARKET_SYMBOLS[market.marketId] : tx("cmp.marketName.unknown")}
+      status={state} checkedAt={market?.checkedAt} tx={tx} f={f} testId={`status-market-${testId}`} />;
   };
   const name = (n: number) => tx(`bsp.name.${n}`, "");
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
@@ -322,42 +308,44 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
           <span>{tx(bertoCardLabelKey(nativeStateInput))}</span>
         </p>
         <div className="comparison-card-rules">
-          <InfoButton title={tx("cmp.axiReadOnly")} testId="button-info-native-account"><p>{tx("cmp.nativeAccountInfo")}</p></InfoButton>
+          <InfoButton title={tx("cmp.axiReadOnly")} testId="button-info-native-account">
+            <p>{tx("cmp.nativeAccountInfo")}</p>
+            <p>{tx("cmp.openPnl")}: {tx(`cmp.positionStatus.${positionStatus}`)} · {tx("cmp.marketAsOf")} {f.date(positions?.observedAt ?? null)}</p>
+            <p>{tx("cmp.accountEquity")}: {tx(`cmp.positionStatus.${accountFresh ? "READY" : "UNAVAILABLE"}`)} · {tx("cmp.marketAsOf")} {f.date(account?.observedAt ?? null)}</p>
+          </InfoButton>
         </div>
         <div className="comparison-card-markets">{marketLine(1)}</div>
         <div className="comparison-card-body" data-testid="body-compare-berto-1">
+        <section className="comparison-channel rounded-md border border-border/70 bg-secondary/15 p-2" data-testid="panel-berto1-demo">
+        <div className="comparison-channel-heading flex items-center justify-between gap-2">
+          <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">BERTO 1 · DEMO AXI</p>
+          <Link href="/axi-demo" className="text-[10px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link>
+        </div>
         <BotDataHealth input={nativeStateInput} tx={tx} f={f} scope={retentionEntries.native.scope} receivedAt={receivedAt} />
         <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "BERTO_GOLDEN_SETUP")}
           openPositions={positionStatus === "READY" ? positions?.openPositions ?? null : null}
           retainScope={retentionEntries.native.scope} readFailed={nativeReadBlocked} receivedAt={receivedAt}
           capital={nm.initialCapital} currency={s.native.currency} mode="DEMO" tx={tx} f={f} testId="capital-berto-1" />
-        <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
-          <Cell k={tx("cmp.realizedPnl")} v={f.money(nm.netProfit, s.native.currency)} cls={comparisonMetricTone(nm.netProfit)} testId="text-compare-pnl-1" />
-          <Cell k={tx("cmp.realizedPct")} v={f.num(nm.netReturnPct, "%")} cls={comparisonMetricTone(nm.netReturnPct)} />
-          <Cell k={tx("cmp.openPnl")} v={f.money(nativeOpenPnl, positions?.currency ?? s.native.currency)} cls={comparisonMetricTone(nativeOpenPnl)} testId="text-compare-open-pnl-1"
-            stale={nv.openPnl?.stale ? { at: nv.openPnl.at, value: nv.openPnl.value } : undefined} tx={tx} f={f} />
-          <div aria-hidden="true" />
-          <Cell k={tx("cmp.accountEquity")} v={f.money(nativeEquity, account?.currency ?? undefined)} testId="text-compare-equity-1"
-            stale={nv.equity?.stale ? { at: nv.equity.at, value: nv.equity.value } : undefined} tx={tx} f={f} />
-          <Cell k={tx("bsp.capital")} v={f.money(nm.initialCapital, s.native.currency)} />
-          <Cell k={tx("cmp.trades")} v={String(nm.closedTrades)} />
-        </dl>
+        <ComparisonStandardMetrics totalPnl={nativeTotal}
+          totalPct={nativeTotal != null && nm.initialCapital ? nativeTotal / nm.initialCapital * 100 : null}
+          openPnl={nativeOpenPnl} riskAtStop={null} equity={nativeEquity} capital={nm.initialCapital}
+          closedTrades={nm.closedTrades} currency={s.native.currency}
+          notStarted={!s.native.enabled && !nativeHasOpen && nm.closedTrades === 0}
+          notStartedLabel={tx("bsp.notStarted")} stale={staleFields(nv, { equity: "equity", "open-pnl": "openPnl" }, {
+            pnl: { value: nativeTotal, from: "openPnl" },
+            pct: { value: nativeTotal != null && nm.initialCapital ? nativeTotal / nm.initialCapital * 100 : null, from: "openPnl" },
+          })}
+          tx={tx} f={f} testIdPrefix="text-compare" testIdSuffix="1" showRiskAtStop={false} />
         <BotRiskDisclosure riskAtStop={null} capital={nm.initialCapital} currency={s.native.currency}
           tx={tx} f={f} testId="risk-controls-berto-1" />
-        <p className="mt-2 text-[10px] text-muted-foreground" data-testid="text-compare-position-freshness-1">
-          <span>{tx("cmp.openPnl")}: {tx(`cmp.positionStatus.${positionStatus}`)}</span>
-          <span className="block">{tx("cmp.marketAsOf")} {f.date(positions?.observedAt ?? null)}</span>
-        </p>
-        <p className="mt-1 text-[10px] text-muted-foreground" data-testid="text-compare-account-freshness-1">
-          <span>{tx("cmp.accountEquity")}: {tx(`cmp.positionStatus.${accountFresh ? "READY" : "UNAVAILABLE"}`)}</span>
-          <span className="block">{tx("cmp.marketAsOf")} {f.date(account?.observedAt ?? null)}</span>
-        </p>
+        <p className="mt-1 text-[10px] text-muted-foreground">{tx("cmp.lastCycle")}: {f.date(s.native.lastCycleAt)}</p>
+        </section>
         </div>
         {mainPaper && mainPaperStateInput && mainPaperStatus && (
-          <section className="mt-2 rounded-md border border-border/70 bg-secondary/15 p-2" data-testid="panel-berto-1-paper">
-            <div className="flex items-start justify-between gap-2">
+          <section className="comparison-channel mt-2 rounded-md border border-border/70 bg-secondary/15 p-2" data-testid="panel-berto-1-paper">
+            <div className="comparison-channel-heading flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="mono text-[11px] font-bold text-foreground">BERTO 1 · PAPER</p>
+            <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">BERTO 1 · PAPER</p>
                 <p className={`mt-0.5 flex items-start gap-1.5 text-[10px] font-semibold ${mainPaperStatus.text}`}
                   data-testid="status-compare-berto-1-paper">
                   <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${mainPaperStatus.dot}`} />
@@ -416,16 +404,16 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
             title={tx("bsp.closeDialogTitle")} description={tx("bsp.closeNativeBody")}
             confirmLabel={tx("bsp.confirmClose")} cancelLabel={tx("bsp.cancel")}
             onConfirm={() => onClose("BERTO_GOLDEN_SETUP")} />}
-          <Link href="/axi-demo" className="flex min-h-8 flex-1 items-center justify-center rounded-md border border-accent/40 px-2 text-[11px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link>
           <button type="button" onClick={() => onSelect("BERTO_GOLDEN_SETUP")} aria-pressed={nativeSelected}
             className={`${btn} border border-border text-foreground`} data-testid="button-compare-detail-native">{tx("cmp.detail")}</button>
         </div>
       </li>
+      {extraCards}
       <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${fbLook.className} ${fiveBrainsSelected ? "ring-1 ring-foreground/40" : ""}`}
         data-session-state={fbStatus.state} {...fbLook.data} data-testid="card-compare-five-brains" data-selected={fiveBrainsSelected || undefined}>
         <button type="button" onClick={() => onSelect("FIVE_BRAINS_PAPER")} aria-pressed={fiveBrainsSelected}
           className={`comparison-card-head flex items-start justify-between gap-1 text-left ${fiveBrainsSelected ? "rounded-sm ring-1 ring-foreground/40" : ""}`} data-testid="button-compare-select-five-brains">
-          <div className="min-w-0"><p className="mono text-sm font-bold text-foreground">{tx("bsp.fiveBrainsTitle")}</p><p className="truncate text-[10px] text-muted-foreground">{tx("bsp.fiveBrainsCompare")}{fiveBrains.symbol ? ` · ${fiveBrains.symbol}` : ""}</p></div>
+          <div className="min-w-0"><p className="mono text-sm font-bold uppercase text-foreground">{tx("bsp.fiveBrainsTitle")}</p><p className="truncate text-[10px] text-muted-foreground">{tx("bsp.fiveBrainsCompare")}{fiveBrains.symbol ? ` · ${fiveBrains.symbol}` : ""}</p></div>
           <Badge tone="teal">{tx("bsp.fiveBrainsShadow")}</Badge>
         </button>
         <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${fbStatus.text}`} title={fbStatusLabel} data-testid="status-compare-five-brains">
@@ -439,11 +427,34 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
             <p className="mt-2">{tx("botData.paperSingleNews")}</p>
             <p className="mt-2">{tx("bsp.fiveBrainsPaper")} · {tx("bsp.fiveBrainsNoBrokerOrders")}</p>
           </InfoButton>
+          <FiveBrainsLearningInfo runtime={fiveBrains.runtime} buttonLabel={tx("info.label")}>
+            <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5" data-testid="metrics-five-brains">
+              <Cell k={tx("bsp.fiveBrainsDecision")} v={fiveBrains.decision ?? notRecorded}
+                testId="text-five-brains-decision" />
+              <Cell k={tx("bsp.fiveBrainsScore")}
+                v={fiveBrains.score == null ? notRecorded : f.num(fiveBrains.score)}
+                testId="text-five-brains-score" />
+              <Cell k={tx("bsp.fiveBrainsLearningApplied")} v={learningApplied}
+                testId="text-five-brains-learning-applied" />
+              <Cell k={tx("bsp.fiveBrainsSample")} v={learningSample}
+                testId="text-five-brains-learning-sample" />
+              <Cell k={tx("bsp.fiveBrainsWinRate")}
+                v={fiveBrains.winRatePct == null ? notRecorded : f.num(fiveBrains.winRatePct, "%")}
+                testId="text-five-brains-learning-win-rate" />
+              <Cell k={tx("bsp.fiveBrainsBerto1Closed")}
+                v={fiveBrains.berto1Closed == null ? notRecorded : String(fiveBrains.berto1Closed)}
+                testId="text-five-brains-learning-berto1-closed" />
+              <Cell k={tx("bsp.fiveBrainsBertoPaperClosed")}
+                v={fiveBrains.berto2to10Closed == null ? notRecorded : String(fiveBrains.berto2to10Closed)}
+                testId="text-five-brains-learning-berto-paper-closed" />
+              <Cell k={tx("bsp.fiveBrainsBaseline")} v={baseline}
+                testId="text-five-brains-baseline" />
+            </dl>
+          </FiveBrainsLearningInfo>
         </div>
         <div className="comparison-card-markets">{marketLine(1, "five-brains")}</div>
         <div className="comparison-card-body" data-testid="body-compare-five-brains">
           <BotDataHealth input={fbStateInput} tx={tx} f={f} scope={retentionEntries.fiveBrains.scope} receivedAt={receivedAt} />
-          <FiveBrainsLearningInfo runtime={fiveBrains.runtime} />
           <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "FIVE_BRAINS_PAPER")}
             openPositions={fbPaper ? (fbHasOpen ? 1 : 0) : null} capital={fbPaper?.initialCapital}
             retainScope={retentionScope(ownerId, "FIVE_BRAINS_PAPER", "PAPER", [fbPaper?.initialCapital, fbPaper?.currency])}
@@ -463,31 +474,6 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
             currency={fbPaper?.currency} notStarted={!fbPerformanceVerified}
             notStartedLabel={tx("bsp.fiveBrainsNotSimulated")}
             tx={tx} f={f} testIdPrefix="text-five-brains" showRiskAtStop={false} />
-          <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5" data-testid="metrics-five-brains">
-            <Cell k={tx("bsp.fiveBrainsLatestCycle")}
-              v={fiveBrains.cycleAt ? f.date(fiveBrains.cycleAt) : tx("bsp.fiveBrainsNoCycle")}
-              testId="text-five-brains-cycle" />
-            <Cell k={tx("bsp.fiveBrainsDecision")} v={fiveBrains.decision ?? notRecorded}
-              testId="text-five-brains-decision" />
-            <Cell k={tx("bsp.fiveBrainsScore")}
-              v={fiveBrains.score == null ? notRecorded : f.num(fiveBrains.score)}
-              testId="text-five-brains-score" />
-            <Cell k={tx("bsp.fiveBrainsLearningApplied")} v={learningApplied}
-              testId="text-five-brains-learning-applied" />
-            <Cell k={tx("bsp.fiveBrainsSample")} v={learningSample}
-              testId="text-five-brains-learning-sample" />
-            <Cell k={tx("bsp.fiveBrainsWinRate")}
-              v={fiveBrains.winRatePct == null ? notRecorded : f.num(fiveBrains.winRatePct, "%")}
-              testId="text-five-brains-learning-win-rate" />
-            <Cell k={tx("bsp.fiveBrainsBerto1Closed")}
-              v={fiveBrains.berto1Closed == null ? notRecorded : String(fiveBrains.berto1Closed)}
-              testId="text-five-brains-learning-berto1-closed" />
-            <Cell k={tx("bsp.fiveBrainsBertoPaperClosed")}
-              v={fiveBrains.berto2to10Closed == null ? notRecorded : String(fiveBrains.berto2to10Closed)}
-              testId="text-five-brains-learning-berto-paper-closed" />
-            <Cell k={tx("bsp.fiveBrainsBaseline")} v={baseline}
-              testId="text-five-brains-baseline" />
-          </dl>
           <BotRiskDisclosure riskAtStop={fbPerformanceVerified ? fbHasOpen ? fbPaper?.riskAtStop ?? null : 0 : null}
             capital={fbPerformanceVerified ? fbPaper?.initialCapital ?? null : null}
             currency={fbPaper?.currency} tx={tx} f={f} testId="five-brains-risk-controls">
@@ -533,6 +519,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
             </ul>
             <p className="mt-1 text-[10px] text-muted-foreground">{tx("bsp.riskMissingRule")}</p>
           </BotRiskDisclosure>
+          <p className="mt-1 text-[10px] text-muted-foreground">{tx("cmp.lastCycle")}: {f.date(fiveBrains.cycleAt ?? null)}</p>
         </div>
         <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
           {fbPaper?.position && <ManualCloseButton testId="button-compare-close-five-brains" pending={pending}
@@ -551,7 +538,8 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
             className={`${btn} border border-border text-foreground`} data-testid="button-compare-detail-five-brains">{tx("cmp.detail")}</button>
         </div>
       </li>
-      {sims.filter((x) => x.strategyId !== "BERTO_GOLDEN_SETUP_PAPER").map((x) => {
+      {sims.filter((x) => x.strategyId !== "BERTO_GOLDEN_SETUP_PAPER")
+        .slice().sort((a, b) => a.number - b.number).map((x) => {
         const notStarted = !x.startedAt && x.phase === "NOT_STARTED";
         const hasOpen = x.positions.some((p) => p.status === "OPEN");
         const hasPending = x.positions.some((p) => p.status === "PENDING");
@@ -588,7 +576,11 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
               <ul className="list-disc space-y-1 pl-4">
                 {x.rules.map((rule, index) => <li key={index}>{rule}</li>)}
               </ul>
-              {x.number === 10 && <p className="mt-2">{tx("botDetail.groupCountNote")}</p>}
+              {x.number === 10 && <>
+                <p className="mt-2">{tx("botDetail.groupCountNote")}</p>
+                <p>{tx("botDetail.closedGroups")}: {x.closedTrades}</p>
+                <p>{tx("botDetail.pendingPositions")}: {x.positions.filter(position => position.status === "PENDING").length}</p>
+              </>}
             </InfoButton></div>
             <div className="comparison-card-markets">{marketLine(x.number)}</div>
             <div className="comparison-card-body" data-testid={`body-compare-berto-${x.number}`}>
@@ -601,9 +593,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
               riskAtStop={riskAtStop} equity={xEquity} capital={x.initialCapital}
               stale={staleFields(xv, { equity: "equity", "open-pnl": "openPnl" }, {
                 pnl: { value: total, from: "equity" }, pct: { value: pct, from: "equity" } })}
-              closedTrades={x.closedTrades} currency={x.currency} notStarted={notStarted}
-              closedTradesLabel={x.number === 10 ? tx("botDetail.closedGroups") : undefined}
-              pendingPositions={x.number === 10 ? x.positions.filter(position => position.status === "PENDING").length : undefined}
+              closedTrades={x.number === 10 ? null : x.closedTrades} currency={x.currency} notStarted={notStarted}
               tx={tx} f={f} testIdPrefix="text-compare" testIdSuffix={x.number} showRiskAtStop={false} />
             <BotRiskDisclosure riskAtStop={riskAtStop} capital={x.initialCapital} currency={x.currency}
               tx={tx} f={f} testId={`risk-controls-berto-${x.number}`}>
@@ -629,7 +619,6 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
           </li>
         );
       })}
-      {extraCards}
     </ul>
   );
 }
