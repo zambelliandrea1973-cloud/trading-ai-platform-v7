@@ -183,7 +183,7 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
     <div className="comparison-card-markets">{marketLine("US500", 1, "US500")}{marketLine("US100", 6, "NASDAQ")}</div>
     <div className="comparison-card-body" data-testid="body-compare-andrea9">
       <BotDataHealth input={stateInput} tx={(key, fallback) => t(key as Parameters<typeof t>[0]) ?? fallback ?? key}
-        f={{ ...f, date }} />
+        f={{ ...f, date }} scope={a9Scope} receivedAt={q.dataUpdatedAt} />
     <BotCapitalMetrics report={capitalUsage} openPositions={r ? (hasPosition ? 1 : 0) : null}
       retainScope={a9Scope} readFailed={q.isError} receivedAt={q.dataUpdatedAt}
       capital={r?.initialCapital} currency={r?.currency} tx={(k, fb) => (t as (key: string) => string)(k) ?? fb ?? k}

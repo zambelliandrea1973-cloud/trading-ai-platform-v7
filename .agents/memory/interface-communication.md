@@ -110,3 +110,9 @@ Il passaggio visivo da dato attuale a «ultimo noto» deve avvenire non prima di
 **Why:** L'utente ha contestato il passaggio quasi immediato, inferiore a tre secondi, e ha richiesto esplicitamente almeno quindici secondi di stabilità.
 
 **How to apply:** Tenere il tempo di ricezione usato dalla grafica separato dall'orario originale della fonte e dai limiti operativi di freschezza. Le revisioni non correnti dello stesso valore/posizione non devono cancellare né riavviare il conteggio: l'utente ha confermato che altrimenti «Ultimo noto» appare ancora prima dei quindici secondi. Questa tolleranza visiva non autorizza ordini su prezzi scaduti e non trasforma una cache vecchia in un dato fresco.
+
+Anche la dicitura «Salute dati» deve seguire lo stesso intervallo visivo di quindici secondi dall'ultimo dato fresco, azzerato soltanto da nuovi dati verificati.
+
+**Why:** L'utente ha chiesto esplicitamente che «salute dati deve dare come aggiornati per lo stesso timming».
+
+**How to apply:** Allineare la dicitura visibile ai valori conservati; mantenere verifiche operative e cause effettive consultabili in Info. Non mascherare problemi gravi che richiedono intervento né trasformare OFF e attese programmate in dati verificati.

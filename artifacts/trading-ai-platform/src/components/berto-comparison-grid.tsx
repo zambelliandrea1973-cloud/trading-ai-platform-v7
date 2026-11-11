@@ -303,7 +303,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         </div>
         <div className="comparison-card-markets">{marketLine(1)}</div>
         <div className="comparison-card-body" data-testid="body-compare-berto-1">
-        <BotDataHealth input={nativeStateInput} tx={tx} f={f} />
+        <BotDataHealth input={nativeStateInput} tx={tx} f={f} scope={retentionEntries.native.scope} receivedAt={receivedAt} />
         <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "BERTO_GOLDEN_SETUP")}
           openPositions={positionStatus === "READY" ? positions?.openPositions ?? null : null}
           retainScope={retentionEntries.native.scope} readFailed={nativeReadBlocked} receivedAt={receivedAt}
@@ -362,7 +362,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         </div>
         <div className="comparison-card-markets">{marketLine(1, "five-brains")}</div>
         <div className="comparison-card-body" data-testid="body-compare-five-brains">
-          <BotDataHealth input={fbStateInput} tx={tx} f={f} />
+          <BotDataHealth input={fbStateInput} tx={tx} f={f} scope={retentionEntries.fiveBrains.scope} receivedAt={receivedAt} />
           <FiveBrainsLearningInfo runtime={fiveBrains.runtime} />
           <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "FIVE_BRAINS_PAPER")}
             openPositions={fbPaper ? (fbHasOpen ? 1 : 0) : null} capital={fbPaper?.initialCapital}
@@ -511,7 +511,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
             </InfoButton></div>
             <div className="comparison-card-markets">{marketLine(x.number)}</div>
             <div className="comparison-card-body" data-testid={`body-compare-berto-${x.number}`}>
-            <BotDataHealth input={stateInput} tx={tx} f={f} />
+            <BotDataHealth input={stateInput} tx={tx} f={f} scope={retentionEntries[x.strategyId]?.scope} receivedAt={receivedAt} />
             <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === x.strategyId)}
               openPositions={notStarted ? null : x.positions.filter(position => position.status === "OPEN").length}
               retainScope={retentionEntries[x.strategyId]?.scope ?? null} readFailed={readFailed} receivedAt={receivedAt}

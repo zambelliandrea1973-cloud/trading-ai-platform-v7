@@ -149,7 +149,7 @@ export function Andrea10ComparisonCard({ onSelect, selected = false }: {
       </p>
     </div>
     <div className="comparison-card-body" data-testid="body-compare-andrea10">
-      <BotDataHealth input={stateInput} tx={tx} f={f} />
+      <BotDataHealth input={stateInput} tx={tx} f={f} scope={a10Scope} receivedAt={sim.dataUpdatedAt} />
       <BotCapitalMetrics openPositions={metricValue(rv, "openCount")} capital={cap} currency={null} tx={tx} f={f} testId="capital-andrea10"
         receivedAt={sim.dataUpdatedAt} readFailed={sim.isError} countStale={markStale("openCount")} />
       {sim.isError && <p className="mt-2 text-[11px] text-orange-300" role="status" data-testid="text-andrea10-lab-error">
