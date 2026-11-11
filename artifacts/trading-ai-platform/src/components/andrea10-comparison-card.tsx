@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useUser } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -13,7 +13,10 @@ import { useI18n } from "@/lib/i18n";
 import { useObservationClock } from "@/hooks/use-observation-clock";
 import { BotDataHealth } from "./bot-data-health";
 import { BotCapitalMetrics } from "./bot-capital-metrics";
-import { ComparisonMetricCell as Cell, ComparisonStandardMetrics } from "./comparison-standard-metrics";
+import { ComparisonMetricCell as Cell, ComparisonStandardMetrics, staleFields } from "./comparison-standard-metrics";
+import { botCardAppearance, financialTone, linkTone } from "./bot-card-appearance";
+import { useMetricRetentionGroup } from "@/hooks/use-metric-retention";
+import { isSourceCurrent, metricValue, retentionScope } from "@/lib/metric-retention";
 import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "./berto-card-status";
 import { ANDREA10_INITIAL_COSTS, buildAndrea10Control, readAndrea10Costs } from "@/lib/andrea10-control";
 
@@ -45,7 +48,8 @@ export function Andrea10ComparisonCard() {
   const [slippage, setSlippage] = useState(String(ANDREA10_INITIAL_COSTS.slippagePoints));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Hide stale PAPER stats after a failed refresh; never present cached money as current.
+  // Never present cached money as current: on a failed refresh the report is dropped and only
+  // individually retained metrics are shown, explicitly labelled as last known with their source time.
   const r = sim.isError ? undefined : sim.data;
   const demoReport = demo.isError ? undefined : demo.data;
   const language = locale === "en" ? "en-GB" : "it-IT";
@@ -67,11 +71,37 @@ export function Andrea10ComparisonCard() {
       issueSince: null, cause: sim.isError ? t("a10.lab.readError") : null } };
   const status = bertoCardStatus(stateInput);
   const statusLabel = !r ? (sim.isError ? t("a10.lab.readError") : t("a10.loading")) : tx(bertoCardLabelKey(stateInput));
-  const cap = r?.initialCapital ?? null;
-  const eq = r?.equity ?? null;
+  // The server nulls equity/openProfit when its mark is older than 10 s; retain per field in the UI only.
+  const openIds = r ? r.trades.filter(x => x.status === "OPEN").map(x => x.id).sort().join("+") || "flat" : null;
+  // No server portfolio/reset identity: memory-only. The last scope is kept in a ref so a read
+  // failure keeps showing this mounted card's own portfolio, never a persisted one.
+  const lastScope = useRef<string | null>(null);
+  const liveScope = r ? retentionScope(user?.id, "ANDREA10", "PAPER", [r.initialCapital ?? null]) : null;
+  if (liveScope) lastScope.current = liveScope;
+  if (lastScope.current && user?.id && !lastScope.current.startsWith(`${user.id}|`)) lastScope.current = null;
+  const a10Scope = liveScope ?? (sim.isError ? lastScope.current : null);
+  const markAt = r?.marketObservedAt ?? null;
+  const markCurrent = openIds === "flat" || isSourceCurrent(markAt, now, { blocked: sim.isError });
+  const rv = useMetricRetentionGroup(user?.id, { a10: { scope: a10Scope, samples: !r ? null : {
+    equity: { value: r.equity, at: markAt, epoch: openIds, current: markCurrent },
+    openProfit: { value: r.openProfit, at: markAt, epoch: openIds, current: markCurrent },
+    stopRisk: { value: r.stopRisk, at: markAt, epoch: openIds },
+    capital: { value: r.initialCapital, at: null, epoch: null },
+    closedTrades: { value: r.closedTrades, at: r.lastCycleAt, epoch: null },
+    netProfit: { value: r.netProfit, at: r.lastCycleAt, epoch: null },
+    winRate: { value: r.winRate, at: r.lastCycleAt, epoch: null },
+    openCount: { value: openCount, at: r.lastCycleAt, epoch: null },
+  } } }).a10 ?? {};
+  const hasRetained = Object.keys(rv).length > 0;
+  const cap = metricValue(rv, "capital");
+  const eq = metricValue(rv, "equity");
   const totalPnl = eq != null && cap != null ? eq - cap : null;
   const totalPct = totalPnl != null && cap != null && cap > 0 ? totalPnl / cap * 100 : null;
-  const notStarted = !!r && r.mode === "OFF" && r.closedTrades === 0 && !hasOpen && cap == null;
+  const notStarted = !!r && r.mode === "OFF" && r.closedTrades === 0 && !hasOpen && r.initialCapital == null;
+  const look = botCardAppearance(
+    financialTone({ totalPnl, noVerifiedTrades: notStarted || (!!r && r.closedTrades === 0 && !hasOpen) }),
+    linkTone(stateInput, { readFailed: sim.isError }));
+  const markStale = (k: string) => rv[k]?.stale ? { at: rv[k]!.at, value: rv[k]!.value } : undefined;
   const costs = readAndrea10Costs(commission, slippage);
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
 
@@ -87,8 +117,8 @@ export function Andrea10ComparisonCard() {
     });
   };
 
-  return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${status.card}`}
-    data-session-state={status.state} data-testid="card-andrea10-comparison">
+  return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${look.className}`}
+    data-session-state={status.state} {...look.data} data-testid="card-andrea10-comparison">
     <div className="comparison-card-head flex items-start justify-between gap-1">
       <div className="min-w-0"><h3 className="mono text-sm font-bold text-foreground">ANDREA10</h3>
         <p className="truncate text-[10px] text-muted-foreground">{t("a10.overviewSub")}</p></div>
@@ -117,18 +147,21 @@ export function Andrea10ComparisonCard() {
     </div>
     <div className="comparison-card-body" data-testid="body-compare-andrea10">
       <BotDataHealth input={stateInput} tx={tx} f={f} />
-      <BotCapitalMetrics openPositions={openCount} capital={r ? cap : null} currency={null} tx={tx} f={f} testId="capital-andrea10" />
-      {r ? <ComparisonStandardMetrics totalPnl={totalPnl} totalPct={totalPct} openPnl={r.openProfit ?? null}
-        riskAtStop={r.stopRisk ?? null} equity={eq} capital={cap} closedTrades={r.closedTrades}
+      <BotCapitalMetrics openPositions={metricValue(rv, "openCount")} capital={cap} currency={null} tx={tx} f={f} testId="capital-andrea10"
+        countStale={markStale("openCount")} />
+      {sim.isError && <p className="mt-2 text-[11px] text-orange-300" role="status" data-testid="text-andrea10-lab-error">
+        {apiErrorReason(sim.error) ?? t("a10.lab.readError")}{hasRetained ? ` · ${t("cmp.retainedNotice")}` : ""}</p>}
+      {r || hasRetained ? <ComparisonStandardMetrics totalPnl={totalPnl} totalPct={totalPct} openPnl={metricValue(rv, "openProfit")}
+        riskAtStop={metricValue(rv, "stopRisk")} equity={eq} capital={cap} closedTrades={metricValue(rv, "closedTrades")}
+        stale={staleFields(rv, { equity: "equity", "open-pnl": "openProfit", risk: "stopRisk", capital: "capital", trades: "closedTrades" }, {
+          pnl: { value: totalPnl, from: "equity" }, pct: { value: totalPct, from: "equity" } })}
         notStarted={notStarted} notStartedLabel={t("bsp.notStarted")} tx={tx} f={f} testIdPrefix="text-andrea10" />
-        : <div className="mt-2 space-y-2" aria-hidden={!sim.isError}>
-          {sim.isError
-            ? <p className="text-[11px] text-orange-300" role="status" data-testid="text-andrea10-lab-error">{apiErrorReason(sim.error) ?? t("a10.lab.readError")}</p>
-            : [0, 1, 2].map(i => <div key={i} className="skeleton h-8" />)}
+        : !sim.isError && <div className="mt-2 space-y-2" aria-hidden="true">
+          {[0, 1, 2].map(i => <div key={i} className="skeleton h-8" />)}
         </div>}
-      {r && <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
-        <Cell k={t("a10.netProfit")} v={f.money(r.netProfit)} testId="text-andrea10-net" />
-        <Cell k={t("a10.winRate")} v={f.num(r.winRate, "%")} testId="text-andrea10-winrate" />
+      {(r || hasRetained) && <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
+        <Cell k={t("a10.netProfit")} v={f.money(metricValue(rv, "netProfit"))} testId="text-andrea10-net" stale={markStale("netProfit")} tx={tx} f={f} />
+        <Cell k={t("a10.winRate")} v={f.num(metricValue(rv, "winRate"), "%")} testId="text-andrea10-winrate" stale={markStale("winRate")} tx={tx} f={f} />
       </dl>}
       <p className="mt-2 text-[10px] text-muted-foreground">{t("a10.lab.noCurrency")}</p>
       <p className="mt-1 text-[10px] text-muted-foreground">{t("cmp.lastCycle")}: {r ? date(r.lastCycleAt) : t("a10.unavailable")}</p>

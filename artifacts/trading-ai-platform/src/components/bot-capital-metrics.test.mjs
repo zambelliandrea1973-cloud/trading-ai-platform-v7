@@ -45,3 +45,31 @@ test("DEMO is not labelled as simulated and a count mismatch suppresses the marg
   assert.match(html, /capital.unavailable/);
   assert.doesNotMatch(html, /250 EUR/);
 });
+
+import { mergeCapitalRetention } from "./bot-capital-metrics.tsx";
+
+test("capital retention keeps last verified margin and count as stale, never invents zero", () => {
+  const base = { scope: "u1|BERTO_2|PAPER|10000", epoch: "p1", countAt: null };
+  let r = mergeCapitalRetention(null, { ...base, amount: 120.5, amountAt: "2026-10-23T08:00:00Z", count: 1 });
+  assert.deepEqual(r.amount, { value: 120.5, at: "2026-10-23T08:00:00Z", stale: false });
+  r = mergeCapitalRetention(r.state, { ...base, amount: null, amountAt: "2026-10-23T08:01:00Z", count: 1 });
+  assert.deepEqual(r.amount, { value: 120.5, at: "2026-10-23T08:00:00Z", stale: true }, "original observedAt");
+  assert.equal(r.count.stale, false, "fresh ledger count does not pulse");
+  const failed = mergeCapitalRetention(r.state, { ...base, amount: null, amountAt: null, count: null, readFailed: true });
+  assert.equal(failed.count.value, 1);
+  assert.equal(failed.count.stale, true);
+  assert.equal(failed.amount.stale, true);
+  const moved = mergeCapitalRetention(r.state, { ...base, epoch: "p2", amount: null, amountAt: null, count: 1 });
+  assert.equal(moved.amount, null, "position change clears margin");
+  const recount = mergeCapitalRetention(r.state, { ...base, amount: null, amountAt: null, count: 2 });
+  assert.equal(recount.amount, null, "different count context clears margin");
+  const reset = mergeCapitalRetention(r.state, { ...base, scope: "u1|BERTO_2|PAPER|5000", amount: null, amountAt: null, count: null });
+  assert.equal(reset.amount, null);
+  assert.equal(reset.count, null);
+  const other = mergeCapitalRetention(r.state, { ...base, scope: "u2|BERTO_2|PAPER|10000", amount: null, amountAt: null, count: 1 });
+  assert.equal(other.amount, null, "owner isolation");
+  const cached = mergeCapitalRetention(null, { ...base, amount: 80, amountAt: "2026-10-23T08:00:00Z", count: 1, readFailed: true });
+  assert.deepEqual(cached.amount, { value: 80, at: "2026-10-23T08:00:00Z", stale: true });
+  const none = mergeCapitalRetention(null, { ...base, amount: null, amountAt: null, count: 1 });
+  assert.equal(none.amount, null);
+});

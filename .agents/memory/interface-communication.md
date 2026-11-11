@@ -98,3 +98,9 @@ La perdita di comunicazione non deve eliminare gli ultimi dati visualizzati. L'u
 **Why:** L'utente ha mostrato valori economici che scompaiono tra due aggiornamenti e ha chiesto di conservarli distinguendone la freschezza.
 
 **How to apply:** Conservare l'ultimo valore verificato, con orario e indicazione esplicita di dato non aggiornato; non presentarlo come corrente né usarlo per autorizzare operazioni. Non inventare valori mai disponibili. Il colore del risultato economico resta distinto dalla gravità dei problemi tecnici.
+
+Per sfondo e cornice delle card, la convenzione approvata distingue due informazioni indipendenti: sfondo verde per P&L totale positivo, rosso per negativo, neutro per zero/nessuna operazione verificata, arancio quando il risultato non è disponibile; cornice verde per collegamento/dati verificati, arancio per recupero automatico, rossa solo per intervento necessario. Senza evidenza di collegamento durante inattività programmata, usare una cornice neutra, non simulare un guasto.
+
+**Why:** L'utente ha chiesto stabilità delle colorazioni, approvando il prospetto con risultato economico distinto dal collegamento e chiedendo una pubblicazione unica delle modifiche.
+
+**How to apply:** Questa convenzione sostituisce la precedente colorazione di tutta la card basata sul solo stato operativo. Il rosso economico non è un allarme tecnico. L'ultimo P&L conservato mantiene il segno e il relativo sfondo, ma i valori scaduti sono esplicitamente non attuali. OFF, attesa sessione e ordine pendente non dimostrano un'interruzione.

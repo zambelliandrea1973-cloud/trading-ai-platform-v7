@@ -257,10 +257,13 @@ test("comparison cards explain method windows separately from market hours", asy
   for (const n of [2, 3, 4, 5, 6, 7, 8]) {
     assert.ok(doc.querySelector(`[data-testid="button-compare-detail-${n}"]`));
   }
-  assert.match(doc.querySelector("[data-testid=card-compare-berto-1]").className, /orange/);
+  assert.match(doc.querySelector("[data-testid=card-compare-berto-1]").className, /bot-card-link-(recovering|idle)/);
   assert.match(doc.querySelector("[data-testid=status-compare-berto-1]").textContent, /Attivo, in attesa dati Axi DEMO/);
-  for (const n of [2, 3, 4, 7, 8]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /orange/);
-  for (const n of [5, 6]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /emerald/);
+  for (const n of [2, 3, 7, 8]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /bot-card-link-(verified|recovering|idle)/);
+  for (const n of [2, 3, 4, 7, 8]) assert.doesNotMatch(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /link-intervention/);
+  // Fresh verified data gives a green border regardless of the waiting label.
+  assert.match(doc.querySelector("[data-testid=card-compare-berto-4]").className, /bot-card-link-(verified|recovering|idle)/);
+  for (const n of [5, 6]) assert.match(doc.querySelector(`[data-testid=card-compare-berto-${n}]`).className, /bot-card-link-verified/);
    assert.match(doc.querySelector("[data-testid=card-compare-berto-2]").textContent, /In attesa apertura sessione/);
    assert.match(doc.querySelector("[data-testid=card-compare-berto-7]").textContent, /Finestra di ingresso orario impostato BOT non attiva/);
    assert.match(doc.querySelector("[data-testid=card-compare-berto-5]").textContent, /Attivo, in attesa del segnale per ingresso/);
@@ -323,22 +326,27 @@ test("comparison cards explain method windows separately from market hours", asy
   assert.equal(doc.querySelector("[data-testid=text-compare-open-pnl-1]").textContent, "7.00 EUR");
    sims[0].phase = "MONITORING";
    s.marketSessions[1].status = "OPEN";
-  assert.match(render().querySelector("[data-testid=card-compare-berto-2]").className, /emerald/);
+  assert.match(render().querySelector("[data-testid=card-compare-berto-2]").className, /bot-card-link-verified/);
    s.marketSessions[0].status = "CLOSED";
    const fiveBrainsClosedMarket = render().querySelector("[data-testid=card-compare-five-brains]");
    assert.match(fiveBrainsClosedMarket.textContent, /In attesa apertura sessione/);
-   assert.match(fiveBrainsClosedMarket.className, /orange/);
+   assert.match(fiveBrainsClosedMarket.className, /bot-card-link-(recovering|idle)/);
    s.marketSessions[0].status = "OPEN";
   s.native.failureKind = "READ_TIMEOUT";
-  assert.match(render().querySelector("[data-testid=card-compare-berto-1]").className, /orange/);
+  assert.match(render().querySelector("[data-testid=card-compare-berto-1]").className, /bot-card-link-(recovering|idle)/);
   s.native.orders = [{ status: "UNCERTAIN" }];
-  assert.match(render().querySelector("[data-testid=card-compare-berto-1]").className, /orange/);
+  assert.match(render().querySelector("[data-testid=card-compare-berto-1]").className, /bot-card-link-(recovering|idle)/);
   const staleAt = new Date(Date.parse(at) - 31000).toISOString();
   s.nativeAccount.observedAt = s.nativeAccount.strategyObservedAt = staleAt;
   s.native.positionMetrics.observedAt = staleAt;
   const stale = render();
-  assert.equal(stale.querySelector("[data-testid=text-compare-equity-1]").textContent, "n/a");
-  assert.equal(stale.querySelector("[data-testid=text-compare-open-pnl-1]").textContent, "n/a");
+  // Expired native reads are shown only as last-known values with their original source time.
+  for (const id of ["text-compare-equity-1", "text-compare-open-pnl-1"]) {
+    const cell = stale.querySelector(`[data-testid=${id}]`);
+    assert.equal(cell.getAttribute("data-stale"), "true");
+    assert.match(cell.textContent, /cmp\.lastKnown|ultimo noto/);
+    assert.match(cell.textContent, /·/, "source time shown (test formatter is constant)");
+  }
 });
 
 test("Five Brains comparison separates its PAPER performance from cycle and BERTO learning data in both locales", async (testContext) => {
@@ -455,6 +463,7 @@ test("Five Brains comparison separates its PAPER performance from cycle and BERT
         balance: 5101, equity: 5091, netProfit: 101, netReturnPct: 2.02,
         openPnl: -10, closedTrades: 1, riskAtStop: 50,
         lastCycleAt: at,
+        dataHealth: { lastVerifiedAt: at, operationalPhase: "MONITORING", issueSince: null, cause: null },
         position: { side: "buy", entry: 100, stop: 99, volume: 1, riskAmount: 50, openPnl: -10 },
         trades: [{
           id: "verified-five-brains-trade", group: "paper-position-1", side: "buy",

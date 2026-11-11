@@ -18,6 +18,10 @@ import {
 } from "./comparison-standard-metrics";
 import { hasVerifiedFiveBrainsPerformance } from "./five-brains-verified-performance";
 import type { BertoSimulationTrade } from "@workspace/api-client-react";
+import { botCardAppearance, financialTone, linkTone } from "./bot-card-appearance";
+import { staleFields } from "./comparison-standard-metrics";
+import { useMetricRetentionGroup, type RetentionEntry } from "@/hooks/use-metric-retention";
+import { isSourceCurrent, metricValue, retentionScope } from "@/lib/metric-retention";
 const MARKET_LABEL_KEYS: Record<BertoMarketSession["marketId"], string> = {
   US500: "cmp.marketName.us500",
   QQQ: "cmp.marketName.qqq",
@@ -82,6 +86,10 @@ type Props = {
   pending: boolean;
   now: number;
   extraCards?: ReactNode;
+  /** Authenticated owner id; isolates retained UI metrics. */
+  ownerId?: string | null;
+  /** The comparison read failed; numbers in `s` are cached, not current. */
+  readFailed?: boolean;
   onSelect: (id: string) => void;
   onStart: (id: string) => void;
   onPause: (id: string) => void;
@@ -89,7 +97,7 @@ type Props = {
   startable: (x: BertoSimulationPortfolio) => boolean;
 };
 
-export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pending, now, extraCards, onSelect, onStart, onPause, onClose, startable }: Props) {
+export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pending, now, extraCards, ownerId, readFailed = false, onSelect, onStart, onPause, onClose, startable }: Props) {
   const nm = s.nativeMetrics;
   const account = s.nativeAccount;
   const nativeSelected = selected === "BERTO_GOLDEN_SETUP";
@@ -207,9 +215,76 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
     AXI_MT5_VERIFIED_SPREAD_HISTORY_MEDIAN_20: "bsp.riskSourceSpreadHistory",
   };
 
+  // Presentation-only retention; values never feed trading or risk logic.
+  const nativeReadBlocked = readFailed || !!s.native.dataHealth?.cause;
+  const fbMarkAt = fbPaper?.dataHealth?.lastVerifiedAt ?? null;
+  const fbMarkCurrent = !fbHasOpen || isSourceCurrent(fbMarkAt, now,
+    { blocked: readFailed || !!fbPaper?.dataHealth?.cause });
+  const openEpoch = (ids: string[]) => ids.length ? ids.slice().sort().join("+") : "flat";
+  const nativeOpenIds = s.native.orders.filter((o) => o.status.toUpperCase() === "OPEN").map((o) => o.positionId ?? o.id);
+  const fbPos = fbPaper?.position;
+  const fbEpoch = fbPos ? `${fbPos.side ?? "?"}@${fbPos.entry ?? "?"}x${fbPos.volume ?? "?"}` : "flat";
+  const retentionEntries: Record<string, RetentionEntry> = {
+    native: {
+      // No broker account id in this payload: memory-only, never persisted, so no cross-account history.
+      scope: retentionScope(ownerId, "BERTO_GOLDEN_SETUP", "DEMO",
+        [nm.initialCapital, s.native.currency, account?.currency ?? null]),
+      samples: {
+        // Existing 30 s native limits (positionStatus / accountFresh) remain the currency gate.
+        openPnl: { value: positions?.openPnl, at: positions?.observedAt ?? null, epoch: openEpoch(nativeOpenIds),
+          current: !nativeReadBlocked && positionStatus === "READY" },
+        equity: { value: account?.equity, at: account?.observedAt ?? null, epoch: account?.currency ?? null,
+          current: !nativeReadBlocked && accountFresh },
+      },
+    },
+    fiveBrains: {
+      scope: fbPerformanceVerified ? retentionScope(ownerId, "FIVE_BRAINS_PAPER", "PAPER",
+        [fbPaper?.initialCapital, fbPaper?.currency]) : null,
+      samples: {
+        equity: { value: fbPaper?.equity, at: fbMarkAt, epoch: fbEpoch, current: fbMarkCurrent },
+        openPnl: { value: fbPaper?.openPnl, at: fbMarkAt, epoch: fbEpoch, current: fbMarkCurrent },
+      },
+    },
+  };
+  for (const x of sims) {
+    const ids = openEpoch(x.positions.filter((p) => p.status === "OPEN").map((p) => p.id));
+    const at = x.dataHealth?.lastVerifiedAt ?? null;
+    // Flat portfolio: equity is a closed-ledger value and needs no quote clock.
+    const current = ids === "flat" ? !readFailed
+      : isSourceCurrent(at, now, { blocked: readFailed || !!x.dataHealth?.cause });
+    retentionEntries[x.strategyId] = {
+      // PAPER portfolio with no broker account; startedAt is the server reset identity.
+      // Persisted only when that identity exists.
+      persist: !!x.startedAt,
+      scope: retentionScope(ownerId, x.strategyId, "PAPER", [x.initialCapital, x.startedAt, x.currency]),
+      samples: {
+        equity: { value: x.equity, at, epoch: ids, current },
+        openPnl: { value: x.equity != null && x.balance != null ? x.equity - x.balance : null, at, epoch: ids, current },
+      },
+    };
+  }
+  const retained = useMetricRetentionGroup(ownerId, retentionEntries);
+  const nv = retained.native ?? {};
+  const nativeOpenPnl = metricValue(nv, "openPnl");
+  const nativeEquity = metricValue(nv, "equity");
+  // Zero realized only when zero closed trades is verified; otherwise unknown.
+  const nativeRealized = nm.netProfit ?? (nm.closedTrades === 0 ? 0 : null);
+  const nativeTotal = nativeRealized == null ? null
+    : nativeHasOpen ? nativeOpenPnl == null ? null : nativeRealized + nativeOpenPnl : nativeRealized;
+  const nativeLook = botCardAppearance(
+    financialTone({ totalPnl: nativeTotal, noVerifiedTrades: nm.closedTrades === 0 && !nativeHasOpen }),
+    linkTone(nativeStateInput));
+  const fv = retained.fiveBrains ?? {};
+  const fbEquity = metricValue(fv, "equity");
+  const fbCap = fbPerformanceVerified ? fbPaper?.initialCapital ?? null : null;
+  const fbTotal = fbEquity != null && fbCap != null ? fbEquity - fbCap : null;
+  const fbLook = botCardAppearance(
+    financialTone({ totalPnl: fbTotal, noVerifiedTrades: !fbPaper || (fbPaper.closedTrades === 0 && !fbHasOpen) }),
+    linkTone(fbStateInput));
+
   return (
     <ul className="comparison-grid grid grid-cols-1 gap-2 min-[440px]:grid-cols-2 lg:grid-cols-4" data-testid="grid-berto-compare">
-      <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${nativeStatus.card} ${nativeSelected ? "ring-1 ring-foreground/40" : ""}`} data-session-state={nativeStatus.state} data-testid="card-compare-berto-1">
+      <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${nativeLook.className} ${nativeSelected ? "ring-1 ring-foreground/40" : ""}`} data-session-state={nativeStatus.state} {...nativeLook.data} data-testid="card-compare-berto-1">
         <button type="button" onClick={() => onSelect("BERTO_GOLDEN_SETUP")} aria-pressed={nativeSelected}
           className="comparison-card-head flex items-start justify-between gap-1 text-left" data-testid="button-compare-select-native">
           <span className="min-w-0"><span className="mono block text-sm font-bold text-foreground">BERTO 1</span><span className="block truncate text-[10px] text-muted-foreground">{name(1)}</span></span>
@@ -227,13 +302,16 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         <BotDataHealth input={nativeStateInput} tx={tx} f={f} />
         <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "BERTO_GOLDEN_SETUP")}
           openPositions={positionStatus === "READY" ? positions?.openPositions ?? null : null}
+          retainScope={retentionEntries.native.scope} readFailed={nativeReadBlocked}
           capital={nm.initialCapital} currency={s.native.currency} mode="DEMO" tx={tx} f={f} testId="capital-berto-1" />
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
           <Cell k={tx("cmp.realizedPnl")} v={f.money(nm.netProfit, s.native.currency)} cls={comparisonMetricTone(nm.netProfit)} testId="text-compare-pnl-1" />
           <Cell k={tx("cmp.realizedPct")} v={f.num(nm.netReturnPct, "%")} cls={comparisonMetricTone(nm.netReturnPct)} />
-          <Cell k={tx("cmp.openPnl")} v={f.money(openPnl, positions?.currency ?? s.native.currency)} cls={comparisonMetricTone(openPnl)} testId="text-compare-open-pnl-1" />
+          <Cell k={tx("cmp.openPnl")} v={f.money(nativeOpenPnl, positions?.currency ?? s.native.currency)} cls={comparisonMetricTone(nativeOpenPnl)} testId="text-compare-open-pnl-1"
+            stale={nv.openPnl?.stale ? { at: nv.openPnl.at, value: nv.openPnl.value } : undefined} tx={tx} f={f} />
           <div aria-hidden="true" />
-          <Cell k={tx("cmp.accountEquity")} v={f.money(accountFresh ? account?.equity ?? null : null, account?.currency ?? undefined)} testId="text-compare-equity-1" />
+          <Cell k={tx("cmp.accountEquity")} v={f.money(nativeEquity, account?.currency ?? undefined)} testId="text-compare-equity-1"
+            stale={nv.equity?.stale ? { at: nv.equity.at, value: nv.equity.value } : undefined} tx={tx} f={f} />
           <Cell k={tx("bsp.capital")} v={f.money(nm.initialCapital, s.native.currency)} />
           <Cell k={tx("cmp.trades")} v={String(nm.closedTrades)} />
         </dl>
@@ -259,8 +337,8 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
             className={`${btn} border border-border text-foreground`} data-testid="button-compare-detail-native">{tx("cmp.detail")}</button>
         </div>
       </li>
-      <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${fbStatus.card} ${fiveBrainsSelected ? "ring-1 ring-foreground/40" : ""}`}
-        data-session-state={fbStatus.state} data-testid="card-compare-five-brains" data-selected={fiveBrainsSelected || undefined}>
+      <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${fbLook.className} ${fiveBrainsSelected ? "ring-1 ring-foreground/40" : ""}`}
+        data-session-state={fbStatus.state} {...fbLook.data} data-testid="card-compare-five-brains" data-selected={fiveBrainsSelected || undefined}>
         <button type="button" onClick={() => onSelect("FIVE_BRAINS_PAPER")} aria-pressed={fiveBrainsSelected}
           className={`comparison-card-head flex items-start justify-between gap-1 text-left ${fiveBrainsSelected ? "rounded-sm ring-1 ring-foreground/40" : ""}`} data-testid="button-compare-select-five-brains">
           <div className="min-w-0"><p className="mono text-sm font-bold text-foreground">{tx("bsp.fiveBrainsTitle")}</p><p className="truncate text-[10px] text-muted-foreground">{tx("bsp.fiveBrainsCompare")}{fiveBrains.symbol ? ` · ${fiveBrains.symbol}` : ""}</p></div>
@@ -284,15 +362,18 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           <FiveBrainsLearningInfo runtime={fiveBrains.runtime} />
           <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "FIVE_BRAINS_PAPER")}
             openPositions={fbPaper ? (fbHasOpen ? 1 : 0) : null} capital={fbPaper?.initialCapital}
+            retainScope={retentionScope(ownerId, "FIVE_BRAINS_PAPER", "PAPER", [fbPaper?.initialCapital, fbPaper?.currency])}
+            readFailed={readFailed}
             currency={fbPaper?.currency} tx={tx} f={f} testId="capital-five-brains" />
           <ComparisonStandardMetrics
-            totalPnl={fbPerformanceVerified && fbPaper?.equity != null && fbPaper.initialCapital != null
-              ? fbPaper.equity - fbPaper.initialCapital : null}
-            totalPct={fbPerformanceVerified && fbPaper?.equity != null && fbPaper.initialCapital != null && fbPaper.initialCapital > 0
-              ? (fbPaper.equity - fbPaper.initialCapital) / fbPaper.initialCapital * 100 : null}
-            openPnl={fbPerformanceVerified ? fbPaper?.openPnl ?? null : null}
+            totalPnl={fbTotal}
+            totalPct={fbTotal != null && fbCap != null && fbCap > 0 ? fbTotal / fbCap * 100 : null}
+            openPnl={fbPerformanceVerified ? metricValue(fv, "openPnl") : null}
             riskAtStop={fbPerformanceVerified ? fbHasOpen ? fbPaper?.riskAtStop ?? null : 0 : null}
-            equity={fbPerformanceVerified ? fbPaper?.equity ?? null : null}
+            equity={fbEquity}
+            stale={staleFields(fv, { equity: "equity", "open-pnl": "openPnl" }, {
+              pnl: { value: fbTotal, from: "equity" },
+              pct: { value: fbTotal != null && fbCap ? fbTotal / fbCap * 100 : null, from: "equity" } })}
             capital={fbPerformanceVerified ? fbPaper?.initialCapital ?? null : null}
             closedTrades={fbPerformanceVerified ? fbPaper?.closedTrades ?? null : null}
             currency={fbPaper?.currency} notStarted={!fbPerformanceVerified}
@@ -389,8 +470,10 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         const notStarted = !x.startedAt && x.phase === "NOT_STARTED";
         const hasOpen = x.positions.some((p) => p.status === "OPEN");
         const hasPending = x.positions.some((p) => p.status === "PENDING");
-        const openPnl = x.equity != null && x.balance != null ? x.equity - x.balance : null;
-        const total = x.equity != null && x.initialCapital != null ? x.equity - x.initialCapital : null;
+        const xv = retained[x.strategyId] ?? {};
+        const xEquity = metricValue(xv, "equity");
+        const openPnl = metricValue(xv, "openPnl");
+        const total = xEquity != null && x.initialCapital != null ? xEquity - x.initialCapital : null;
         const pct = total != null && x.initialCapital ? (total / x.initialCapital) * 100 : null;
         const riskAtStop = x.positions.length === 0 ? 0
           : x.positions.every((position) => typeof position.riskAmount === "number" && Number.isFinite(position.riskAmount))
@@ -400,10 +483,13 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         const stateInput = { phase: x.phase, enabled: x.enabled, stale, hasOpen, hasPending, marketStatus: market?.status, dataHealth: x.dataHealth, now };
         const showStale = stale && !isBertoScheduledWait(stateInput);
         const status = bertoCardStatus(stateInput);
+        const look = botCardAppearance(
+          financialTone({ totalPnl: total, noVerifiedTrades: notStarted || (x.closedTrades === 0 && !hasOpen) }),
+          linkTone(stateInput));
         const state = notStarted ? tx("bsp.notStarted") : tx(bertoCardLabelKey(stateInput));
         const isSel = selected === x.strategyId;
         return (
-          <li key={x.strategyId} className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${status.card} ${isSel ? "ring-1 ring-foreground/40" : ""}`} data-session-state={status.state} data-testid={`card-compare-berto-${x.number}`}>
+          <li key={x.strategyId} className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${look.className} ${isSel ? "ring-1 ring-foreground/40" : ""}`} data-session-state={status.state} {...look.data} data-testid={`card-compare-berto-${x.number}`}>
             <button type="button" onClick={() => onSelect(x.strategyId)} className="comparison-card-head flex items-start justify-between gap-1 text-left" data-testid={`button-compare-select-${x.number}`} aria-pressed={isSel}>
               <span className="min-w-0"><span className="mono block text-sm font-bold text-foreground">BERTO {x.number}</span><span className="block truncate text-[10px] text-muted-foreground">{name(x.number) || x.label}</span></span>
               <Badge tone="teal">{tx("cmp.virtual")}</Badge>
@@ -424,9 +510,12 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
             <BotDataHealth input={stateInput} tx={tx} f={f} />
             <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === x.strategyId)}
               openPositions={notStarted ? null : x.positions.filter(position => position.status === "OPEN").length}
+              retainScope={retentionEntries[x.strategyId]?.scope ?? null} readFailed={readFailed}
               capital={x.initialCapital} currency={x.currency} tx={tx} f={f} testId={`capital-berto-${x.number}`} />
             <ComparisonStandardMetrics totalPnl={total} totalPct={pct} openPnl={openPnl}
-              riskAtStop={riskAtStop} equity={x.equity} capital={x.initialCapital}
+              riskAtStop={riskAtStop} equity={xEquity} capital={x.initialCapital}
+              stale={staleFields(xv, { equity: "equity", "open-pnl": "openPnl" }, {
+                pnl: { value: total, from: "equity" }, pct: { value: pct, from: "equity" } })}
               closedTrades={x.closedTrades} currency={x.currency} notStarted={notStarted}
               closedTradesLabel={x.number === 10 ? tx("botDetail.closedGroups") : undefined}
               pendingPositions={x.number === 10 ? x.positions.filter(position => position.status === "PENDING").length : undefined}

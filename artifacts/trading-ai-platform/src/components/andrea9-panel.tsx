@@ -14,6 +14,10 @@ import { ManualCloseButton } from "@/components/manual-close-button";
 import { BotCapitalMetrics } from "./bot-capital-metrics";
 import { Andrea9LearningInfo } from "./andrea9-learning-info";
 import type { BotCapitalUsage } from "@workspace/api-client-react";
+import { botCardAppearance, financialTone, linkTone } from "./bot-card-appearance";
+import { staleFields } from "./comparison-standard-metrics";
+import { useMetricRetentionGroup } from "@/hooks/use-metric-retention";
+import { isSourceCurrent, metricValue, retentionScope } from "@/lib/metric-retention";
 
 export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], capitalUsage }: {
   selected?: boolean;
@@ -77,9 +81,24 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
     try { setArchiveResult(await archiveCheck.mutateAsync()); }
     catch { setArchiveError(t("a9.researchArchiveCheckError")); }
   };
-  const totalPnl = r?.equity != null ? r.equity - r.initialCapital : null;
+  // Presentation-only retention of last verified marks (never used for trading).
+  const pos = r?.position as Record<string, unknown> | null | undefined;
+  const posEpoch = pos ? ["id", "symbol", "side", "entry", "openedAt"].map((k) => String(pos[k] ?? "?")).join("/") : "flat";
+  const markAt = r?.dataHealth?.lastVerifiedAt ?? r?.lastMarkedAt ?? null;
+  // No server portfolio/reset identity: memory-only retention for the current scope, never persisted.
+  const a9Scope = r ? retentionScope(user?.id, "STATISTICAL_MEAN_REVERSION_V1", "PAPER", [r.initialCapital, r.currency]) : null;
+  const markCurrent = !hasPosition ? !q.isError : isSourceCurrent(markAt, now, { blocked: q.isError || !!r?.dataHealth?.cause });
+  const rv = useMetricRetentionGroup(user?.id, { a9: { scope: a9Scope, samples: {
+    equity: { value: r?.equity, at: markAt, epoch: posEpoch, current: markCurrent },
+    openPnl: { value: hasPosition ? r?.openPnl : null, at: markAt, epoch: posEpoch, current: markCurrent },
+  } } }).a9 ?? {};
+  const a9Equity = metricValue(rv, "equity");
+  const totalPnl = a9Equity != null && r ? a9Equity - r.initialCapital : null;
   const totalPct = totalPnl != null && r?.initialCapital ? totalPnl / r.initialCapital * 100 : null;
-  const openPnl = r ? (hasPosition ? r.openPnl : 0) : null;
+  const openPnl = r ? (hasPosition ? metricValue(rv, "openPnl") : 0) : null;
+  const look = botCardAppearance(
+    financialTone({ totalPnl, noVerifiedTrades: !r || r.phase === "NOT_STARTED" || (r.closedTrades === 0 && !hasPosition) }),
+    linkTone(stateInput, { readFailed: q.isError }));
   const positionRisk = r?.position && typeof r.position.riskAmount === "number" ? r.position.riskAmount : null;
   const riskAtStop = r ? (hasPosition ? positionRisk : 0) : null;
   const f = {
@@ -90,8 +109,8 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
     date,
   };
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
-  return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${cardStatus.card} ${selected ? "ring-1 ring-foreground/40" : ""}`}
-    data-session-state={cardStatus.state} data-selected={selected || undefined} data-testid="card-compare-andrea9" data-panel-testid="panel-andrea9">
+  return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${look.className} ${selected ? "ring-1 ring-foreground/40" : ""}`}
+    data-session-state={cardStatus.state} {...look.data} data-selected={selected || undefined} data-testid="card-compare-andrea9" data-panel-testid="panel-andrea9">
     <div className="comparison-card-head flex items-start justify-between gap-1">
       <div className="min-w-0"><h3 className="mono text-sm font-bold text-foreground">Andrea9</h3><p className="truncate text-[10px] text-muted-foreground">{t("a9.subtitle")}</p></div>
       <Badge tone="teal">{t("cmp.virtual")}</Badge>
@@ -166,16 +185,17 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
       <BotDataHealth input={stateInput} tx={(key, fallback) => t(key as Parameters<typeof t>[0]) ?? fallback ?? key}
         f={{ ...f, date }} />
     <BotCapitalMetrics report={capitalUsage} openPositions={r ? (hasPosition ? 1 : 0) : null}
+      retainScope={a9Scope} readFailed={q.isError}
       capital={r?.initialCapital} currency={r?.currency} tx={(k, fb) => (t as (key: string) => string)(k) ?? fb ?? k}
       f={f} testId="capital-andrea9" />
     <ComparisonStandardMetrics totalPnl={totalPnl} totalPct={totalPct} openPnl={openPnl}
-      riskAtStop={riskAtStop} equity={r?.equity ?? null} capital={r?.initialCapital ?? null}
+      riskAtStop={riskAtStop} equity={a9Equity} capital={r?.initialCapital ?? null}
+      stale={staleFields(rv, { equity: "equity", "open-pnl": "openPnl" }, {
+        pnl: { value: totalPnl, from: "equity" }, pct: { value: totalPct, from: "equity" } })}
       closedTrades={r?.closedTrades ?? null} currency={r?.currency} notStarted={r?.phase === "NOT_STARTED"}
       tx={t} f={f} testIdPrefix="text-andrea9" />
-    {q.isError && <Notice tone="negative">{t("a9.error")}</Notice>}
+    {q.isError && <Notice tone="amber">{t("a9.error")}</Notice>}
     {q.isLoading && !r && <p className="mt-1 text-[10px] text-muted-foreground">{t("a9.loading")}</p>}
-    {q.isError && <p className="mt-2 text-xs text-negative" role="alert">{t("a9.error")}</p>}
-    {q.isLoading && !r && <p className="mt-2 text-xs text-muted-foreground">{t("a9.loading")}</p>}
     {error && <p className="mt-2 text-xs text-negative" role="alert">{error}</p>}
     </div>
     <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">

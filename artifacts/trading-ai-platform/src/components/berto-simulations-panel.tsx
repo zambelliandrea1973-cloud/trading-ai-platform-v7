@@ -294,6 +294,9 @@ export function BertoSimulationsPanel() {
               <h3 className="eyebrow">{tx("cmp.title")}</h3>
               <InfoButton title={tx("cmp.infoTitle")} testId="button-info-live-compare">
                 <p>{tx("cmp.info")}</p>
+                <p className="mt-2">{tx("cmp.legendBackground")}</p>
+                <p className="mt-2">{tx("cmp.legendBorder")}</p>
+                <p className="mt-2">{tx("cmp.legendPulse")}</p>
               </InfoButton>
               <InfoButton title={tx("cmp.legendTitle")} label={tx("cmp.legendButton")} testId="button-info-comparison-legend">
                 <p>{tx("cmp.legendIntro")}</p>
@@ -302,6 +305,10 @@ export function BertoSimulationsPanel() {
                 <p><Badge tone="negative">{tx("cmp.legendRedLabel")}</Badge> {tx("cmp.legendRed")}</p>
                 <p><Badge tone="neutral">{tx("cmp.legendGrayLabel")}</Badge> {tx("cmp.legendGray")}</p>
                 <p>{tx("cmp.legendMarket")}</p>
+                <p className="font-semibold text-foreground">{tx("cmp.legendCardTitle")}</p>
+                <p>{tx("cmp.legendBackground")}</p>
+                <p>{tx("cmp.legendBorder")}</p>
+                <p>{tx("cmp.legendPulse")}</p>
                 <div className="space-y-1.5 border-t border-border pt-3">
                   <h4 className="font-semibold text-foreground">{tx("cmp.legendStatesTitle")}</h4>
                   <p><strong className="text-foreground">{tx("bvp.phase.WAIT_DATA")}:</strong> {tx("cmp.legendWaitData")}</p>
@@ -337,7 +344,7 @@ export function BertoSimulationsPanel() {
             {capMismatch && <Notice><span>{tx("bsp.capitalMismatch")}</span></Notice>}
             {confirmBox}
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
-            <BertoComparisonGrid s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
+            <BertoComparisonGrid ownerId={user?.id ?? null} readFailed={q.isError} s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
               pending={ctl.isPending || nativeCtl.isPending} now={now} startable={startable}
               extraCards={<><Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
                 capitalUsage={s.capitalUsage?.find(u => u.strategyId === "STATISTICAL_MEAN_REVERSION_V1")}
