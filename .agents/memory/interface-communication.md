@@ -92,3 +92,9 @@ Mostrare data e ora negli eventi del registro; un vecchio rifiuto non dimostra u
 **Why:** L'utente ha richiesto «una data e orario dell'evento» dopo che alcuni rifiuti storici apparivano come richieste attuali d'intervento.
 
 **How to apply:** Indicare il fuso orario e distinguere il momento della richiesta dall'aggiornamento successivo del registro. Non usare la data di riconciliazione come momento del rifiuto e non inventare un orario dell'esito se non è stato registrato.
+
+La perdita di comunicazione non deve eliminare gli ultimi dati visualizzati. Per valori non freschi l'utente propone un lampeggio verde se positivi, rosso se negativi.
+
+**Why:** L'utente ha mostrato valori economici che scompaiono tra due aggiornamenti e ha chiesto di conservarli distinguendone la freschezza.
+
+**How to apply:** Conservare l'ultimo valore verificato, con orario e indicazione esplicita di dato non aggiornato; non presentarlo come corrente né usarlo per autorizzare operazioni. Non inventare valori mai disponibili. Il colore del risultato economico resta distinto dalla gravità dei problemi tecnici.
