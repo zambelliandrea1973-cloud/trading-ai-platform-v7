@@ -68,6 +68,7 @@ test("stale, future, incomplete, ambiguous-period and invalid numerical reports 
   assert.equal(supportsPublicIndexFundamentals("AAPL"), false);
 });
 
+
 function snapshot(ready: boolean): FeedSnapshot {
   const parsed = parseIndexReport(report, publication, url, now);
   const current = new Date(now - 60_000).toISOString();
