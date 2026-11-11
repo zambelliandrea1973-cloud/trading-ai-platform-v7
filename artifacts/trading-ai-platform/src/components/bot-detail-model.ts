@@ -68,7 +68,7 @@ function paperPhase(phase: string, tx: Tx): string {
 
 function simulationTrade(trade: BertoSimulationTrade, currency: string | null): BotDetailTrade {
   return {
-    id: trade.id, status: "CLOSED", currency, side: trade.side, volume: trade.volume,
+    id: trade.id, status: "CLOSED", currency, side: trade.side, symbol: trade.symbol, volume: trade.volume,
     entry: trade.entry, exit: trade.exit, openedAt: trade.openedAt, closedAt: trade.closedAt,
     netProfit: trade.netProfit, costs: trade.costs, riskAmount: trade.riskAmount,
     reason: trade.reason, pnlHistory: trade.pnlHistory,
@@ -308,7 +308,10 @@ export function buildFiveBrainsDetail(
   const phase = report?.phase ?? "NOT_STARTED";
   const hasOpen = !!report?.position;
   const stale = enabled && (!report?.lastCycleAt || now - Date.parse(report.lastCycleAt) > BERTO_STATUS_STALE_MS);
-  const marketStatus = marketSessions.find((session) => session.number === 1)?.status;
+  const marketStatus = report?.position
+    ? marketSessions.find(session => session.number === (report.position!.symbol === "NASDAQ" ? 6 : 1))?.status
+    : aggregateMarketStatus([marketSessions.find(session => session.number === 1)?.status,
+      marketSessions.find(session => session.number === 6)?.status]);
   const stateInput = {
     dataHealth: report?.dataHealth, now,
     phase: phase === "WAIT_SIGNAL" ? "MONITORING" : phase,
@@ -316,17 +319,18 @@ export function buildFiveBrainsDetail(
   };
   const status = bertoCardStatus(stateInput);
   const currency = report?.currency ?? "EUR";
-  const closedTrades = (report?.trades ?? []).map((trade) => simulationTrade(trade, currency));
+  const closedTrades = (report?.trades ?? []).map((trade) => simulationTrade({ ...trade, symbol: trade.symbol ?? "US500" }, currency));
   const position = report?.position;
   const openTrades: BotDetailTrade[] = position ? [{
     id: `five-brains-${position.openedAt}`, status: "OPEN", currency, side: position.side,
-    symbol: "US500", volume: position.volume, entry: position.entry, stop: position.stop,
+    symbol: position.symbol === "NASDAQ" ? "USTECH" : position.symbol ?? "US500",
+    volume: position.volume, entry: position.entry, stop: position.stop,
     openedAt: position.openedAt, netProfit: position.openPnl, pnlLabel: tx("botDetail.openPnl"),
     pnlAt: report?.lastCycleAt, riskAmount: position.riskAmount,
   }] : [];
   const params: BotDetailField[] = [
     metric(tx("bsp.capital"), f.money(report?.initialCapital ?? null, currency)),
-    metric(tx("bsp.symbol"), "US500"),
+    metric(tx("bsp.symbol"), "US500 / USTECH"),
     metric(tx("bsp.rules"), tx("bsp.fiveBrainsRiskRule")),
     metric(tx("botDetail.decision"), text(proposal.decision) ?? tx("botDetail.notRecorded")),
     metric(tx("botDetail.score"), f.num(number(proposal.finalScore))),
@@ -370,7 +374,8 @@ export function buildFiveBrainsDetail(
       : runtime.newsPolicy === "PAPER_SINGLE_SOURCE" ? tx("botData.paperSingleNews") : null,
       text(runtime.reason) ?? report?.reason ?? null].filter(Boolean).join(" · ") || null,
     lastCycleAt: report?.lastCycleAt ?? null, currency,
-    marketStatuses: [marketStatusField("US500", marketSessions.find((session) => session.number === 1), tx, f)],
+    marketStatuses: [marketStatusField("US500", marketSessions.find((session) => session.number === 1), tx, f),
+      marketStatusField("USTECH", marketSessions.find((session) => session.number === 6), tx, f)],
     metrics: [
       metric(tx("cmp.realizedPnl"), f.money(report?.netProfit ?? null, currency), sign(report?.netProfit ?? null)),
       metric(tx("cmp.openPnl"), f.money(report?.openPnl ?? null, currency), sign(report?.openPnl ?? null)),

@@ -153,3 +153,23 @@ test("Five Brains comparison reuses the exact owner-selected Nasdaq contract on 
   assert.equal(bars[0]!.brokerSymbol, "USTECH");
   assert.deepEqual(paths, ["simulation/inventory", "simulation/market-data?symbol=NASDAQ&brokerSymbol=USTECH"]);
 });
+
+test("Five Brains can use USTECH as its primary while US500 remains a separate comparison feed", async () => {
+  let primaryReads = 0;
+  const paths: string[] = [];
+  const reader = sharedMarketBrokerReader({} as Parameters<typeof sharedMarketBrokerReader>[0], scope,
+    async () => { primaryReads++; return { ...sample(), brokerSymbol: "USTECH" }; },
+    async (_device, requested) => {
+      paths.push(requested);
+      if (requested === "simulation/inventory") return { accountId: "demo", environment: "DEMO",
+        symbols: [{ brokerSymbol: "US500" }, { brokerSymbol: "USTECH" }] };
+      return { ...sample(), brokerSymbol: "US500" };
+    }, () => now, undefined, "NAS100");
+  const tech = await reader.getQuotes(["NAS100"]);
+  const sp = await reader.getQuotes(["US500"]);
+  assert.equal(primaryReads, 1);
+  assert.equal(tech[0]?.symbol, "NAS100");
+  assert.equal(sp[0]?.symbol, "US500");
+  assert.ok(paths.includes("simulation/market-data?symbol=US500&brokerSymbol=US500"));
+  assert.ok(!paths.some(path => path.includes("USTECH") && path.includes("symbol=US500")));
+});

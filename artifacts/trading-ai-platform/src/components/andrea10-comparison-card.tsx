@@ -22,6 +22,7 @@ import { isSourceCurrent, metricValue, retentionScope } from "@/lib/metric-reten
 import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "./berto-card-status";
 import { ANDREA10_INITIAL_COSTS, buildAndrea10Control, readAndrea10Costs } from "@/lib/andrea10-control";
 import { ComparisonMarketLine } from "./comparison-market-line";
+import { OpenPositionMarket } from "./open-position-market";
 
 type Pending = "SIMULATION" | "OFF";
 
@@ -225,6 +226,9 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
             <Link href="/andrea10" className="text-[10px] font-semibold text-accent no-underline" data-testid="link-andrea10-comparison-controls">{t("a10.lab.toDemo")}</Link>
           </span>
         </div>
+        <OpenPositionMarket testId="position-market-andrea10-demo" positions={demoOpenTrades
+          ? demoOpenTrades.some(trade => ["SUBMITTING", "UNCERTAIN"].includes(trade.status.toUpperCase())) ? null
+            : demoOpenTrades.filter(trade => trade.status.toUpperCase() === "OPEN") : null} />
         <BotDataHealth input={demoStateInput} tx={tx} f={f} scope={demoScope}
           receivedAt={demo.dataUpdatedAt} />
         <BotCapitalMetrics openPositions={demoPositionCount} capital={null} currency={null} mode="DEMO"
@@ -251,6 +255,8 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
         <span className={`inline-block h-1.5 w-1.5 rounded-full ${paperStatus.dot}`} />
         <span>{paperStatusLabel}</span>
       </p>
+      <OpenPositionMarket testId="position-market-andrea10-paper" positions={r
+        ? r.trades.filter(trade => trade.status.toUpperCase() === "OPEN") : null} />
       <BotDataHealth input={stateInput} tx={tx} f={f} scope={a10Scope} receivedAt={sim.dataUpdatedAt} />
       <BotCapitalMetrics openPositions={metricValue(rv, "openCount")} capital={cap} currency={null} tx={tx} f={f} testId="capital-andrea10"
         receivedAt={sim.dataUpdatedAt} readFailed={sim.isError} countStale={markStale("openCount")} />

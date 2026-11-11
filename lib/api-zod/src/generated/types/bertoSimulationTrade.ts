@@ -11,6 +11,7 @@ import type { BertoSimulationTradeSide } from './bertoSimulationTradeSide';
 export interface BertoSimulationTrade {
   id: string;
   group: string;
+  symbol?: string;
   side: BertoSimulationTradeSide;
   entry: number;
   exit: number;

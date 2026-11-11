@@ -45,6 +45,12 @@ La stessa esplorazione progressiva è richiesta per Five Brains, con i cinque ce
 
 **How to apply:** Apprendere da esiti positivi e negativi, inclusi i propri esiti PAPER e alternative simulate distinte. Questo supera il precedente divieto di apprendere dai propri trade Five Brains. Preservare il ruolo del cervello sicurezza, i requisiti delle notizie e l'assenza di ordini broker; non dichiarare operatività immediata se mancano informazioni verificate.
 
+Five Brains deve valutare e apprendere separatamente per US500 e USTECH: candele, segnali, prove e risultati di un mercato non certificano l'altro. Il portafoglio PAPER mantiene comunque una sola posizione reale complessiva.
+
+**Why:** L'utente ha chiarito che mercati diversi producono prezzi e candele diversi e ha scelto una sola posizione totale tra US500 e USTECH.
+
+**How to apply:** Isolare feed, sorgenti di apprendimento, runtime e storico per mercato; attribuire a ogni posizione e trade il proprio simbolo; gestire una posizione esistente sul suo stesso mercato prima di analizzarne un altro. Se manca una fonte essenziale compatibile con USTECH, non sostituirla con dati US500 né aggirare i controlli.
+
 Non mostrare BERTO 10 come statistica separata nel confronto Five Brains: attribuire internamente gli esiti a bot e regole, lasciando che evidenze positive e negative più solide pesino maggiormente. Collegare, quando registrati, i segnali d'ingresso/uscita alle escursioni delle candele e offrire ad Andrea9 scenari storici condizionali per le posizioni aperte.
 
 **Why:** L'utente ha chiarito che ogni bot può fornire elementi vincenti o perdenti, che il risultato del bot più efficace deve influire maggiormente senza una statistica BERTO 10 separata, e che Andrea9 deve simulare i possibili andamenti delle posizioni aperte.

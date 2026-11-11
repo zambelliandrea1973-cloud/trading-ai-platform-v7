@@ -974,6 +974,7 @@ components:
       properties:
         id: { type: string }
         group: { type: string }
+        symbol: { type: string }
         side: { type: string, enum: [buy, sell] }
         entry: { type: number }
         exit: { type: number }
@@ -1284,6 +1285,7 @@ components:
           type: [object, "null"]
           required: [side, entry, stop, volume, riskAmount, openedAt, openPnl]
           properties:
+            symbol: { type: string }
             side: { type: string, enum: [buy, sell] }
             entry: { type: number }
             stop: { type: number }

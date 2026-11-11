@@ -11,6 +11,7 @@ import type { SharedFiveBrainsReportPositionSide } from './sharedFiveBrainsRepor
  * @nullable
  */
 export type SharedFiveBrainsReportPosition = {
+  symbol?: string;
   side: SharedFiveBrainsReportPositionSide;
   entry: number;
   stop: number;

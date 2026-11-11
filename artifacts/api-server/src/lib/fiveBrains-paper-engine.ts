@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { BertoSimulationTrade } from "@workspace/api-zod";
 import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
+import { fiveBrainsMarket } from "./fiveBrains-markets";
 
 export const FIVE_BRAINS_PAPER_ID = "FIVE_BRAINS_PAPER";
 export const FIVE_BRAINS_INITIAL_CAPITAL_EUR = 5000;
@@ -17,6 +18,7 @@ export type FiveBrainsPaperBar = {
 
 export type FiveBrainsPaperPosition = {
   id: string;
+  symbol?: string;
   side: "buy" | "sell";
   entry: number;
   stop: number;
@@ -47,6 +49,7 @@ export type FiveBrainsPaperBook = {
 };
 
 export type FiveBrainsPaperMarket = {
+  symbol?: string;
   observedAt: string;
   quoteAt: string;
   bid: number;
@@ -61,6 +64,7 @@ export type FiveBrainsPaperMarket = {
 
 export type FiveBrainsPaperSignal = {
   ready: boolean;
+  symbol?: string;
   refreshPending?: boolean;
   newsPolicy?: "PAPER_SINGLE_SOURCE" | "PAPER_LATEST_AVAILABLE";
   newsPublishedAt?: string;
@@ -131,6 +135,13 @@ export function advanceFiveBrainsPaper(input: {
 }): { book: FiveBrainsPaperBook; trades: BertoSimulationTrade[]; phase: string; reason: string; atrM5: number | null } {
   const { market, signal } = input;
   const book = structuredClone(input.book);
+  const marketSymbol = fiveBrainsMarket(market.symbol);
+  if (book.position && fiveBrainsMarket(book.position.symbol) !== marketSymbol) {
+    throw new Error("WAIT_MAPPING: il mercato ricevuto non corrisponde alla posizione Five Brains aperta.");
+  }
+  if (signal.symbol !== undefined && fiveBrainsMarket(signal.symbol) !== marketSymbol) {
+    throw new Error("WAIT_MAPPING: segnale Five Brains relativo a un altro mercato.");
+  }
   const cycleMs = Date.parse(input.cycleAt);
   const quoteMs = Date.parse(market.quoteAt);
   const observedMs = Date.parse(market.observedAt);
@@ -163,6 +174,7 @@ export function advanceFiveBrainsPaper(input: {
     trades.push({
       id,
       group: position.id,
+      symbol: fiveBrainsMarket(position.symbol),
       side: position.side,
       entry: position.entry,
       exit,
@@ -277,11 +289,11 @@ export function advanceFiveBrainsPaper(input: {
         reason = "Il lotto minimo MT5 supererebbe il limite di rischio del 2%; nessuna posizione aperta.";
       } else {
         const side = decision === "BUY" ? "buy" : "sell";
-        const id = `five-brains-${Date.parse(market.quoteAt)}-${side}`;
+        const id = `five-brains-${marketSymbol}-${Date.parse(market.quoteAt)}-${side}`;
         const lastClosedM1 = market.m1.filter(validBar).filter(bar => bar.time * 1000 + 60_000 <= quoteMs)
           .sort((a, b) => a.time - b.time).at(-1)?.time ?? Math.floor(quoteMs / 1000);
         book.position = {
-          id, side, entry, stop, volume, pointValuePerLot: market.pointValuePerLot,
+          id, symbol: marketSymbol, side, entry, stop, volume, pointValuePerLot: market.pointValuePerLot,
           riskAmount, openedAt: market.quoteAt, lastProcessedM1: lastClosedM1,
           pnlHistory: [{ at: market.quoteAt, netProfit: 0 }],
           ...(signal.newsPolicy ? { entryNewsPolicy: signal.newsPolicy } : {}),

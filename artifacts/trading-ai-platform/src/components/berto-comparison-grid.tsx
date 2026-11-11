@@ -11,7 +11,7 @@ import { BotCapitalMetrics } from "./bot-capital-metrics";
 import { BotRiskDisclosure } from "./bot-risk-disclosure";
 import { bertoNeedsIntervention } from "./berto-outcome";
 import type { BotDataHealth as DataHealth } from "@workspace/api-client-react";
-import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus, isBertoScheduledWait } from "./berto-card-status";
+import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus, isBertoScheduledWait } from "./berto-card-status";
 import {
   ComparisonMetricCell as Cell,
   ComparisonStandardMetrics,
@@ -23,6 +23,7 @@ import { staleFields } from "./comparison-standard-metrics";
 import { useMetricRetentionGroup, type RetentionEntry } from "@/hooks/use-metric-retention";
 import { isSourceCurrent, metricValue, retentionScope } from "@/lib/metric-retention";
 import { ComparisonMarketLine } from "./comparison-market-line";
+import { OpenPositionMarket } from "./open-position-market";
 const MARKET_SYMBOLS: Record<BertoMarketSession["marketId"], string> = {
   US500: "US500",
   QQQ: "QQQ",
@@ -72,6 +73,7 @@ type Props = {
       riskAtStop: number | null;
       lastCycleAt: string | null;
       position: null | {
+        symbol?: string;
         side?: "buy" | "sell";
         entry: number | null;
         stop: number | null;
@@ -159,7 +161,9 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
   const fbPerformanceVerified = hasVerifiedFiveBrainsPerformance(fbPaper, fbPaper?.trades);
   const fbStale = !!fbPaper?.enabled && (!fbPaper.lastCycleAt ||
     now - Date.parse(fbPaper.lastCycleAt) > BERTO_STATUS_STALE_MS);
-  const fbMarketStatus = marketSessions.get(1)?.status;
+  const fbMarketStatus = fbPaper?.position
+    ? marketSessions.get(fbPaper.position.symbol === "NASDAQ" ? 6 : 1)?.status
+    : aggregateMarketStatus([marketSessions.get(1)?.status, marketSessions.get(6)?.status]);
   const fbStateInput = {
     dataHealth: fbPaper?.dataHealth, now,
     phase: fbPaper?.phase === "WAIT_SIGNAL" ? "MONITORING" : fbPaper?.phase ?? "NOT_STARTED",
@@ -413,7 +417,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
         data-session-state={fbStatus.state} {...fbLook.data} data-testid="card-compare-five-brains" data-selected={fiveBrainsSelected || undefined}>
         <button type="button" onClick={() => onSelect("FIVE_BRAINS_PAPER")} aria-pressed={fiveBrainsSelected}
           className={`comparison-card-head flex items-start justify-between gap-1 text-left ${fiveBrainsSelected ? "rounded-sm ring-1 ring-foreground/40" : ""}`} data-testid="button-compare-select-five-brains">
-          <div className="min-w-0"><p className="mono text-sm font-bold uppercase text-foreground">{tx("bsp.fiveBrainsTitle")}</p><p className="truncate text-[10px] text-muted-foreground">{tx("bsp.fiveBrainsCompare")}{fiveBrains.symbol ? ` · ${fiveBrains.symbol}` : ""}</p></div>
+          <div className="min-w-0"><p className="mono text-sm font-bold uppercase text-foreground">{tx("bsp.fiveBrainsTitle")}</p><p className="truncate text-[10px] text-muted-foreground">US500 / USTECH · PAPER</p></div>
           <Badge tone="teal">{tx("bsp.fiveBrainsShadow")}</Badge>
         </button>
         <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${fbStatus.text}`} title={fbStatusLabel} data-testid="status-compare-five-brains">
@@ -452,7 +456,9 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
             </dl>
           </FiveBrainsLearningInfo>
         </div>
-        <div className="comparison-card-markets">{marketLine(1, "five-brains")}</div>
+        <div className="comparison-card-markets">{marketLine(1, "five-brains")}{marketLine(6, "five-brains-ustech")}</div>
+        <OpenPositionMarket testId="position-market-five-brains" lastKnown={readFailed}
+          positions={fbPaper ? fbPaper.position ? [{ symbol: fbPaper.position.symbol ?? "US500", side: fbPaper.position.side }] : [] : null} />
         <div className="comparison-card-body" data-testid="body-compare-five-brains">
           <BotDataHealth input={fbStateInput} tx={tx} f={f} scope={retentionEntries.fiveBrains.scope} receivedAt={receivedAt} />
           <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "FIVE_BRAINS_PAPER")}

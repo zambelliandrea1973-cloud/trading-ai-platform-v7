@@ -28,6 +28,7 @@ import { assertSimulationFrames, createSharedBertoFeed } from "./berto-shared-fe
 import { configureSharedFiveBrains, getSharedFiveBrains, runSharedFiveBrains } from "./fiveBrains-shared-simulation";
 import { FIVE_BRAINS_MANUAL_PAUSE_PREFIX } from "./fiveBrainsEnrollment";
 import { FIVE_BRAINS_PAPER_ID } from "./fiveBrains-paper-engine";
+import { selectFiveBrainsMarket, fiveBrainsMarket } from "./fiveBrains-markets";
 import { DEFAULT_BERTO_SETTINGS, type BertoSettings } from "./bertoGoldenSetup";
 import { getBertoSettings } from "./bertoSettingsStore";
 const readNativeAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
@@ -509,7 +510,7 @@ export function startSimulationScheduler() {
       for (const candidate of candidates) {
         if (!paperId(candidate.strategyId) && candidate.strategyId !== FIVE_BRAINS_PAPER_ID) continue;
         const symbol = candidate.strategyId === FIVE_BRAINS_PAPER_ID
-          ? "US500" : simulationMethod(candidate.strategyId as PaperId,
+          ? selectFiveBrainsMarket(candidate.state as Parameters<typeof selectFiveBrainsMarket>[0]) : simulationMethod(candidate.strategyId as PaperId,
             (candidate.state as PaperBook).bertoSettings).symbol;
         const state = candidate.state as { position?: unknown; positions?: unknown[] };
         const closePending = typeof (candidate.state as { manualCloseRequestedAt?: unknown }).manualCloseRequestedAt === "string";
@@ -537,18 +538,29 @@ export function startSimulationScheduler() {
       // Acquisition is autonomous. Each group consumes the common sample;
       // slow strategy/news evaluation must not serialize the other bots.
       for (const group of batches) {
-        const selected = [...new Set(group.map(c => c.brokerSymbol).filter((v): v is string => !!v))];
+        const selected = [...new Set(group.filter(c => {
+          if (c.strategyId !== FIVE_BRAINS_PAPER_ID || !c.brokerSymbol) return !!c.brokerSymbol;
+          const state = c.state as { position?: { symbol?: string } | null;
+            runtime?: { symbol?: unknown; scanNextSymbol?: unknown } };
+          const symbol = selectFiveBrainsMarket(state);
+          if (state.position) return fiveBrainsMarket(state.position.symbol) === symbol;
+          return state.runtime?.symbol === symbol || state.runtime?.symbol === undefined && symbol === "US500";
+        }).map(c => c.brokerSymbol).filter((v): v is string => !!v))];
         const marketReads = new Map<string, Promise<unknown>>();
-        const readMarket = (c: Portfolio) => {
-          const brokerSymbol = c.brokerSymbol ?? (selected.length === 1 ? selected[0] : null);
-          const key = brokerSymbol ?? "";
+        const readMarket = (c: Portfolio, fiveBrainsSymbol?: string) => {
+          const isFiveBrains = c.strategyId === FIVE_BRAINS_PAPER_ID;
+          const symbol = isFiveBrains ? fiveBrainsSymbol ??
+            selectFiveBrainsMarket(c.state as Parameters<typeof selectFiveBrainsMarket>[0])
+            : simulationMethod(c.strategyId as PaperId, (c.state as PaperBook).bertoSettings).symbol;
+          const position = (c.state as { position?: { symbol?: string } | null }).position;
+          const brokerSymbol = isFiveBrains ? position && fiveBrainsMarket(position.symbol) === symbol ? c.brokerSymbol : null
+            : c.brokerSymbol ?? (selected.length === 1 ? selected[0] : null);
+          const key = JSON.stringify([symbol, brokerSymbol]);
           let pending = marketReads.get(key);
           if (!pending) {
             const feedStrategyId = c.strategyId === BERTO_MAIN_PAPER_ID ? BERTO_MAIN_ID : c.strategyId;
             pending = sharedFeed.snapshot({ deviceId: c.deviceId, accountId: c.accountId, currency: c.currency,
-              strategyId: feedStrategyId, symbol: c.strategyId === FIVE_BRAINS_PAPER_ID
-                ? "US500" : simulationMethod(c.strategyId as PaperId,
-                  (c.state as PaperBook).bertoSettings).symbol, brokerSymbol });
+              strategyId: feedStrategyId, symbol, brokerSymbol });
             marketReads.set(key, pending);
           }
           // No strategy may mutate another strategy's market snapshot.
@@ -570,7 +582,7 @@ export function startSimulationScheduler() {
             if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP") && !closePending) {
               throw new Error("Permesso simulazioni BERTO richiesto.");
             }
-            await runSharedFiveBrains(row, lease, () => readMarket(row));
+            await runSharedFiveBrains(row, lease, symbol => readMarket(row, symbol));
           } else await runSimulation(row, lease, () => readMarket(row));
         }
         catch (error) {

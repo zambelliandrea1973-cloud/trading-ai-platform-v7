@@ -24,6 +24,7 @@ const nullableNumber = (value: unknown): number | null =>
 const nullableText = (value: unknown): string | null => typeof value === "string" ? value : null;
 const paperTradeEvidenceSchema = z.object({
   id: z.string(), group: z.string(), side: z.enum(["buy", "sell"]), entry: z.number(),
+  symbol: z.string().optional(),
   exit: z.number(), volume: z.number(), netProfit: z.number(), costs: z.number(),
   riskAmount: z.number(), openedAt: z.string(), closedAt: z.string(), reason: z.string(),
 });
@@ -50,10 +51,11 @@ function dateConditions(column: AnyPgColumn, from?: Date, to?: Date) {
   return [from ? gte(column, from) : undefined, to ? lt(column, to) : undefined];
 }
 
-function paperItem(value: unknown, currency: string | null): TradeHistoryItem {
+function paperItem(value: unknown, currency: string | null, legacySymbol?: string): TradeHistoryItem {
   const trade = paperTradeEvidenceSchema.parse(value) as BertoSimulationTrade;
   return {
-    id: trade.id, occurredAt: new Date(trade.closedAt), openedAt: new Date(trade.openedAt), status: "CLOSED", symbol: null, side: trade.side,
+    id: trade.id, occurredAt: new Date(trade.closedAt), openedAt: new Date(trade.openedAt), status: "CLOSED",
+    symbol: trade.symbol ?? legacySymbol ?? null, side: trade.side,
     volume: trade.volume, entry: trade.entry, exit: trade.exit, netProfit: trade.netProfit,
     currency, costs: trade.costs, reason: trade.reason,
   };
@@ -137,7 +139,8 @@ export async function getTradeHistory(userId: string, input: TradeHistoryInput):
     total = countRow?.value ?? 0;
     const rows = await db.select().from(bertoSimulationTradesTable).where(where)
       .orderBy(desc(bertoSimulationTradesTable.closedAt)).limit(limit).offset(offset);
-    items = rows.map(row => paperItem(row.evidence, portfolio?.currency ?? null));
+    items = rows.map(row => paperItem(row.evidence, portfolio?.currency ?? null,
+      input.strategyId === FIVE_BRAINS_PAPER_ID ? "US500" : undefined));
   }
 
   const normalizedFrom = from ?? null;

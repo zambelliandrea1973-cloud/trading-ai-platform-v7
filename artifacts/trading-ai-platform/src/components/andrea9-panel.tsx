@@ -20,6 +20,7 @@ import { staleFields } from "./comparison-standard-metrics";
 import { useMetricRetentionGroup } from "@/hooks/use-metric-retention";
 import { isSourceCurrent, metricValue, retentionScope } from "@/lib/metric-retention";
 import { ComparisonMarketLine } from "./comparison-market-line";
+import { OpenPositionMarket } from "./open-position-market";
 
 export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], capitalUsage }: {
   selected?: boolean;
@@ -204,6 +205,9 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
       </InfoButton>}
     </div>
     <div className="comparison-card-markets">{marketLine("US500", 1, "US500")}{marketLine("US100", 6, "NASDAQ")}</div>
+    <OpenPositionMarket testId="position-market-andrea9" lastKnown={q.isError}
+      positions={r ? pos ? [{ symbol: typeof pos.symbol === "string" ? pos.symbol : null,
+        side: typeof pos.side === "string" ? pos.side : null }] : [] : null} />
     <div className="comparison-card-body" data-testid="body-compare-andrea9">
       <BotDataHealth input={stateInput} tx={(key, fallback) => t(key as Parameters<typeof t>[0]) ?? fallback ?? key}
         f={{ ...f, date }} scope={a9Scope} receivedAt={q.dataUpdatedAt} />

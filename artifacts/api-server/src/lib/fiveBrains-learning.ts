@@ -1,5 +1,6 @@
 import { LEARNING_PROFILES, newLearningState, selectLearning, type LearningState, type RuleOutcome } from "./adaptive-paper-learning";
 import { explorePaper } from "./progressive-paper-exploration";
+import { fiveBrainsMarket } from "./fiveBrains-markets";
 import { evaluateMasterDecision, type MasterDecisionInput, type MasterDecisionResult } from "./masterDecisionEngine";
 import { advanceFiveBrainsPaper, initialFiveBrainsPaperBook, type FiveBrainsPaperBook,
   type FiveBrainsPaperMarket, type FiveBrainsPaperSignal } from "./fiveBrains-paper-engine";
@@ -52,8 +53,10 @@ function weightedSourceAdjustment(rows: RuleOutcome[]) {
 }
 
 export function fiveBrainsCandidates(input: MasterDecisionInput, source: RuleOutcome[] = [],
-  at = new Date().toISOString(), allowMissingNews = false): BrainCandidates {
-  const rows = [...new Map(source.filter(o => o.symbol === "US500" &&
+  at = new Date().toISOString(), allowMissingNews = false, symbol = "US500"): BrainCandidates {
+  const targetSymbol = fiveBrainsMarket(symbol);
+  const rows = [...new Map(source.filter(o => (o.symbol === targetSymbol ||
+    targetSymbol === "NASDAQ" && ["USTECH", "NAS100"].includes(o.symbol)) &&
     (o.kind === "RECORDED_PAPER" || o.kind === "RECORDED_DEMO") && Number.isFinite(o.r) &&
     Number.isFinite(Date.parse(o.openedAt)) && Date.parse(o.closedAt) > Date.parse(o.openedAt) &&
     Date.parse(o.closedAt) <= Date.parse(at) && Date.parse(o.closedAt) >= Date.parse(at) - 90 * 86400000)
@@ -84,7 +87,10 @@ export function advanceFiveBrainsLearning(input: {
   const state = learning.selection;
   const old = `${state.profile}; risk ×${state.riskMultiplier}`;
   const timestamp = Date.parse(input.at);
-  const source = (input.source ?? learning.source ?? []).filter(o => o.symbol === "US500" && Date.parse(o.closedAt) <= timestamp);
+  const symbol = fiveBrainsMarket(input.market.symbol);
+  const source = (input.source ?? learning.source ?? []).filter(o =>
+    (o.symbol === symbol || symbol === "NASDAQ" && ["USTECH", "NAS100"].includes(o.symbol)) &&
+    Date.parse(o.closedAt) <= timestamp);
   learning.source = source;
   for (const profile of LEARNING_PROFILES) {
     const proposal = input.candidates?.[profile];
@@ -105,7 +111,7 @@ export function advanceFiveBrainsLearning(input: {
       const id = trialId(profile, trade.openedAt);
       if (state.outcomes.some(o => o.id === id && o.kind === "RECORDED_PAPER")) continue;
       state.outcomes = state.outcomes.filter(o => o.id !== id);
-      state.outcomes.push({ id, rule: profile, symbol: "US500", side: trade.side,
+      state.outcomes.push({ id, rule: profile, symbol, side: trade.side,
         openedAt: trade.openedAt, closedAt: trade.closedAt, r: trade.netProfit / trade.riskAmount,
         kind: "COUNTERFACTUAL" });
     }
@@ -123,12 +129,12 @@ export function advanceFiveBrainsLearning(input: {
 const trialId = (profile: string, openedAt: string) => `five:${profile}:${openedAt}`;
 
 export function recordFiveBrainsOutcome(learning: FiveBrainsLearning, trade: {
-  openedAt: string; closedAt: string; side: "buy" | "sell"; netProfit: number; riskAmount?: number | null;
+  openedAt: string; closedAt: string; side: "buy" | "sell"; netProfit: number; riskAmount?: number | null; symbol?: string;
 }, profile: LearningState["profile"]) {
   if (!trade.riskAmount || trade.riskAmount <= 0 || !Number.isFinite(trade.netProfit)) return;
   const id = trialId(profile, trade.openedAt);
   learning.selection.outcomes = learning.selection.outcomes.filter(o => o.id !== id);
-  learning.selection.outcomes.push({ id, rule: profile, symbol: "US500", side: trade.side,
+  learning.selection.outcomes.push({ id, rule: profile, symbol: fiveBrainsMarket(trade.symbol), side: trade.side,
     openedAt: trade.openedAt, closedAt: trade.closedAt, r: trade.netProfit / trade.riskAmount,
     kind: "RECORDED_PAPER" });
 }

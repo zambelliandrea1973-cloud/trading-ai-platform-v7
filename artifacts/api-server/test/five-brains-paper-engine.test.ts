@@ -53,6 +53,28 @@ test("latest-available PAPER policy preserves the original news publication in c
   assert.match(closed.trades[0]!.reason, /non implica notizia fresca/);
 });
 
+test("one portfolio cannot manage a position using another market quote, and USTECH trades retain identity", () => {
+  const now = Date.now();
+  const us500 = { ...market(now), symbol: "US500" };
+  const opened = advanceFiveBrainsPaper({ book: initialFiveBrainsPaperBook(), market: us500,
+    signal: signal("BUY"), cycleAt: us500.quoteAt });
+  const before = structuredClone(opened.book);
+  assert.throws(() => advanceFiveBrainsPaper({ book: opened.book,
+    market: { ...market(now + 1000), symbol: "NASDAQ" }, signal: signal("SELL"),
+    cycleAt: new Date(now + 1000).toISOString() }), /non corrisponde alla posizione/);
+  assert.deepEqual(opened.book, before);
+
+  const nasdaq = { ...market(now + 500), symbol: "NASDAQ" };
+  const second = advanceFiveBrainsPaper({ book: initialFiveBrainsPaperBook(), market: nasdaq,
+    signal: signal("BUY"), cycleAt: nasdaq.quoteAt });
+  assert.equal(second.book.position?.symbol, "NASDAQ");
+  assert.match(second.book.position!.id, /five-brains-NASDAQ-/);
+  const closed = advanceFiveBrainsPaper({ book: second.book, market: { ...nasdaq,
+    observedAt: new Date(now + 750).toISOString(), quoteAt: new Date(now + 750).toISOString() },
+    signal: signal("SELL"), cycleAt: new Date(now + 750).toISOString() });
+  assert.equal(closed.trades[0]?.symbol, "NASDAQ");
+});
+
 test("Five Brains accepts a ten-second quote but rejects 10001ms without changing its book", t => {
   const now = Date.parse("2026-11-03T16:43:00Z");
   t.mock.timers.enable({ apis: ["Date"], now });

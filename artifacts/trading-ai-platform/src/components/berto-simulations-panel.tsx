@@ -72,6 +72,7 @@ type FiveBrainsGridData = {
     riskAtStop: number | null;
     lastCycleAt: string | null;
     position: null | {
+      symbol?: string;
       side?: "buy" | "sell";
       entry: number | null;
       stop: number | null;
@@ -140,7 +141,7 @@ export function BertoSimulationsPanel() {
   const fiveBrains: FiveBrainsGridData = {
     // Shared PAPER reporting must not fall back to the independently authorized legacy evaluator.
     state: paper?.phase ?? "NOT_STARTED", reason: text(runtime?.reason) ?? paper?.reason ?? undefined,
-    cycleAt: paper?.lastCycleAt ?? undefined, symbol: "US500",
+    cycleAt: paper?.lastCycleAt ?? undefined, symbol: "US500 / USTECH",
     decision: text(proposal?.decision), score: numeric(proposal?.finalScore),
     baselineDecision: text((runtime?.proposal as Record<string, unknown> | undefined)?.decision) ?? text(learning?.baselineDecision),
     baselineScore: numeric((runtime?.proposal as Record<string, unknown> | undefined)?.finalScore) ?? numeric(learning?.baselineScore),

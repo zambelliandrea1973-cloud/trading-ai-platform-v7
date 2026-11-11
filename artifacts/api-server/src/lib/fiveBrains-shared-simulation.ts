@@ -15,6 +15,7 @@ import { sharedMarketBrokerReader } from "./shared-market-broker-reader";
 import { loadAndrea9Evidence } from "./andrea9-learning-evidence";
 import { fiveBrainsCandidates, type BrainCandidates } from "./fiveBrains-learning";
 import type { RuleOutcome } from "./adaptive-paper-learning";
+import { selectFiveBrainsMarket, fiveBrainsBrainSymbol, FIVE_BRAINS_MARKETS } from "./fiveBrains-markets";
 
 type Portfolio = typeof portfolios.$inferSelect;
 const identity = (user: string) => createHash("sha256").update(JSON.stringify([user, FIVE_BRAINS_PAPER_ID])).digest("hex");
@@ -60,6 +61,7 @@ export async function getSharedFiveBrains(userId: string) {
 export function sharedFiveBrainsSignal(runtime: Record<string, unknown>, enabled: boolean, now: number, hasOpen = false): FiveBrainsPaperSignal {
   const proposal = record(runtime.proposal) ? runtime.proposal : {};
   return {
+    ...(typeof runtime.symbol === "string" ? { symbol: runtime.symbol } : {}),
     ...fiveBrainsSignalFreshness(runtime, enabled, now, hasOpen),
     decision: proposal.decision === "BUY" || proposal.decision === "SELL" ||
       proposal.decision === "WAIT" || proposal.decision === "NO_TRADE" ? proposal.decision : undefined,
@@ -74,16 +76,26 @@ export function sharedFiveBrainsSignal(runtime: Record<string, unknown>, enabled
 }
 
 /** Called by the same leased, continuous PAPER worker as BERTO 2–10. */
-export async function runSharedFiveBrains(row: Portfolio, lease: string, readMarket: () => Promise<unknown>) {
+export async function runSharedFiveBrains(row: Portfolio, lease: string, readMarket: (symbol: string) => Promise<unknown>) {
   const state = row.state as Record<string, unknown>;
+  const symbol = selectFiveBrainsMarket(state as Parameters<typeof selectFiveBrainsMarket>[0]);
+  const readSelectedMarket = () => readMarket(symbol);
   if (typeof state.manualCloseRequestedAt === "string") {
     const runtime = record(state.runtime) ? state.runtime : undefined;
-    await runFiveBrainsPaperCycle({ userId: row.userId, accountId: row.accountId, symbol: "US500",
-      accountCurrency: row.currency, cycleAt: new Date().toISOString(), lease, runtime, readMarket,
-      signal: { ready: false } });
+    await runFiveBrainsPaperCycle({ userId: row.userId, accountId: row.accountId, symbol,
+      accountCurrency: row.currency, cycleAt: new Date().toISOString(), lease, runtime, readMarket: readSelectedMarket,
+      signal: { ready: false, symbol } });
     return;
   }
-  let runtime = record(row.state) && record(row.state.runtime) ? row.state.runtime : {};
+  const previousRuntime = record(state.runtime) ? state.runtime : {};
+  const marketRuntimes = record(previousRuntime.marketRuntimes) ? previousRuntime.marketRuntimes : {};
+  const scopedRuntime = record(marketRuntimes[symbol]) ? marketRuntimes[symbol] :
+    symbol === "US500" && (!previousRuntime.symbol || previousRuntime.symbol === "US500") ? previousRuntime : {};
+  let runtime: Record<string, unknown> = { ...scopedRuntime, symbol };
+  delete runtime.marketRuntimes;
+  const combinedRuntime = () => ({ ...runtime, markets: [...FIVE_BRAINS_MARKETS],
+    scanNextSymbol: symbol === "US500" ? "NASDAQ" : "US500",
+    marketRuntimes: { ...marketRuntimes, [symbol]: runtime } });
   let learningEvidence: RuleOutcome[] | undefined;
   let learningCandidates: BrainCandidates | undefined;
   if (shouldRefreshFiveBrains(runtime, Date.now())) {
@@ -94,7 +106,8 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
           eq(portfolios.accountId, row.accountId), eq(portfolios.strategyId, "BERTO_NASDAQ_ASIA")));
       const adapter = sharedMarketBrokerReader(createDeviceAdapter(row.deviceId),
         { userId: row.userId, deviceId: row.deviceId, accountId: row.accountId, currency: row.currency },
-        readMarket, sharedMarketFeed.read, () => new Date(), comparison?.brokerSymbol);
+        readSelectedMarket, sharedMarketFeed.read, () => new Date(),
+        symbol === "US500" ? comparison?.brokerSymbol : undefined, fiveBrainsBrainSymbol(symbol));
       const paperHistory = await db.select({ closedAt: ledger.closedAt, evidence: ledger.evidence })
         .from(ledger).where(and(eq(ledger.userId, row.userId), eq(ledger.strategyId, FIVE_BRAINS_PAPER_ID)))
         .orderBy(desc(ledger.closedAt)).limit(100);
@@ -107,8 +120,8 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
           && typeof netProfit === "number" && Number.isFinite(netProfit)
           ? [{ closedAt, netProfit }] : [];
       });
-      const feeds = await collectFiveBrainsFeeds({ accountId: row.accountId, symbol: "US500",
-        comparisonSymbol: "NAS100", horizon: "intraday", newsPolicy: "PAPER_LATEST_AVAILABLE",
+      const feeds = await collectFiveBrainsFeeds({ accountId: row.accountId, symbol: fiveBrainsBrainSymbol(symbol),
+        comparisonSymbol: symbol === "US500" ? "NAS100" : "US500", horizon: "intraday", newsPolicy: "PAPER_LATEST_AVAILABLE",
         captureSpreadHistory: true,
         paperRisk: {
           observedAt: new Date().toISOString(),
@@ -141,8 +154,8 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
       // its missing score is excluded, never invented or treated as neutral evidence.
       learningCandidates = permission.ready ? fiveBrainsCandidates({
         ...feeds.input, feedEvidence: feeds.evidence,
-      }, learningEvidence ?? [], new Date().toISOString(), true) : undefined;
-      runtime = { attemptedAt, evaluatedAt: new Date().toISOString(),
+      }, learningEvidence ?? [], new Date().toISOString(), true, symbol) : undefined;
+      runtime = { symbol, attemptedAt, evaluatedAt: new Date().toISOString(),
         newsPolicy: "PAPER_LATEST_AVAILABLE",
         newsOptionalInPaper: true, newsPending: permission.newsPending,
         ready: permission.ready && !!baseline, evidence: feeds.evidence,
@@ -163,16 +176,16 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
           : Object.entries(feeds.evidence).filter(([, v]) => v.health !== "OK")
           .map(([name, v]) => `${name}: ${v.detail ?? v.health}`).join(" | ") };
     } catch (error) {
-      runtime = { attemptedAt, evaluatedAt: new Date().toISOString(), ready: false,
+      runtime = { symbol, attemptedAt, evaluatedAt: new Date().toISOString(), ready: false,
         newsPolicy: "PAPER_LATEST_AVAILABLE",
         reason: error instanceof Error ? error.message : "Fonti Five Brains non disponibili." };
     }
     // Persist diagnostics even when the subsequent market read fails. Never overwrite the book here.
-    await db.update(portfolios).set({ state: sql`jsonb_set(${portfolios.state}, '{runtime}', ${JSON.stringify(runtime)}::jsonb, true)` })
+    await db.update(portfolios).set({ state: sql`jsonb_set(${portfolios.state}, '{runtime}', ${JSON.stringify(combinedRuntime())}::jsonb, true)` })
       .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease), sql`${portfolios.leaseUntil} > now()`));
   }
-  await runFiveBrainsPaperCycle({ userId: row.userId, accountId: row.accountId, symbol: "US500",
-    accountCurrency: row.currency, cycleAt: new Date().toISOString(), lease, runtime, readMarket,
+  await runFiveBrainsPaperCycle({ userId: row.userId, accountId: row.accountId, symbol,
+    accountCurrency: row.currency, cycleAt: new Date().toISOString(), lease, runtime: combinedRuntime(), readMarket: readSelectedMarket,
     learningEvidence, learningCandidates: learningCandidates ?? (record(runtime.learningCandidates)
       ? runtime.learningCandidates as BrainCandidates : undefined),
     signal: sharedFiveBrainsSignal(runtime, row.enabled, Date.now(), !!readBook(row.state).position) });

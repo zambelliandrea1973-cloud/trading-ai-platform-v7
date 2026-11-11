@@ -641,6 +641,7 @@ export interface BertoSimulationPnlPoint {
 export interface BertoSimulationTrade {
   id: string;
   group: string;
+  symbol?: string;
   side: BertoSimulationTradeSide;
   entry: number;
   exit: number;
@@ -1030,6 +1031,7 @@ export type SharedFiveBrainsReportRuntime = { [key: string]: unknown };
  * @nullable
  */
 export type SharedFiveBrainsReportPosition = {
+  symbol?: string;
   side: SharedFiveBrainsReportPositionSide;
   entry: number;
   stop: number;

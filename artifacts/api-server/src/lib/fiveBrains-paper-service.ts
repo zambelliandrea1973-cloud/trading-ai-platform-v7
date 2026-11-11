@@ -16,6 +16,7 @@ import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
 import { advanceFiveBrainsLearning, learnedFiveBrainsSignal, recordFiveBrainsOutcome,
   fiveBrainsLearningSummary, type FiveBrainsLearning, type BrainCandidates } from "./fiveBrains-learning";
 import type { RuleOutcome } from "./adaptive-paper-learning";
+import { fiveBrainsMarket } from "./fiveBrains-markets";
 import {
   advanceFiveBrainsPaper,
   FIVE_BRAINS_INITIAL_CAPITAL_EUR,
@@ -53,6 +54,7 @@ export type FiveBrainsPaperSummary = {
   winRatePct: number | null;
   riskAtStop: number | null;
   position: null | {
+    symbol: string;
     side: "buy" | "sell";
     entry: number;
     stop: number;
@@ -86,6 +88,7 @@ export function readBook(value: unknown): FiveBrainsPaperBook {
       throw new Error("Posizione Five Brains PAPER non valida; nessuna modifica automatica.");
     }
     position = rawPosition as unknown as NonNullable<PaperPosition>;
+    fiveBrainsMarket(position.symbol);
   }
   return {
     cash: value.cash as number,
@@ -123,6 +126,7 @@ export function summary(row: PaperPortfolio, book: FiveBrainsPaperBook, reason =
     winRatePct: book.closedTrades > 0 ? book.wins / book.closedTrades * 100 : null,
     riskAtStop: position?.riskAmount ?? null,
     position: position ? {
+      symbol: fiveBrainsMarket(position.symbol),
       side: position.side,
       entry: position.entry,
       stop: position.stop,
@@ -155,6 +159,7 @@ function parseMarket(
   accountId: string,
   accountCurrency: string,
   cycleNow: Date,
+  symbol = "US500",
 ): { market: FiveBrainsPaperMarket; brokerSymbol: string } {
   if (!isRecord(raw) || raw.accountId !== accountId || raw.environment !== "DEMO" ||
     raw.readOnly !== true || raw.currency !== accountCurrency ||
@@ -177,6 +182,7 @@ function parseMarket(
   return {
     brokerSymbol: raw.brokerSymbol,
     market: {
+      symbol: fiveBrainsMarket(symbol),
       observedAt: raw.observedAt,
       quoteAt: quoteAt.toISOString(),
       bid: raw.bid,
@@ -212,6 +218,7 @@ export async function runFiveBrainsPaperCycle(input: {
   learningCandidates?: BrainCandidates;
 }): Promise<FiveBrainsPaperSummary | null> {
   const cycleDate = new Date(input.cycleAt);
+  const symbol = fiveBrainsMarket(input.symbol);
   if (!Number.isFinite(cycleDate.getTime())) throw new Error("Orario del ciclo Five Brains non valido.");
 
   const [main] = await db.select().from(bertoDemoRunsTable).where(and(
@@ -272,10 +279,11 @@ export async function runFiveBrainsPaperCycle(input: {
       accountId: input.accountId,
       currency: accountCurrency,
       strategyId: "FIVE_BRAINS_PAPER",
-      symbol: input.symbol,
-      brokerSymbol: row.brokerSymbol,
+      symbol,
+      brokerSymbol: readBook(row.state).position && fiveBrainsMarket(readBook(row.state).position!.symbol) === symbol
+        ? row.brokerSymbol : null,
     }));
-    const parsed = parseMarket(raw, input.accountId, accountCurrency, new Date());
+    const parsed = parseMarket(raw, input.accountId, accountCurrency, new Date(), symbol);
     market = parsed.market;
     brokerSymbol = parsed.brokerSymbol;
   } catch (error) {
@@ -302,7 +310,11 @@ export async function runFiveBrainsPaperCycle(input: {
     // Pause prevents new entries, while verified exits and protective stops still run.
     const baseSignal = closePending ? { ready: false }
       : current.enabled || book.position ? input.signal : { ...input.signal, ready: false };
-    const previousLearning = (current.state as Record<string, unknown>).learning as FiveBrainsLearning | undefined;
+    const stored = current.state as Record<string, unknown>;
+    const learningByMarket = isRecord(stored.learningByMarket)
+      ? stored.learningByMarket as Record<string, FiveBrainsLearning> : {};
+    const legacyLearning = stored.learning as FiveBrainsLearning | undefined;
+    const previousLearning = learningByMarket[symbol] ?? (symbol === "US500" ? legacyLearning : undefined);
     const learning = current.enabled && !closePending && (previousLearning ||
       input.learningCandidates || input.learningEvidence !== undefined) ? advanceFiveBrainsLearning({
       previous: previousLearning, market, at: input.cycleAt, source: input.learningEvidence,
@@ -313,14 +325,16 @@ export async function runFiveBrainsPaperCycle(input: {
       ? learnedFiveBrainsSignal(baseSignal, learning, input.learningCandidates) : baseSignal;
     const advanced = advanceFiveBrainsPaper({ book, market, signal, cycleAt: input.cycleAt, manualClose: closePending });
     if (learning) for (const trade of advanced.trades) {
-      recordFiveBrainsOutcome(learning, trade, book.position?.learningProfile ?? "baseline");
+      recordFiveBrainsOutcome(learning, { ...trade, symbol: trade.symbol }, book.position?.learningProfile ?? "baseline");
     }
     const runtime = { ...(input.runtime ?? (isRecord(current.state) && isRecord(current.state.runtime)
       ? current.state.runtime : {})), adaptiveLearning: fiveBrainsLearningSummary(learning),
       entryProposal: learning && input.learningCandidates ? input.learningCandidates[learning.selection.profile] : null };
     const [updated] = await tx.update(bertoSimulationsTable).set({
       state: { ...advanced.book, dataHealth: verifiedBotData(current.state, market.quoteAt, advanced.phase),
-        ...(learning ? { learning } : {}), runtime },
+        ...(legacyLearning ? { learning: legacyLearning } : {}),
+        ...(learning && symbol === "US500" ? { learning } : {}),
+        learningByMarket: { ...learningByMarket, ...(learning ? { [symbol]: learning } : {}) }, runtime },
       brokerSymbol,
       phase: closePending ? "PAUSED" : current.enabled ? advanced.phase : advanced.book.position ? "PAUSING" : "PAUSED",
       reason: closePending ? advanced.reason

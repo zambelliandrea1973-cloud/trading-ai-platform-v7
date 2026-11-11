@@ -1,6 +1,7 @@
 import { InfoButton } from "./info-button";
 import type { ReactNode } from "react";
 import { useI18n } from "@/lib/i18n";
+import { marketDisplayName } from "./open-position-market";
 
 const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
@@ -21,6 +22,7 @@ export function FiveBrainsLearningInfo({ runtime, children, buttonLabel }: {
   return <InfoButton title={t("fb.learning.title")} label={buttonLabel ?? t("fb.learning.title")} testId="button-info-five-brains-learning">
     <div className="space-y-3" data-testid="five-brains-learning-report">
       <p>{t("fb.learning.explanation")}</p>
+      {typeof runtime?.symbol === "string" && <p>{t("cmp.market")}: {marketDisplayName(runtime.symbol)}</p>}
       {runtime?.newsOptionalInPaper === true && <section>
         <p className="font-semibold text-teal"><span>{t("fb.learning.authorized")}</span></p>
         <p className="text-amber"><span>{t(runtime.newsPending === true

@@ -11,23 +11,24 @@ type RawMarket = { brokerSymbol: string; bid: number; ask: number; quoteTime: nu
 /** Five Brains shares prices/history, NOT cached account/risk state or other bots' signals. */
 export function sharedMarketBrokerReader(base: Reader, scope: MarketFeedScope,
   primary: () => Promise<unknown>, read: (device: string, path: string) => Promise<unknown>,
-  now = () => new Date(), preferredComparison?: string | null): Reader {
+  now = () => new Date(), preferredComparison?: string | null, primarySymbol = "US500"): Reader {
   const snapshots = new Map<string, Promise<RawMarket>>();
   const snapshot = (symbol: string) => {
     let pending = snapshots.get(symbol);
     if (!pending) {
       pending = (async () => {
         let raw: unknown, normalized: string, brokerSymbol: string;
-        if (symbol === "US500") {
-          raw = await primary(); normalized = "US500";
+        if (symbol !== "US500" && symbol !== "NAS100") throw new Error("WAIT_SHARED_FEED: strumento Five Brains non verificato.");
+        normalized = symbol === "US500" ? "US500" : "NASDAQ";
+        if (symbol === primarySymbol) {
+          raw = await primary();
           brokerSymbol = (raw as RawMarket)?.brokerSymbol;
-        } else if (symbol === "NAS100") {
+        } else {
           const inventory = await read(scope.deviceId, "simulation/inventory") as {
             symbols: { brokerSymbol: string; description: string; symbol?: string }[] };
-          normalized = "NASDAQ";
           brokerSymbol = resolveSharedSymbol(inventory.symbols, normalized, preferredComparison).brokerSymbol;
           raw = await read(scope.deviceId, `simulation/market-data?${new URLSearchParams({ symbol: normalized, brokerSymbol })}`);
-        } else throw new Error("WAIT_SHARED_FEED: strumento Five Brains non verificato.");
+        }
         validateSharedMarketSample(scope, `simulation/market-data?${new URLSearchParams({ symbol: normalized, brokerSymbol })}`, raw, now());
         return raw as RawMarket;
       })();

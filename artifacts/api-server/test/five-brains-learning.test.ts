@@ -96,6 +96,13 @@ test("BERTO wins and losses affect bounded risk and same-side thresholds, never 
   assert.equal(fiveBrainsCandidates(borderline, evidence(now, 2), at).responsive.decision, "BUY");
   assert.equal(fiveBrainsCandidates(borderline, evidence(now, -2), at).responsive.decision, "WAIT");
   assert.deepEqual(fiveBrainsCandidates(input, evidence(now, 3, "NASDAQ"), at), fiveBrainsCandidates(input, [], at));
+  const noNasdaqEvidence = fiveBrainsCandidates(input, [], at, true, "NASDAQ");
+  assert.deepEqual(fiveBrainsCandidates(input, evidence(now, 3, "US500"), at, true, "NASDAQ"), noNasdaqEvidence,
+    "US500 outcomes must not tune the NASDAQ entry");
+  const nasdaqEvidence = evidence(now, 3, "NASDAQ");
+  const nasdaqLearning = advanceFiveBrainsLearning({ market: { ...market(now), symbol: "NASDAQ" }, at,
+    source: [...evidence(now, 3, "US500"), ...nasdaqEvidence], candidates, ready: true });
+  assert.deepEqual(nasdaqLearning.source, nasdaqEvidence, "NASDAQ learning stores only its own market's outcomes");
   const future = evidence(now, 3).map(o => ({ ...o, closedAt: new Date(now + 10000).toISOString() }));
   assert.deepEqual(fiveBrainsCandidates(input, future, at), fiveBrainsCandidates(input, [], at));
   assert.equal(up.selection.phase, "EXPLORING", "Early profits are not certification");

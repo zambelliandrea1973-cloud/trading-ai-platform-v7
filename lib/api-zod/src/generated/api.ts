@@ -1631,6 +1631,7 @@ export const GetBertoSimulationsResponse = zod.object({
   "trades": zod.array(zod.object({
   "id": zod.string(),
   "group": zod.string(),
+  "symbol": zod.string().optional(),
   "side": zod.enum(['buy', 'sell']),
   "entry": zod.number(),
   "exit": zod.number(),
@@ -1647,6 +1648,7 @@ export const GetBertoSimulationsResponse = zod.object({
 })).optional()
 })),
   "position": zod.object({
+  "symbol": zod.string().optional(),
   "side": zod.enum(['buy', 'sell']),
   "entry": zod.number(),
   "stop": zod.number(),
@@ -1814,6 +1816,7 @@ export const GetBertoSimulationsResponse = zod.object({
   "trades": zod.array(zod.object({
   "id": zod.string(),
   "group": zod.string(),
+  "symbol": zod.string().optional(),
   "side": zod.enum(['buy', 'sell']),
   "entry": zod.number(),
   "exit": zod.number(),
@@ -2183,6 +2186,7 @@ export const ControlBertoSimulationResponse = zod.object({
   "trades": zod.array(zod.object({
   "id": zod.string(),
   "group": zod.string(),
+  "symbol": zod.string().optional(),
   "side": zod.enum(['buy', 'sell']),
   "entry": zod.number(),
   "exit": zod.number(),
@@ -2199,6 +2203,7 @@ export const ControlBertoSimulationResponse = zod.object({
 })).optional()
 })),
   "position": zod.object({
+  "symbol": zod.string().optional(),
   "side": zod.enum(['buy', 'sell']),
   "entry": zod.number(),
   "stop": zod.number(),
@@ -2366,6 +2371,7 @@ export const ControlBertoSimulationResponse = zod.object({
   "trades": zod.array(zod.object({
   "id": zod.string(),
   "group": zod.string(),
+  "symbol": zod.string().optional(),
   "side": zod.enum(['buy', 'sell']),
   "entry": zod.number(),
   "exit": zod.number(),
