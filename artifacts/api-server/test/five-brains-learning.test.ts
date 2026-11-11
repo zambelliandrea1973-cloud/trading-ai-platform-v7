@@ -101,6 +101,25 @@ test("BERTO wins and losses affect bounded risk and same-side thresholds, never 
   assert.equal(up.selection.phase, "EXPLORING", "Early profits are not certification");
 });
 
+test("many positive outcomes from a consistently winning bot outweigh a thin losing source", () => {
+  const now = Date.now(), at = new Date(now).toISOString();
+  const borderline: MasterDecisionInput = { ...input, technical: { score: 62, confidence: 90 },
+    macroNews: { score: 62, confidence: 90 }, fundamentals: undefined, statistical: undefined,
+    safety: { brokerConnected: true, dataHealth: "OK" } };
+  const one = evidence(now, -1)[0]!;
+  const winningBerto10 = Array.from({ length: 40 }, (_, i) => ({
+    ...one, id: `berto10-${i}`, rule: "BERTO_VARIANT_10:RESPINTA", r: 0.4,
+    openedAt: new Date(now - 90 * 60_000 - i * 60_000).toISOString(),
+    closedAt: new Date(now - 60 * 60_000 - i * 60_000).toISOString(),
+  }));
+  const thinLoss = [{ ...one, id: "berto2-loss", rule: "BERTO_VARIANT_2", r: -1 }];
+  const losingOnly = fiveBrainsCandidates(borderline, thinLoss, at).responsive;
+  const combined = fiveBrainsCandidates(borderline, [...winningBerto10, ...thinLoss], at).responsive;
+  assert.equal(losingOnly.decision, "WAIT");
+  assert.equal(combined.decision, "BUY",
+    "sample strength and positive per-bot results should outweigh a thin losing source");
+});
+
 test("safety/news/feed vetoes and stale signals cannot be overridden by any learned profile", () => {
   const now = Date.now(), at = new Date(now).toISOString();
   const veto = fiveBrainsCandidates({ ...input, safety: { ...input.safety, dailyLossPct: 4 } });

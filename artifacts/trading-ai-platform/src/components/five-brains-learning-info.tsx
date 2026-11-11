@@ -35,6 +35,10 @@ export function FiveBrainsLearningInfo({ runtime, children, buttonLabel }: {
       <p><span>{t("fb.learning.observations")}</span>: <span>{number(learning.sourceObservations)}</span>
         {" · "}<span>{t("fb.learning.real")}</span>: <span>{number(learning.recorded)}</span>
         {" · "}<span>{t("fb.learning.hypothetical")}</span>: <span>{number(learning.counterfactual)}</span></p>
+      <p><span>{t("fb.learning.movement")}</span>: <span>{number(learning.sourceMovementObservations)}</span>
+        {" · "}<span>{t("fb.learning.mfe")}</span>: <span>{number(learning.sourceMeanMfeR)}R</span>
+        {" · "}<span>{t("fb.learning.mae")}</span>: <span>{number(learning.sourceMeanMaeR)}R</span>
+        {" · "}<span>{t("fb.learning.giveback")}</span>: <span>{number(learning.sourceMeanGivebackR)}R</span></p>
       {rows.map(row => <p key={String(row.profile)}>
         <span>{t(`a9.learning.profile.${row.profile}` as Parameters<typeof t>[0])}</span>
         {" · "}<span>{number(row.observations)}</span>{" · R: "}<span>{number(row.meanR)}</span>

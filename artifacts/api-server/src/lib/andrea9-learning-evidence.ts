@@ -15,6 +15,52 @@ const ruleName = (strategy: string, group: string) => strategy === "BERTO_VARIAN
 export type Evidence = { outcomes: RuleOutcome[]; excluded: number; truncated: boolean; sources: Andrea9Learning["sources"] };
 const cache = new Map<string, { until: number; data: Evidence }>();
 
+type PnlPath = { openedAt: string; closedAt: string; netProfit: number; history: unknown };
+type MovementEvidence = NonNullable<RuleOutcome["movement"]>;
+
+function observedMovement(paths: PnlPath[], risk: number, finalProfit: number): MovementEvidence | undefined {
+  if (!paths.length || risk <= 0) return undefined;
+  const parsed = paths.map(path => {
+    if (!Array.isArray(path.history)) return null;
+    const points = path.history.flatMap((value) => {
+      const point = record(value);
+      return typeof point.at === "string" && Number.isFinite(Date.parse(point.at)) &&
+        number(point.netProfit) ? [{ at: Date.parse(point.at), netProfit: point.netProfit }] : [];
+    }).sort((a, b) => a.at - b.at);
+    const opened = Date.parse(path.openedAt), closed = Date.parse(path.closedAt);
+    if (points.length < 2 || !Number.isFinite(opened) || !Number.isFinite(closed) ||
+      points.some(point => point.at < opened || point.at > closed) ||
+      points[0]!.at !== opened || points.at(-1)!.at !== closed ||
+      Math.abs(points[0]!.netProfit) > 0.02 ||
+      Math.abs(points.at(-1)!.netProfit - path.netProfit) > 0.02) return null;
+    const unique = [...new Map(points.map(point => [point.at, point])).values()];
+    return { opened, closed, netProfit: path.netProfit, points: unique };
+  });
+  if (parsed.some(path => !path)) return undefined;
+  const legs = parsed as NonNullable<(typeof parsed)[number]>[];
+  const timeline = [...new Set(legs.flatMap(path =>
+    [path.opened, path.closed, ...path.points.map(point => point.at)]))].sort((a, b) => a - b);
+  const values = timeline.map(at => legs.reduce((sum, leg) => {
+    if (at < leg.opened) return sum;
+    if (at >= leg.closed) return sum + leg.netProfit;
+    const point = [...leg.points].reverse().find(candidate => candidate.at <= at);
+    return sum + (point?.netProfit ?? 0);
+  }, 0));
+  if (!values.length || Math.abs(values.at(-1)! - finalProfit) > 0.02) return undefined;
+  let peak = 0, giveback = 0;
+  for (const value of values) {
+    peak = Math.max(peak, value);
+    giveback = Math.max(giveback, peak - value);
+  }
+  const round = (value: number) => Number(value.toFixed(4));
+  return {
+    samples: timeline.length,
+    maxFavorableR: round(Math.max(0, ...values) / risk),
+    maxAdverseR: round(Math.min(0, ...values) / risk),
+    maxGivebackR: round(giveback / risk),
+  };
+}
+
 /** No open P&L, partial groups, other owner/account, or fabricated risk normalization. */
 export function paperEvidence(input: {
   rows: { id: string; strategyId: string; evidence: unknown }[];
@@ -24,7 +70,7 @@ export function paperEvidence(input: {
   let excluded = 0;
   const sources = input.active.map(s => ({ strategyId: s.strategyId, symbol: s.brokerSymbol ?? "UNKNOWN", observations: 0 }));
   const groups = new Map<string, { strategy: string; symbol: string; side: "buy" | "sell"; opened: string;
-    closed: string; pnl: number; risk: number; count: number; invalid: boolean; group: string }>();
+    closed: string; pnl: number; risk: number; count: number; invalid: boolean; group: string; paths: PnlPath[] }>();
   for (const row of input.rows) {
     const p = input.active.find(p => p.strategyId === row.strategyId);
     if (!p) continue;
@@ -42,21 +88,24 @@ export function paperEvidence(input: {
       excluded++;
       if (prior) prior.invalid = true;
       else groups.set(key, { strategy: row.strategyId, symbol: p.brokerSymbol ?? "", side: "buy",
-        opened, closed, pnl: 0, risk: 0, count: 0, invalid: true, group });
+        opened, closed, pnl: 0, risk: 0, count: 0, invalid: true, group, paths: [] });
       continue;
     }
     const g = prior ?? { strategy: row.strategyId, symbol: p.brokerSymbol ?? "", side: t.side as "buy" | "sell",
-      opened, closed, pnl: 0, risk: 0, count: 0, invalid: false, group };
+      opened, closed, pnl: 0, risk: 0, count: 0, invalid: false, group, paths: [] };
     if (g.side !== t.side) g.invalid = true;
     g.opened = g.opened < opened ? g.opened : opened;
     g.closed = g.closed > closed ? g.closed : closed;
     g.pnl += t.netProfit as number; g.risk += t.riskAmount as number; g.count++;
+    g.paths.push({ openedAt: opened, closedAt: closed, netProfit: t.netProfit as number, history: t.pnlHistory });
     groups.set(key, g);
   }
   for (const [id, g] of groups) {
     if (g.invalid || !g.risk) continue;
+    const movement = observedMovement(g.paths, g.risk, g.pnl);
     outcomes.push({ id, rule: ruleName(g.strategy, g.group), symbol: symbols[g.symbol] ?? g.symbol,
-      side: g.side, openedAt: g.opened, closedAt: g.closed, r: g.pnl / g.risk, kind: "RECORDED_PAPER" });
+      side: g.side, openedAt: g.opened, closedAt: g.closed, r: g.pnl / g.risk, kind: "RECORDED_PAPER",
+      ...(movement ? { movement } : {}) });
     sources.find(s => s.strategyId === g.strategy)!.observations++;
   }
   return { outcomes, excluded, truncated: false, sources };

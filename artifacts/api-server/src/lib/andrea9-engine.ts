@@ -27,18 +27,50 @@ export const DEFAULT_ANDREA9 = Andrea9Parameters.parse({});
 export type Bar = { timestamp: string; open: number; high: number; low: number; close: number };
 export type Candidate = { side: "buy" | "sell"; signalAt: string; ema: number; atr: number; z: number; previousZ: number };
 export type Assessment = { reason: string; signalAt?: string; candidate?: Candidate; z?: number; slope?: number; volatility?: number };
+export type Andrea9StateFeatures = {
+  signalAt: string; z: number; previousZ: number; slope: number; volatility: number; atr: number; ema: number;
+};
+export type PositionMovement = {
+  samples: number; maxFavorableR: number; maxAdverseR: number; maxGivebackR: number;
+  peakR: number; lastAt?: string;
+};
+export type Andrea9PositionForecast = {
+  status: "READY" | "INSUFFICIENT_HISTORY";
+  method: "HISTORICAL_H1_ANALOGS";
+  generatedAt: string;
+  horizonBars: number;
+  analogCount: number;
+  lookbackStart: string | null;
+  lookbackEnd: string | null;
+  stopPct: number | null;
+  targetPct: number | null;
+  horizonPct: number | null;
+  meanNetProfit: number | null;
+  medianNetProfit: number | null;
+  p10NetProfit: number | null;
+  p90NetProfit: number | null;
+  meanNetR: number | null;
+  meanMfeR: number | null;
+  meanMaeR: number | null;
+  meanGivebackR: number | null;
+  reason: string | null;
+};
 export type Position = {
   id: string; symbol: string; brokerSymbol: string; side: "buy" | "sell"; openedAt: string;
   signalAt: string; entry: number; stop: number; takeProfit: number; volume: number; riskAmount: number;
   value: number; spread: number; slippage: number; commission: number; swapPerDay: number;
   lastBar?: string; heldBars: number; lastH1?: string; openPnl: number;
   learningProfile?: "baseline" | "responsive" | "selective" | "strict";
+  entryEvidence?: { z: number; previousZ: number; slope: number; volatility: number; atr: number; ema: number;
+    zThreshold: number; maxH4SlopeAtr: number; maxVolatilityRatio: number; minRewardRisk: number };
+  movement?: PositionMovement;
 };
 export type Event = { id: string; at: string; type: string; symbol: string; detail: Record<string, unknown> };
 export type Book = {
   version: 1; cash: number; equity: number; peak: number; maxDrawdown: number; activeFrom: string;
   params: Params; position: Position | null; consumed: Record<string, string>;
   brokerSymbols: Record<string, string>; diagnostics: Record<string, Assessment>;
+  positionForecast?: Andrea9PositionForecast | null;
   day?: string; dayBrokerEquity?: number; dayPaperEquity?: number; lastMarkedAt?: string;
   learning?: Andrea9Learning;
 };
@@ -82,11 +114,11 @@ function zscore(bars: Bar[], period: number) {
   const deviation = Math.sqrt(mean(prices.map(v => (v - avg) ** 2)));
   return deviation > 0 ? (prices.at(-1)! - avg) / deviation : NaN;
 }
-/** Causal: H4 is truncated at the H1 decision boundary, never at the caller's later clock. */
-export function assessAndrea9(h1: Bar[], h4: Bar[], params: Params, now: number): Assessment {
+/** Causal state features from closed native bars; usable after entry-signal freshness expires. */
+export function andrea9StateFeatures(h1: Bar[], h4: Bar[], params: Params, now: number):
+  { features: Andrea9StateFeatures } | { signalAt: string; reason: string } {
   assertBars(h1, 3_600_000, now); assertBars(h4, 14_400_000, now);
   const last = h1.at(-1)!, signalAt = new Date(Date.parse(last.timestamp) + 3_600_000).toISOString();
-  if (now - Date.parse(signalAt) > 300_000) return { signalAt, reason: "WAIT_H1: ultima H1 non appena chiusa; nessun ingresso retroattivo." };
   const context = h4.filter(b => Date.parse(b.timestamp) + 14_400_000 <= Date.parse(signalAt));
   if (h1.length < Math.max(params.zPeriod + 1, params.emaPeriod + 1, params.atrPeriod + 21) ||
     context.length < Math.max(params.emaPeriod + 3, params.atrPeriod + 1)) {
@@ -99,13 +131,24 @@ export function assessAndrea9(h1: Bar[], h4: Bar[], params: Params, now: number)
   if (![z, previousZ, value, contextAtr, slope, volatility].every(Number.isFinite) || value <= 0) {
     return { signalAt, reason: "WAIT_INDICATORS: dispersione o ATR non calcolabili." };
   }
+  return { features: { signalAt, z, previousZ, slope, volatility, atr: value, ema: ema(h1, params.emaPeriod) } };
+}
+
+/** Causal: H4 is truncated at the H1 decision boundary, never at the caller's later clock. */
+export function assessAndrea9(h1: Bar[], h4: Bar[], params: Params, now: number): Assessment {
+  const state = andrea9StateFeatures(h1, h4, params, now);
+  if (!("features" in state)) return { signalAt: state.signalAt, reason: state.reason };
+  const { signalAt, z, previousZ, slope, volatility, atr: value, ema: currentEma } = state.features;
+  if (now - Date.parse(signalAt) > 300_000) {
+    return { signalAt, z, slope, volatility, reason: "WAIT_H1: ultima H1 non appena chiusa; nessun ingresso retroattivo." };
+  }
   const metrics = { signalAt, z, slope, volatility };
   if (slope > params.maxH4SlopeAtr) return { ...metrics, reason: "REJECT_TREND: pendenza EMA H4 eccessiva rispetto all’ATR H4." };
   if (volatility > params.maxVolatilityRatio) return { ...metrics, reason: "REJECT_VOLATILITY: ATR H1 anomalo rispetto al riferimento precedente." };
   const side = previousZ <= -params.zThreshold && z > previousZ && z < 0 ? "buy"
     : previousZ >= params.zThreshold && z < previousZ && z > 0 ? "sell" : null;
   if (!side) return { ...metrics, reason: "WAIT_REENTRY: manca una H1 di rientro da eccesso ±Z." };
-  return { ...metrics, reason: "CANDIDATE", candidate: { side, signalAt, z, previousZ, atr: value, ema: ema(h1, params.emaPeriod) } };
+  return { ...metrics, reason: "CANDIDATE", candidate: { side, signalAt, z, previousZ, atr: value, ema: currentEma } };
 }
 export function correlation(a: Bar[], b: Bar[], count = 50): number | null {
   const byTime = new Map(b.map((bar, i) => [bar.timestamp, i ? bar.close / b[i - 1]!.close - 1 : null]));
@@ -125,6 +168,23 @@ export function event(at: string, type: string, symbol: string, detail: Record<s
 }
 /** Conservative financing estimate: charge three negative swap units per elapsed calendar day; never assume swap credits. */
 const swapCost = (p: Position, at: string) => Math.floor(Math.max(0, Date.parse(at) - Date.parse(p.openedAt)) / 86_400_000) * 3 * p.swapPerDay * p.volume;
+function observePositionPath(p: Position, at: string, netMarks: number[]) {
+  const atMs = Date.parse(at);
+  if (!Number.isFinite(atMs) || (p.movement?.lastAt && atMs <= Date.parse(p.movement.lastAt)) || p.riskAmount <= 0) return;
+  const values = netMarks.map(value => value / p.riskAmount).filter(Number.isFinite);
+  if (!values.length) return;
+  const closeR = values.at(-1)!;
+  const movement = p.movement ?? { samples: 0, maxFavorableR: 0, maxAdverseR: 0, maxGivebackR: 0, peakR: 0 };
+  const peakR = Math.max(movement.peakR, ...values);
+  p.movement = {
+    samples: movement.samples + 1,
+    maxFavorableR: Math.max(movement.maxFavorableR, ...values),
+    maxAdverseR: Math.min(movement.maxAdverseR, ...values),
+    maxGivebackR: Math.max(movement.maxGivebackR, peakR - closeR),
+    peakR,
+    lastAt: at,
+  };
+}
 export function manageAndrea9(book: Book, input: { now: string; symbol: string; bid: number; ask: number; value: number;
   m1: Bar[]; h1: Bar[]; forceClose?: boolean; quoteAt?: string }) {
   const events: Event[] = [], p = book.position;
@@ -143,6 +203,7 @@ export function manageAndrea9(book: Book, input: { now: string; symbol: string; 
     const exit = price - direction * p.slippage;
     const costs = p.commission * p.volume * 2 + swapCost(p, at);
     const netProfit = round((exit - p.entry) * direction * p.volume * input.value - costs);
+    observePositionPath(p, at, [netProfit]);
     events.push(event(at, "CLOSE", p.symbol, { ...p, exit, costs, netProfit, reason }));
     book.cash = round(book.cash + netProfit); book.position = null;
   };
@@ -169,6 +230,15 @@ export function manageAndrea9(book: Book, input: { now: string; symbol: string; 
     if (stop) { close(direction > 0 ? Math.min(p.stop, bar.open) : Math.max(p.stop, bar.open + spread), at,
       target ? "AMBIGUOUS_M1_STOP_FIRST" : "STOP"); break; }
     if (target) { close(p.takeProfit, at, "TAKE_PROFIT"); break; }
+    const mark = (price: number) => {
+      const slipped = price - direction * p.slippage;
+      return (slipped - p.entry) * direction * p.volume * input.value -
+        p.commission * p.volume * 2 - swapCost(p, at);
+    };
+    const lowMark = mark(direction > 0 ? bar.low : bar.low + spread);
+    const highMark = mark(direction > 0 ? bar.high : bar.high + spread);
+    const closeMark = mark(direction > 0 ? bar.close : bar.close + spread);
+    observePositionPath(p, at, [lowMark, highMark, closeMark]);
     p.lastBar = bar.timestamp;
   }
   if (book.position) {

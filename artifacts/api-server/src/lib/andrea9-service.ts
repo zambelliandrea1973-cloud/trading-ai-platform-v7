@@ -21,6 +21,7 @@ import { createDeviceAdapter } from "./broker/execution-device";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { ANDREA9_ID, Andrea9Parameters, DEFAULT_ANDREA9, initialAndrea9, assessAndrea9, assertBars, correlation,
   manageAndrea9, markAndrea9, event, digest, round, type Book, type Bar, type Event } from "./andrea9-engine";
+import { simulateAndrea9Position } from "./andrea9-position-forecast";
 
 const identity = (user: string) => digest([user, ANDREA9_ID]);
 const positive = z.number().positive().finite();
@@ -276,6 +277,7 @@ export async function getAndrea9(user: string) {
     position: book?.position ?? null, params: book?.params ?? DEFAULT_ANDREA9,
     diagnostics: {
       ...(book?.diagnostics ?? {}),
+      positionForecast: book?.positionForecast ?? null,
       adaptiveLearning: {
         lastCheckedAt: book?.learning?.lastCheckedAt ?? null,
         excluded: book?.learning?.excluded ?? 0,
@@ -462,8 +464,27 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
   }
   if (book.position) {
     const m = markets.get(book.position.symbol);
-    if (m) events.push(...manageAndrea9(book, { ...m, now, symbol: book.position.symbol, value: m.pointValue,
-      forceClose: closeRequested, quoteAt: m.quoteAt }));
+    if (m) {
+      if (!closeRequested) {
+        const priorAt = Date.parse(book.positionForecast?.generatedAt ?? "");
+        const latestH1Close = m.h1.at(-1) ? Date.parse(m.h1.at(-1)!.timestamp) + 3_600_000 : NaN;
+        const priorAge = deps.now().getTime() - priorAt;
+        const reusable = Number.isFinite(priorAt) && Number.isFinite(latestH1Close) &&
+          priorAge >= 0 && priorAge < 60_000 && priorAt >= latestH1Close;
+        if (!reusable) {
+          const state = book.learning.symbols[book.position.symbol];
+          const forecastParams = profileParams(book.params, state?.profile ?? book.position.learningProfile ?? "baseline",
+            state?.riskMultiplier ?? 1);
+          book.positionForecast = simulateAndrea9Position({ position: book.position, h1: m.h1, h4: m.h4,
+            params: forecastParams, now: m.observedAt, bid: m.bid, ask: m.ask, pointValue: m.pointValue });
+        }
+      }
+      events.push(...manageAndrea9(book, { ...m, now, symbol: book.position.symbol, value: m.pointValue,
+        forceClose: closeRequested, quoteAt: m.quoteAt }));
+      if (!book.position) book.positionForecast = null;
+    }
+  } else {
+    book.positionForecast = null;
   }
   // An actual internal PAPER closure supersedes its hypothetical path.
   // Do not count both as independent evidence for the same profile and signal.
@@ -473,12 +494,18 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
     if (!state || typeof p.netProfit !== "number" || typeof p.riskAmount !== "number" || p.riskAmount <= 0 ||
       typeof p.openedAt !== "string" || typeof p.signalAt !== "string") continue;
     const rule = typeof p.learningProfile === "string" ? p.learningProfile : "baseline";
+    const movement = p.movement && typeof p.movement === "object" && !Array.isArray(p.movement)
+      ? p.movement as { samples?: number; maxFavorableR?: number; maxAdverseR?: number; maxGivebackR?: number } : null;
     const id = digest([rule, closed.symbol, p.signalAt]);
     state.outcomes = state.outcomes.filter(o => o.id !== id);
     state.shadows = state.shadows.filter(s => s.id !== id);
     state.seen[id] = p.openedAt;
     state.outcomes.push({ id, rule, symbol: closed.symbol, side: p.side as "buy" | "sell",
-      openedAt: p.openedAt, closedAt: closed.at, r: p.netProfit / p.riskAmount, kind: "RECORDED_PAPER" });
+      openedAt: p.openedAt, closedAt: closed.at, r: p.netProfit / p.riskAmount, kind: "RECORDED_PAPER",
+      movement: movement ? {
+        samples: movement.samples ?? 0, maxFavorableR: movement.maxFavorableR ?? 0,
+        maxAdverseR: movement.maxAdverseR ?? 0, maxGivebackR: movement.maxGivebackR ?? 0,
+      } : undefined });
   }
   if (row.enabled && !closeRequested) for (const [symbol, market] of markets) {
     observeAlternatives(book.learning, symbol, book.params, market, now);
@@ -533,6 +560,10 @@ export async function runAndrea9Cycle(row: Portfolio, lease: string, deps = {
           volume: check.volume!, riskAmount: risk!, value: m.pointValue, spread: m.ask - m.bid,
           slippage: slip, commission: book.params.commissionPerLot, swapPerDay: check.swapPerLotPerDay!,
           learningProfile: book.learning.symbols[symbol]?.profile ?? "baseline",
+          entryEvidence: { z: c.z, previousZ: c.previousZ, slope: assessment.slope ?? 0,
+            volatility: assessment.volatility ?? 0, atr: c.atr, ema: c.ema,
+            zThreshold: effective.zThreshold, maxH4SlopeAtr: effective.maxH4SlopeAtr,
+            maxVolatilityRatio: effective.maxVolatilityRatio, minRewardRisk: effective.minRewardRisk },
           heldBars: 0, openPnl: round(-((m.ask - m.bid) + slip) * check.volume! * m.pointValue -
             check.volume! * book.params.commissionPerLot * 2) };
         events.push(event(now, "OPEN", symbol, { ...book.position, indicators: c, riskProof: check, params: effective,

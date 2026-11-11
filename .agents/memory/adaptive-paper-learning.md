@@ -44,3 +44,9 @@ La stessa esplorazione progressiva è richiesta per Five Brains, con i cinque ce
 **Why:** L'utente ha chiesto esplicitamente di estendere la logica di Andrea9 a Five Brains e di controllare ogni cervello, non solo di mostrare risultati BERTO.
 
 **How to apply:** Apprendere da esiti positivi e negativi, inclusi i propri esiti PAPER e alternative simulate distinte. Questo supera il precedente divieto di apprendere dai propri trade Five Brains. Preservare il ruolo del cervello sicurezza, i requisiti delle notizie e l'assenza di ordini broker; non dichiarare operatività immediata se mancano informazioni verificate.
+
+Non mostrare BERTO 10 come statistica separata nel confronto Five Brains: attribuire internamente gli esiti a bot e regole, lasciando che evidenze positive e negative più solide pesino maggiormente. Collegare, quando registrati, i segnali d'ingresso/uscita alle escursioni delle candele e offrire ad Andrea9 scenari storici condizionali per le posizioni aperte.
+
+**Why:** L'utente ha chiarito che ogni bot può fornire elementi vincenti o perdenti, che il risultato del bot più efficace deve influire maggiormente senza una statistica BERTO 10 separata, e che Andrea9 deve simulare i possibili andamenti delle posizioni aperte.
+
+**How to apply:** Non trasformare P&L non realizzato o percorsi mancanti in profitti; distinguere MFE, MAE e giveback osservati dagli scenari su candele storiche. Dichiarare periodo, numerosità, costi e limiti, non promettere precisione futura e non cambiare stop o ordini di una posizione già aperta.

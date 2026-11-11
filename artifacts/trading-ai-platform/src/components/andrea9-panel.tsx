@@ -103,6 +103,10 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
       : `${v.toLocaleString(language, { maximumFractionDigits: 2 })}${suffix ? ` ${suffix}` : ""}`,
     date,
   };
+  const forecast = r?.diagnostics?.positionForecast && typeof r.diagnostics.positionForecast === "object"
+    ? r.diagnostics.positionForecast as Record<string, unknown> : null;
+  const forecastNumber = (key: string) => typeof forecast?.[key] === "number" && Number.isFinite(forecast[key])
+    ? forecast[key] as number : null;
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
   return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${look.className} ${selected ? "ring-1 ring-foreground/40" : ""}`}
     data-session-state={cardStatus.state} {...look.data} data-selected={selected || undefined} data-testid="card-compare-andrea9" data-panel-testid="panel-andrea9">
@@ -117,6 +121,28 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
     </p>
     <div className="comparison-card-rules">
       <Andrea9LearningInfo diagnostics={r?.diagnostics} />
+      {hasPosition && <InfoButton title={t("a9.forecast.title")} label={t("a9.forecast.button")}
+        testId="button-info-andrea9-position-forecast">
+        <p>{t("a9.forecast.disclaimer")}</p>
+        {forecast?.status === "READY" ? <>
+          <p><strong>{t("a9.forecast.analogCount")}:</strong> {f.num(forecastNumber("analogCount"))}
+            {" · "}{t("a9.forecast.horizon")}: {f.num(forecastNumber("horizonBars"))} H1</p>
+          <p><strong>{t("a9.forecast.stop")}:</strong> {f.num(forecastNumber("stopPct"), "%")}
+            {" · "}<strong>{t("a9.forecast.target")}:</strong> {f.num(forecastNumber("targetPct"), "%")}
+            {" · "}<strong>{t("a9.forecast.openAtHorizon")}:</strong> {f.num(forecastNumber("horizonPct"), "%")}</p>
+          <p><strong>{t("a9.forecast.mean")}:</strong> {f.money(forecastNumber("meanNetProfit"), r?.currency)}
+            {" · "}{t("a9.forecast.meanR")}: {f.num(forecastNumber("meanNetR"), "R")}</p>
+          <p><strong>{t("a9.forecast.range")}:</strong> {f.money(forecastNumber("p10NetProfit"), r?.currency)}
+            {" / "}{f.money(forecastNumber("medianNetProfit"), r?.currency)}
+            {" / "}{f.money(forecastNumber("p90NetProfit"), r?.currency)}</p>
+          <p><strong>{t("a9.forecast.meanMfe")}:</strong> {f.num(forecastNumber("meanMfeR"), "R")}
+            {" · "}<strong>{t("a9.forecast.meanMae")}:</strong> {f.num(forecastNumber("meanMaeR"), "R")}
+            {" · "}<strong>{t("a9.forecast.meanGiveback")}:</strong> {f.num(forecastNumber("meanGivebackR"), "R")}</p>
+          <p><strong>{t("a9.forecast.period")}:</strong> {date(typeof forecast.lookbackStart === "string" ? forecast.lookbackStart : null)}
+            {" – "}{date(typeof forecast.lookbackEnd === "string" ? forecast.lookbackEnd : null)}</p>
+        </> : <p>{typeof forecast?.reason === "string" ? forecast.reason : t("a9.forecast.unavailable")}</p>}
+        {typeof forecast?.generatedAt === "string" && <p>{t("a9.forecast.updated")}: {date(forecast.generatedAt)}</p>}
+      </InfoButton>}
       <InfoButton title={`${t("bsp.rules")} — Andrea9`} label={t("bsp.rules")} testId="button-info-andrea9-rules">
         <p>{t("a9.rules")}</p>
         <p className="mt-2 text-amber">{t("a9.research")}</p>

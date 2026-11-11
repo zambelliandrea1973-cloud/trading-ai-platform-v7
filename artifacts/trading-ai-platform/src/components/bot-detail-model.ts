@@ -455,6 +455,40 @@ export function buildAndrea9Detail(
       riskAmount: number(detail.riskAmount), reason: text(detail.reason),
     };
   });
+  const entryEvidence = position && record(position.entryEvidence) ? position.entryEvidence : null;
+  const movement = position && record(position.movement) ? position.movement : null;
+  const forecast = record(diagnostics.positionForecast) ? diagnostics.positionForecast : null;
+  const positionAnalysis: BotDetailField[] = hasOpen && position ? [
+    metric(tx("a9.forecast.entrySignal"), entryEvidence
+      ? `${text(position.side) ?? "—"} · Z ${f.num(number(entryEvidence.z))} / ${f.num(number(entryEvidence.previousZ))}`
+        + ` · H4 ${f.num(number(entryEvidence.slope))} ATR · ${tx("a9.volatility")} ${f.num(number(entryEvidence.volatility))}`
+      : tx("botDetail.notRecorded")),
+    metric(tx("a9.forecast.pathSamples"), movement ? String(number(movement.samples) ?? 0) : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.mfe"), movement ? f.num(number(movement.maxFavorableR), "R") : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.mae"), movement ? f.num(number(movement.maxAdverseR), "R") : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.giveback"), movement ? f.num(number(movement.maxGivebackR), "R") : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.analogCount"), forecast ? String(number(forecast.analogCount) ?? 0) : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.horizon"), forecast ? `${number(forecast.horizonBars) ?? 0} H1` : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.stop"), forecast?.status === "READY" ? f.num(number(forecast.stopPct), "%")
+      : text(forecast?.reason) ?? tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.target"), forecast?.status === "READY" ? f.num(number(forecast.targetPct), "%")
+      : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.openAtHorizon"), forecast?.status === "READY" ? f.num(number(forecast.horizonPct), "%")
+      : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.mean"), forecast?.status === "READY" ? f.money(number(forecast.meanNetProfit), report.currency)
+      : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.meanR"), forecast?.status === "READY" ? f.num(number(forecast.meanNetR), "R")
+      : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.meanMfe"), forecast?.status === "READY" ? f.num(number(forecast.meanMfeR), "R")
+      : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.meanMae"), forecast?.status === "READY" ? f.num(number(forecast.meanMaeR), "R")
+      : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.meanGiveback"), forecast?.status === "READY" ? f.num(number(forecast.meanGivebackR), "R")
+      : tx("a9.forecast.unavailable")),
+    metric(tx("a9.forecast.range"), forecast?.status === "READY"
+      ? `${f.money(number(forecast.p10NetProfit), report.currency)} / ${f.money(number(forecast.medianNetProfit), report.currency)} / ${f.money(number(forecast.p90NetProfit), report.currency)}`
+      : tx("a9.forecast.unavailable")),
+  ] : [];
   const params: BotDetailField[] = [
     metric(tx("bsp.capital"), f.money(report.initialCapital, report.currency)),
     ...Object.entries(report.params).sort(([a], [b]) => a.localeCompare(b))
@@ -494,11 +528,30 @@ export function buildAndrea9Detail(
   const journal: BotDetailField[] = report.events.map((event) => {
     const detail = record(event.detail) ? event.detail : {};
     const eventType = event.type.toUpperCase();
+    const indicators = record(detail.indicators) ? detail.indicators : null;
+    const evidence = record(detail.entryEvidence) ? detail.entryEvidence : null;
+    const path = record(detail.movement) ? detail.movement : null;
+    const signal = indicators || evidence ? {
+      z: number(indicators?.z) ?? number(evidence?.z),
+      previousZ: number(indicators?.previousZ) ?? number(evidence?.previousZ),
+      slope: number(indicators?.slope) ?? number(evidence?.slope),
+      volatility: number(indicators?.volatility) ?? number(evidence?.volatility),
+    } : null;
+    const entrySignal = signal
+      ? `${text(detail.side) ?? "—"} · Z ${f.num(signal.z)} / ${f.num(signal.previousZ)}`
+        + ` · H4 ${f.num(signal.slope)} ATR · ${tx("a9.volatility")} ${f.num(signal.volatility)}`
+      : null;
+    const movementSummary = path
+      ? `${tx("a9.forecast.mfe")}: ${f.num(number(path.maxFavorableR), "R")} · ${tx("a9.forecast.mae")}: ${f.num(number(path.maxAdverseR), "R")}`
+        + ` · ${tx("a9.forecast.giveback")}: ${f.num(number(path.maxGivebackR), "R")}`
+      : null;
     const eventDetails = [
       text(detail.reason) ?? (eventType === "OPEN" ? "PAPER · SL / TP / MT5 risk verified" : null),
+      entrySignal,
       eventType === "CLOSE"
         ? `${tx("a9.closedPnl")}: ${f.money(number(detail.netProfit), report.currency)} · ${tx("a9.costs")}: ${f.money(number(detail.costs), report.currency)}`
         : null,
+      eventType === "CLOSE" ? movementSummary : null,
     ].filter(Boolean).join(" · ") || tx("botDetail.notRecorded");
     return metric(`${f.date(event.at)} · ${event.symbol} · ${eventType}`, eventDetails);
   });
@@ -531,6 +584,7 @@ export function buildAndrea9Detail(
     parameters: params,
     extraSections: [
       { title: tx("botHealth.title"), fields: botHealthFields(stateInput, tx, f) },
+      ...(hasOpen ? [{ title: tx("a9.forecast.title"), fields: positionAnalysis, collapsible: true }] : []),
       { title: tx("a9.berto10EvidenceTitle"), fields: berto10EvidenceFields, collapsible: true },
       { title: tx("a9.researchTitle"), fields: research, collapsible: true },
       { title: tx("a9.journal"), fields: journal, collapsible: true },

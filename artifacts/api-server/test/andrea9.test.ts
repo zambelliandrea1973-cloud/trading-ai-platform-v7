@@ -171,6 +171,18 @@ test("Paper stop takes priority in an ambiguous minute; gaps and costs reduce eq
     value: 1, m1: [bar], h1: bars(4, 3600000) }), [], "A closed position cannot close twice");
 });
 
+test("Andrea9 records favorable, adverse and returned profit from closed M1 candles", () => {
+  const book = initialAndrea9(new Date(at - 3600000).toISOString()); book.position = position();
+  const bar = { timestamp: new Date(at - 60000).toISOString(), open: 100, high: 100.6, low: 99.7, close: 100.2 };
+  manageAndrea9(book, { now: new Date(at).toISOString(), symbol: "US500", bid: 100.2, ask: 100.3, value: 1,
+    m1: [bar], h1: bars(4, 3600000) });
+  assert.ok(book.position);
+  assert.equal(book.position.movement?.samples, 1);
+  assert.ok(book.position.movement!.maxFavorableR > 0);
+  assert.ok(book.position.movement!.maxAdverseR < 0);
+  assert.ok(book.position.movement!.maxGivebackR > 0);
+});
+
 test("Andrea9 manual close uses a later fresh quote, records modeled costs and clears the pending request", () => {
   const book = initialAndrea9(new Date(at - 3600000).toISOString());
   book.position = position();

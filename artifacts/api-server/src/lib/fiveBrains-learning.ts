@@ -12,23 +12,56 @@ export type FiveBrainsLearning = {
 };
 export type BrainCandidates = Record<LearningState["profile"], MasterDecisionResult>;
 
+const clippedR = (r: number) => Math.max(-3, Math.min(3, r));
+const sourceBot = (rule: string) => rule.startsWith("BERTO_VARIANT_10:")
+  ? "BERTO_VARIANT_10" : rule;
+
+function sourceEdge(rows: RuleOutcome[]) {
+  if (!rows.length) return 0;
+  const returns = rows.map(row => clippedR(row.r));
+  const meanR = returns.reduce((sum, r) => sum + r, 0) / returns.length;
+  const averageLoss = returns.reduce((sum, r) => sum + Math.max(0, -r), 0) / returns.length;
+  return meanR - 0.25 * averageLoss;
+}
+
+/** Strategies with stronger, repeated results carry more influence, while each
+ * strategy's sub-rules remain independently attributable and losses stay visible. */
+function weightedSourceAdjustment(rows: RuleOutcome[]) {
+  const byBot = new Map<string, RuleOutcome[]>();
+  for (const row of rows) byBot.set(sourceBot(row.rule), [...(byBot.get(sourceBot(row.rule)) ?? []), row]);
+  let weighted = 0, totalWeight = 0;
+  for (const botRows of byBot.values()) {
+    const botEdge = sourceEdge(botRows);
+    const botConfidence = botRows.length / (botRows.length + 12);
+    const botWeight = botConfidence * (1 + Math.min(1, Math.abs(botEdge)));
+    const byRule = new Map<string, RuleOutcome[]>();
+    for (const row of botRows) byRule.set(row.rule, [...(byRule.get(row.rule) ?? []), row]);
+    let ruleWeighted = 0, ruleWeight = 0;
+    for (const ruleRows of byRule.values()) {
+      const confidence = ruleRows.length / (ruleRows.length + 4);
+      const weight = confidence;
+      ruleWeighted += sourceEdge(ruleRows) * weight;
+      ruleWeight += weight;
+    }
+    if (!ruleWeight || !botWeight) continue;
+    weighted += botWeight * (ruleWeighted / ruleWeight);
+    totalWeight += botWeight;
+  }
+  const edge = totalWeight ? weighted / totalWeight : 0;
+  return 2 * edge / (1 + Math.abs(edge));
+}
+
 export function fiveBrainsCandidates(input: MasterDecisionInput, source: RuleOutcome[] = [],
   at = new Date().toISOString(), allowMissingNews = false): BrainCandidates {
-  const rows = [...new Map(source.filter(o => o.symbol === "US500" && Number.isFinite(o.r) &&
+  const rows = [...new Map(source.filter(o => o.symbol === "US500" &&
+    (o.kind === "RECORDED_PAPER" || o.kind === "RECORDED_DEMO") && Number.isFinite(o.r) &&
     Number.isFinite(Date.parse(o.openedAt)) && Date.parse(o.closedAt) > Date.parse(o.openedAt) &&
     Date.parse(o.closedAt) <= Date.parse(at) && Date.parse(o.closedAt) >= Date.parse(at) - 90 * 86400000)
     .map(o => [o.id, o])).values()];
-  // Each rule gets its own shrinkage estimate; high-frequency strategies cannot
-  // dominate just by producing more trades. Influence is bounded to two score points.
   const adjustment = (side: "buy" | "sell") => {
-    const rules = [...new Set(rows.filter(o => o.side === side).map(o => o.rule))];
-    const utilities = rules.map(rule => {
-      const samples = rows.filter(o => o.side === side && o.rule === rule);
-      return samples.reduce((sum, o) => sum + Math.max(-3, Math.min(3, o.r)) -
-        .5 * Math.max(0, -o.r), 0) / (samples.length + 4);
-    });
-    const score = utilities.reduce((sum, n) => sum + n, 0) / Math.max(1, utilities.length);
-    return 2 * score / (1 + Math.abs(score));
+    // The number and quality of a source bot's results determine its bounded
+    // influence; multiple sub-rules from one bot do not count as extra bots.
+    return weightedSourceAdjustment(rows.filter(o => o.side === side));
   };
   return Object.fromEntries(LEARNING_PROFILES.map(profile =>
     [profile, evaluateMasterDecision(input, { mode: "PAPER", profile,
@@ -114,11 +147,18 @@ export function learnedFiveBrainsSignal(base: FiveBrainsPaperSignal, learning: F
 export function fiveBrainsLearningSummary(learning?: FiveBrainsLearning) {
   if (!learning) return null;
   const s = learning.selection;
+  const movement = (learning.source ?? []).flatMap(outcome => outcome.movement ? [outcome.movement] : []);
+  const meanMovement = (key: "maxFavorableR" | "maxAdverseR" | "maxGivebackR") =>
+    movement.length ? Number((movement.reduce((sum, item) => sum + item[key], 0) / movement.length).toFixed(4)) : null;
   return { phase: s.phase, profile: s.profile, riskMultiplier: s.riskMultiplier,
     entryBlocked: s.entryBlocked === true, updatedAt: s.updatedAt,
     sourceObservations: learning.source?.length ?? 0,
     sourceDemo: learning.source?.filter(o => o.kind === "RECORDED_DEMO").length ?? 0,
     sourcePaper: learning.source?.filter(o => o.kind === "RECORDED_PAPER").length ?? 0,
+    sourceMovementObservations: movement.length,
+    sourceMeanMfeR: meanMovement("maxFavorableR"),
+    sourceMeanMaeR: meanMovement("maxAdverseR"),
+    sourceMeanGivebackR: meanMovement("maxGivebackR"),
     sourceWinRatePct: learning.source?.length ? learning.source.filter(o => o.r > 0).length / learning.source.length * 100 : null,
     sourceMeanR: s.exploration?.sourceMeanR ?? null,
     recorded: s.outcomes.filter(o => o.kind === "RECORDED_PAPER").length,

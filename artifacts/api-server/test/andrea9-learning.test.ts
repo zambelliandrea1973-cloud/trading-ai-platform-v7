@@ -148,18 +148,32 @@ test("entry alternative changes only bounded filters; quotes and unverified cost
 test("closed group attribution includes winners and losers, separates B10 methods, and excludes open groups and missing risk", () => {
   const active = [{ strategyId: "BERTO_VARIANT_10", brokerSymbol: "US500",
     state: { positions: [{ group: "B10:RS:open" }] } }];
-  const row = (id: string, group: string, netProfit: number, riskAmount = 10) => ({
+  const row = (id: string, group: string, netProfit: number, riskAmount = 10,
+    pnlHistory?: { at: string; netProfit: number }[]) => ({
     id, strategyId: "BERTO_VARIANT_10", evidence: { group, netProfit, riskAmount, side: "buy",
-      openedAt: "2026-10-01T08:00:00Z", closedAt: "2026-10-01T09:00:00Z" },
+      openedAt: "2026-10-01T08:00:00Z", closedAt: "2026-10-01T09:00:00Z",
+      ...(pnlHistory ? { pnlHistory } : {}) },
   });
   const result = paperEvidence({ active, rows: [
-    row("a", "B10:RS:one", 20), row("b", "B10:RS:one", -5), row("c", "B10:RS:two:REV", -10),
+    row("a", "B10:RS:one", 20, 10, [
+      { at: "2026-10-01T08:00:00Z", netProfit: 0 },
+      { at: "2026-10-01T08:30:00Z", netProfit: 30 },
+      { at: "2026-10-01T09:00:00Z", netProfit: 20 },
+    ]),
+    row("b", "B10:RS:one", -5, 10, [
+      { at: "2026-10-01T08:00:00Z", netProfit: 0 },
+      { at: "2026-10-01T08:30:00Z", netProfit: -10 },
+      { at: "2026-10-01T09:00:00Z", netProfit: -5 },
+    ]),
+    row("c", "B10:RS:two:REV", -10),
     row("d", "B10:RR:three", 5), row("e", "B10:RS:open", 100),
     row("f", "B10:RS:invalid", 100, 0),
     { ...row("g", "ignored", 100), strategyId: "NOT_ACTIVE" },
   ] }, now);
   assert.equal(result.outcomes.length, 3);
   assert.equal(result.outcomes.find(o => o.rule.endsWith("RESPINTA"))?.r, .75);
+  assert.deepEqual(result.outcomes.find(o => o.rule.endsWith("RESPINTA"))?.movement,
+    { samples: 3, maxFavorableR: 1, maxAdverseR: 0, maxGivebackR: 0.25 });
   assert.equal(result.outcomes.find(o => o.rule.endsWith("REVERSAL"))?.r, -1);
   assert.equal(result.outcomes.find(o => o.rule.endsWith("ROTTURA15"))?.r, .5);
   assert.equal(result.excluded, 2);

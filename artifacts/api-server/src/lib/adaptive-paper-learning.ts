@@ -6,6 +6,12 @@ export type RuleOutcome = {
   id: string; rule: string; symbol: string; side: "buy" | "sell";
   openedAt: string; closedAt: string; r: number;
   kind: "RECORDED_PAPER" | "RECORDED_DEMO" | "COUNTERFACTUAL";
+  movement?: {
+    samples: number;
+    maxFavorableR: number;
+    maxAdverseR: number;
+    maxGivebackR: number;
+  };
 };
 export type RuleStats = {
   rule: string; train: number; test: number; meanR: number | null;
