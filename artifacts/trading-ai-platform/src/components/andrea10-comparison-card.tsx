@@ -85,7 +85,7 @@ export function Andrea10ComparisonCard({ onSelect, selected = false }: {
   const a10Scope = liveScope ?? (sim.isError ? lastScope.current : null);
   const markAt = r?.marketObservedAt ?? null;
   const markCurrent = openIds === "flat" || isSourceCurrent(markAt, now, { blocked: sim.isError });
-  const rv = useMetricRetentionGroup(user?.id, { a10: { scope: a10Scope, samples: !r ? null : {
+  const rv = useMetricRetentionGroup(user?.id, { a10: { scope: a10Scope, receivedAt: sim.dataUpdatedAt, samples: !r ? null : {
     equity: { value: r.equity, at: markAt, epoch: openIds, current: markCurrent },
     openProfit: { value: r.openProfit, at: markAt, epoch: openIds, current: markCurrent },
     stopRisk: { value: r.stopRisk, at: markAt, epoch: openIds },
@@ -151,7 +151,7 @@ export function Andrea10ComparisonCard({ onSelect, selected = false }: {
     <div className="comparison-card-body" data-testid="body-compare-andrea10">
       <BotDataHealth input={stateInput} tx={tx} f={f} />
       <BotCapitalMetrics openPositions={metricValue(rv, "openCount")} capital={cap} currency={null} tx={tx} f={f} testId="capital-andrea10"
-        countStale={markStale("openCount")} />
+        receivedAt={sim.dataUpdatedAt} readFailed={sim.isError} countStale={markStale("openCount")} />
       {sim.isError && <p className="mt-2 text-[11px] text-orange-300" role="status" data-testid="text-andrea10-lab-error">
         {apiErrorReason(sim.error) ?? t("a10.lab.readError")}{hasRetained ? ` · ${t("cmp.retainedNotice")}` : ""}</p>}
       {r || hasRetained ? <ComparisonStandardMetrics totalPnl={totalPnl} totalPct={totalPct} openPnl={metricValue(rv, "openProfit")}

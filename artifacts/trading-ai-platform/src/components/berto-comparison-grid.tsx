@@ -88,6 +88,7 @@ type Props = {
   extraCards?: ReactNode;
   /** Authenticated owner id; isolates retained UI metrics. */
   ownerId?: string | null;
+  receivedAt?: number;
   /** The comparison read failed; numbers in `s` are cached, not current. */
   readFailed?: boolean;
   onSelect: (id: string) => void;
@@ -97,7 +98,7 @@ type Props = {
   startable: (x: BertoSimulationPortfolio) => boolean;
 };
 
-export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pending, now, extraCards, ownerId, readFailed = false, onSelect, onStart, onPause, onClose, startable }: Props) {
+export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pending, now, extraCards, ownerId, receivedAt, readFailed = false, onSelect, onStart, onPause, onClose, startable }: Props) {
   const nm = s.nativeMetrics;
   const account = s.nativeAccount;
   const nativeSelected = selected === "BERTO_GOLDEN_SETUP";
@@ -226,6 +227,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
   const fbEpoch = fbPos ? `${fbPos.side ?? "?"}@${fbPos.entry ?? "?"}x${fbPos.volume ?? "?"}` : "flat";
   const retentionEntries: Record<string, RetentionEntry> = {
     native: {
+      receivedAt,
       // No broker account id in this payload: memory-only, never persisted, so no cross-account history.
       scope: retentionScope(ownerId, "BERTO_GOLDEN_SETUP", "DEMO",
         [nm.initialCapital, s.native.currency, account?.currency ?? null]),
@@ -238,6 +240,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
       },
     },
     fiveBrains: {
+      receivedAt,
       scope: fbPerformanceVerified ? retentionScope(ownerId, "FIVE_BRAINS_PAPER", "PAPER",
         [fbPaper?.initialCapital, fbPaper?.currency]) : null,
       samples: {
@@ -253,6 +256,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
     const current = ids === "flat" ? !readFailed
       : isSourceCurrent(at, now, { blocked: readFailed || !!x.dataHealth?.cause });
     retentionEntries[x.strategyId] = {
+      receivedAt,
       // PAPER portfolio with no broker account; startedAt is the server reset identity.
       // Persisted only when that identity exists.
       persist: !!x.startedAt,
@@ -302,7 +306,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
         <BotDataHealth input={nativeStateInput} tx={tx} f={f} />
         <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "BERTO_GOLDEN_SETUP")}
           openPositions={positionStatus === "READY" ? positions?.openPositions ?? null : null}
-          retainScope={retentionEntries.native.scope} readFailed={nativeReadBlocked}
+          retainScope={retentionEntries.native.scope} readFailed={nativeReadBlocked} receivedAt={receivedAt}
           capital={nm.initialCapital} currency={s.native.currency} mode="DEMO" tx={tx} f={f} testId="capital-berto-1" />
         <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5">
           <Cell k={tx("cmp.realizedPnl")} v={f.money(nm.netProfit, s.native.currency)} cls={comparisonMetricTone(nm.netProfit)} testId="text-compare-pnl-1" />
@@ -363,7 +367,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
           <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === "FIVE_BRAINS_PAPER")}
             openPositions={fbPaper ? (fbHasOpen ? 1 : 0) : null} capital={fbPaper?.initialCapital}
             retainScope={retentionScope(ownerId, "FIVE_BRAINS_PAPER", "PAPER", [fbPaper?.initialCapital, fbPaper?.currency])}
-            readFailed={readFailed}
+            readFailed={readFailed} receivedAt={receivedAt}
             currency={fbPaper?.currency} tx={tx} f={f} testId="capital-five-brains" />
           <ComparisonStandardMetrics
             totalPnl={fbTotal}
@@ -510,7 +514,7 @@ export function BertoComparisonGrid({ s, sims, fiveBrains, tx, f, selected, pend
             <BotDataHealth input={stateInput} tx={tx} f={f} />
             <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === x.strategyId)}
               openPositions={notStarted ? null : x.positions.filter(position => position.status === "OPEN").length}
-              retainScope={retentionEntries[x.strategyId]?.scope ?? null} readFailed={readFailed}
+              retainScope={retentionEntries[x.strategyId]?.scope ?? null} readFailed={readFailed} receivedAt={receivedAt}
               capital={x.initialCapital} currency={x.currency} tx={tx} f={f} testId={`capital-berto-${x.number}`} />
             <ComparisonStandardMetrics totalPnl={total} totalPct={pct} openPnl={openPnl}
               riskAtStop={riskAtStop} equity={xEquity} capital={x.initialCapital}

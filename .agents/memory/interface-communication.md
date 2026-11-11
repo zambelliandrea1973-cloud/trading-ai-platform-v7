@@ -104,3 +104,9 @@ Per sfondo e cornice delle card, la convenzione approvata distingue due informaz
 **Why:** L'utente ha chiesto stabilità delle colorazioni, approvando il prospetto con risultato economico distinto dal collegamento e chiedendo una pubblicazione unica delle modifiche.
 
 **How to apply:** Questa convenzione sostituisce la precedente colorazione di tutta la card basata sul solo stato operativo. Il rosso economico non è un allarme tecnico. L'ultimo P&L conservato mantiene il segno e il relativo sfondo, ma i valori scaduti sono esplicitamente non attuali. OFF, attesa sessione e ordine pendente non dimostrano un'interruzione.
+
+Il passaggio visivo da dato attuale a «ultimo noto» deve avvenire non prima di 15 secondi dall'arrivo dell'ultimo dato fresco. Se arriva un nuovo dato fresco, il conteggio riparte; risposte con dati già vecchi non lo riavviano.
+
+**Why:** L'utente ha contestato il passaggio quasi immediato, inferiore a tre secondi, e ha richiesto esplicitamente almeno quindici secondi di stabilità.
+
+**How to apply:** Tenere il tempo di ricezione usato dalla grafica separato dall'orario originale della fonte e dai limiti operativi di freschezza. Questa tolleranza visiva non autorizza ordini su prezzi scaduti e non trasforma una cache vecchia in un dato fresco.

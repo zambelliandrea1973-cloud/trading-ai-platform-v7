@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { useObservationClock } from "@/hooks/use-observation-clock";
 import { staleMetricClass } from "./bot-card-appearance";
 import { staleNoteText, type StaleMark } from "./comparison-standard-metrics";
+import { applyDisplayFreshness, type DisplayFreshnessState } from "@/lib/display-freshness";
 
 export function usableCapitalMargin(report: BotCapitalUsage | undefined, now: number): number | null {
   if (!report || report.openPositions === null) return null;
@@ -82,7 +83,7 @@ export function mergeCapitalRetention(prev: CapitalRetentionState | null, input:
 }
 
 export function BotCapitalMetrics({ report, openPositions, capital, currency, mode = "PAPER", tx, f, testId,
-  retainScope, readFailed = false, countStale }: {
+  retainScope, readFailed = false, countStale, receivedAt }: {
   report?: BotCapitalUsage; openPositions: number | null; capital?: number | null;
   currency?: string | null; mode?: "PAPER" | "DEMO"; tx: Tx; f: Fmt; testId: string;
   /** Caller-built owner/bot/channel/reset scope; null disables retention. */
@@ -91,6 +92,7 @@ export function BotCapitalMetrics({ report, openPositions, capital, currency, mo
   readFailed?: boolean;
   /** Caller-retained count marker (e.g. Andrea10 rv) when the count is itself last-known. */
   countStale?: StaleMark;
+  receivedAt?: number;
 }) {
   const now = useObservationClock();
   const amountNow = report?.openPositions === openPositions ? usableCapitalMargin(report, now) : null;
@@ -104,10 +106,17 @@ export function BotCapitalMetrics({ report, openPositions, capital, currency, mo
     count: countNow, countAt: mode === "DEMO" ? report?.observedAt ?? null : null, readFailed,
   });
   ref.current = merged.state;
-  const amount = merged.amount;
+  const displayRef = useRef<DisplayFreshnessState | null>(null);
+  const display = applyDisplayFreshness(displayRef.current, retainScope ?? testId, {
+    amount: merged.amount ?? undefined,
+    count: merged.count ?? undefined,
+  }, Math.max(now, Date.now()), { amount: epoch }, receivedAt);
+  displayRef.current = display.state;
+  const amount = display.view.amount;
+  const count = display.view.count;
   const countMark: StaleMark | undefined = countStale
-    ?? (merged.count?.stale ? { at: merged.count.at, value: merged.count.value } : undefined);
-  const countValue = merged.count?.value ?? null;
+    ?? (count?.stale ? { at: count.at, value: count.value } : undefined);
+  const countValue = count?.value ?? null;
   const marginText = capitalMarginText(amount?.value ?? null, report?.capital ?? capital, report?.currency ?? currency, f, tx);
   const amountMark: StaleMark | undefined = amount?.stale ? { at: amount.at, value: amount.value } : undefined;
   return <div className="mt-2 border-t border-border/60 pt-2" data-capital-metrics data-testid={testId}>
@@ -123,7 +132,7 @@ export function BotCapitalMetrics({ report, openPositions, capital, currency, mo
           {amountMark && <span className="metric-stale-note">{staleNoteText(amountMark, tx, f)}</span>}</dd></div>
     </dl>
     <div className="mt-1 flex items-center justify-between gap-2 text-[9px] text-muted-foreground">
-      <span>{amount === null ? tx(report?.reason === "BRIDGE_UPDATE_REQUIRED" ? "capital.bridgeUpdate" : "capital.noEvidence")
+      <span>{amount == null ? tx(report?.reason === "BRIDGE_UPDATE_REQUIRED" ? "capital.bridgeUpdate" : "capital.noEvidence")
         : amount.stale ? tx("cmp.lastKnown")
           : report?.observedAt ? `${tx("capital.asOf")} ${f.date(report.observedAt)}` : tx("capital.flat")}</span>
       <InfoButton title={tx("capital.title")} testId={`${testId}-info`}><p>{tx("capital.explanation")}</p></InfoButton>

@@ -357,7 +357,7 @@ export function BertoSimulationsPanel() {
             {capMismatch && <Notice><span>{tx("bsp.capitalMismatch")}</span></Notice>}
             {confirmBox}
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
-            <BertoComparisonGrid ownerId={user?.id ?? null} readFailed={q.isError} s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
+            <BertoComparisonGrid ownerId={user?.id ?? null} readFailed={q.isError} receivedAt={q.dataUpdatedAt} s={s} sims={sims} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
               pending={ctl.isPending || nativeCtl.isPending} now={now} startable={startable}
               extraCards={<><Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
                 capitalUsage={s.capitalUsage?.find(u => u.strategyId === "STATISTICAL_MEAN_REVERSION_V1")}

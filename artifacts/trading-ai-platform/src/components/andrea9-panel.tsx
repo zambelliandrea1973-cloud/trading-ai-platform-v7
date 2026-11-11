@@ -88,7 +88,7 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
   // No server portfolio/reset identity: memory-only retention for the current scope, never persisted.
   const a9Scope = r ? retentionScope(user?.id, "STATISTICAL_MEAN_REVERSION_V1", "PAPER", [r.initialCapital, r.currency]) : null;
   const markCurrent = !hasPosition ? !q.isError : isSourceCurrent(markAt, now, { blocked: q.isError || !!r?.dataHealth?.cause });
-  const rv = useMetricRetentionGroup(user?.id, { a9: { scope: a9Scope, samples: {
+  const rv = useMetricRetentionGroup(user?.id, { a9: { scope: a9Scope, receivedAt: q.dataUpdatedAt, samples: {
     equity: { value: r?.equity, at: markAt, epoch: posEpoch, current: markCurrent },
     openPnl: { value: hasPosition ? r?.openPnl : null, at: markAt, epoch: posEpoch, current: markCurrent },
   } } }).a9 ?? {};
@@ -185,7 +185,7 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
       <BotDataHealth input={stateInput} tx={(key, fallback) => t(key as Parameters<typeof t>[0]) ?? fallback ?? key}
         f={{ ...f, date }} />
     <BotCapitalMetrics report={capitalUsage} openPositions={r ? (hasPosition ? 1 : 0) : null}
-      retainScope={a9Scope} readFailed={q.isError}
+      retainScope={a9Scope} readFailed={q.isError} receivedAt={q.dataUpdatedAt}
       capital={r?.initialCapital} currency={r?.currency} tx={(k, fb) => (t as (key: string) => string)(k) ?? fb ?? k}
       f={f} testId="capital-andrea9" />
     <ComparisonStandardMetrics totalPnl={totalPnl} totalPct={totalPct} openPnl={openPnl}
