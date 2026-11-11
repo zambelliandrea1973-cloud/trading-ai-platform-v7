@@ -109,4 +109,4 @@ Il passaggio visivo da dato attuale a «ultimo noto» deve avvenire non prima di
 
 **Why:** L'utente ha contestato il passaggio quasi immediato, inferiore a tre secondi, e ha richiesto esplicitamente almeno quindici secondi di stabilità.
 
-**How to apply:** Tenere il tempo di ricezione usato dalla grafica separato dall'orario originale della fonte e dai limiti operativi di freschezza. Questa tolleranza visiva non autorizza ordini su prezzi scaduti e non trasforma una cache vecchia in un dato fresco.
+**How to apply:** Tenere il tempo di ricezione usato dalla grafica separato dall'orario originale della fonte e dai limiti operativi di freschezza. Le revisioni non correnti dello stesso valore/posizione non devono cancellare né riavviare il conteggio: l'utente ha confermato che altrimenti «Ultimo noto» appare ancora prima dei quindici secondi. Questa tolleranza visiva non autorizza ordini su prezzi scaduti e non trasforma una cache vecchia in un dato fresco.

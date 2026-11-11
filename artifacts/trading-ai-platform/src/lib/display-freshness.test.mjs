@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { applyDisplayFreshness, DISPLAY_FRESHNESS_HOLD_MS } from "./display-freshness.ts";
-import { isSourceCurrent } from "./metric-retention.ts";
+import { isSourceCurrent, mergeMetrics } from "./metric-retention.ts";
+import { ComparisonMetricCell, staleFields } from "../components/comparison-standard-metrics.tsx";
+
+globalThis.React = React;
 
 const t0 = Date.parse("2026-11-11T10:00:00Z");
 const fresh = { value: -1.78, at: "2026-11-11T09:59:52Z", stale: false };
@@ -34,6 +39,49 @@ test("rerenders and repeated cached values cannot restart the counter", () => {
   r = run(r, old, t0 + 3_000);
   r = run(r, old, t0 + 10_000);
   assert.equal(run(r, old, t0 + 15_000).view.pnl.stale, true);
+});
+
+test("a changed noncurrent report cannot erase or restart the last fresh receipt clock", () => {
+  let r = run(null, fresh, t0);
+  const changed = { value: -2.05, at: "2026-11-11T09:59:53Z", stale: true };
+  r = run(r, changed, t0 + 3_000);
+  assert.equal(r.view.pnl.stale, false, "a changed cached value must not bypass the hold");
+  const changedAgain = { ...changed, value: -2.15, at: "2026-11-11T09:59:54Z" };
+  r = run(r, changedAgain, t0 + 14_999);
+  assert.equal(r.view.pnl.stale, false);
+  assert.equal(run(r, changedAgain, t0 + 15_000).view.pnl.stale, true,
+    "noncurrent revisions must not restart the hold");
+  assert.equal(run(r, changedAgain, t0 + 15_000).view.pnl.at, changedAgain.at);
+});
+
+test("a changed noncurrent report cannot transfer grace across position identities", () => {
+  const r = run(null, fresh, t0);
+  const changed = { value: -2.05, at: "2026-11-11T09:59:53Z", stale: true };
+  assert.equal(run(r, changed, t0 + 3_000, undefined, "p2").view.pnl.stale, true);
+});
+
+test("report retention and rendered last-known label respect the full 15-second hold", () => {
+  const scope = "owner|bot|PAPER";
+  const initial = mergeMetrics(null, scope, {
+    pnl: { value: fresh.value, at: fresh.at, epoch: "p1", current: true },
+  });
+  const firstDisplay = applyDisplayFreshness(null, scope, initial.view, t0, { pnl: "p1" }, 1);
+  const changed = mergeMetrics(initial.state, scope, {
+    pnl: { value: -2.05, at: "2026-11-11T09:59:53Z", epoch: "p1", current: false },
+  });
+  const tx = key => key === "cmp.lastKnown" ? "Ultimo noto" : key;
+  const f = { date: at => at };
+  const render = view => renderToStaticMarkup(React.createElement(ComparisonMetricCell, {
+    k: "P&L", v: String(view.pnl.value), testId: "pnl",
+    stale: staleFields(view, { pnl: "pnl" }).pnl, tx, f,
+  }));
+  const waiting = applyDisplayFreshness(firstDisplay.state, scope, changed.view,
+    t0 + 3_000, { pnl: "p1" }, 2);
+  assert.doesNotMatch(render(waiting.view), /Ultimo noto|data-stale="true"|metric-stale-note/);
+  const due = applyDisplayFreshness(waiting.state, scope, changed.view,
+    t0 + 15_000, { pnl: "p1" }, 3);
+  assert.match(render(due.view), /Ultimo noto/);
+  assert.match(render(due.view), /data-stale="true"/);
 });
 
 test("a fresh successful response resets unchanged ledger metrics; cached stale responses do not", () => {
