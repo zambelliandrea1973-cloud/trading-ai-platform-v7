@@ -134,3 +134,31 @@ mtime_ms = 1794322883353
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/d7835ce5-f78d-42c3-bd5a-58259cd91e37/f062ae6f-7dcd-4992-ab93-019fffd861a6"
 storage_version_token = "1794323030295419"
 content_type = "text/html"
+
+[[outputs]]
+id = "8IUHu9X20HxtF9fw7GDQg"
+uri = "file://generated-artifacts/berto10-autore/BERTO10-analisi-e-domande-autore.pdf"
+type = "pdf"
+title = "BERTO 10 — Analisi e domande per l’autore"
+description = "PDF di 10 pagine: regole, discrepanze, 18 quesiti numerati, lavoro tecnico restante e modello di risposta unico."
+logical_id = "5473faa1-70d5-4bc6-9c90-06aa923d9a31"
+content_hash = "sha256:947378b33e84a6cf77c089308e3a2bb9de7499052be853a5119a81bfabb54cc5"
+size = 592210
+mtime_ms = 1794501108789
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/5473faa1-70d5-4bc6-9c90-06aa923d9a31/d9a2720d-e8a3-4c41-9aa1-19201b1b11f0"
+storage_version_token = "1794501117860299"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "LfCLn6kNaP0Q-nvbUw4v-"
+uri = "file://docs/BERTO10-questionario-autore.html"
+type = "html"
+title = "BERTO 10 — Versione consultabile e copiabile"
+description = "Lo stesso rapporto in HTML autonomo, con testo e questionario copiabili."
+logical_id = "f38dd35a-59b7-4654-8a7f-cb944f38b0b7"
+content_hash = "sha256:42734c6c65efe8b62cce4eaef59ec4f471040245b4a2132f891b7ff76907d84e"
+size = 36695
+mtime_ms = 1794501055213
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/f38dd35a-59b7-4654-8a7f-cb944f38b0b7/dff6c82d-2f49-478d-b510-77b29274d46f"
+storage_version_token = "1794501118703734"
+content_type = "text/html"

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BERTO 10 — Analisi v1.20 e questionario unico per l’autore</title>
+<style>
+body{font-family:Arial,sans-serif;color:#172334;background:#fff;line-height:1.5;max-width:1000px;margin:35px auto;padding:0 25px;font-size:15px}
+h1,h2,h3{line-height:1.2;color:#163d62}h1{font-size:29px}h2{margin-top:35px;border-bottom:2px solid #d7e3ee;padding-bottom:8px}h3{margin-top:25px;font-size:18px}
+p,li{margin-bottom:8px}table{border-collapse:collapse;width:100%;font-size:13px;margin:15px 0}th,td{border:1px solid #ccd6df;padding:9px;text-align:left;vertical-align:top}th{background:#edf3f8}
+.box{background:#f0f5fa;border-left:4px solid #39749f;padding:13px 17px;margin:18px 0}.warning{background:#fff4df;border-color:#b77b17}.ref{font-size:12px;color:#536174}.answer{color:#536174;font-style:italic;border-bottom:1px solid #ccd6df;padding-bottom:7px}
+code{font-family:monospace;font-size:.93em}small{color:#536174}a{color:#135d94}pre{white-space:pre-wrap;border:1px solid #ccd6df;padding:15px;font-size:13px}
+@media print{body{margin:0;max-width:none;font-size:10pt;padding:0}h1{font-size:22pt}h2{font-size:16pt}h3{font-size:12pt}h2,h3{page-break-after:avoid}table{font-size:9pt}tr{page-break-inside:avoid}.box{page-break-inside:avoid}}
+</style>
+</head>
+<body>
+<h1>BERTO 10 — Analisi dei documenti e questionario unico per l’autore</h1>
+<p><strong>Strategia:</strong> Respinta stop + Rottura 15 v1.20 · <strong>Destinazione:</strong> Axi DEMO / MT5, con simulazione interna separata.<br>
+<strong>Data dell’analisi:</strong> 12 novembre 2026 · <strong>Natura:</strong> analisi statica dei documenti e del codice, non prova di redditività o collaudo del terminale.</p>
+
+<div class="box"><strong>Messaggio da inoltrare all’autore</strong><p>Stiamo trasferendo la tua strategia v1.20 da MT4 alla nostra piattaforma con bridge MT5. Vogliamo rispettare la strategia originale, senza inventare varianti. Ti chiediamo un’unica risposta numerata ai quesiti della sezione 4. Per ogni punto puoi confermare il comportamento descritto, correggerlo o indicare la regola esatta. Se disponi di un sorgente successivo che risolve questi casi, allegalo con versione e differenze. Non ti chiediamo di progettare il nostro bridge: autorizzazioni, registrazione, isolamento e riconciliazione sono responsabilità di chi integra.</p></div>
+
+<h2>1. Fonti, metodo e limiti</h2>
+<ul>
+<li><strong>Guida_Bot_RespintaStop_Rottura15_v120.pdf:</strong> 7 pagine, versione del 06/11/2026.</li>
+<li><strong>RespintaStop_Rottura15_QQQ_SP500_v120.mq4:</strong> sorgente originale allegato. I riferimenti sotto riportano funzioni e righe dell’allegato, non di eventuali versioni successive.</li>
+<li><strong>Piattaforma attuale:</strong> confronto mirato con <code>berto10-paper-engine.ts</code>, servizio delle simulazioni e modulo preliminare <code>berto10-command.ts</code>; ricerca dei collegamenti BERTO10 nel trasporto e nel bridge.</li>
+</ul>
+<p>Sono state esaminate le regole, le funzioni operative, la ricostruzione dopo riavvio, la simulazione della rotazione e gli input del MQ4. Il sorgente non è stato compilato né eseguito in MT4 durante questa analisi. Non sono stati inviati ordini, riavviati bridge, modificati parametri o pubblicati aggiornamenti. Il conto Windows e le sue capacità attuali non sono stati ricontrollati in questa sessione.</p>
+<p>“Differenza” non significa automaticamente errore: distinguiamo contraddizioni tra testo e codice, dettagli presenti solo nel codice, politiche mancanti per MT5 e differenze della nostra implementazione. Il comportamento osservato nel sorgente è verificabile; la sua intenzione va confermata dall’autore dove necessario.</p>
+
+<h2>2. Decisioni già prese: non occorre richiederle</h2>
+<ul>
+<li>Solo <strong>Axi DEMO</strong> per il canale nativo; LIVE non autorizzato.</li>
+<li>BERTO10 deve avere identità, consenso, ordini e risultati separati dagli altri bot; mantenere PAPER e il flusso condiviso per gli altri bot.</li>
+<li>Il proprietario ha scelto il <strong>MQ4 per le discordanze su filtro EMA e ritentativi della Rottura</strong>: distanza EMA calcolata dal trigger teorico, non dalla quotazione corrente; nessun nuovo tentativo programmato a 60 secondi dopo il consumo del segnale in <code>TryEntry</code>. Il secondo invio immediato senza stop è una questione separata, ancora aperta.</li>
+<li>Non cambiare autonomamente le altre regole. Segnalare contraddizioni e dati mancanti.</li>
+<li>La domanda sul ripiego senza stop è stata rinviata per chiarimenti: <strong>non c’è ancora una scelta</strong>.</li>
+</ul>
+
+<h2>3. Regole già sufficientemente definite</h2>
+<table>
+<tr><th>Area</th><th>Regola documentata</th><th>Riferimento</th></tr>
+<tr><td>Mercato e livelli</td><td>US500 CFD. Centesimi di massimo/minimo del QQQ della precedente seduta USA, arrotondati a due decimali, proiettati ogni 100 punti. Suffissi uguali producono una sola famiglia di livelli. Non è una strategia USTECH.</td><td>PDF pp.1–2; <code>Suffix/BuildLevels</code>, righe 331–349.</td></tr>
+<tr><td>Calendario</td><td>Niente nuovi trade nei weekend, festività USA, mezze giornate e giorno successivo secondo il calendario. Il MQ4 controlla il giorno feriale precedente. Calendario allegato 2026–27.</td><td>PDF p.2; <code>IsBlockedDay</code>, 217–228.</td></tr>
+<tr><td>Respinta: orari</td><td>Nuovi ingressi 08:00–16:00, chiusura gruppo 17:00, ora italiana. Sessione europea dalle 08:00; reset americano un’ora prima di Wall Street. Esclusione dei tocchi 00:00–08:00 e dei livelli entro 10 punti dall’apertura della sessione Respinta USA.</td><td>PDF p.2; <code>RSessNow/RPrepareEU/RPrepareUS</code>.</td></tr>
+<tr><td>Respinta: ingresso</td><td>Due LIMIT anticipati entro 60 punti dal prezzo: sul livello e 8 punti oltre, contro il verso d’arrivo, stesso volume. Stop comune 20 punti oltre il livello.</td><td>PDF p.2; <code>RPlaceGroup</code>, 581–606; <code>RWork</code>, 882–930.</td></tr>
+<tr><td>Toccata mancata e retest</td><td>Toccata prima del piazzamento: livello consumato, non inseguire. Riarmo dopo una successiva M1 chiusa interamente a oltre 5 punti dal livello. Tocco nella prima M1 della sessione escluso. Massimo 9 gruppi per livello/sessione nel MQ4.</td><td>PDF p.2; <code>RReplay/RWork</code>, 833–930.</td></tr>
+<tr><td>Respinta: profitto</td><td>Primo contratto solo: EMA50 M1 dell’ultima candela chiusa se almeno 3 punti favorevole, altrimenti 6 punti. Dopo l’esecuzione del secondo: obiettivo comune 3 punti favorevoli dal livello. Il MQ4 ricorda che il secondo è stato eseguito anche se uno dei due contratti è già chiuso.</td><td>PDF p.2; <code>RTarget1/RFilledMask/RManageGroups</code>.</td></tr>
+<tr><td>Fine ingressi giornalieri</td><td>Stop nuovi gruppi Respinta dopo primo gruppo negativo o almeno +16 punti complessivi. Gruppi già esposti restano gestiti; inversione e Rottura non vengono fermate da questo limite.</td><td>PDF p.2; <code>RDayResult/RUpdateDayStop/RCancelUnfilled</code>.</td></tr>
+<tr><td>Inversione</td><td>STOP predisposto quando esiste un gruppo Respinta aperto, al prezzo dello stop del gruppo. Verso opposto, 2× lotto pieno, stop 5, trailing 20, gestione fino alle 22:00. Default <code>ReverseMode=1</code>: può coesistere con Rottura.</td><td>PDF pp.2–3; <code>REnsureReverse</code>, 620–641.</td></tr>
+<tr><td>Rottura 15</td><td>Primo tocco per livello/sessione; trigger livello ±15 nel verso d’arrivo, ingresso a mercato. Nuovi ingressi 09:00–21:00, chiusura 22:00. Trigger e inseguimento sul Bid; ordine BUY su Ask, SELL su Bid. Chase massimo 3, spread massimo 3, filtro EMA50 H1 70.</td><td>PDF p.2; <code>TryEntry</code>, 1170–1208.</td></tr>
+<tr><td>Stop Rottura e trailing</td><td>Stop 5 dal prezzo eseguito, nessun TP fisso; trailing 20 sugli estremi delle M1 chiuse. Nel codice passo minimo miglioramento 0,2 punti.</td><td>PDF pp.2,6; <code>ManageTrailing</code>, 1210–1260.</td></tr>
+<tr><td>Rotazione</td><td>5 giornate a size piena, poi metà size; giornata simulata Respinta negativa riavvia 5 giornate piene. Calcolo dalle M1 alle 17:01, senza inversione. Inversione sempre piena. Lo stato viene conservato dopo riavvio.</td><td>PDF pp.2,5–6; <code>ShadowFor/LoadRotation/RotationCatchUp</code>.</td></tr>
+<tr><td>Rischio nominale</td><td>Respinta 1% del saldo per livello, scenario due contratti a stop più inversione a stop: 42 punti + 4×spread, per il lotto base. Rottura 0,25%, distanza 5 + spread. Eccezioni e rischio aggregato: quesiti sotto.</td><td>PDF pp.1,5; <code>RespWorstPts/RespLotsCalc/RottLotsCalc</code>, 389–421.</td></tr>
+</table>
+<p><strong>Distinzione indispensabile:</strong> “punti indice”, <code>Point</code> MT4 e punti di deviazione del broker non sono intercambiabili. Gli esempi 20/8/5/15 sono differenze di prezzo US500; lo slippage fisso <code>30</code> del MQ4 usa invece l’unità della piattaforma.</p>
+
+<h2>4. Questionario unico per l’autore</h2>
+<p><strong>Come rispondere:</strong> riportare Q01–Q18 con risposta o “confermo il MQ4 descritto”. Indicare numeri, unità e comportamento in caso di fallimento dove richiesto. I punti non sono tutti difetti: alcuni sono casi limite che il PDF non esplicita. Nessuna raccomandazione sottostante è stata applicata come nuova regola.</p>
+
+<h3>Q01 — Ripiego senza stop e mancata protezione</h3>
+<p><strong>Evidenza:</strong> <code>TryEntry</code> tenta l’ordine con SL; se fallisce ritenta immediatamente con SL=0, quindi prova ad applicare lo stop al prezzo eseguito. In caso di modifica fallita emette un avviso. <code>ManageTrailing</code> può tentare successivamente il ripristino; non garantisce una posizione sempre protetta. Il PDF descrive stop 5, senza illustrare questo intervallo scoperto.</p>
+<p><strong>Domanda:</strong> il secondo invio senza SL è indispensabile alla versione approvata, o autorizzi a eliminarlo per accettare soltanto ordini protetti? Se va mantenuto, specifica durata massima senza stop, numero/cadenza tentativi di protezione e azione conclusiva (chiusura a mercato, sospensione, avviso). Se anche la chiusura fallisce, quale gestione è richiesta?</p>
+<p><strong>Conseguenza:</strong> eliminare il ripiego può perdere ingressi; mantenerlo può produrre perdite maggiori del rischio nominale. La nostra protezione da duplicati richiederà comunque riconciliazione prima di qualsiasi nuovo invio dall’esito incerto.</p>
+<p class="ref">PDF p.2, Parte 2 punto 4; MQ4 1195–1205, 1210–1260.</p>
+
+<h3>Q02 — Percentuali nominali o limiti inderogabili?</h3>
+<p><strong>Evidenza:</strong> quando il volume calcolato è inferiore al lotto minimo, entrambe le funzioni di sizing accettano il minimo se la stima resta entro <strong>2 volte</strong> il budget. Quindi 1% e 0,25% non sono sempre tetti rigidi. Il calcolo usa il saldo, non il minore tra saldo ed equity. Commissioni e slippage non entrano nella formula originale, a differenza dello spread.</p>
+<p><strong>Domanda:</strong> confermi l’eccezione fino a 2× per il minimo lotto oppure dobbiamo saltare l’ordine che supera la percentuale nominale? Confermi saldo conto e costi esclusi dalla formula, oppure indichi una formula netta precisa? Separare rischio teorico a stop dal rischio effettivo con gap.</p>
+<p class="ref">PDF pp.1,5; MQ4 <code>RespLotsCalc/RottLotsCalc</code> 392–421; <code>NormLots</code> 378–386.</p>
+
+<h3>Q03 — Esposizioni contemporanee e capitale di riferimento</h3>
+<p><strong>Evidenza:</strong> il rischio Respinta è per livello e la Rottura per trade. Il MQ4 può avere più gruppi, Rotture e inversioni; non contiene un tetto aggregato del tipo “una sola posizione” o “rischio totale X%”. Il default consente inversione e Rottura sullo stesso livello. Il nostro controllo preliminare ha invece un budget di conto da qualificare: non è una regola ricavata dal PDF.</p>
+<p><strong>Domanda:</strong> esistono limiti voluti su gruppi/livelli contemporanei, rischio aperto e riservato, margine utilizzato e perdita giornaliera complessiva? Se sì, indicarli e stabilire quale ordine ha priorità quando il limite è raggiunto, inclusa l’inversione già promessa. Se non esistono, confermarlo esplicitamente. Il sizing deve riferirsi all’intero saldo DEMO o a un capitale assegnato al solo BERTO10?</p>
+<p><strong>Nota:</strong> il capitale PAPER resta separato; la scelta di destinare capitale sul conto spetta anche al proprietario. Il valore iniziale della simulazione non è automaticamente il capitale disponibile sul conto.</p>
+<p class="ref">PDF pp.1–3; MQ4 <code>RWork/REnsureReverse/TryEntry</code>.</p>
+
+<h3>Q04 — Size ridotta e dimensione dell’inversione</h3>
+<p><strong>Evidenza:</strong> la Respinta dimezza i due contratti, ma l’inversione resta a 2× lotto pieno. A parità di lotto base, senza spread/costi, lo scenario completo passa da 42 a <strong>26 punti-lotto</strong> (10+6+10), non a 21. Inoltre <code>REnsureReverse</code> ricalcola il lotto pieno col saldo/spread del momento e usa il massimo tra questo e il lotto del gruppo.</p>
+<p><strong>Domanda:</strong> confermi questo rischio complessivo non dimezzato e il ricalcolo del lotto dell’inversione al momento del piazzamento, oppure il lotto pieno va fissato all’apertura del gruppo? Come si riserva il rischio se il ricalcolo richiede più volume?</p>
+<p class="ref">PDF p.3 e p.5; MQ4 <code>RespLotsCalc</code> 392–406, <code>REnsureReverse</code> 633–634.</p>
+
+<h3>Q05 — Gruppo incompleto, esecuzioni parziali e inversione non piazzabile</h3>
+<p><strong>Evidenza:</strong> i due LIMIT sono inviati separatamente. Se il secondo fallisce, il codice cancella il primo se ancora pendente, ma conserva lo stato del gruppo se il primo è già eseguito. L’inversione non è atomica con i due LIMIT: può essere rifiutata o troppo vicina al prezzo. Il MQ4 non descrive esplicitamente i riempimenti parziali MT5.</p>
+<p><strong>Domanda:</strong> se rimane soltanto il primo contratto eseguito, si gestisce fino al suo TP/SL o si chiude? Si ricrea il secondo LIMIT oppure no? Se non è possibile predisporre l’inversione, si mantiene la Respinta protetta dal suo SL o si esce? Con riempimenti parziali: completare il volume residuo, gestire il solo eseguito o annullare il gruppo? Specificare il volume dell’inversione in ciascun caso.</p>
+<p class="ref">MQ4 <code>RPlaceGroup</code> 591–600; <code>REnsureReverse</code> 633–640. Sono scelte sulla strategia degradata, non un permesso di reinviare ordini incerti.</p>
+
+<h3>Q06 — Inversione STOP, spread e stop del gruppo</h3>
+<p><strong>Evidenza:</strong> l’inversione è un pendente separato, non una transazione atomica con gli stop dei contratti. Le condizioni Bid/Ask, il volume effettivamente presente e i gap possono produrre esecuzioni non simultanee. Se il gruppo appare chiuso a stop e l’inversione è ancora pendente, il MQ4 la mantiene per meno di 120 secondi; riconosce lo stop mediante una tolleranza di 2 punti sul prezzo di chiusura, non tramite una causale broker.</p>
+<p><strong>Domanda:</strong> confermi mantenimento per 120 secondi e riconoscimento per prezzo anche su MT5, oppure va usata la causale nativa SL? Se il pendente scatta quando una parte del gruppo è ancora aperta, si accetta la temporanea sovrapposizione o bisogna chiudere i residui? Se lo stop è già superato e l’inversione non era stata piazzata, il MQ4 non la converte a mercato: confermi di non inseguire?</p>
+<p class="ref">MQ4 <code>REnsureReverse</code> 635–637; <code>RGroupStopped</code> 642–655; <code>RManageReverse</code> 656–687.</p>
+
+<h3>Q07 — Cosa scade alle 16:00 e cosa resta fino alle 17:00?</h3>
+<p><strong>Evidenza:</strong> dopo le 16:00 <code>RCancelUnfilled</code> cancella i gruppi senza contratti aperti; se il primo è già aperto, il secondo LIMIT può restare ed essere eseguito prima della chiusura delle 17:00. Il PDF parla di fine nuovi ingressi alle 16:00 e chiusura ordini/contratti alle 17:00. Gli ordini originari hanno expiration=0: le cancellazioni dipendono dal terminale.</p>
+<p><strong>Domanda:</strong> confermi che il secondo contratto di un gruppo già aperto possa entrare dopo le 16:00? In caso di disconnessione agli orari limite, vuoi una scadenza nativa per i pendenti, se supportata, o la replica dei pendenti senza scadenza con cancellazione alla riconnessione? Questo non può garantire una chiusura delle posizioni a orario fisso se MT5/broker non sono raggiungibili.</p>
+<p class="ref">PDF p.2; MQ4 <code>RPlaceGroup/REntriesAllowed/RCancelUnfilled/CloseRespGroups</code>.</p>
+
+<h3>Q08 — Segnali europei dopo il reset americano</h3>
+<p><strong>Evidenza:</strong> <code>BPrepareUS</code> azzera i livelli toccati ma non elimina i segnali europei già in <code>sActive</code>. <code>WorkSignals</code> esamina tutti i segnali attivi, senza filtrare la sessione. È quindi possibile conservare un segnale europeo in attesa del +15 e avere un nuovo segnale USA sullo stesso livello.</p>
+<p><strong>Domanda:</strong> la persistenza dei segnali europei dopo l’apertura USA è voluta, oppure “livelli azzerati” deve significare anche scadenza dei segnali europei non entrati? Se entrambi restano validi, confermare possibilità e priorità di due ingressi sullo stesso livello.</p>
+<p class="ref">PDF pp.1–2; MQ4 <code>BPrepareUS</code> 1162–1168, <code>WorkSignals</code> 1282–1290.</p>
+
+<h3>Q09 — Take-profit e trailing quando il broker non consente la modifica</h3>
+<p><strong>Evidenza:</strong> i LIMIT Respinta iniziano con TP fisso 6 sul primo e 3 sul secondo; il TP EMA viene applicato al contratto aperto. Se il target dinamico è troppo vicino secondo la distanza minima broker, <code>RManageGroups</code> può chiudere a mercato anche prima del target esatto. La Rottura chiude a mercato se il trailing calcolato è non posizionabile perché già raggiunto/troppo vicino; l’inversione, in una situazione analoga, salta l’aggiornamento.</p>
+<p><strong>Domanda:</strong> confermi queste differenze, compreso il TP iniziale 6 prima dell’aggiornamento EMA e il mantenimento del target di gruppo dopo l’esecuzione del secondo anche se resta un solo contratto? Se le specifiche MT5 richiedono distanze maggiori di SL=5 o dei TP previsti, saltare l’ingresso oppure autorizzi una modifica di prezzo/size? Non allargheremo gli stop automaticamente.</p>
+<p class="ref">MQ4 <code>RPlaceGroup</code> 589–593, <code>RManageGroups</code> 730–747, <code>RManageReverse</code> 688–704, <code>ManageTrailing</code> 1246–1258.</p>
+
+<h3>Q10 — “Primo gruppo negativo”: punti o risultato netto?</h3>
+<p><strong>Evidenza:</strong> <code>RDayResult</code> somma differenze di prezzo per contratto, senza ponderarle per volume e senza commissioni/swap; esclude inversione e Rottura. La simulazione per la rotazione, invece, sottrae 0,5 punti per contratto. Una chiusura positiva in punti ma negativa al netto dei costi può pertanto essere classificata diversamente.</p>
+<p><strong>Domanda:</strong> confermi il criterio in punti lordi per lo stop giornaliero reale e +16, distinto dal netto economico? In caso di parziali/volumi differenti, come va contato un “contratto” e quando il gruppo è definitivamente chiuso ai fini di quei limiti?</p>
+<p class="ref">PDF p.2; MQ4 <code>RDayResult</code> 772–790, <code>SimG</code> 936–962.</p>
+
+<h3>Q11 — Stato iniziale della rotazione per il nostro avvio</h3>
+<p><strong>Evidenza:</strong> <code>RotationStart=1, StartDaysLeft=4</code> era predisposto per lunedì 09/11/2026; la guida chiede uno stato appropriato se si parte un altro giorno. Il PAPER attuale inizializza 5 giornate, non importa automaticamente lo stato dell’EA.</p>
+<p><strong>Domanda:</strong> per il giorno effettivo di attivazione DEMO, quale stato autorevole va usato: ricostruzione storica della simulazione giornaliera, stato esportato dal tuo EA o nuovo ciclo? Indicare data ultima valutazione, piena/ridotta e giornate residue oppure la procedura deterministica di ricostruzione. PAPER e DEMO devono partire dalla medesima rotazione teorica o avere cicli indipendenti?</p>
+<p class="ref">PDF pp.1,5; MQ4 <code>LoadRotation</code> 1041–1060.</p>
+
+<h3>Q12 — Giorni non calcolabili e recupero della rotazione</h3>
+<p><strong>Evidenza:</strong> <code>RotationCatchUp</code> scala una giornata piena anche se la simulazione non è calcolabile; in fase ridotta tratta il giorno non calcolabile come non negativo. Avanza comunque la data salvata. Recupera al massimo 30 giorni e non riesamina automaticamente quel giorno quando i dati ritornano. Conta solo i giorni non bloccati, non ogni seduta di borsa in senso generico.</p>
+<p><strong>Domanda:</strong> è una scelta intenzionale da conservare oppure si deve sospendere la rotazione/nuovi ingressi fino al recupero dei dati mancanti? Come gestire assenze oltre 30 giorni e giorni bloccati dal filtro post-festività? Specificare se si può ricalcolare retroattivamente lo stato senza alterare lo storico degli ordini già eseguiti.</p>
+<p class="ref">PDF pp.2,5; MQ4 1061–1089; <code>ShadowFor</code> richiede almeno 600 barre e sessioni identificabili, ma non verifica ogni minuto atteso.</p>
+
+<h3>Q13 — Algoritmo della simulazione giornaliera che governa la size</h3>
+<p><strong>Evidenza:</strong> <code>SimG</code> usa barre M1, dà precedenza allo stop e non prende un TP nella candela di un nuovo riempimento. Sottrae 0,5 punti per contratto; non usa un percorso tick storico bid/ask. <code>ShadowFor</code> accumula i risultati dei gruppi in ordine d’ingresso, non d’uscita. Con gruppi sovrapposti questo può influenzare quando viene applicato “prima perdita/+16”. La simulazione interna della piattaforma non è un port identico di queste funzioni.</p>
+<p><strong>Domanda:</strong> la rotazione deve replicare esattamente questo algoritmo, inclusi ordine d’ingresso, precedenza stop e costo fisso 0,5, oppure usare chiusure cronologiche e costi effettivi? Confermare anche la gestione di gruppi europei ancora aperti al reset USA e possibili nuovi gruppi sul medesimo livello. Chiediamo una regola unica per evitare rotazioni differenti a parità di giornata.</p>
+<p class="ref">MQ4 <code>SimG</code> 936–962, <code>ShadowFor</code> 973–1039; PDF p.2 punto 10.</p>
+
+<h3>Q14 — Precisione di prezzi, volumi, EMA e significato dei punti</h3>
+<p><strong>Evidenza:</strong> il MQ4 usa prezzi Bid per barre/tocchi/trigger, Ask per acquisti; <code>SlippagePoints=30</code> è espresso nell’unità MT4, non in 30 punti indice. Arrotonda i lotti a due decimali e i prezzi a <code>Digits</code>; MT5 può avere un tick size distinto. Gli estremi trailing comprendono la candela d’apertura una volta chiusa, anche per la porzione antecedente all’eseguito. L’EMA H1 è l’ultima barra H1 chiusa del server MT4.</p>
+<p><strong>Domanda:</strong> puoi fornire le specifiche US500 del terminale usato come riferimento (Digits, Point, tick size/value, valuta, lotto minimo/passo e orario server) e un esempio verificabile di EMA M1/H1? Confermi l’uso della candela d’apertura intera per il trailing? Qual è la tolleranza voluta in punti indice per lo slippage e la normalizzazione prezzi? Le specifiche reali MT5 saranno comunque lette dal nostro terminale, non presunte identiche.</p>
+<p class="ref">MQ4 input fissi 121–129, <code>NormLots</code>, <code>RManageReverse</code> 693–697, <code>ManageTrailing</code> 1227–1237.</p>
+
+<h3>Q15 — Fonte QQQ, rettifiche e sostituzioni</h3>
+<p><strong>Evidenza:</strong> Yahoo è il default; Stooq e Alpha Vantage sono fonti selezionabili, non un fallback automatico in <code>FetchQQQ</code>. Serve esattamente la seduta richiesta, non una candela più vecchia. I centesimi rendono la strategia sensibile a rettifiche/dividendi e differenze di provider. Il retry è 15 minuti, ma 60 per Alpha Vantage.</p>
+<p><strong>Domanda:</strong> quale serie/provider e trattamento delle rettifiche sono quelli usati per validare i livelli? In caso di cambio fonte o revisione della candela durante la giornata, mantenere i livelli già fissati o ricalcolarli? Fornire, se possibile, alcune giornate campione con data, High/Low QQQ e livelli attesi. I prezzi negoziabili US500 continueranno a provenire da Axi; il QQQ è un riferimento distinto.</p>
+<p class="ref">PDF pp.1–2,5–6; MQ4 <code>DataURL/ParseYahoo/FetchQQQ/CheckDownload</code> 234–320.</p>
+
+<h3>Q16 — Calendario, chiusura server e candele di sessione mancanti</h3>
+<p><strong>Evidenza:</strong> oltre alle chiusure italiane il MQ4 impone chiusura alle 23:55 server, se precedente. Il calendario è un elenco 2026–27. <code>FindETBar</code> può usare la prima barra disponibile dopo l’orario target se manca quella esatta: il prezzo di esclusione dei livelli può cambiare. Il PDF parla del prezzo di inizio sessione.</p>
+<p><strong>Domanda:</strong> in MT5 va preservato il limite 23:55 server o sostituito dalla sessione Axi verificata? Se manca la candela esatta di reset, usare la prima successiva come nel codice o sospendere la sessione? Quale calendario aggiornato è autorevole per festività eccezionali e oltre il 2027? Fornire l’allineamento temporale della serie storica originale, inclusi i periodi di cambio ora Europa/USA.</p>
+<p class="ref">MQ4 <code>ServerCloseReached</code> 194, <code>FindETBar</code> 485–496, input calendario 117–118; PDF pp.2–3.</p>
+
+<h3>Q17 — Disconnessione, ripresa, dati mancanti e frequenza necessaria</h3>
+<p><strong>Evidenza:</strong> l’EA lavora ad ogni tick sul terminale, con timer 30 secondi. Dopo rilevazione interruzione attende 90 secondi per risincronizzare gli ingressi; dopo un vuoto tick oltre 120 secondi attiva la stessa attesa. Continua parti della gestione delle posizioni. La frase di pannello “nessun nuovo ordine” non esclude in modo assoluto che <code>RManageGroups</code> predisponga l’inversione per un gruppo esistente. Gli ordini server restano attivi senza rete; aggiornamenti trailing e chiusure orarie richiedono il terminale.</p>
+<p><strong>Domanda:</strong> quali operazioni devono essere consentite durante la risincronizzazione: solo protezioni/chiusure, anche inversioni pendenti per gruppi esposti? Confermi 90 secondi per riprendere ingressi e la ricostruzione che non insegue tocchi/trigger storici? In mancanza di M1 necessarie, bloccare nuovi ingressi mantenendo le protezioni native? Per l’equivalenza operativa è richiesta gestione locale ad ogni tick, o esiste una latenza massima di campionamento documentata e testata?</p>
+<p><strong>Nota di integrazione:</strong> un controllo via rete a intervalli non è automaticamente equivalente a <code>OnTick</code>. La scelta tecnica del processo Windows resta nostra responsabilità, ma non dichiareremo parità senza una tolleranza verificata.</p>
+<p class="ref">MQ4 <code>OnInit/OnTimer/OnTick</code> 1330–1409; <code>RReplay/BRebuildSession</code>.</p>
+
+<h3>Q18 — Versione di riferimento e casi di collaudo</h3>
+<p><strong>Evidenza:</strong> PDF e sorgente dichiarano che il codice non è stato compilato dall’autore. Il PDF riporta backtest, ma non allega dataset, codice del backtest né registro completo delle operazioni.</p>
+<p><strong>Richiesta:</strong> esiste una versione compilata/corretta o un elenco di anomalie note? Puoi fornire log e storico di una seduta con primo LIMIT, secondo LIMIT, TP EMA, stop/inversione, Rottura, reset USA e rotazione? Per il confronto storico servono anche dataset con fuso, bid/ask o spread, costi, regole intrabar, codice/parametri del backtest e periodi fuori campione. Se non disponibili, indicarlo: non impedisce da solo lo sviluppo DEMO, ma impedisce di certificare equivalenza agli eseguiti storici o redditività.</p>
+<p class="ref">PDF pp.3–5,7; intestazione MQ4 e note “codice non compilato”.</p>
+
+<h2>5. Differenze già riscontrate nella nostra piattaforma</h2>
+<p>Non sono domande da scaricare sull’autore: sono lavoro di riallineamento e verifica nostro, subordinato alle risposte sopra. <strong>In questa analisi non sono state corrette.</strong></p>
+<table>
+<tr><th>Area</th><th>Situazione osservata</th><th>Lavoro necessario</th></tr>
+<tr><td>Canale DEMO</td><td>Esiste un modulo preliminare di validazione con test, non un motore completo collegato al trasporto. Nessuna integrazione BERTO10 nativa completa dimostrata.</td><td>Implementare scheduler/gestione locale appropriata, comandi MT5, persistenza, API e controlli UI. Non basta aggiungere un nome bot.</td></tr>
+<tr><td>Inversione PAPER</td><td><code>createReverse</code> ricostruisce l’ingresso dopo uno stop simulato; non è un pendente broker già accettato.</td><td>Separare chiaramente esiti simulati ed eseguiti nativi; modellare il pendente e le condizioni di esecuzione per confronti attendibili.</td></tr>
+<tr><td>Filtro e sessioni Rottura PAPER</td><td>Il filtro usa Bid corrente anziché trigger teorico. PAPER marca già il segnale come consumato al raggiungimento del trigger, prima dei filtri: su questo punto è coerente. Valuta però soltanto i segnali della sessione corrente, mentre il MQ4 può conservare attivi quelli europei.</td><td>Applicare la precedenza MQ4 approvata per l’EMA e risolvere Q08 per le sessioni, con versione delle regole e test. Non riscrivere gli eseguiti storici.</td></tr>
+<tr><td>Rotazione</td><td>PAPER parte da 5 giorni; il suo replay riutilizza il motore PAPER e non replica letteralmente <code>SimG/ShadowFor</code>. Su rotazione non verificata blocca nuovi ingressi Respinta, a differenza del conteggio MQ4 dei giorni non calcolabili.</td><td>Definire stato iniziale e unico algoritmo di riferimento, mantenendo separati replay della rotazione e risultati del portafoglio.</td></tr>
+<tr><td>Fine ingressi / target gruppo</td><td>La gestione PAPER dei pendenti alle 16:00 e del target in funzione dei contratti attualmente aperti non coincide in tutti i casi con il MQ4, che conserva memoria della seconda esecuzione.</td><td>Test specifici: primo aperto/secondo pendente dopo le 16; secondo eseguito ma già chiuso; cambio sessione con gruppo aperto.</td></tr>
+<tr><td>Costi e stop giornaliero</td><td>PAPER include commissioni/slippage configurati nel sizing e usa il netto del gruppo per identificare una perdita; il MQ4 usa formule diverse e punti per il limite giornaliero.</td><td>Tenere il reporting netto, ma non usarlo per una decisione strategica diversa da quella autorizzata.</td></tr>
+<tr><td>Freshness / budget preliminare</td><td>Il modulo nativo preliminare usa evidenze fresche entro 10 s, segnale entro 120 s e cap su min(saldo,equity), senza eccezione lotto minimo 2×. Sono controlli provvisori, non tutti derivati dai documenti.</td><td>Distinguere scadenza del comando di rete, età dell’evidenza e durata del setup/pendente. Un pendente già accettato non scade perché scade il comando. Riallineare rischio dopo Q02–Q04.</td></tr>
+</table>
+<p>Queste differenze non dimostrano che le performance PAPER siano false o replicabili: mostrano che <strong>la parità di regole/esecuzione non può essere data per acquisita</strong>. Qualsiasi correzione futura va versionata e non deve alterare retroattivamente P&amp;L, segnali o ordini registrati.</p>
+
+<h2>6. Cosa manca tecnicamente: non deve risolverlo l’autore</h2>
+<ol>
+<li><strong>Verifica MT5 attuale in sola lettura:</strong> account DEMO e hedging, simbolo US500 esatto, permessi, tipi LIMIT/STOP/market supportati, filling per ciascuna azione, tick size/value, step/min/max volume, stop/freeze levels, margini e orari. Una vecchia lettura del terminale non basta a qualificare un ordine futuro.</li>
+<li><strong>Esecuzione dedicata BERTO10:</strong> identità/magic e commenti propri, consenso locale, controllo server, nessuna autorizzazione ereditata da BERTO1; nessun percorso LIVE.</li>
+<li><strong>Motore completo:</strong> livelli, sessioni, stati di toccata/retest, due LIMIT, TP dinamico, inversione STOP, Rottura, trailing, rotazione, chiusure e cancellazioni.</li>
+<li><strong>Persistenza e riconciliazione:</strong> ticket ordini/posizioni/deal, gruppi e sottometodi; gestione parziali, riavvii e comandi scaduti. Non dedurre un eseguito da una candela o da un record PAPER.</li>
+<li><strong>Assenza di duplicati:</strong> registro persistente prima dell’invio; invio dall’esito ignoto riconciliato prima di decidere un nuovo tentativo; coordinamento in caso di più processi/PC e protezione da comandi concorrenti.</li>
+<li><strong>Rischio verificato:</strong> calcolo profitto/perdita e margine sulle specifiche MT5, conteggio di esposizione già aperta e pendenti, controllo di ogni nuovo ordine/modifica. Chiarire il rapporto tra policy piattaforma e formula originale, senza nascondere filtri aggiunti.</li>
+<li><strong>Disponibilità continua del feed:</strong> fermare il canale DEMO di BERTO1/ANDREA10 non deve fermare letture per PAPER o altri bot. Verificare posizioni residue prima del passaggio operativo.</li>
+<li><strong>Interfaccia e audit:</strong> canali DEMO/PAPER visibili e distinti, gruppi/posizioni/pendenti, azioni e consensi; registro di ogni segnale, filtro, richiesta, retcode, eseguito, costo e chiusura con orari e versione.</li>
+<li><strong>Test:</strong> numerici buy/sell e soglie esatte; sequenze deterministiche; rifiuto del secondo LIMIT; inversione rifiutata; spread che attraversa le soglie; timeout dopo invio; crash/riavvio; sessioni DST; perdita rete alle 16/17/22; gruppi sovrapposti; gap/barre mancanti; regressioni BERTO1, altri bot e bridge. Poi test di connessione/riconciliazione senza ordini e collaudo DEMO autorizzato.</li>
+<li><strong>Rilascio:</strong> pacchetto Windows unico con backup verificato e istruzioni numerate, verifica dell’identità di versione, pubblicazione separata dall’installazione. I test di otto controlli preliminari già eseguiti non sono un collaudo del bot completo.</li>
+</ol>
+
+<h2>7. Dati da chiedere insieme alle risposte</h2>
+<ul>
+<li>MQ4 definitivo/versione e note delle correzioni, se esistono; configurazione <code>.set</code> usata nei risultati citati.</li>
+<li>Specifiche del simbolo e fuso del terminale di riferimento, senza password, chiavi, numero di conto o altri segreti.</li>
+<li>Esempi QQQ e log/trade anonimizzati con ora e fuso, prezzi richiesti/eseguiti, spread, lotti, SL/TP, causali e costi.</li>
+<li>Stato iniziale della rotazione o dati sufficienti a ricostruirlo prima della data effettiva di avvio.</li>
+<li>Se disponibili: dati/codice del backtest e campioni di giornate attese. Le percentuali del PDF restano risultati dichiarati dall’autore, non verificati qui.</li>
+</ul>
+
+<h2>8. Modello di risposta da restituire tutto insieme</h2>
+<pre>Versione di riferimento / eventuale nuovo allegato:
+Q01 — Ripiego senza stop e gestione del fallimento:
+Q02 — Rischio nominale, lotto minimo, formula costi:
+Q03 — Rischio aggregato, posizioni simultanee, capitale:
+Q04 — Size ridotta e volume inversione:
+Q05 — Gruppo incompleto, parziali, inversione rifiutata:
+Q06 — Trigger inversione, residui, tolleranza e 120 secondi:
+Q07 — Pendenti dopo le 16:00 e scadenze native:
+Q08 — Segnali europei dopo il reset USA:
+Q09 — TP/trailing non modificabili e distanze minime:
+Q10 — Punti lordi/netti e chiusura del gruppo:
+Q11 — Stato iniziale e condivisione rotazione PAPER/DEMO:
+Q12 — Rotazione con dati mancanti o recupero oltre 30 giorni:
+Q13 — Algoritmo esatto della simulazione giornaliera:
+Q14 — Specifiche riferimento, EMA e unità/slippage:
+Q15 — QQQ, rettifiche, provider e revisioni dei livelli:
+Q16 — Calendario, server time e barra di reset mancante:
+Q17 — Risincronizzazione, protezioni e latenza ammessa:
+Q18 — Versione collaudata, esempi e dati di verifica:
+Allegati:
+Altri comportamenti noti da non riprodurre:
+</pre>
+<div class="box warning"><strong>Esito dell’analisi</strong><p>Il PDF definisce la strategia principale, ma non una specifica completa di esecuzione MT5 in presenza di guasti, parziali e differenze broker. Il MQ4 aggiunge dettagli, alcuni non descritti nel PDF e alcuni da confermare per intenzione o rischio. Non è corretto promettere una copia fedele scegliendo autonomamente fra questi casi. Le risposte a questo unico documento permetteranno di fissare una specifica implementabile e verificabile, senza una successione di domande isolate.</p><p>Il canale nativo BERTO10 resta incompleto e non è stato attivato da questa analisi. Nessuna modifica operativa è stata eseguita.</p></div>
+</body>
+</html>

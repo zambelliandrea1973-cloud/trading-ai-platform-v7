@@ -28,3 +28,9 @@ Per le discordanze segnalate sul filtro EMA e sui ritentativi della Rottura, pre
 **Why:** L'utente ha scelto esplicitamente «MQ4 (consigliato)» per filtro EMA e ritentativi.
 
 **How to apply:** Usare il trigger teorico nel filtro EMA e il comportamento dei segnali del MQ4. Questa scelta non autorizza il ripiego con invio senza stop iniziale: su quel punto l'utente ha chiesto prima di chiarire le conseguenze.
+
+Raccogliere l'analisi dei documenti, ciò che manca e tutte le scelte necessarie in un unico resoconto per l'autore della strategia, invece di porre una domanda per volta.
+
+**Why:** L'utente vuole proporre il resoconto a chi ha ideato il bot e fornire tutte le risposte contemporaneamente in un'unica soluzione.
+
+**How to apply:** Per i chiarimenti della strategia BERTO 10, distinguere regole già definite, decisioni già prese, questioni da sottoporre all'autore e verifiche tecniche di nostra competenza. Non riaprire singolarmente le domande già raccolte.
