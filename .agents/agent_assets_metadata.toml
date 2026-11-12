@@ -162,3 +162,17 @@ mtime_ms = 1794501055213
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/f38dd35a-59b7-4654-8a7f-cb944f38b0b7/dff6c82d-2f49-478d-b510-77b29274d46f"
 storage_version_token = "1794501118703734"
 content_type = "text/html"
+
+[[outputs]]
+id = "30VKcxv9nIGsDGki4vPbA"
+uri = "file://generated-artifacts/BERTO10-MT4-DEMO-preparazione.zip"
+type = "unspecified"
+title = "Pacchetto BERTO 10 originale per Axi MT4 DEMO"
+description = "ZIP con MQ4 originale invariato, PDF originale, istruzioni e registro operazioni. Non compilato né installato; verifiche e limiti sono descritti nel LEGGIMI."
+logical_id = "bc2d8b3b-5f58-44a4-8528-8963ad58c962"
+content_hash = "sha256:0f32f0b00e8e3e1a12a60d18bb5d24c22d5050b5a01620bd6d015fd16f8d8f9c"
+size = 346275
+mtime_ms = 1794503472689
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/bc2d8b3b-5f58-44a4-8528-8963ad58c962/fa102843-d207-468e-a86d-d7abc53206cc"
+storage_version_token = "1794503484189386"
+content_type = "application/octet-stream"
