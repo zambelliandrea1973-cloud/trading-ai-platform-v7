@@ -15,10 +15,11 @@ const input = () => ({
 const proof = (): Berto10NativeProof => ({
   accountId: "123456", environment: "DEMO", hedging: true, observedAt: new Date(now).toISOString(),
   localConsent: true, enabled: true, brokerSymbol: "US500", bid: 7601, ask: 7602,
-  minimumLot: .1, maximumLot: 50, lotStep: .1, proposedLoss: 20, proposedMargin: 100,
+  minimumLot: .1, maximumLot: 50, lotStep: .1, minimumOrderDistance: 0,
+  proposedLoss: 20, proposedMargin: 100,
   freeMargin: 4000, equity: 5000, balance: 5000, otherGroupRisk: 12, reservedReversalRisk: 10,
   remainingAccountRisk: 50, riskApproved: true, foreignSymbolExposure: false,
-  unresolvedSend: false, parentClosureVerified: false,
+  unresolvedSend: false, parentGroup: null,
 });
 
 test("BERTO10 has dedicated stable identity; quote refresh cannot create a second order", () => {
@@ -55,10 +56,49 @@ test("DEMO consent cannot come from other bots, and unknown sends require reconc
   assert.equal(qualifyBerto10NativeEntry(e, { ...proof(), environment: "LIVE" } as unknown as Berto10NativeProof, now).allowed, false);
 });
 
-test("reversal requires actual parent closure, not a PAPER stop", () => {
-  const e = createBerto10NativeEntry({ ...input(), method: "REVERSAL", kind: "market", price: 7602 }, now);
+test("reversal is pre-armed as STOP against a verified open native Respinta group", () => {
+  const e = createBerto10NativeEntry({ ...input(), method: "REVERSAL", kind: "stop",
+    price: 7620, stopLoss: 7615, takeProfit: null }, now);
+  const parentGroup: NonNullable<Berto10NativeProof["parentGroup"]> = {
+    accountId: "123456", groupId: "group", observedAt: new Date(now).toISOString(),
+    side: "sell", stopLoss: 7620, openPositionIds: ["native-ticket-1"],
+  };
   assert.equal(qualifyBerto10NativeEntry(e, proof(), now).allowed, false);
-  assert.equal(qualifyBerto10NativeEntry(e, { ...proof(), parentClosureVerified: true }, now).allowed, true);
+  assert.equal(qualifyBerto10NativeEntry(e, { ...proof(), parentGroup }, now).allowed, true);
+  for (const patch of [{ accountId: "999" }, { groupId: "another-group" },
+    { openPositionIds: [] }, { stopLoss: 7621 }, { side: "buy" as const },
+    { observedAt: new Date(now - 10001).toISOString() }]) {
+    assert.equal(qualifyBerto10NativeEntry(e,
+      { ...proof(), parentGroup: { ...parentGroup, ...patch } }, now).allowed, false);
+  }
+  assert.equal(qualifyBerto10NativeEntry(e,
+    { ...proof(), parentGroup, bid: 7619, ask: 7620 }, now).allowed, false);
+  assert.equal(qualifyBerto10NativeEntry(e,
+    { ...proof(), parentGroup, minimumOrderDistance: 18 }, now).allowed, false);
+});
+
+test("original method-to-order mapping cannot silently convert pending orders to market", () => {
+  for (const method of ["RESPINTA", "REVERSAL", "ROTTURA15"] as const) {
+    for (const kind of ["limit", "stop", "market"] as const) {
+      const expected = { RESPINTA: "limit", REVERSAL: "stop", ROTTURA15: "market" }[method];
+      if (kind !== expected) {
+        assert.throws(() => createBerto10NativeEntry({ ...input(), method, kind }, now),
+          /BERTO10_INVALID_ORDER_KIND/);
+      }
+    }
+  }
+});
+
+test("sell reversal STOP uses bid and broker distance, without waiting for group closure", () => {
+  const e = createBerto10NativeEntry({ ...input(), method: "REVERSAL", kind: "stop",
+    side: "sell", price: 7580, stopLoss: 7585, takeProfit: null }, now);
+  const p = { ...proof(), parentGroup: {
+    accountId: "123456", groupId: "group", observedAt: new Date(now).toISOString(),
+    side: "buy" as const, stopLoss: 7580, openPositionIds: ["native-ticket-2"],
+  }};
+  assert.equal(qualifyBerto10NativeEntry(e, p, now).allowed, true);
+  assert.equal(qualifyBerto10NativeEntry(e, { ...p, bid: 7580, ask: 7581 }, now).allowed, false);
+  assert.equal(qualifyBerto10NativeEntry(e, { ...p, minimumOrderDistance: NaN }, now).allowed, false);
 });
 
 test("Rottura15 is capped at 0.25 percent and limits never silently become market orders", () => {

@@ -18,7 +18,7 @@ export type Berto10NativeEntry = {
   leg: 1 | 2;
   symbol: "US500";
   side: "buy" | "sell";
-  kind: "market" | "limit";
+  kind: "market" | "limit" | "stop";
   volume: number;
   price: number;
   stopLoss: number;
@@ -49,6 +49,8 @@ export type Berto10NativeProof = {
   minimumLot: number;
   maximumLot: number;
   lotStep: number;
+  /** Broker minimum pending-order distance, in symbol price units. */
+  minimumOrderDistance: number;
   /** Actual MT5 calculation for this exact volume, entry and stop. */
   proposedLoss: number;
   proposedMargin: number;
@@ -63,8 +65,15 @@ export type Berto10NativeProof = {
   riskApproved: boolean;
   foreignSymbolExposure: boolean;
   unresolvedSend: boolean;
-  /** Reversal requires completed native exits, not a simulated stop touch. */
-  parentClosureVerified: boolean;
+  /** Fresh native open Respinta group; PDF §2.9 / MQ4 REnsureReverse. */
+  parentGroup: {
+    accountId: string;
+    groupId: string;
+    observedAt: string;
+    side: "buy" | "sell";
+    stopLoss: number;
+    openPositionIds: string[];
+  } | null;
 };
 
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -80,7 +89,7 @@ export function createBerto10NativeEntry(input: EntryInput, now: number): Berto1
   if (!Number.isFinite(now) || !input.ownerId || !input.activationId ||
     !input.groupId || !input.signalId || !/^\d{1,20}$/.test(input.accountId) ||
     input.symbol !== "US500" || !["RESPINTA", "REVERSAL", "ROTTURA15"].includes(input.method) ||
-    !["buy", "sell"].includes(input.side) || !["market", "limit"].includes(input.kind) ||
+    !["buy", "sell"].includes(input.side) || !["market", "limit", "stop"].includes(input.kind) ||
     ![1, 2].includes(input.leg) || (input.method !== "RESPINTA" && input.leg !== 1)) {
     throw new Error("BERTO10_INVALID_ENTRY_IDENTITY");
   }
@@ -98,7 +107,8 @@ export function createBerto10NativeEntry(input: EntryInput, now: number): Berto1
   if (!Number.isFinite(exit) || exit <= now || exit - now > 14 * 3_600_000) {
     throw new Error("BERTO10_INVALID_SESSION_EXIT");
   }
-  if (input.method !== "RESPINTA" && input.kind !== "market") throw new Error("BERTO10_INVALID_ORDER_KIND");
+  const requiredKind = { RESPINTA: "limit", REVERSAL: "stop", ROTTURA15: "market" } as const;
+  if (input.kind !== requiredKind[input.method]) throw new Error("BERTO10_INVALID_ORDER_KIND");
   const { ownerId, activationId, ...entry } = input;
   return {
     ...entry, strategyId: BERTO10_DEMO_ID, rulesVersion: BERTO10_NATIVE_VERSION,
@@ -119,7 +129,7 @@ export function qualifyBerto10NativeEntry(entry: Berto10NativeEntry, proof: Bert
     !(Date.parse(entry.expiresAt) > now) || !(Date.parse(entry.exitAt) > now)) reasons.push("EXPIRED_EVIDENCE");
   if (![proof.bid, proof.ask, proof.minimumLot, proof.maximumLot, proof.lotStep,
     proof.equity, proof.balance, proof.proposedLoss, proof.proposedMargin].every(positive) ||
-    ![proof.freeMargin, proof.otherGroupRisk, proof.reservedReversalRisk,
+    ![proof.minimumOrderDistance, proof.freeMargin, proof.otherGroupRisk, proof.reservedReversalRisk,
       proof.remainingAccountRisk].every(nonnegative) || proof.ask < proof.bid) {
     reasons.push("INVALID_NATIVE_RISK_EVIDENCE");
   }
@@ -128,13 +138,28 @@ export function qualifyBerto10NativeEntry(entry: Berto10NativeEntry, proof: Bert
       Math.round(entry.volume / proof.lotStep)) > 1e-6) reasons.push("INVALID_NATIVE_VOLUME");
   if (proof.foreignSymbolExposure) reasons.push("FOREIGN_US500_EXPOSURE");
   if (proof.unresolvedSend) reasons.push("RECONCILIATION_REQUIRED");
-  if (entry.method === "REVERSAL" && !proof.parentClosureVerified) reasons.push("PARENT_NATIVE_CLOSURE_REQUIRED");
+  if (entry.method === "REVERSAL") {
+    const parent = proof.parentGroup;
+    if (!parent || parent.accountId !== entry.accountId || parent.groupId !== entry.groupId ||
+      !age(parent.observedAt, now, 10_000) || !parent.openPositionIds.length ||
+      parent.openPositionIds.some(id => !id) ||
+      !["buy", "sell"].includes(parent.side) || parent.side === entry.side ||
+      !positive(parent.stopLoss) || Math.abs(parent.stopLoss - entry.price) > 1e-8) {
+      reasons.push("OPEN_PARENT_NATIVE_GROUP_REQUIRED");
+    }
+  }
   const executable = entry.side === "buy" ? proof.ask : proof.bid;
   const direction = entry.side === "buy" ? 1 : -1;
   if (proof.ask - proof.bid > 3) reasons.push("SPREAD_LIMIT");
   if (entry.kind === "market" && Math.abs(executable - entry.price) > 1e-8) reasons.push("PRICE_RECALCULATION_REQUIRED");
   // No automatic conversion of an already-crossed limit into a market order.
   if (entry.kind === "limit" && (executable - entry.price) * direction <= 0) reasons.push("LIMIT_ALREADY_CROSSED");
+  if (entry.kind === "limit" &&
+    (executable - entry.price) * direction <= proof.minimumOrderDistance) reasons.push("PENDING_DISTANCE_LIMIT");
+  // Original reversal is pre-armed at the group's stop, not sent at market
+  // after a PAPER or native closure. A passed stop cannot be chased.
+  if (entry.kind === "stop" &&
+    (entry.price - executable) * direction <= proof.minimumOrderDistance) reasons.push("STOP_TOO_CLOSE_OR_CROSSED");
   const ceiling = Math.min(proof.equity, proof.balance) * (entry.method === "ROTTURA15" ? .0025 : .01);
   const groupRisk = proof.proposedLoss + proof.otherGroupRisk + proof.reservedReversalRisk;
   if (!proof.riskApproved || groupRisk > ceiling + 1e-8 ||
