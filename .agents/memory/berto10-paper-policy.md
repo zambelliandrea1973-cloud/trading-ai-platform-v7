@@ -17,8 +17,8 @@ The user subsequently authorized integrating an independent BERTO 10 Axi DEMO ch
 
 The later user request in [Adaptive PAPER learning](adaptive-paper-learning.md) supersedes the evidence-only intent for Andrea9: the requested direction now includes adapting its own entry parameters from BERTO outcomes. This does not authorize copying signals or pooling P&L.
 
-Use the user's RespintaStop_Rottura15 v1.20 PDF and corresponding MQ4 as the strategy references for the native port, rather than asking the user to select an invented late-entry variant.
+Seguire alla lettera le istruzioni del PDF RespintaStop_Rottura15 v1.20 e del corrispondente MQ4 per BERTO 10. Avvisare l'utente se ci sono contraddizioni o dati mancanti, senza sostituire le regole con varianti inventate.
 
-**Why:** When offered a choice between skipping an already-passed entry and waiting for a return, the user instead directed «verifica sul pdf respintastop_rottura15_v120.pdf e respintastop_rottura15_qqq_sp500_v120.mq4».
+**Why:** L'utente ha ribadito «devi seguire alla lettera le istruzioni nei due documenti ... se ci sono contradizzioni o dati mancanti mi avvisi», dopo aver richiesto la verifica di entrambi gli allegati.
 
-**How to apply:** Resolve behavior against both original attachments before implementing. Distinguish anticipatory LIMIT placement, missed-touch/retest rules and pre-armed reversal STOPs from reconstructed PAPER fills. Preserve native safety and disclose any necessary departure from the MT4 source; the guide is not proof of MT5 compatibility.
+**How to apply:** Verificare ogni comportamento contro entrambi gli allegati prima di implementarlo. In caso di contraddizione, dato mancante o incompatibilità MT5 che richieda una modifica delle regole, segnalare il punto e attendere una decisione invece di scegliere autonomamente una variante. Distinguere LIMIT anticipati, retest dopo toccata mancata e STOP di inversione predisposti dagli eseguiti PAPER ricostruiti. La guida non dimostra da sola la compatibilità MT5.
