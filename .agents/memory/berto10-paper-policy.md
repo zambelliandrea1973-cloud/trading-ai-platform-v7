@@ -29,8 +29,8 @@ Per le discordanze segnalate sul filtro EMA e sui ritentativi della Rottura, pre
 
 **How to apply:** Usare il trigger teorico nel filtro EMA e il comportamento dei segnali del MQ4. Questa scelta non autorizza il ripiego con invio senza stop iniziale: su quel punto l'utente ha chiesto prima di chiarire le conseguenze.
 
-Raccogliere l'analisi dei documenti, ciò che manca e tutte le scelte necessarie in un unico resoconto per l'autore della strategia, invece di porre una domanda per volta.
+Per questa preparazione MT4, attenersi solo alle istruzioni della guida PDF e del pacchetto consegnato; non aggiungere requisiti operativi, passaggi o regole inventati dall'agente.
 
-**Why:** L'utente vuole proporre il resoconto a chi ha ideato il bot e fornire tutte le risposte contemporaneamente in un'unica soluzione.
+**Why:** L'utente ha precisato «Non inventarti niente esegui solo le istruzioni del PDF e del pacchetto».
 
-**How to apply:** Per i chiarimenti della strategia BERTO 10, distinguere regole già definite, decisioni già prese, questioni da sottoporre all'autore e verifiche tecniche di nostra competenza. Non riaprire singolarmente le domande già raccolte.
+**How to apply:** Seguire le istruzioni dei file consegnati senza estenderle. Se un passaggio non è possibile o le fonti non lo definiscono, fermarsi e riferire il limite senza improvvisare.
