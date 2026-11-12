@@ -22,3 +22,9 @@ Seguire alla lettera le istruzioni del PDF RespintaStop_Rottura15 v1.20 e del co
 **Why:** L'utente ha ribadito «devi seguire alla lettera le istruzioni nei due documenti ... se ci sono contradizzioni o dati mancanti mi avvisi», dopo aver richiesto la verifica di entrambi gli allegati.
 
 **How to apply:** Verificare ogni comportamento contro entrambi gli allegati prima di implementarlo. In caso di contraddizione, dato mancante o incompatibilità MT5 che richieda una modifica delle regole, segnalare il punto e attendere una decisione invece di scegliere autonomamente una variante. Distinguere LIMIT anticipati, retest dopo toccata mancata e STOP di inversione predisposti dagli eseguiti PAPER ricostruiti. La guida non dimostra da sola la compatibilità MT5.
+
+Per le discordanze segnalate sul filtro EMA e sui ritentativi della Rottura, prevale il MQ4.
+
+**Why:** L'utente ha scelto esplicitamente «MQ4 (consigliato)» per filtro EMA e ritentativi.
+
+**How to apply:** Usare il trigger teorico nel filtro EMA e il comportamento dei segnali del MQ4. Questa scelta non autorizza il ripiego con invio senza stop iniziale: su quel punto l'utente ha chiesto prima di chiarire le conseguenze.
