@@ -45,10 +45,10 @@ function market(time: string, patches: Record<string, BarPatch> = {}, overrides:
 }
 
 function run(book: ReturnType<typeof initialPaperBook>, time: string, patches: Record<string, BarPatch>,
-  enabled = true, overrides: Partial<PaperMarket> = {}) {
+  enabled = true, overrides: Partial<PaperMarket> = {}, commission = 0, slippage = 0.1) {
   return advancePaper({
     id: "BERTO_VARIANT_10", owner: "fixture", enabled, book,
-    market: market(time, patches, overrides), commission: 0, slippage: 0.1,
+    market: market(time, patches, overrides), commission, slippage,
   });
 }
 
@@ -95,6 +95,26 @@ test("a losing Respinta group stops further daily Respinta entries and creates o
   assert.equal(stopped.book.positions.length, 1);
   assert.equal(stopped.book.positions[0]?.berto10?.method, "REVERSAL");
   assert.equal(stopped.book.positions[0]?.status, "OPEN");
+});
+
+test("a profitable Respinta group does not stop on commission-only net loss", () => {
+  const opened = run(initialPaperBook(10_000), "08:02", firstRespTouch, true, {}, 100);
+  const closed = run(opened.book, "08:04", {
+    ...firstRespTouch,
+    "08:02": { open: 4001, high: 4010, low: 4001, close: 4008 },
+    "08:03": { open: 4000, high: 4002, low: 3996.5, close: 3999 },
+  }, true, {}, 100);
+  const state = closed.book.berto10 as { respPoints: number; respStopped: boolean };
+  assert.ok(state.respPoints > 0);
+  assert.equal(state.respStopped, false);
+  assert.equal(closed.trades.length, 2);
+  assert.ok(closed.trades.reduce((sum, trade) => sum + trade.netProfit, 0) < 0);
+});
+
+test("BERTO 10 PAPER starts with the MQ4 default of four full rotation days", () => {
+  const result = run(initialPaperBook(10_000), "07:00", {}, false);
+  const state = result.book.berto10 as { fullDaysLeft: number };
+  assert.equal(state.fullDaysLeft, 4);
 });
 
 test("a missing expected open-session M1 candle blocks entries before processing touches", () => {
@@ -221,6 +241,17 @@ test("rotation simulates the full Respinta day independently of actual portfolio
   assert.equal(evening.book.cash, 10_000);
 });
 
+test("rotation replay applies the MQ4 half-point cost per closed contract", () => {
+  const morning = run(initialPaperBook(10_000), "08:02", firstRespTouch, false, {}, 0, 0);
+  const evening = run(morning.book, "17:01", {
+    ...firstRespTouch,
+    "08:02": { open: 4001, high: 4010, low: 4001, close: 4008 },
+    "08:03": { open: 4000, high: 4002, low: 3996.5, close: 3999 },
+  }, false, {}, 0, 0);
+  const state = evening.book.berto10 as { rotationPoints?: number };
+  assert.equal(state.rotationPoints, 13);
+});
+
 test("Rottura rejects chase and excessive directional EMA distance", () => {
   const patches = { "09:05": { open: 3999.2, high: 4002, low: 3999, close: 4001 } };
   const waiting = run(initialPaperBook(10_000), "09:06", patches, false);
@@ -233,4 +264,14 @@ test("Rottura rejects chase and excessive directional EMA distance", () => {
     const result = run(waiting.book, "09:07", patches, true, overrides);
     assert.deepEqual(result.book.positions, []);
   }
+});
+
+test("Rottura EMA distance uses the theoretical trigger, not quote overshoot", () => {
+  const patches = { "09:05": { open: 3999.2, high: 4002, low: 3999, close: 4001 } };
+  const waiting = run(initialPaperBook(10_000), "09:06", patches, false);
+  const h1 = h1History(new Date(stamp("09:07"))).map(bar => ({ ...bar, close: 3946.1 }));
+  const triggered = run(waiting.book, "09:07", patches, true,
+    { bid: 4017.5, ask: 4017.7, h1 });
+  assert.equal(triggered.book.positions.length, 1);
+  assert.equal(triggered.book.positions[0]?.berto10?.method, "ROTTURA15");
 });

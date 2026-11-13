@@ -29,6 +29,12 @@ Per le discordanze segnalate sul filtro EMA e sui ritentativi della Rottura, pre
 
 **How to apply:** Usare il trigger teorico nel filtro EMA e il comportamento dei segnali del MQ4. Questa scelta non autorizza il ripiego con invio senza stop iniziale: su quel punto l'utente ha chiesto prima di chiarire le conseguenze.
 
+L'utente ha approvato l'allineamento delle regole PAPER al MQ4, senza cambiare il calcolo della size o i costi di esecuzione della simulazione.
+
+**Why:** L'utente ha scelto «Correggi solo le regole» nell'approvazione per questa revisione.
+
+**How to apply:** Allineare i criteri strategici e la rotazione; mantenere separati sizing e costi di esecuzione PAPER. La simulazione ombra della rotazione deve invece seguire le regole MQ4, incluso il costo fisso di mezzo punto per contratto.
+
 Per questa preparazione MT4, attenersi solo alle istruzioni della guida PDF e del pacchetto consegnato; non aggiungere requisiti operativi, passaggi o regole inventati dall'agente.
 
 **Why:** L'utente ha precisato «Non inventarti niente esegui solo le istruzioni del PDF e del pacchetto».

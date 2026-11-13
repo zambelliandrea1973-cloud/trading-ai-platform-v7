@@ -153,10 +153,12 @@ export function advanceBerto10Paper(input: {
     state.rotationPoints === undefined &&
     m.now.getTime() >= Date.parse(localUtc(state.date, "17:01"))) {
     const replayNow = new Date(localUtc(state.date, "17:01"));
-    const shadow = advanceBerto10Paper({ ...input, enabled: true, rotationReplay: true,
+    // The MQ4 rotation shadow replays raw M1 bars without spread/slippage/commission,
+    // then deducts its fixed half-point cost from each filled contract.
+    const shadow = advanceBerto10Paper({ ...input, enabled: true, commission: 0, slippage: 0, rotationReplay: true,
       book: { positions: [], cash: 10_000, equity: 10_000, peak: 10_000, maxDrawdown: 0,
         berto10: newState(state.date, state.levels, 5) },
-      market: { ...m, now: replayNow, activatedAt: new Date(localUtc(state.date, "00:00")),
+      market: { ...m, ask: m.bid, now: replayNow, activatedAt: new Date(localUtc(state.date, "00:00")),
         quoteAt: replayNow.toISOString(), closedThrough: localUtc(state.date, "17:00"),
         m1: m.m1.filter(bar => clock(bar.timestamp).date === state!.date) },
     });
@@ -165,10 +167,10 @@ export function advanceBerto10Paper(input: {
   }
   const freshDay = !state || state.date !== local.date;
   if (freshDay) {
-    const fullDays = closeRequested ? state?.fullDaysLeft ?? 5 : state
+    const fullDays = closeRequested ? state?.fullDaysLeft ?? 4 : state
       ? (state.rotationPoints ?? 0) < 0 ? 5
         : state.dayEligible && state.fullDaysLeft > 0 ? state.fullDaysLeft - 1 : state.fullDaysLeft
-      : 5;
+      : 4;
     const levels = closeRequested || input.rotationReplay ? state?.levels ?? [] :
       calendar.blocked && !m.qqqCandle ? [] : buildLevels(m.qqqCandle, m.bid);
     const unresolvedRotation = state?.dayEligible && state.rotationPoints === undefined;
@@ -258,8 +260,11 @@ export function advanceBerto10Paper(input: {
       book.positions.some(item => item.group === group)) return;
     if (!(state!.groupClosedLegs[group] ?? 0)) return;
     state!.finalizedGroups.push(group);
-    state!.respPoints += state!.groupPoints[group] ?? 0;
-    if ((state!.groupNet[group] ?? 0) < 0) state!.respStopped = true;
+    const closedLegs = state!.groupClosedLegs[group] ?? 0;
+    const points = (state!.groupPoints[group] ?? 0) -
+      (input.rotationReplay ? 0.5 * closedLegs : 0);
+    state!.respPoints += points;
+    if (points < 0) state!.respStopped = true;
     const level = state!.resp[keyOf(meta.level)];
     if (level) {
       level.state = level.groups >= 9 ? "EXCLUDED" : "RETEST";
@@ -406,7 +411,7 @@ export function advanceBerto10Paper(input: {
     const levelState = state!.resp[keyOf(level)];
     if (!levelState || levelState.state !== "ARMED" || state!.respStopped || state!.respPoints >= 16 ||
       Date.parse(bar.timestamp) < respStart || Date.parse(bar.timestamp) >= lastRespEntry ||
-      spread > 3 || Math.abs((input.rotationReplay ? bar.open : m.bid) - level) > 60 ||
+      spread > 3 || (!input.rotationReplay && Math.abs(m.bid - level) > 60) ||
       calendar.blocked || (!input.rotationReplay && (!freshQuote || state!.rotationReady === false ||
         Date.parse(bar.timestamp) < m.activatedAt.getTime()))) return;
     levelState.groups++;
@@ -470,7 +475,7 @@ export function advanceBerto10Paper(input: {
     if (chase < -spread - 1e-8 || chase > 3 + 1e-8) return;
     const h1 = (m.h1 ?? []).filter(item => Date.parse(item.timestamp) + 3_600_000 <= atMs);
     const emaH1 = ema(h1.map(item => item.close), 50);
-    if (emaH1 === null || signal.arrival * (m.bid - emaH1) > 70) return;
+    if (emaH1 === null || signal.arrival * (trigger - emaH1) > 70) return;
     const risk = book.cash * 0.0025;
     const lots = normalizedLots(riskLots(risk, 5 + spread + input.slippage, m.pointValue, input.commission) , m);
     if (!lots) return;
