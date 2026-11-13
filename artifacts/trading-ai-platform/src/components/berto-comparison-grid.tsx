@@ -322,7 +322,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
         <div className="comparison-card-body" data-testid="body-compare-berto-1">
         <section className="comparison-channel rounded-md border border-border/70 bg-secondary/15 p-2" data-testid="panel-berto1-demo">
         <div className="comparison-channel-heading flex items-center justify-between gap-2">
-          <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">BERTO 1 · DEMO AXI</p>
+          <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">BERTO 1 · DEMO AXI · MT5</p>
           <Link href="/axi-demo" className="text-[10px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link>
         </div>
         <BotDataHealth input={nativeStateInput} tx={tx} f={f} scope={retentionEntries.native.scope} receivedAt={receivedAt} />
@@ -586,6 +586,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
                 <p className="mt-2">{tx("botDetail.groupCountNote")}</p>
                 <p>{tx("botDetail.closedGroups")}: {x.closedTrades}</p>
                 <p>{tx("botDetail.pendingPositions")}: {x.positions.filter(position => position.status === "PENDING").length}</p>
+                <p className="mt-2">{tx("lab.channel.berto10Mt4Note")}</p>
               </>}
             </InfoButton></div>
             <div className="comparison-card-markets">{marketLine(x.number)}</div>

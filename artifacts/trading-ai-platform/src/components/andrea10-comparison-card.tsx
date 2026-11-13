@@ -233,7 +233,7 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
     <div className="comparison-card-body" data-testid="body-compare-andrea10">
       <section className="comparison-channel mb-2 rounded-md border border-border/70 bg-secondary/15 p-2" data-testid="panel-andrea10-demo">
         <div className="comparison-channel-heading flex items-center justify-between gap-2">
-          <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">ANDREA10 · DEMO AXI</p>
+          <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">ANDREA10 · DEMO AXI · MT5</p>
           <span className="flex items-center gap-1.5">
             <Badge tone={demoReport?.mode === "DEMO" ? "amber" : "neutral"}>
               {demoReport ? tx(`a10.mode.${demoReport.mode}`) : t("a10.unavailable")}

@@ -304,6 +304,20 @@ export function BertoSimulationsPanel() {
             </InfoButton>
             <span className="ml-auto flex items-center gap-1"><span className="text-muted-foreground">{tx("bsp.limits")}</span><InfoButton title={tx("bsp.limits")} testId="button-info-sim-limits"><p>{tx("bsp.limitsInfo")}</p></InfoButton></span>
           </div>
+          <div className="grid gap-2 rounded-md border border-border bg-background/45 p-3 text-[11px] sm:grid-cols-3" data-testid="panel-bot-platform-map">
+            <div>
+              <p className="font-semibold text-foreground">{tx("lab.channel.mt4Title")}</p>
+              <p className="mt-1 text-muted-foreground">{tx("lab.channel.mt4Bots")}</p>
+            </div>
+            <div>
+              <p className="font-semibold text-foreground">{tx("lab.channel.mt5Title")}</p>
+              <p className="mt-1 text-muted-foreground">{tx("lab.channel.mt5Bots")}</p>
+            </div>
+            <div>
+              <p className="font-semibold text-foreground">{tx("lab.channel.paperTitle")}</p>
+              <p className="mt-1 text-muted-foreground">{tx("lab.channel.paperBots")}</p>
+            </div>
+          </div>
           <div className="min-w-0 space-y-2" data-testid="section-live-compare">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="eyebrow">{tx("cmp.title")}</h3>
