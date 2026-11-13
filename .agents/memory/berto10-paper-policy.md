@@ -35,8 +35,8 @@ Per questa preparazione MT4, attenersi solo alle istruzioni della guida PDF e de
 
 **How to apply:** Seguire le istruzioni dei file consegnati senza estenderle. Se un passaggio non è possibile o le fonti non lo definiscono, fermarsi e riferire il limite senza improvvisare.
 
-L'utente dichiara che BERTO 10 è funzionante su Axi MT4 DEMO. I suoi eseguiti MT4 e la simulazione PAPER restano canali distinti; la lettura dei trade MT4 nel programma non è ancora collegata/verificata.
+L'utente considera BERTO 10 su MT4 e BERTO 10 nel programma la stessa strategia e si aspetta regole identiche. BERTO 10 è funzionante su Axi MT4 DEMO; la lettura degli eseguiti MT4 nel programma resta da verificare.
 
-**Why:** L'utente ha richiesto di distinguere nel Laboratorio i bot per terminale e vedere separatamente i risultati DEMO e simulati.
+**Why:** L'utente ha chiesto di rivedere le regole perché dovrebbero coincidere e ha richiesto di distinguere nel Laboratorio i bot per terminale.
 
-**How to apply:** Non presentare i trade PAPER come eseguiti MT4. Indicare BERTO 10 MT4 come canale DEMO esterno finché importazione, attribuzione e visualizzazione degli eseguiti non siano verificate.
+**How to apply:** Verificare la parità del motore PAPER con il MQ4, senza presumere che condividano codice. Non presentare trade PAPER come eseguiti MT4 finché importazione, attribuzione e visualizzazione non siano verificate.
