@@ -304,19 +304,36 @@ export function BertoSimulationsPanel() {
             </InfoButton>
             <span className="ml-auto flex items-center gap-1"><span className="text-muted-foreground">{tx("bsp.limits")}</span><InfoButton title={tx("bsp.limits")} testId="button-info-sim-limits"><p>{tx("bsp.limitsInfo")}</p></InfoButton></span>
           </div>
-          <div className="grid gap-2 rounded-md border border-border bg-background/45 p-3 text-[11px] sm:grid-cols-3" data-testid="panel-bot-platform-map">
-            <div>
-              <p className="font-semibold text-foreground">{tx("lab.channel.mt4Title")}</p>
-              <p className="mt-1 text-muted-foreground">{tx("lab.channel.mt4Bots")}</p>
+          <div className="rounded-md border border-border bg-background/45 p-3 text-[11px]" data-testid="panel-bot-platform-map">
+            <p className="mb-2 font-semibold text-foreground">{tx("lab.channel.mapTitle")}</p>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-border text-muted-foreground">
+                    <th scope="col" className="px-2 py-1.5 font-medium">{tx("lab.channel.mapBot")}</th>
+                    <th scope="col" className="px-2 py-1.5 font-medium">{tx("lab.channel.mapExecution")}</th>
+                    <th scope="col" className="px-2 py-1.5 font-medium">{tx("lab.channel.mapSimulation")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    ["BERTO 1", "mt5Native"],
+                    ...Array.from({ length: 8 }, (_, index) => [`BERTO ${index + 2}`, "paperOnly"] as const),
+                    ["BERTO 10", "mt4External"],
+                    ["5 Brains", "paperOnly"],
+                    ["ANDREA9", "paperOnly"],
+                    ["ANDREA10", "mt5Native"],
+                  ].map(([bot, execution]) => (
+                    <tr key={bot} className="border-b border-border/60 last:border-0" data-testid={`row-platform-${bot.toLowerCase().replaceAll(" ", "-")}`}>
+                      <th scope="row" className="whitespace-nowrap px-2 py-1.5 font-semibold text-foreground">{bot}</th>
+                      <td className="px-2 py-1.5 text-muted-foreground">{tx(`lab.channel.execution.${execution}`)}</td>
+                      <td className="px-2 py-1.5 text-muted-foreground">{tx("lab.channel.paperFeed")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <div>
-              <p className="font-semibold text-foreground">{tx("lab.channel.mt5Title")}</p>
-              <p className="mt-1 text-muted-foreground">{tx("lab.channel.mt5Bots")}</p>
-            </div>
-            <div>
-              <p className="font-semibold text-foreground">{tx("lab.channel.paperTitle")}</p>
-              <p className="mt-1 text-muted-foreground">{tx("lab.channel.paperBots")}</p>
-            </div>
+            <p className="mt-2 text-[10px] text-muted-foreground">{tx("lab.channel.mapNote")}</p>
           </div>
           <div className="min-w-0 space-y-2" data-testid="section-live-compare">
             <div className="flex flex-wrap items-center gap-2">
