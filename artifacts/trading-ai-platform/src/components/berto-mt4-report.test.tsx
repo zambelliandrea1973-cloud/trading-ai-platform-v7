@@ -14,7 +14,7 @@ const report: BertoMt4Execution = {
     closedAt: new Date(NOW).toISOString(), netProfit: 987.65 }],
 };
 const props = {
-  tx: (key: string) => key,
+  tx: (key: string) => key === "cmp.native" ? "NATIVE DEMO" : key,
   f: { money: (value: number | null) => value === null ? "UNAVAILABLE" : String(value),
     num: (value: number | null) => String(value), date: (value: string | null) => value ?? "—" },
 };
@@ -22,7 +22,7 @@ test("MT4 panel shows separate DEMO evidence and hides stale or failed reads", (
   const html = (now: number, readFailed = false, input = report) => renderToStaticMarkup(
     <BertoMt4Report {...props} report={input} now={now} readFailed={readFailed} />,
   );
-  assert.match(html(NOW), /AXI DEMO · MT4/);
+  assert.match(html(NOW), /NATIVE DEMO Axi · MT4/);
   assert.match(html(NOW), /known-ticket/);
   for (const output of [html(NOW + 31000), html(NOW, true)]) {
     assert.doesNotMatch(output, /known-ticket|987\.65/);

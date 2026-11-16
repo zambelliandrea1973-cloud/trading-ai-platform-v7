@@ -104,7 +104,7 @@ export function BertoDemoExecutionPanel() {
 
   return (
     <section className="my-5 panel p-5 md:p-6" aria-labelledby="bde-title" data-testid="panel-berto-demo-execution">
-      <SectionLabel aside={<span className="flex items-center gap-2"><Badge tone="amber">DEMO AXI</Badge><InfoButton title={t("bde.title")} testId="button-info-bde"><p>{t("bde.sub")}</p><p>{t("bde.live")}</p><p>{t("bde.stopHelp")}</p></InfoButton></span>}><span id="bde-title">{t("bde.title")}</span></SectionLabel>
+      <SectionLabel aside={<span className="flex items-center gap-2"><Badge tone="teal">{t("cmp.native")}</Badge><Badge tone="neutral">BERTO 1 · MT5</Badge><InfoButton title={t("bde.title")} testId="button-info-bde"><p>{t("bde.sub")}</p><p>{t("bde.live")}</p><p>{t("bde.stopHelp")}</p></InfoButton></span>}><span id="bde-title">{t("bde.title")}</span></SectionLabel>
 
       {!user?.id && <p className="mt-4 rounded-md bg-secondary/25 p-3 text-xs text-muted-foreground" data-testid="status-bde-signin">{t("bde.signin")}</p>}
       {user?.id && q.isLoading && <div className="mt-4" aria-busy="true" data-testid="status-bde-loading"><p className="text-xs text-muted-foreground">{t("bde.loading")}</p><div className="skeleton mt-2 h-20" /></div>}

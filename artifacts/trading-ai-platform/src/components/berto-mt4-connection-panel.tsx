@@ -67,6 +67,7 @@ export function BertoMt4ConnectionStatus({
   onCheck,
   t,
   formatDate,
+  formatMoney,
 }: {
   report?: BertoMt4Execution;
   now: number;
@@ -76,6 +77,7 @@ export function BertoMt4ConnectionStatus({
   onCheck: () => void;
   t: Translate;
   formatDate: (value: string | null) => string;
+  formatMoney: (value: number | null, currency: string | null) => string;
 }) {
   const state = getBertoMt4ConnectionViewState(report, now, loading, !!error, t);
   const row = "flex justify-between gap-2";
@@ -84,7 +86,8 @@ export function BertoMt4ConnectionStatus({
     <section className="my-5 panel p-5 md:p-6" aria-labelledby="mt4conn-title"
       data-testid="panel-mt4-connection-check">
       <SectionLabel aside={<span className="flex items-center gap-2">
-        <Badge tone="neutral">MT4 · DEMO</Badge>
+        <Badge tone="teal">{t("cmp.native")}</Badge>
+        <Badge tone="neutral">BERTO 10 · MT4</Badge>
         <InfoButton title={t("mt4conn.title")} testId="button-info-mt4-connection">
           <p>{t("mt4conn.scope")}</p>
         </InfoButton>
@@ -104,7 +107,7 @@ export function BertoMt4ConnectionStatus({
           data-testid="status-mt4-connection">
           <Badge tone={state.tone}>{state.stateLabel}</Badge>
           {state.reasonText && <p className="mt-2 text-xs text-muted-foreground" data-testid="text-mt4-connection-reason">{state.reasonText}</p>}
-          <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-3">
+          <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
             <div className={row}>
               <dt className="text-muted-foreground">{t("mt4conn.observed")}</dt>
               <dd className="mono text-right" data-testid="text-mt4-connection-observed">
@@ -118,6 +121,12 @@ export function BertoMt4ConnectionStatus({
             <div className={row}>
               <dt className="text-muted-foreground">{t("mt4conn.closed")}</dt>
               <dd className="mono" data-testid="text-mt4-connection-closed">{state.showReport && report?.status === "READY" ? report.closedTrades : "—"}</dd>
+            </div>
+            <div className={row}>
+              <dt className="text-muted-foreground">{t("lab.mt4.net")}</dt>
+              <dd className="mono text-right" data-testid="text-mt4-connection-net">
+                {state.showReport && report?.status === "READY" ? formatMoney(report.netProfit, report.currency) : "—"}
+              </dd>
             </div>
           </dl>
         </div>
@@ -155,6 +164,12 @@ export function BertoMt4ConnectionPanel() {
     return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "it-IT",
       { dateStyle: "medium", timeStyle: "medium" }).format(new Date(value));
   };
+  const formatMoney = (value: number | null, currency: string | null) => {
+    if (value === null || !Number.isFinite(value)) return "—";
+    const amount = new Intl.NumberFormat(locale === "en" ? "en-GB" : "it-IT",
+      { maximumFractionDigits: 2 }).format(value);
+    return currency ? `${amount} ${currency}` : amount;
+  };
   const runCheck = () => {
     if (!user?.id || check.isPending) return;
     const requestedBy = user.id;
@@ -174,5 +189,6 @@ export function BertoMt4ConnectionPanel() {
     onCheck={runCheck}
     t={t}
     formatDate={formatDate}
+    formatMoney={formatMoney}
   />;
 }

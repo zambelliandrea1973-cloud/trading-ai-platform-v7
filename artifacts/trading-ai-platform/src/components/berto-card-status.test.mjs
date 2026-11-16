@@ -183,6 +183,9 @@ test("comparison cards explain method windows separately from market hours", asy
   const phases = ["WAIT_SESSION", "WAIT_FIRST_CANDLE", "WAIT_DATA", "MONITORING", "MONITORING", "WAIT_SESSION", "MONITORING"];
   const labels = {
     "bsp.fiveBrainsTitle": "5 Brains",
+    "cmp.native": "NATIVO DEMO",
+    "cmp.virtual": "SIMULAZIONE",
+    "botDetail.closedGroups": "Gruppi chiusi",
     "cmp.nativeError": "Errore nativo",
     "cmp.marketStatus.OPEN": "Aperto",
     "cmp.marketStatus.CLOSED": "Chiuso",
@@ -224,6 +227,8 @@ test("comparison cards explain method windows separately from market hours", asy
   }));
   sims[4].positions = [{ status: "OPEN", riskAmount: 125 }];
   sims[6].lastCycleAt = new Date(Date.parse(at) - 6 * 60 * 1000).toISOString();
+  sims.push({ ...sims[0], number: 10, strategyId: "BERTO_VARIANT_10", label: "BERTO 10",
+    symbol: "US500", brokerSymbol: "US500", positions: [], closedTrades: 2, riskBasis: "LEVEL_GROUP" });
   const s = {
     native: {
       enabled: true, phase: "WAIT_DATA", lastCycleAt: at, error: "health check failed", orders: [],
@@ -235,6 +240,8 @@ test("comparison cards explain method windows separately from market hours", asy
       balance: 5000, equity: 5200, margin: 100, freeMargin: 5100,
       strategyOpenPnl: 7, strategyObservedAt: at,
     },
+    mt4Execution: { status: "READY", reason: "VERIFIED", observedAt: at, currency: "EUR",
+      openPositions: 1, closedTrades: 3, netProfit: 987.65, trades: [] },
     marketSessions: Array.from({ length: 8 }, (_, i) => ({
       number: i + 1, marketId: "US500", status: [2, 6].includes(i + 1) ? "CLOSED" : "OPEN", checkedAt: at,
     })),
@@ -261,11 +268,20 @@ test("comparison cards explain method windows separately from market hours", asy
     onSelect() {}, onStart() {}, onPause() {}, startable: () => true, extraCards,
   }))))).document;
   const doc = render();
-  assert.equal(doc.querySelectorAll("[data-session-state]").length, 9);
+  assert.equal(doc.querySelectorAll("[data-session-state]").length, 10);
   assert.equal(doc.querySelectorAll('[data-testid="card-compare-berto-1"]').length, 1);
   assert.equal(doc.querySelector('[data-testid="panel-berto-1-paper"]').closest("li").dataset.testid, "card-compare-berto-1",
     "BERTO 1 PAPER is a channel inside the first card, not a separate card");
   assert.ok(doc.querySelector('[data-testid="button-compare-detail-native"]'));
+  const berto10Demo = doc.querySelector('[data-testid="card-compare-berto-10-mt4"]');
+  const berto10Paper = doc.querySelector('[data-testid="card-compare-berto-10"]');
+  assert.ok(berto10Demo);
+  assert.ok(berto10Paper);
+  assert.match(berto10Demo.textContent, /BERTO 10 · NATIVO DEMO Axi · MT4/);
+  assert.match(berto10Demo.textContent, /987\.65 EUR/);
+  assert.doesNotMatch(berto10Paper.textContent, /987\.65 EUR/);
+  assert.match(berto10Paper.querySelector('[data-testid="text-compare-trades-10"]').parentElement.textContent, /Gruppi chiusi\s*2/);
+  assert.match(doc.querySelector('[data-testid="panel-berto1-demo"]').textContent, /BERTO 1 · NATIVO DEMO Axi · MT5/);
   assert.ok(doc.querySelector('[data-testid="button-compare-detail-five-brains"]'));
   for (const n of [2, 3, 4, 5, 6, 7, 8]) {
     assert.ok(doc.querySelector(`[data-testid="button-compare-detail-${n}"]`));
@@ -307,6 +323,11 @@ test("comparison cards explain method windows separately from market hours", asy
   assert.ok(doc.querySelector("[data-testid=grid-berto-compare]").classList.contains("comparison-grid"));
   for (const card of doc.querySelectorAll("[data-testid=grid-berto-compare] > li")) {
     assert.ok(card.classList.contains("comparison-card"));
+    if (card.dataset.testid === "card-compare-berto-10-mt4") {
+      assert.ok(card.querySelector('[data-testid="berto10-mt4-demo"]'),
+        "the read-only MT4 report is a separate channel card, not a simulation control card");
+      continue;
+    }
     assert.ok(!card.querySelector(".comparison-card-body")?.classList.contains("overflow-y-auto"));
     for (const slot of ["head", "state", "rules", "markets", "body", "actions"]) {
       assert.ok(card.querySelector(`.comparison-card-${slot}`), `${card.dataset.testid} reserves its ${slot} slot`);
@@ -331,10 +352,10 @@ test("comparison cards explain method windows separately from market hours", asy
      React.createElement("li", { "data-testid": "card-compare-andrea10" }, "Andrea10"),
      React.createElement("li", { "data-testid": "card-compare-andrea9" }, "Andrea9")));
   const cards = Array.from(withAndrea9.querySelector("[data-testid=grid-berto-compare]").children);
-   const expectedOrder = ["card-compare-berto-1", "card-compare-andrea10", "card-compare-andrea9",
+    const expectedOrder = ["card-compare-berto-1", "card-compare-berto-10-mt4", "card-compare-andrea10", "card-compare-andrea9",
      "card-compare-five-brains", "card-compare-berto-2", "card-compare-berto-3",
      "card-compare-berto-4", "card-compare-berto-5", "card-compare-berto-6",
-     "card-compare-berto-7", "card-compare-berto-8"];
+      "card-compare-berto-7", "card-compare-berto-8", "card-compare-berto-10"];
    assert.deepEqual(cards.map(card => card.dataset.testid), expectedOrder);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-3]").textContent, /In attesa della prima candela/);
    assert.match(doc.querySelector("[data-testid=card-compare-berto-4]").textContent, /Attivo, in attesa del segnale/);

@@ -54,7 +54,7 @@ function NativeStatusPanel() {
   const syncText = hasSync ? new Intl.DateTimeFormat(loc, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(lastMs)) : '—';
 
   return <section className="my-5 panel p-5 md:p-6" aria-labelledby="axi-status-title" data-testid="panel-axi-native-status">
-    <SectionLabel aside={<span className="flex items-center gap-2"><Badge tone="amber">DEMO AXI</Badge><InfoButton title={t('axi.infoTitle')} testId="button-info-axi-status"><p>{t('axi.info')}</p><p>{t('axi.pcInfo')}</p></InfoButton></span>}><span id="axi-status-title">{t('axi.statusTitle')}</span></SectionLabel>
+     <SectionLabel aside={<span className="flex items-center gap-2"><Badge tone="teal">{t("cmp.native")}</Badge><Badge tone="neutral">BERTO 1 · MT5</Badge><InfoButton title={t('axi.infoTitle')} testId="button-info-axi-status"><p>{t('axi.info')}</p><p>{t('axi.pcInfo')}</p></InfoButton></span>}><span id="axi-status-title">{t('axi.statusTitle')}</span></SectionLabel>
     {loading && <div className="skeleton mt-4 h-16" aria-busy="true" />}
     {failed && <div className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3" role="alert" data-testid="status-axi-error">
       <p className="text-xs text-foreground">{t('axi.statusError')}</p>

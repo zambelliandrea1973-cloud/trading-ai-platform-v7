@@ -10,7 +10,7 @@ export function BertoMt4Report({ report, now, readFailed, tx, f }: {
   const reason = readFailed || report?.status === "READY" && !fresh
     ? "STALE" : report?.reason ?? "BRIDGE_UNAVAILABLE";
   return <section className="mb-3 rounded-md border border-primary/30 p-2" data-testid="berto10-mt4-demo">
-    <p className="mono text-[11px] font-semibold text-primary">BERTO 10 · AXI DEMO · MT4</p>
+    <p className="mono text-[11px] font-semibold text-primary">BERTO 10 · {tx("cmp.native")} Axi · MT4</p>
     <p className="mt-1 text-[10px] text-muted-foreground">{tx(`lab.mt4.${reason}`)}</p>
     {fresh && report && <>
       <dl className="mt-2 grid grid-cols-2 gap-2 text-[10px]">

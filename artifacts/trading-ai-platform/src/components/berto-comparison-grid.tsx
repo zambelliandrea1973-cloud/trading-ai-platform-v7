@@ -323,7 +323,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
         <div className="comparison-card-body" data-testid="body-compare-berto-1">
         <section className="comparison-channel rounded-md border border-border/70 bg-secondary/15 p-2" data-testid="panel-berto1-demo">
         <div className="comparison-channel-heading flex items-center justify-between gap-2">
-          <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">BERTO 1 · DEMO AXI · MT5</p>
+          <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">BERTO 1 · {tx("cmp.native")} Axi · MT5</p>
           <Link href="/axi-demo" className="text-[10px] font-semibold text-accent no-underline" data-testid="link-compare-axi">{tx("cmp.toAxi")}</Link>
         </div>
         <BotDataHealth input={nativeStateInput} tx={tx} f={f} scope={retentionEntries.native.scope} receivedAt={receivedAt} />
@@ -350,7 +350,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
           <section className="comparison-channel mt-2 rounded-md border border-border/70 bg-secondary/15 p-2" data-testid="panel-berto-1-paper">
             <div className="comparison-channel-heading flex items-start justify-between gap-2">
               <div className="min-w-0">
-            <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">BERTO 1 · PAPER</p>
+            <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">BERTO 1 · {tx("cmp.virtual")}</p>
                 <p className={`mt-0.5 flex items-start gap-1.5 text-[10px] font-semibold ${mainPaperStatus.text}`}
                   data-testid="status-compare-berto-1-paper">
                   <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${mainPaperStatus.dot}`} />
@@ -412,6 +412,11 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
           <button type="button" onClick={() => onSelect("BERTO_GOLDEN_SETUP")} aria-pressed={nativeSelected}
             className={`${btn} border border-border text-foreground`} data-testid="button-compare-detail-native">{tx("cmp.detail")}</button>
         </div>
+      </li>
+      <li className="comparison-card flex min-w-0 flex-col rounded-lg border border-border p-2.5 sm:p-3"
+        data-testid="card-compare-berto-10-mt4">
+        <BertoMt4Report report={s.mt4Execution} now={now}
+          readFailed={readFailed} tx={tx} f={f} />
       </li>
       {extraCards}
       <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${fbLook.className} ${fiveBrainsSelected ? "ring-1 ring-foreground/40" : ""}`}
@@ -592,8 +597,6 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
             </InfoButton></div>
             <div className="comparison-card-markets">{marketLine(x.number)}</div>
             <div className="comparison-card-body" data-testid={`body-compare-berto-${x.number}`}>
-            {x.number === 10 && <BertoMt4Report report={s.mt4Execution} now={now}
-              readFailed={readFailed} tx={tx} f={f} />}
             <BotDataHealth input={stateInput} tx={tx} f={f} scope={retentionEntries[x.strategyId]?.scope} receivedAt={receivedAt} />
             <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === x.strategyId)}
               openPositions={notStarted ? null : x.positions.filter(position => position.status === "OPEN").length}
@@ -603,7 +606,9 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
               riskAtStop={riskAtStop} equity={xEquity} capital={x.initialCapital}
               stale={staleFields(xv, { equity: "equity", "open-pnl": "openPnl" }, {
                 pnl: { value: total, from: "equity" }, pct: { value: pct, from: "equity" } })}
-              closedTrades={x.number === 10 ? null : x.closedTrades} currency={x.currency} notStarted={notStarted}
+              closedTrades={x.closedTrades}
+              closedTradesLabel={x.number === 10 ? tx("botDetail.closedGroups") : undefined}
+              currency={x.currency} notStarted={notStarted}
               tx={tx} f={f} testIdPrefix="text-compare" testIdSuffix={x.number} showRiskAtStop={false} />
             <BotRiskDisclosure riskAtStop={riskAtStop} capital={x.initialCapital} currency={x.currency}
               tx={tx} f={f} testId={`risk-controls-berto-${x.number}`}>
