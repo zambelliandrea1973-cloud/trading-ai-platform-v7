@@ -11,6 +11,12 @@ Keep BERTO 10 on its MT4 Expert Advisor and BERTO 1 on its MT5 program/bridge ex
 
 **How to apply:** Do not move BERTO 1 to MT4 or add a second independent order executor. Reuse the existing MT5 execution path for BERTO 1; connect BERTO 10's MT4 evidence to the program without presenting PAPER trades as broker executions.
 
+The user requested: “allinea senza modificare le regole d'ingaggio dei berto”.
+
+**Why:** The alignment concerns communication and reporting, not strategy changes.
+
+**How to apply:** Preserve both bots' entry, exit, sizing, risk and session rules when aligning terminal communication. Do not copy BERTO 10's strategy into BERTO 1.
+
 **Why:** The user requested consistent meanings for the blue labels and questioned why equivalent internal simulations were called virtual, simulation, or shadow.
 
 **How to apply:** Keep channel labels separate from current ON/OFF/waiting state. Do not rename a genuinely observation-only research module to simulation, or change its permissions or behavior just to standardize a badge.

@@ -217,6 +217,9 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
         stopLoss: optionalNumber(row.stopLoss),
         takeProfit: optionalNumber(row.takeProfit),
         openedAt: requireIsoDate(row.openedAt ?? row.openTime, "position.openedAt"),
+        magic: optionalNumber(row.magic),
+        comment: typeof row.comment === "string" ? row.comment : undefined,
+        profit: optionalNumber(row.profit),
       };
     });
   }
@@ -244,6 +247,10 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
         openedAt: requireIsoDate(row.openedAt ?? row.openTime, "history.openedAt"),
         closedAt: optionalDate(row.closedAt ?? row.closeTime),
         status: status as NormalizedHistoryEntry["status"],
+        magic: optionalNumber(row.magic),
+        comment: typeof row.comment === "string" ? row.comment : undefined,
+        commission: optionalNumber(row.commission),
+        swap: optionalNumber(row.swap),
       };
     });
   }

@@ -24,6 +24,7 @@ import { useMetricRetentionGroup, type RetentionEntry } from "@/hooks/use-metric
 import { isSourceCurrent, metricValue, retentionScope } from "@/lib/metric-retention";
 import { ComparisonMarketLine } from "./comparison-market-line";
 import { OpenPositionMarket } from "./open-position-market";
+import { BertoMt4Report } from "./berto-mt4-report";
 const MARKET_SYMBOLS: Record<BertoMarketSession["marketId"], string> = {
   US500: "US500",
   QQQ: "QQQ",
@@ -591,6 +592,8 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
             </InfoButton></div>
             <div className="comparison-card-markets">{marketLine(x.number)}</div>
             <div className="comparison-card-body" data-testid={`body-compare-berto-${x.number}`}>
+            {x.number === 10 && <BertoMt4Report report={s.mt4Execution} now={now}
+              readFailed={readFailed} tx={tx} f={f} />}
             <BotDataHealth input={stateInput} tx={tx} f={f} scope={retentionEntries[x.strategyId]?.scope} receivedAt={receivedAt} />
             <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === x.strategyId)}
               openPositions={notStarted ? null : x.positions.filter(position => position.status === "OPEN").length}

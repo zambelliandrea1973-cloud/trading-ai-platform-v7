@@ -1214,10 +1214,40 @@ components:
               detail:
                 type: object
                 additionalProperties: true
+    BertoMt4Execution:
+      type: object
+      required: [status, reason, observedAt, currency, openPositions, closedTrades, netProfit, trades]
+      properties:
+        status: { type: string, enum: [READY, UNAVAILABLE] }
+        reason: { type: string, enum: [VERIFIED, ACCOUNT_NOT_LINKED, BRIDGE_UNAVAILABLE, IDENTITY_UNVERIFIED, ATTRIBUTION_MISSING, COSTS_MISSING] }
+        observedAt: { type: [string, "null"] }
+        currency: { type: [string, "null"] }
+        openPositions: { type: [number, "null"] }
+        closedTrades: { type: [number, "null"] }
+        netProfit:
+          type: [number, "null"]
+          description: Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.
+        trades:
+          type: array
+          items: { $ref: "#/components/schemas/BertoMt4Trade" }
+    BertoMt4Trade:
+      type: object
+      required: [ticket, symbol, side, volume, openPrice, closePrice, openedAt, closedAt, netProfit]
+      properties:
+        ticket: { type: string }
+        symbol: { type: string }
+        side: { type: string, enum: [buy, sell] }
+        volume: { type: number }
+        openPrice: { type: number }
+        closePrice: { type: number }
+        openedAt: { type: string }
+        closedAt: { type: string }
+        netProfit: { type: [number, "null"] }
     BertoSimulationComparison:
       type: object
       required: [executionMode, liveEnabled, native, nativeMetrics, simulations, marketSessions, sourceDevice, sourceOnline, capitalDefault, currency, warnings]
       properties:
+        mt4Execution: { $ref: "#/components/schemas/BertoMt4Execution" }
         capitalUsage:
           type: array
           items: { $ref: "#/components/schemas/BotCapitalUsage" }

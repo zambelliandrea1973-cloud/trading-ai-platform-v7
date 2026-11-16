@@ -1643,6 +1643,26 @@ export const getBertoSimulationsResponseSimulationsItemPositionsItemRiskAmountMi
 
 
 export const GetBertoSimulationsResponse = zod.object({
+  "mt4Execution": zod.object({
+  "status": zod.enum(['READY', 'UNAVAILABLE']),
+  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "observedAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "openPositions": zod.number().nullable(),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.'),
+  "trades": zod.array(zod.object({
+  "ticket": zod.string(),
+  "symbol": zod.string(),
+  "side": zod.enum(['buy', 'sell']),
+  "volume": zod.number(),
+  "openPrice": zod.number(),
+  "closePrice": zod.number(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string(),
+  "netProfit": zod.number().nullable()
+}))
+}).optional(),
   "capitalUsage": zod.array(zod.object({
   "strategyId": zod.string(),
   "mode": zod.enum(['PAPER', 'DEMO']),
@@ -2198,6 +2218,26 @@ export const controlBertoSimulationResponseSimulationsItemPositionsItemRiskAmoun
 
 
 export const ControlBertoSimulationResponse = zod.object({
+  "mt4Execution": zod.object({
+  "status": zod.enum(['READY', 'UNAVAILABLE']),
+  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "observedAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "openPositions": zod.number().nullable(),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.'),
+  "trades": zod.array(zod.object({
+  "ticket": zod.string(),
+  "symbol": zod.string(),
+  "side": zod.enum(['buy', 'sell']),
+  "volume": zod.number(),
+  "openPrice": zod.number(),
+  "closePrice": zod.number(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string(),
+  "netProfit": zod.number().nullable()
+}))
+}).optional(),
   "capitalUsage": zod.array(zod.object({
   "strategyId": zod.string(),
   "mode": zod.enum(['PAPER', 'DEMO']),

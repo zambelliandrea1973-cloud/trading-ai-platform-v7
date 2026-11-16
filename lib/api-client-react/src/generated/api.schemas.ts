@@ -1009,6 +1009,66 @@ export interface Andrea9Report {
   events: Andrea9ReportEventsItem[];
 }
 
+export type BertoMt4ExecutionStatus = typeof BertoMt4ExecutionStatus[keyof typeof BertoMt4ExecutionStatus];
+
+
+export const BertoMt4ExecutionStatus = {
+  READY: 'READY',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+export type BertoMt4ExecutionReason = typeof BertoMt4ExecutionReason[keyof typeof BertoMt4ExecutionReason];
+
+
+export const BertoMt4ExecutionReason = {
+  VERIFIED: 'VERIFIED',
+  ACCOUNT_NOT_LINKED: 'ACCOUNT_NOT_LINKED',
+  BRIDGE_UNAVAILABLE: 'BRIDGE_UNAVAILABLE',
+  IDENTITY_UNVERIFIED: 'IDENTITY_UNVERIFIED',
+  ATTRIBUTION_MISSING: 'ATTRIBUTION_MISSING',
+  COSTS_MISSING: 'COSTS_MISSING',
+} as const;
+
+export type BertoMt4TradeSide = typeof BertoMt4TradeSide[keyof typeof BertoMt4TradeSide];
+
+
+export const BertoMt4TradeSide = {
+  buy: 'buy',
+  sell: 'sell',
+} as const;
+
+export interface BertoMt4Trade {
+  ticket: string;
+  symbol: string;
+  side: BertoMt4TradeSide;
+  volume: number;
+  openPrice: number;
+  closePrice: number;
+  openedAt: string;
+  closedAt: string;
+  /** @nullable */
+  netProfit: number | null;
+}
+
+export interface BertoMt4Execution {
+  status: BertoMt4ExecutionStatus;
+  reason: BertoMt4ExecutionReason;
+  /** @nullable */
+  observedAt: string | null;
+  /** @nullable */
+  currency: string | null;
+  /** @nullable */
+  openPositions: number | null;
+  /** @nullable */
+  closedTrades: number | null;
+  /**
+     * Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.
+     * @nullable
+     */
+  netProfit: number | null;
+  trades: BertoMt4Trade[];
+}
+
 export type BertoSimulationComparisonExecutionMode = typeof BertoSimulationComparisonExecutionMode[keyof typeof BertoSimulationComparisonExecutionMode];
 
 
@@ -1149,6 +1209,7 @@ export interface BertoMarketSession {
 }
 
 export interface BertoSimulationComparison {
+  mt4Execution?: BertoMt4Execution;
   capitalUsage?: BotCapitalUsage[];
   fiveBrains?: SharedFiveBrainsReport | null;
   executionMode: BertoSimulationComparisonExecutionMode;

@@ -7,6 +7,7 @@
  */
 import type { BertoDemoStatus } from './bertoDemoStatus';
 import type { BertoMarketSession } from './bertoMarketSession';
+import type { BertoMt4Execution } from './bertoMt4Execution';
 import type { BertoNativeAccountMetrics } from './bertoNativeAccountMetrics';
 import type { BertoSimulationComparisonExecutionMode } from './bertoSimulationComparisonExecutionMode';
 import type { BertoSimulationPortfolio } from './bertoSimulationPortfolio';
@@ -15,6 +16,7 @@ import type { BotCapitalUsage } from './botCapitalUsage';
 import type { SharedFiveBrainsReport } from './sharedFiveBrainsReport';
 
 export interface BertoSimulationComparison {
+  mt4Execution?: BertoMt4Execution;
   capitalUsage?: BotCapitalUsage[];
   fiveBrains?: SharedFiveBrainsReport | null;
   executionMode: BertoSimulationComparisonExecutionMode;

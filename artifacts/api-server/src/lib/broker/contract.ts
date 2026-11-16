@@ -118,7 +118,10 @@ export interface AccountSnapshot {
   pointValuePerUnit?: number;
   pointValueCurrency?: string;
 }
-export interface NormalizedHistoryEntry { externalId: string; symbol: string; side: "buy" | "sell"; volume: number; openPrice: number; closePrice?: number; profit?: number; currency?: string; openedAt: string; closedAt?: string; status: "open" | "closed" | "cancelled"; }
+export interface NormalizedHistoryEntry { externalId: string; symbol: string; side: "buy" | "sell"; volume: number; openPrice: number; closePrice?: number; profit?: number; currency?: string; openedAt: string; closedAt?: string; status: "open" | "closed" | "cancelled";
+  /** Read-only attribution and costs; never inferred from the account balance. */
+  magic?: number; comment?: string; commission?: number; swap?: number;
+}
 
 export interface BrokerOrderRequest extends BrokerAccountScope {
   symbol: string;

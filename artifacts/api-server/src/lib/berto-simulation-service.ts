@@ -9,6 +9,7 @@ import { PAPER_IDS, paperId, initialPaperBook, advancePaper, paperStatistics,
   type PaperBook, type PaperId, type PaperMarket, type PaperPosition } from "./berto-paper-engine";
 import { clock, localUtc, assertGuideBars, type GuideBar } from "./guide-strategies";
 import { getBertoDemoReport } from "./berto-demo-report";
+import { getBertoMt4Report } from "./berto-mt4-service";
 import { bertoVariantMetrics } from "./berto-variant-metrics";
 import { createDeviceAdapter, resolveOwnerExecutionDevice } from "./broker/execution-device";
 import { bertoPositionMetrics, createBertoAccountReader, projectBertoPositionsRead } from "./berto-native-account";
@@ -193,6 +194,7 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
   return { executionMode: "INTERNAL_SIMULATION", liveEnabled: false, native,
     fiveBrains: await getSharedFiveBrains(userId),
     nativeMetrics: bertoVariantMetrics(native, state?.initialBalance), nativeAccount, simulations,
+    mt4Execution: await getBertoMt4Report(userId),
     capitalUsage: await getBotCapitalUsage({ userId, rows: saved, main, native, device,
       nativePositions: selectedNativePositions }),
     marketSessions: getBertoMarketSessions(new Date()),

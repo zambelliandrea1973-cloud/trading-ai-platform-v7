@@ -67,6 +67,26 @@ function adapter(fetchImpl: typeof fetch, authorizer?: () => Promise<{
   });
 }
 
+test("MT4 read metadata retains EA attribution and signed costs without order requests", async () => {
+  const methods: string[] = [];
+  const source = adapter(async (input, init) => {
+    methods.push(init?.method ?? "GET");
+    const row = { ticket: "read-ticket", symbol: "US500", side: "buy", volume: 1,
+      openPrice: 7400, closePrice: 7410, openedAt: NOW.toISOString(),
+      closedAt: NOW.toISOString(), status: "closed", magic: 260947,
+      comment: "RR 7400 E", profit: 10, commission: -2, swap: -1 };
+    return json(new URL(String(input)).pathname === "/positions" ? { positions: [row] } : { history: [row] });
+  });
+  const [position] = await source.getPositions();
+  const [closed] = await source.getHistory();
+  assert.equal(position.magic, 260947);
+  assert.equal(position.comment, "RR 7400 E");
+  assert.equal(closed.magic, 260947);
+  assert.equal(closed.commission, -2);
+  assert.equal(closed.swap, -1);
+  assert.deepEqual(methods, ["GET", "GET"]);
+});
+
 test("MT4 adapter reads its own exact account-scoped native rates with MT4 provenance", async () => {
   const requestedMethods: string[] = [];
   const fetchImpl: typeof fetch = async (input, init) => {
