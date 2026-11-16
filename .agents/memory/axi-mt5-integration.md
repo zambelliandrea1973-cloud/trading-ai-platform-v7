@@ -57,6 +57,12 @@ The user normally keeps the Windows bridge client running continuously. Coordina
 
 **How to apply:** For an approved update, confirm BERTO is PAUSED and broker actions are resolved, stop only the bridge client, update and verify its release, and leave the strategy paused until the user explicitly resumes it.
 
+A live bridge heartbeat and verified DEMO account do not prove MT5 order permission. Verify the terminal-wide and account-level automated-trading flags separately before calling broker execution ready.
+
+**Why:** Axi DEMO order attempts were rejected for disabled automated trading even while the paired bridge remained online and bound to the intended MT5 account.
+
+**How to apply:** Keep connection/data readiness distinct from execution readiness; after the permission is changed, confirm fresh terminal evidence before assuming the bot can place orders.
+
 For Axi MT5 DEMO credential recovery, prefer viewing existing account details in the current client portal before proposing a password reset.
 
 **Why:** A reset can disrupt the already-connected PC. Axi's official DEMO login guide, checked on 2026-10-08, describes account-number/password/server lookup, but the user's actual MT5 DEMO dialog showed only account number, server and platform downloads. Documentation is not proof that this tenant exposes the password. Legacy-portal details and LIVE-account emails must not be assumed to describe that DEMO.
