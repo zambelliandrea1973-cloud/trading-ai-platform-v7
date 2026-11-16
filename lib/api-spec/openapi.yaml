@@ -747,6 +747,34 @@ paths:
         "401": { description: Authentication required }
         "403": { description: BERTO entitlement required }
         "409": { description: No saved plan or native history unavailable }
+  /strategy-demo/berto-mt4-connection:
+    get:
+      operationId: getBertoMt4Connection
+      tags: [comparison]
+      summary: Read the independent owner-scoped MT4 DEMO connection and BERTO 10 report
+      responses:
+        "200":
+          description: MT4-only read status and verified BERTO 10 report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BertoMt4Execution" }
+        "401": { description: Authentication required }
+        "403": { description: BERTO entitlement required }
+        "503": { description: MT4 connection check unavailable }
+  /strategy-demo/berto-mt4-connection/check:
+    post:
+      operationId: checkBertoMt4Connection
+      tags: [comparison]
+      summary: Perform a fresh read-only MT4 DEMO connection check
+      responses:
+        "200":
+          description: Fresh MT4-only read status and verified BERTO 10 report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BertoMt4Execution" }
+        "401": { description: Authentication required }
+        "403": { description: BERTO entitlement required }
+        "503": { description: MT4 connection check unavailable }
   /strategy-demo/berto-settings:
     put:
       operationId: saveBertoSettings

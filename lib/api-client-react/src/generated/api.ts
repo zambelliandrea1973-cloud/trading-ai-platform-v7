@@ -30,6 +30,7 @@ import type {
   BertoDemoControlInput,
   BertoDemoReview,
   BertoDemoStatus,
+  BertoMt4Execution,
   BertoSettingsInput,
   BertoSimulationComparison,
   BertoSimulationControlInput,
@@ -3366,6 +3367,157 @@ export const useReviewBertoDemoSession = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getReviewBertoDemoSessionMutationOptions(options));
+    }
+
+export const getGetBertoMt4ConnectionUrl = () => {
+
+
+
+
+  return `/api/strategy-demo/berto-mt4-connection`
+}
+
+/**
+ * @summary Read the independent owner-scoped MT4 DEMO connection and BERTO 10 report
+ */
+export const getBertoMt4Connection = async ( options?: Parameters<typeof customFetch>[1]): Promise<BertoMt4Execution> => {
+
+  return customFetch<BertoMt4Execution>(getGetBertoMt4ConnectionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBertoMt4ConnectionQueryKey = () => {
+    return [
+    `/api/strategy-demo/berto-mt4-connection`
+    ] as const;
+    }
+
+
+export const getGetBertoMt4ConnectionQueryOptions = <TData = Awaited<ReturnType<typeof getBertoMt4Connection>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBertoMt4Connection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBertoMt4ConnectionQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBertoMt4Connection>>> = ({ signal }) => getBertoMt4Connection({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBertoMt4Connection>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBertoMt4ConnectionQueryResult = NonNullable<Awaited<ReturnType<typeof getBertoMt4Connection>>>
+export type GetBertoMt4ConnectionQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read the independent owner-scoped MT4 DEMO connection and BERTO 10 report
+ */
+
+export function useGetBertoMt4Connection<TData = Awaited<ReturnType<typeof getBertoMt4Connection>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBertoMt4Connection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBertoMt4ConnectionQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCheckBertoMt4ConnectionUrl = () => {
+
+
+
+
+  return `/api/strategy-demo/berto-mt4-connection/check`
+}
+
+/**
+ * @summary Perform a fresh read-only MT4 DEMO connection check
+ */
+export const checkBertoMt4Connection = async ( options?: Parameters<typeof customFetch>[1]): Promise<BertoMt4Execution> => {
+
+  return customFetch<BertoMt4Execution>(getCheckBertoMt4ConnectionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCheckBertoMt4ConnectionMutationKey = () => ['checkBertoMt4Connection'] as const;
+
+export const getCheckBertoMt4ConnectionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkBertoMt4Connection>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof checkBertoMt4Connection>>, TError,void, TContext> => {
+
+const mutationKey = getCheckBertoMt4ConnectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkBertoMt4Connection>>, void> = () => {
+
+
+          return  checkBertoMt4Connection(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckBertoMt4ConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof checkBertoMt4Connection>>>
+
+    export type CheckBertoMt4ConnectionMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Perform a fresh read-only MT4 DEMO connection check
+ */
+export const useCheckBertoMt4Connection = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkBertoMt4Connection>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof checkBertoMt4Connection>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getCheckBertoMt4ConnectionMutationOptions(options));
     }
 
 export const getSaveBertoSettingsUrl = () => {

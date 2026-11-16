@@ -4,6 +4,7 @@ import { FlaskConical, LockKeyhole, RefreshCw } from 'lucide-react';
 import { getGetBertoDemoExecutionQueryKey, useGetBertoDemoExecution, useGetMt5OutboundDeviceStatus } from '@workspace/api-client-react';
 import { BertoDemoExecutionPanel } from '@/components/berto-demo-execution-panel';
 import { BertoSessionReviewPanel } from '@/components/berto-session-review-panel';
+import { BertoMt4ConnectionPanel } from '@/components/berto-mt4-connection-panel';
 import { BertoOperationalPanel } from '@/components/berto-operational-panel';
 import { Badge, PageHeader, SectionLabel } from '@/components/common';
 import { InfoButton } from '@/components/info-button';
@@ -57,7 +58,6 @@ function NativeStatusPanel() {
     {loading && <div className="skeleton mt-4 h-16" aria-busy="true" />}
     {failed && <div className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3" role="alert" data-testid="status-axi-error">
       <p className="text-xs text-foreground">{t('axi.statusError')}</p>
-      <button type="button" onClick={() => { void devices.refetch(); void exec.refetch(); }} className="mt-2 inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-foreground" data-testid="button-axi-retry"><RefreshCw size={13} />{t('axi.retry')}</button>
     </div>}
     {!loading && !failed && <div className="mt-4 rounded-md border border-border bg-secondary/25 p-3" aria-live="polite" data-testid="status-axi-native">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -70,6 +70,14 @@ function NativeStatusPanel() {
       </dl>
       {list.length === 0 && <div className="mt-2"><InfoButton title={t('axi.sNoDevice')} testId="button-info-axi-no-device"><p>{t('axi.noDeviceHelp')}</p></InfoButton></div>}
     </div>}
+    <button type="button" disabled={loading}
+      onClick={() => { void devices.refetch(); void exec.refetch(); }}
+      aria-busy={loading}
+      className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-4 text-xs font-semibold text-foreground disabled:opacity-40"
+      data-testid="button-axi-check-connection">
+      <RefreshCw size={13} className={loading ? "animate-spin" : ""} aria-hidden="true" />
+      {loading ? t('axi.checking') : t('axi.check')}
+    </button>
     {devices.data && list.length > 0 && <div className="mt-5 border-t border-border pt-5">
       <Mt5ExecutionSelector devices={list} selectedDeviceId={devices.data.selectedDeviceId ?? null} onSaved={() => { void devices.refetch(); void exec.refetch(); }} />
     </div>}
@@ -92,6 +100,7 @@ export function AxiDemoPage() {
       </div>
     </section>
     <NativeStatusPanel />
+    <BertoMt4ConnectionPanel />
     <BertoDemoExecutionPanel />
     <BertoSessionReviewPanel />
     <BertoOperationalPanel />

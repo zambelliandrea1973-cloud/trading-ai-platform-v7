@@ -3211,6 +3211,56 @@ export const ReviewBertoDemoSessionResponse = zod.object({
 
 
 /**
+ * @summary Read the independent owner-scoped MT4 DEMO connection and BERTO 10 report
+ */
+export const GetBertoMt4ConnectionResponse = zod.object({
+  "status": zod.enum(['READY', 'UNAVAILABLE']),
+  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "observedAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "openPositions": zod.number().nullable(),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.'),
+  "trades": zod.array(zod.object({
+  "ticket": zod.string(),
+  "symbol": zod.string(),
+  "side": zod.enum(['buy', 'sell']),
+  "volume": zod.number(),
+  "openPrice": zod.number(),
+  "closePrice": zod.number(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string(),
+  "netProfit": zod.number().nullable()
+}))
+})
+
+
+/**
+ * @summary Perform a fresh read-only MT4 DEMO connection check
+ */
+export const CheckBertoMt4ConnectionResponse = zod.object({
+  "status": zod.enum(['READY', 'UNAVAILABLE']),
+  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "observedAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "openPositions": zod.number().nullable(),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.'),
+  "trades": zod.array(zod.object({
+  "ticket": zod.string(),
+  "symbol": zod.string(),
+  "side": zod.enum(['buy', 'sell']),
+  "volume": zod.number(),
+  "openPrice": zod.number(),
+  "closePrice": zod.number(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string(),
+  "netProfit": zod.number().nullable()
+}))
+})
+
+
+/**
  * @summary Save user-owned BERTO parameters without enabling execution
  */
 export const saveBertoSettingsBodyRiskPercentMin = 0;

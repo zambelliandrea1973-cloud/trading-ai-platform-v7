@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import express from "express";
 import test from "node:test";
-import { GetBertoDemoExecutionResponse, ReviewBertoDemoSessionResponse } from "@workspace/api-zod";
+import { GetBertoDemoExecutionResponse, GetBertoMt4ConnectionResponse, ReviewBertoDemoSessionResponse } from "@workspace/api-zod";
 import { createBertoDemoRouter } from "../src/routes/berto-demo";
 
 type Dependencies = Parameters<typeof createBertoDemoRouter>[0];
@@ -85,6 +85,47 @@ test("native history review is owner-scoped and cannot start or stop execution",
   });
   assert.equal(reads, 1);
   assert.equal(effects, 0);
+});
+
+test("MT4 read check is independent, owner-scoped, and refresh bypasses cached status", async () => {
+  let cachedReads = 0, freshReads = 0;
+  const report = {
+    status: "UNAVAILABLE" as const, reason: "BRIDGE_UNAVAILABLE" as const, observedAt: null,
+    currency: null, openPositions: null, closedTrades: null, netProfit: null, trades: [],
+  };
+  await withApi({
+    resolveUser: () => "authenticated-owner",
+    entitled: async () => true,
+    mt4Report: async owner => { assert.equal(owner, "authenticated-owner"); cachedReads++; return report; },
+    checkMt4Report: async owner => { assert.equal(owner, "authenticated-owner"); freshReads++; return report; },
+    report: async () => { assert.fail("MT4 checks must not read or alter the MT5 execution report"); return report as never; },
+    start: async () => { assert.fail("MT4 checks must never start broker execution"); },
+  }, async url => {
+    const endpoint = url.replace("/strategy-demo/berto-execution", "/strategy-demo/berto-mt4-connection");
+    const cached = await fetch(endpoint);
+    assert.equal(cached.status, 200);
+    assert.equal(cached.headers.get("cache-control"), "private, no-store");
+    assert.equal(GetBertoMt4ConnectionResponse.parse(await cached.json()).reason, "BRIDGE_UNAVAILABLE");
+
+    const fresh = await fetch(`${endpoint}/check`, { method: "POST" });
+    assert.equal(fresh.status, 200);
+    assert.equal(GetBertoMt4ConnectionResponse.parse(await fresh.json()).status, "UNAVAILABLE");
+    assert.equal(cachedReads, 1);
+    assert.equal(freshReads, 1);
+  });
+
+  let forbiddenReads = 0;
+  await withApi({
+    resolveUser: () => "owner",
+    entitled: async () => false,
+    mt4Report: async () => { forbiddenReads++; return report; },
+    checkMt4Report: async () => { forbiddenReads++; return report; },
+  }, async url => {
+    const endpoint = url.replace("/strategy-demo/berto-execution", "/strategy-demo/berto-mt4-connection");
+    assert.equal((await fetch(endpoint)).status, 403);
+    assert.equal((await fetch(`${endpoint}/check`, { method: "POST" })).status, 403);
+  });
+  assert.equal(forbiddenReads, 0);
 });
 
 test("owner identity is server-derived and unknown actions cannot enable execution", async () => {
