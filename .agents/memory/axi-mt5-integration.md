@@ -41,6 +41,12 @@ The user specified the next LIVE-control work: “collegare la possibilita di pa
 
 **How to apply:** Place the dedicated LIVE-authorization command in Preferenze, not merely on the strategy comparison or operating-mode page. A DEMO permission, publication, bridge update, or account switch must never count as this authorization.
 
+The intended LIVE architecture is for each approved bot to execute inside its designated Axi-connected MT4 or MT5 terminal. The platform consolidates selected bots' broker-confirmed status and performance, and relays bot-scoped ON/OFF and manually confirmed position-close commands. OFF cancels that bot's pending orders and blocks new entries while existing positions continue to receive stop, take-profit and trailing management; manual closure is separate and leaves the bot paused. When the user asks to go LIVE, re-present this architecture and consider only bots they select as best-performing after DEMO testing and explicitly authorize for LIVE.
+
+**Why:** The user explicitly requested this architecture and said LIVE should include only DEMO-tested bots chosen as the most performant and personally authorized.
+
+**How to apply:** DEMO results alone never authorize LIVE. Verify recorded DEMO performance, obtain an explicit per-bot LIVE authorization, and show broker-confirmed command outcomes. Do not silently include unselected bots or make OFF close open positions.
+
 **Why:** The user selected “Sul conto Axi DEMO” and added “ma con report anche sulla mia piattaforma”.
 
 **How to apply:** Prepare DEMO order capability and broker-confirmed reporting together, keeping initial submission disabled until the existing safety checks pass. Do not present internal virtual results as this requested trial.
