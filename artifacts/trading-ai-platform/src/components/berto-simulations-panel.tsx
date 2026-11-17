@@ -317,15 +317,20 @@ export function BertoSimulationsPanel() {
                 </thead>
                 <tbody>
                   {[
-                    ["BERTO 1", "mt5Native"],
-                    ...Array.from({ length: 8 }, (_, index) => [`BERTO ${index + 2}`, "paperOnly"] as const),
-                    ["BERTO 10", "mt4External"],
-                    ["5 Brains", "paperOnly"],
-                    ["ANDREA9", "paperOnly"],
-                    ["ANDREA10", "mt5Native"],
-                  ].map(([bot, execution]) => (
+                    ["BERTO 1", "mt5Native", "mt5Orders"] as const,
+                    ...Array.from({ length: 8 }, (_, index) => [`BERTO ${index + 2}`, "paperOnly", "mt5Data"] as const),
+                    ["BERTO 10", "mt4External", "mt4OrdersMt5Data"] as const,
+                    ["5 Brains", "paperOnly", "mt5Data"] as const,
+                    ["ANDREA9", "paperOnly", "mt5Data"] as const,
+                    ["ANDREA10", "mt5Native", "mt5Orders"] as const,
+                  ].map(([bot, execution, platform]) => (
                     <tr key={bot} className="border-b border-border/60 last:border-0" data-testid={`row-platform-${bot.toLowerCase().replaceAll(" ", "-")}`}>
-                      <th scope="row" className="whitespace-nowrap px-2 py-1.5 font-semibold text-foreground">{bot}</th>
+                      <th scope="row" className="px-2 py-1.5 font-semibold text-foreground">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="whitespace-nowrap">{bot}</span>
+                          <Badge tone="neutral">{tx(`lab.channel.platform.${platform}`)}</Badge>
+                        </span>
+                      </th>
                       <td className="px-2 py-1.5 text-muted-foreground">{tx(`lab.channel.execution.${execution}`)}</td>
                       <td className="px-2 py-1.5 text-muted-foreground">{tx("lab.channel.paperFeed")}</td>
                     </tr>
