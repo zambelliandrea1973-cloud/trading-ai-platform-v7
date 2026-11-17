@@ -2,5 +2,7 @@
 type ModuleMap = Record<string, () => Promise<Record<string, unknown>>>;
 export const modules: ModuleMap = {
   "./components/mockups/berto-comparison/Current.tsx": () => import("../components/mockups/berto-comparison/Current.tsx"),
-  "./components/mockups/berto-comparison/MonthlyComparison.tsx": () => import("../components/mockups/berto-comparison/MonthlyComparison.tsx")
+  "./components/mockups/berto-comparison/MonthlyComparison.tsx": () => import("../components/mockups/berto-comparison/MonthlyComparison.tsx"),
+  "./components/mockups/berto-connection-checks/Aligned.tsx": () => import("../components/mockups/berto-connection-checks/Aligned.tsx"),
+  "./components/mockups/berto-connection-checks/Current.tsx": () => import("../components/mockups/berto-connection-checks/Current.tsx")
 };

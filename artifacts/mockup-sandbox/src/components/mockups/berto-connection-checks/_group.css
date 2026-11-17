@@ -1,0 +1,70 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+:root {
+  --background: 222 29% 8%;
+  --foreground: 215 27% 91%;
+  --border: 218 20% 20%;
+  --card: 222 25% 11%;
+  --card-border: 218 20% 21%;
+  --primary: 38 91% 57%;
+  --primary-foreground: 222 29% 8%;
+  --secondary: 218 23% 17%;
+  --muted-foreground: 216 13% 59%;
+  --accent: 176 64% 44%;
+  --destructive: 3 73% 61%;
+  --app-font-sans: 'Manrope', sans-serif;
+  --app-font-serif: 'Space Grotesk', sans-serif;
+  --app-font-mono: 'DM Mono', monospace;
+  --radius: 0.7rem;
+}
+
+.dark {
+  --background: 222 29% 8%;
+  --foreground: 215 27% 91%;
+  --border: 218 20% 20%;
+  --card: 222 25% 11%;
+  --card-border: 218 20% 21%;
+  --primary: 38 91% 57%;
+  --primary-foreground: 222 29% 8%;
+  --secondary: 218 23% 17%;
+  --muted-foreground: 216 13% 59%;
+  --accent: 176 64% 44%;
+  --destructive: 3 73% 61%;
+}
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-border: hsl(var(--border));
+  --color-card: hsl(var(--card));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-destructive: hsl(var(--destructive));
+  --font-sans: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
+  --radius-lg: var(--radius);
+}
+
+body {
+  margin: 0;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-family: var(--app-font-sans);
+}
+
+.mono { font-family: var(--app-font-mono), monospace; }
+.eyebrow {
+  color: hsl(var(--muted-foreground));
+  font-family: var(--app-font-mono), monospace;
+  font-size: 10px;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+.panel {
+  border: 1px solid hsl(var(--card-border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+}

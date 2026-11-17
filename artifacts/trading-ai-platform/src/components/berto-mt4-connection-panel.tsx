@@ -9,9 +9,8 @@ import {
   useGetBertoMt4Connection,
   type BertoMt4Execution,
 } from "@workspace/api-client-react";
-import { Badge, SectionLabel } from "@/components/common";
-import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
+import { BertoVerificationCard } from "./berto-verification-card";
 
 type Translate = (key: string) => string;
 
@@ -80,69 +79,55 @@ export function BertoMt4ConnectionStatus({
   formatMoney: (value: number | null, currency: string | null) => string;
 }) {
   const state = getBertoMt4ConnectionViewState(report, now, loading, !!error, t);
-  const row = "flex justify-between gap-2";
-
-  return (
-    <section className="my-5 panel p-5 md:p-6" aria-labelledby="mt4conn-title"
-      data-testid="panel-mt4-connection-check">
-      <SectionLabel aside={<span className="flex items-center gap-2">
-        <Badge tone="teal">{t("cmp.native")}</Badge>
-        <Badge tone="neutral">BERTO 10 · MT4</Badge>
-        <InfoButton title={t("mt4conn.title")} testId="button-info-mt4-connection">
-          <p>{t("mt4conn.scope")}</p>
-        </InfoButton>
-      </span>}>
-        <span id="mt4conn-title">{t("mt4conn.title")}</span>
-      </SectionLabel>
-      {!report && loading && <div className="skeleton mt-4 h-16" aria-busy="true" />}
-      {!loading && !report && !error && (
-        <p className="mt-4 rounded-md border border-dashed border-border bg-secondary/20 p-3 text-xs text-muted-foreground">
-          {t("mt4conn.signin")}
-        </p>
-      )}
-      {error && <p className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs"
-        role="alert" data-testid="text-mt4-connection-error">{t("mt4conn.error")}</p>}
-      {(report || loading) && (
-        <div className="mt-4 rounded-md border border-border bg-secondary/25 p-3" aria-live="polite"
-          data-testid="status-mt4-connection">
-          <Badge tone={state.tone}>{state.stateLabel}</Badge>
-          {state.reasonText && <p className="mt-2 text-xs text-muted-foreground" data-testid="text-mt4-connection-reason">{state.reasonText}</p>}
-          <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-            <div className={row}>
-              <dt className="text-muted-foreground">{t("mt4conn.observed")}</dt>
-              <dd className="mono text-right" data-testid="text-mt4-connection-observed">
-                {formatDate(state.observedAt)}
-              </dd>
-            </div>
-            <div className={row}>
-              <dt className="text-muted-foreground">{t("mt4conn.open")}</dt>
-              <dd className="mono" data-testid="text-mt4-connection-open">{state.showReport && report?.status === "READY" ? report.openPositions : "—"}</dd>
-            </div>
-            <div className={row}>
-              <dt className="text-muted-foreground">{t("mt4conn.closed")}</dt>
-              <dd className="mono" data-testid="text-mt4-connection-closed">{state.showReport && report?.status === "READY" ? report.closedTrades : "—"}</dd>
-            </div>
-            <div className={row}>
-              <dt className="text-muted-foreground">{t("lab.mt4.net")}</dt>
-              <dd className="mono text-right" data-testid="text-mt4-connection-net">
-                {state.showReport && report?.status === "READY" ? formatMoney(report.netProfit, report.currency) : "—"}
-              </dd>
-            </div>
-          </dl>
-        </div>
-      )}
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={onCheck} disabled={checking || loading}
-          aria-busy={checking} data-testid="button-mt4-connection-check"
-          className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-40">
-          {checking ? <RefreshCw size={14} className="animate-spin" aria-hidden="true" /> :
-            <Cable size={14} aria-hidden="true" />}
-          {checking ? t("mt4conn.running") : t("mt4conn.run")}
-        </button>
-        <p className="text-[11px] text-muted-foreground">{t("mt4conn.scope")}</p>
-      </div>
-    </section>
+  const info = <p>{t("mt4conn.scope")}</p>;
+  const button = <button type="button" onClick={onCheck} disabled={checking || loading}
+    aria-busy={checking} data-testid="button-mt4-connection-check"
+    className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-40">
+    {checking ? <RefreshCw size={14} className="animate-spin" aria-hidden="true" /> :
+      <Cable size={14} aria-hidden="true" />}
+    {checking ? t("mt4conn.running") : t("mt4conn.run")}
+  </button>;
+  const metric = (label: string, value: React.ReactNode, testId?: string) => (
+    <div className="rounded-md border border-border bg-background/35 p-3">
+      <dt className="eyebrow">{label}</dt>
+      <dd className="mono mt-2 text-sm text-foreground" data-testid={testId}>{value}</dd>
+    </div>
   );
+  const ready = state.showReport && report?.status === "READY";
+
+  return <BertoVerificationCard
+    title={t("mt4conn.title")}
+    titleId="mt4conn-title"
+    bot="BERTO 10 · MT4"
+    status={state.stateLabel}
+    tone={state.tone}
+    description={error ? undefined : state.reasonText ?? t("mt4conn.scope")}
+    checkedAt={formatDate(state.observedAt)}
+    infoTitle={t("mt4conn.title")}
+    infoTestId="button-info-mt4-connection"
+    info={info}
+    action={button}
+    helper={<p>{t("mt4conn.scope")}</p>}
+    testId="panel-mt4-connection-check"
+    statusTestId="status-mt4-connection"
+    descriptionTestId={state.reasonText ? "text-mt4-connection-reason" : undefined}
+    checkedAtTestId="text-mt4-connection-observed"
+  >
+    {!report && loading && <div className="skeleton h-16" aria-busy="true" />}
+    {!loading && !report && !error && (
+      <p className="rounded-md border border-dashed border-border bg-secondary/20 p-3 text-xs text-muted-foreground">
+        {t("mt4conn.signin")}
+      </p>
+    )}
+    {error && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs"
+      role="alert" data-testid="text-mt4-connection-error">{t("mt4conn.error")}</p>}
+    {(report || loading) && <dl className="grid gap-2 text-xs sm:grid-cols-2">
+      {metric(t("mt4conn.open"), ready && report ? report.openPositions : "—", "text-mt4-connection-open")}
+      {metric(t("mt4conn.closed"), ready && report ? report.closedTrades : "—", "text-mt4-connection-closed")}
+      {metric(t("lab.mt4.net"), ready && report ? formatMoney(report.netProfit, report.currency) : "—", "text-mt4-connection-net")}
+      {metric(t("mt4conn.platform"), "Axi DEMO · MT4")}
+    </dl>}
+  </BertoVerificationCard>;
 }
 
 export function BertoMt4ConnectionPanel() {
