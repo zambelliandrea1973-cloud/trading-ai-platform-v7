@@ -19,6 +19,12 @@ When a strategy has both PAPER and DEMO instances, show each instance separately
 
 **How to apply:** Use each instance's own broker or simulation ledger and show its platform/channel label beside its figures.
 
+Show monthly and yearly P&L only when the closed-trade history is complete and reconciles to the source's trade count. Capped or filtered history cannot support a full-period total; label it unavailable instead of presenting a partial sum as a total.
+
+**Why:** Period performance must reflect the bot's actual results, not whichever slice of history a connector happened to return.
+
+**How to apply:** Check row counts and required close times/P&L before aggregating. If MT4 only returns its latest 100 trades without proving full-period coverage, keep monthly and yearly totals unavailable.
+
 For the Five Brains strategy-comparison card, show its own recorded PAPER performance alongside the BERTO cards: total P&L including open exposure, percentage, open P&L, risk at stop, equity, initial capital and its own closed-trade count. Keep BERTO learning counts separate and unavailable observations explicit.
 
 **Why:** The user explicitly requested the same economic comparison section for Five Brains after its PAPER trading was enabled. This supersedes the earlier proposal-only presentation; learning from BERTO is still not a Five Brains trading result.

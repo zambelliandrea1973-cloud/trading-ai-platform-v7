@@ -1,0 +1,87 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap");
+
+:root,
+.dark {
+  --button-outline: rgba(255, 255, 255, 0.1);
+  --badge-outline: rgba(255, 255, 255, 0.05);
+  --opaque-button-border-intensity: 9;
+  --elevate-1: rgba(255, 255, 255, 0.04);
+  --elevate-2: rgba(255, 255, 255, 0.09);
+  --background: 222 29% 8%;
+  --foreground: 215 27% 91%;
+  --border: 218 20% 20%;
+  --card: 222 25% 11%;
+  --card-foreground: 215 27% 91%;
+  --card-border: 218 20% 21%;
+  --sidebar: 224 31% 6%;
+  --sidebar-foreground: 215 27% 87%;
+  --sidebar-border: 218 20% 17%;
+  --sidebar-primary: 38 91% 57%;
+  --sidebar-primary-foreground: 222 29% 8%;
+  --sidebar-accent: 218 25% 14%;
+  --sidebar-accent-foreground: 215 27% 91%;
+  --sidebar-ring: 38 91% 57%;
+  --popover: 222 25% 12%;
+  --popover-foreground: 215 27% 91%;
+  --popover-border: 218 20% 23%;
+  --primary: 38 91% 57%;
+  --primary-foreground: 222 29% 8%;
+  --secondary: 218 23% 17%;
+  --secondary-foreground: 215 27% 91%;
+  --muted: 218 22% 14%;
+  --muted-foreground: 216 13% 59%;
+  --accent: 176 64% 44%;
+  --accent-foreground: 222 29% 8%;
+  --destructive: 3 73% 61%;
+  --destructive-foreground: 215 27% 91%;
+  --input: 218 20% 24%;
+  --ring: 38 91% 57%;
+  --chart-1: 38 91% 57%;
+  --chart-2: 176 64% 44%;
+  --chart-3: 3 73% 61%;
+  --chart-4: 209 78% 65%;
+  --chart-5: 274 49% 66%;
+  --app-font-sans: "Manrope", sans-serif;
+  --app-font-serif: "Space Grotesk", sans-serif;
+  --app-font-mono: "DM Mono", monospace;
+  --radius: 0.7rem;
+  --sidebar-primary-border: hsl(var(--sidebar-primary));
+  --sidebar-accent-border: hsl(var(--sidebar-accent));
+  --primary-border: hsl(var(--primary));
+  --secondary-border: hsl(var(--secondary));
+  --muted-border: hsl(var(--muted));
+  --accent-border: hsl(var(--accent));
+  --destructive-border: hsl(var(--destructive));
+}
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-border: hsl(var(--border));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --font-sans: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+}
+
+* { box-sizing: border-box; }
+html { background: hsl(var(--background)); }
+.mono { font-family: var(--app-font-mono), monospace; }
+.eyebrow {
+  color: hsl(var(--muted-foreground));
+  font-family: var(--app-font-mono), monospace;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
