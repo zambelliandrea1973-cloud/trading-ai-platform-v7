@@ -13,4 +13,4 @@ For the planned MT4/MT5 dashboard controls, OFF stops new entries and cancels on
 
 **Why:** the user selected this behavior to prevent pending entries from activating after a bot is switched off, while keeping position closure manual.
 
-**How to apply:** Scope cancellations to the selected bot and account, reconcile the broker result before reporting success, and never close open positions as an implicit effect of OFF.
+**How to apply:** Scope cancellations to the selected bot and account, reconcile the broker result before reporting success, and never close open positions as an implicit effect of OFF. Continue managing existing positions (stops, take profit, trailing) while OFF. A confirmed manual close leaves that bot paused to prevent immediate re-entry.
