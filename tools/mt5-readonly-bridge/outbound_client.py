@@ -12,8 +12,10 @@ import datetime as dt
 import getpass
 import hashlib
 import json
+import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -23,7 +25,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from bridge import BridgeError, BridgeService
+from bridge import BridgeError, BridgeService, field
 from bridge_release import public_identity
 from outbound_diagnostics import OutboundDiagnostics
 
@@ -36,6 +38,10 @@ MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 MAX_PATH_LENGTH = 1536
 MAX_QUERY_LENGTH = 1024
 MAX_RESULT_BODY_BYTES = 2 * 1024 * 1024
+
+
+def positive(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
 READ_ENDPOINTS = {
     "andrea10/state": set(),
     "andrea10/preflight": {"intent"},
@@ -44,7 +50,7 @@ READ_ENDPOINTS = {
     "simulation/position-margins": {"accountId", "items", "native"},
     "simulation/statistical-data": {"symbol", "brokerSymbol", "riskBudget", "atrPeriod", "stopAtr", "slippageAtr", "commissionPerLot"},
     "simulation/market-data": {"strategyId", "symbol", "brokerSymbol"},
-    "berto/state": set(),
+    "berto/state": {"strategyId"},
     "health": set(),
     "account": set(),
     "symbols": {"accountId"},
@@ -652,6 +658,100 @@ def _verify_mt5(terminal_path: str, requested_account: str) -> tuple[str, list[s
             pass
 
 
+def exact_dax_mapping(mt5: Any, stored: dict[str, Any], broker_symbol: str) -> dict[str, Any]:
+    """Add only an owner-confirmed exact DAX alias after native read checks."""
+    account = mt5.account_info()
+    terminal = mt5.terminal_info()
+    if (account is None or terminal is None or
+            str(getattr(account, "login", "")) != str(stored.get("account_id")) or
+            getattr(account, "trade_mode", None) != getattr(mt5, "ACCOUNT_TRADE_MODE_DEMO", 0) or
+            getattr(terminal, "connected", False) is not True or
+            "axi" not in (str(getattr(account, "server", "")) +
+                          str(getattr(account, "company", ""))).lower()):
+        raise SafeClientError("The paired terminal is not connected to its bound Axi DEMO account.")
+    inventory = mt5.symbols_get()
+    names = {str(getattr(item, "name", "")) for item in inventory or ()}
+    if not broker_symbol or broker_symbol not in names:
+        raise SafeClientError("The selected DAX name is not an exact symbol in this MT5 account.")
+    old_us500 = stored.get("symbols", {}).get("US500", {}).get("broker_symbol")
+    if broker_symbol == old_us500:
+        raise SafeClientError("The DAX mapping must use a different exact symbol from US500.")
+    if not mt5.symbol_select(broker_symbol, True):
+        raise SafeClientError("MT5 could not enable the selected DAX symbol in Market Watch.")
+    info = mt5.symbol_info(broker_symbol)
+    if (info is None or not positive(field(info, "trade_tick_size")) or
+            not positive(field(info, "volume_min")) or not positive(field(info, "volume_max")) or
+            not positive(field(info, "volume_step")) or
+            field(info, "volume_max") < field(info, "volume_min") or
+            not isinstance(field(info, "digits"), int) or field(info, "digits") < 0):
+        raise SafeClientError("The selected DAX contract metadata is incomplete.")
+    requirements = (
+        ("TIMEFRAME_M1", 600),
+        ("TIMEFRAME_M15", 2500),
+        ("TIMEFRAME_D1", 20),
+    )
+    for timeframe, minimum in requirements:
+        constant = getattr(mt5, timeframe, None)
+        rates = mt5.copy_rates_from_pos(broker_symbol, constant, 1, minimum) if constant is not None else None
+        if rates is None or len(rates) < minimum:
+            raise SafeClientError(f"MT5 history is insufficient for {timeframe}; DAX mapping was not saved.")
+    updated = json.loads(json.dumps(stored))
+    updated.setdefault("symbols", {})["DAX"] = {
+        "broker_symbol": broker_symbol,
+        "timeframes": ["M1", "M15", "D1"],
+    }
+    return updated
+
+
+def configure_berto3_dax(path: Path) -> int:
+    """Preserve pairing and US500; back up and add the exact user-selected DAX mapping."""
+    stored = load_config(path)["stored"]
+    terminal_path, account_id = stored["terminal_path"], stored["account_id"]
+    try:
+        import MetaTrader5 as mt5
+    except ImportError:
+        raise SafeClientError("MetaTrader5 Python package is unavailable in this Python installation.") from None
+    try:
+        if not mt5.initialize(path=terminal_path):
+            raise SafeClientError("MT5 could not be initialized; open the paired terminal and sign in.")
+        account = mt5.account_info()
+        if account is None or str(getattr(account, "login", "")) != account_id:
+            raise SafeClientError("The active MT5 account differs from the saved pairing; no configuration changed.")
+        inventory = mt5.symbols_get()
+        if inventory is None:
+            raise SafeClientError("MT5 symbol inventory is unavailable.")
+        names = [str(getattr(item, "name")) for item in inventory
+                 if isinstance(getattr(item, "name", None), str)]
+        print("Seleziona il nome esatto del DAX mostrato da MT5; non verrà dedotto un suffisso.")
+        for name in names:
+            print(f"  {name}")
+        selected = input("Nome broker esatto del DAX: ").strip()
+        if selected not in names:
+            raise SafeClientError("Il nome indicato non compare nell'inventario MT5.")
+        print(f"Conferma che {selected} è il DAX digitando DAX.")
+        if input("Conferma: ").strip() != "DAX":
+            raise SafeClientError("Conferma non ricevuta; configurazione invariata.")
+        updated = exact_dax_mapping(mt5, stored, selected)
+    finally:
+        try:
+            mt5.shutdown()
+        except Exception:
+            pass
+
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = path.with_name(f"{path.name}.{stamp}.bak")
+    try:
+        shutil.copy2(path, backup)
+        if hashlib.sha256(path.read_bytes()).digest() != hashlib.sha256(backup.read_bytes()).digest():
+            backup.unlink(missing_ok=True)
+            raise SafeClientError("Configuration backup verification failed; original configuration was preserved.")
+    except OSError:
+        raise SafeClientError("Could not verify a backup; configuration was not changed.") from None
+    save_config(path, updated)
+    print("Mappatura DAX MT5 aggiunta. Associazione e mappatura US500 conservate; riavvia il bridge per applicarla.")
+    return 0
+
+
 def first_run(path: Path, transport: HttpsTransport) -> dict[str, Any]:
     print("Configurazione iniziale — collegamento MT5 in sola lettura.", flush=True)
     url = input(f"URL app [{APPROVED_APP_URL}]: ").strip() or APPROVED_APP_URL
@@ -757,9 +857,25 @@ def main() -> int:
     parser.add_argument("--berto-demo", action="store_true", help="abilita esclusivamente gli intenti BERTO sul conto DEMO associato")
     parser.add_argument("--install-startup-task", action="store_true",
                         help="configura l'avvio al logon dell'utente corrente")
+    parser.add_argument("--configure-berto3-dax", action="store_true",
+                        help="aggiunge la mappatura DAX MT5 verificata senza rifare l'abbinamento")
     args = parser.parse_args()
     if args.install_startup_task:
         return install_startup_task()
+    if args.configure_berto3_dax:
+        lock = None
+        try:
+            path = config_path()
+            lock = BridgeInstance(path)
+            if not lock.acquire():
+                raise SafeClientError("Chiudi prima il bridge MT5 già in esecuzione; nessun file è stato modificato.")
+            return configure_berto3_dax(path)
+        except SafeClientError as error:
+            print(str(error), flush=True)
+            return 2
+        finally:
+            if lock is not None:
+                lock.close()
     instance = None
     diagnostics = None
     try:

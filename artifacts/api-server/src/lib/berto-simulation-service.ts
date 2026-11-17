@@ -4,7 +4,7 @@ import { and, eq, isNull, lt, lte, or, sql, desc } from "drizzle-orm";
 import { db, bertoSimulationsTable as portfolios, bertoSimulationTradesTable as trades,
   bertoDemoRunsTable as nativeRuns } from "@workspace/db";
 import type { BertoSimulationComparison, BertoSimulationPortfolio, BertoSimulationTrade } from "@workspace/api-zod";
-import { BERTO_MAIN_ID, BERTO_MAIN_PAPER_ID, GUIDE_METHODS, bertoProfile, isGuideMethod } from "./berto-profiles";
+import { BERTO_DAX_DEMO_ID, BERTO_MAIN_ID, BERTO_MAIN_PAPER_ID, GUIDE_METHODS, bertoProfile, isGuideMethod } from "./berto-profiles";
 import { PAPER_IDS, paperId, initialPaperBook, advancePaper, paperStatistics,
   type PaperBook, type PaperId, type PaperMarket, type PaperPosition } from "./berto-paper-engine";
 import { clock, localUtc, assertGuideBars, type GuideBar } from "./guide-strategies";
@@ -143,13 +143,15 @@ export async function getSimulationSymbols(userId: string) {
 }
 
 export async function getSimulations(userId: string): Promise<BertoSimulationComparison> {
-  const [saved, ledger, mainRows, native, devices] = await Promise.all([
+  const [saved, ledger, mainRows, daxRows, native, daxNative, devices] = await Promise.all([
     db.select().from(portfolios).where(eq(portfolios.userId, userId)),
     db.select().from(trades).where(eq(trades.userId, userId)).orderBy(desc(trades.closedAt)),
     db.select().from(nativeRuns).where(and(eq(nativeRuns.userId, userId), eq(nativeRuns.strategyId, "BERTO_GOLDEN_SETUP"))),
-    getBertoDemoReport(userId), mt5OutboundStore.listDevices(userId),
+    db.select().from(nativeRuns).where(and(eq(nativeRuns.userId, userId), eq(nativeRuns.strategyId, BERTO_DAX_DEMO_ID))),
+    getBertoDemoReport(userId), getBertoDemoReport(userId, BERTO_DAX_DEMO_ID), mt5OutboundStore.listDevices(userId),
   ]);
   const main = mainRows[0], state = main?.state as { initialBalance?: number; currency?: string } | undefined;
+  const daxState = daxRows[0]?.state as { initialBalance?: number } | undefined;
   const device = devices.find(d => d.deviceId === main?.deviceId);
   const sourceOnline = !!device?.lastSeenAt && device.status === "paired" &&
     Date.now() - device.lastSeenAt.getTime() <= 30000 && device.lastSeenAt.getTime() <= Date.now() + 5000;
@@ -173,6 +175,7 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
     nativeAccount.strategyOpenPnl = selectedPositionMetrics.openPnl;
     nativeAccount.strategyObservedAt = selectedPositionMetrics.observedAt;
   }
+  const berto3Demo = { report: daxNative, metrics: bertoVariantMetrics(daxNative, daxState?.initialBalance) };
   const simulations: BertoSimulationPortfolio[] = PAPER_IDS.map(id => {
     const row = saved.find(r => r.strategyId === id), book = row?.state as PaperBook | undefined;
     const method = simulationMethod(id, book?.bertoSettings);
@@ -193,7 +196,7 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
   });
   return { executionMode: "INTERNAL_SIMULATION", liveEnabled: false, native,
     fiveBrains: await getSharedFiveBrains(userId),
-    nativeMetrics: bertoVariantMetrics(native, state?.initialBalance), nativeAccount, simulations,
+    nativeMetrics: bertoVariantMetrics(native, state?.initialBalance), berto3Demo, nativeAccount, simulations,
     mt4Execution: await getBertoMt4Report(userId),
     capitalUsage: await getBotCapitalUsage({ userId, rows: saved, main, native, device,
       nativePositions: selectedNativePositions }),

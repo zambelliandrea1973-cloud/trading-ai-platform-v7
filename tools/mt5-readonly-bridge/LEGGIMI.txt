@@ -1,3 +1,19 @@
+BERTO 3 DAX — estensione 1.7.7 (sviluppo, non attivata)
+BERTO 3 e' un profilo DEMO distinto: usa DAX su MT5, magic/commenti separati,
+rischio massimo 0,5% per operazione e storico nativo separato da BERTO 3 PAPER.
+BERTO 1 (MT5) resta su US500 e BERTO 10 (MT4) resta invariato. BERTO 1 e BERTO 3 possono
+condividere lo stesso conto DEMO solo se il mapping broker DAX e' esatto e
+diverso da US500. Il nuovo bot resta spento finche' non viene avviato
+esplicitamente nella piattaforma; LIVE resta disabilitato.
+
+Per aggiungere il nome esatto DAX dopo l'aggiornamento, chiudi il client
+attualmente in esecuzione e avvia 03_CONFIGURA_BERTO3_DAX.cmd. Seleziona il
+simbolo dall'inventario MT5 e conferma digitando DAX. La configurazione conserva
+l'abbinamento, US500 e i consensi; verifica e salva una copia della configurazione
+prima di aggiungere M1, M15 e D1. La mappatura non avvia il bot e non invia ordini.
+Riavvia lo stesso client DEMO gia' autorizzato. Se il simbolo non e' disponibile,
+non usare un alias ipotizzato: BERTO 3 resta non avviato.
+
 ANDREA10 — estensione 1.7.6 (sviluppo, non attivata)
 Il pacchetto aggiunge lettura, preflight e ordini DEMO dedicati ad ANDREA10.
 Il normale aggiornamento NON crea il consenso ANDREA10 e NON avvia il bot.
@@ -38,7 +54,8 @@ lo stesso utente Windows.
 
 SIMULAZIONI INTERNE NUMERATE (VERSIONE 1.5.0)
 
-I nuovi metodi BERTO 2–8 sono portafogli virtuali nella piattaforma.
+I metodi BERTO numerati restano portafogli virtuali nella piattaforma, salvo
+BERTO 3, che ha anche un profilo DEMO DAX separato descritto sopra.
 Il bridge fornisce solo prezzi, storico e inventario simboli MT5. Queste
 letture non inviano ordini Axi e non richiedono altri conti DEMO.
 Per DAX, NASDAQ, GBPUSD e USDJPY scegli il nome esatto dall'inventario
@@ -55,15 +72,17 @@ Chiudi il vecchio client prima di avviare AVVIA_BERTO_DEMO.cmd nella nuova carte
 Questo avvio registra il consenso locale in %LOCALAPPDATA%\VectorAI\MT5Bridge;
 anche gli avvii successivi rispettano quel consenso. La sola apertura del
 client non avvia la strategia: serve il comando Avvia DEMO nella piattaforma.
-Sono consentiti esclusivamente gli intenti BERTO sul conto Axi DEMO associato
-e sul simbolo US500 mappato esplicitamente. LIVE viene sempre rifiutato.
+BERTO 1 e Variante 2 mantengono US500 e le proprie identita' separate.
+BERTO 3 usa il DAX MT5 esplicitamente mappato e un'identita' distinta.
+La condivisione dello stesso PC/conto e' limitata a BERTO 1 e BERTO 3 con
+simboli broker distinti. LIVE viene sempre rifiutato.
 
 La Variante 2 riutilizza il consenso locale DEMO, ma non viene avviata
 automaticamente. Nella pagina Confronto Strategie occorre prima verificare
 il PC e il conto, poi confermare esplicitamente l'avvio della variante.
 BERTO principale e Variante 2 hanno identificatori broker separati.
-Le simulazioni interne BERTO 2–8 del Laboratorio riutilizzano invece lo stesso
-conto Axi DEMO e lo stesso collegamento di BERTO 1: nessun altro bridge o conto.
+Le simulazioni interne BERTO 2–10 del Laboratorio restano separate dagli ordini
+DEMO; BERTO 3 PAPER non condivide risultati o ordini con BERTO 3 DEMO.
 Non copiano gli ordini del principale e non inviano operazioni a MT5.
 Il client aggiornato legge gli strumenti esatti dall'inventario del terminale,
 le candele native richieste e il valore monetario del rispettivo contratto.

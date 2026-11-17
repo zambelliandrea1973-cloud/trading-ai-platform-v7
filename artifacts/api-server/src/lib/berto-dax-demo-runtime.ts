@@ -2,19 +2,20 @@ import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { db, bertoDemoRunsTable as runs, bertoDemoOrdersTable as orders } from "@workspace/db";
 import { BERTO_DAX_DEMO_ID, GUIDE_METHODS, bertoProfile } from "./berto-profiles";
-import { evaluateGuide, guideClosedDayReason, localUtc, type GuideBar, type GuideBook } from "./guide-strategies";
+import { evaluateGuide, guideClosedDayReason, GuideExpectedWait, localUtc, type GuideBar, type GuideBook } from "./guide-strategies";
 import { BertoExpectedWait, cycleStatePatch } from "./berto-demo-review";
-import { getPaperReadDeferral } from "./paper-entry-schedule";
 import { Mt5OutboundService } from "./broker/outbound-store";
 import { mt5OutboundStore } from "./broker/outbound-postgres-store";
 import { createDeviceAdapter } from "./broker/execution-device";
 import { encodeBertoCommand, type BertoCommand } from "./broker/berto-command";
 import { axiServerTimestampToUtc } from "./broker/axi-time";
+import { createBertoQuoteRecovery } from "./berto-quote-recovery";
 import { projectBertoPositionEvidence } from "./berto-native-account";
 import { qualifyAccountCashFlows, mergeAccountCashFlows } from "./berto-account-cash-flows";
 import { verifiedBotData } from "./bot-data-health";
 import { logger } from "./logger";
 import type { NativeBertoState } from "./berto-demo-runtime";
+import type { GuideSignal } from "./guide-strategies";
 
 type NativeRow = Record<string, number | string>;
 type DaxBook = GuideBook & {
@@ -45,6 +46,14 @@ const localDate = (date: Date) => new Intl.DateTimeFormat("en-CA", {
 const localTime = (date: Date) => new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 }).format(date);
+function nextDaxEntryAt(now: Date) {
+  for (let offset = 0; offset < 15; offset++) {
+    const date = localDate(new Date(now.getTime() + offset * 86_400_000));
+    const start = Date.parse(localUtc(date, "10:00"));
+    if (start > now.getTime() && !guideClosedDayReason("BERTO_DAX_0910", date)) return new Date(start);
+  }
+  return undefined;
+}
 const closedBar = (bar: GuideBar, durationMs: number, now: Date) =>
   Date.parse(bar.timestamp) + durationMs <= now.getTime();
 
@@ -57,6 +66,15 @@ function roundStop(price: number, tickSize: number, digits: number, side: "buy" 
   const units = price / tickSize;
   const rounded = side === "buy" ? Math.floor(units + 1e-9) : Math.ceil(units - 1e-9);
   return Number((rounded * tickSize).toFixed(digits));
+}
+
+export function daxEntryBlock(signal: Pick<GuideSignal, "side" | "entry" | "stop">,
+  quote: { bid: number; ask: number }): "spread" | "chase" | null {
+  if (quote.ask - quote.bid > 4) return "spread";
+  const sideSign = signal.side === "buy" ? 1 : -1;
+  const price = signal.side === "buy" ? quote.ask : quote.bid;
+  const chase = (price - signal.entry) * sideSign;
+  return chase < -1e-8 || chase > Math.abs(signal.entry - signal.stop) * 0.5 + 1e-8 ? "chase" : null;
 }
 
 function guideBars(values: Array<{ timestamp: string; open: number; high: number; low: number; close: number }>): GuideBar[] {
@@ -181,19 +199,22 @@ export async function runBertoDaxDemoCycle(run: Run, lease: string) {
   if (!owner || owner.clerkUserId !== run.userId || owner.status !== "paired") {
     throw new Error("PC MT5 di BERTO 3 non più associato.");
   }
-  const now = nowUtc();
+  let now = nowUtc();
   const readNative = async () => validateDaxSnapshot(
     await transport.request(run.deviceId, "berto/state?strategyId=BERTO_DAX_0910_DEMO", 10_000) as NativeBertoState,
     run, nowUtc(),
   );
   let native = await readNative();
+  now = nowUtc();
+  const requireFreshQuote = createBertoQuoteRecovery({ read: readNative });
   const cashFlows = qualifyAccountCashFlows(
     native.accountCashFlows, run.accountId, native.currency, native.observedAt);
   const metricsPatch = {
     nativeReadObservedAt: native.observedAt,
     nativePositionMetrics: projectBertoPositionEvidence({ ...native, strategyId: BERTO_DAX_DEMO_ID }),
     ...(cashFlows ? { accountCashFlows: mergeAccountCashFlows(
-      (run.state as DaxBook).accountCashFlows, cashFlows,
+      (run.state as DaxBook).accountCashFlows as import("./berto-account-cash-flows").AccountCashFlows | undefined,
+      cashFlows,
     ) } : {}),
   };
   await db.update(runs).set({ state: sql`${runs.state} || ${JSON.stringify(metricsPatch)}::jsonb` })
@@ -203,13 +224,34 @@ export async function runBertoDaxDemoCycle(run: Run, lease: string) {
   await reconcile(run, native);
   const book = structuredClone(run.state ?? {}) as DaxBook;
   const rulesHash = settingsHash();
-  const today = localDate(now);
-  const exitAt = localUtc(today, "21:55");
-  const activeOrders = await db.select().from(orders).where(and(
+  let today = localDate(now);
+  let exitAt = localUtc(today, "21:55");
+  let activeOrders = await db.select().from(orders).where(and(
     eq(orders.userId, run.userId), eq(orders.strategyId, BERTO_DAX_DEMO_ID),
     eq(orders.accountId, run.accountId),
     sql`${orders.status} IN ('SUBMITTING','UNCERTAIN','PENDING','OPEN')`));
-  const mustClose = !run.enabled || now.getTime() >= Date.parse(exitAt);
+  const entryTime = localTime(now);
+  let entryWindowOpen = !guideClosedDayReason("BERTO_DAX_0910", today) &&
+    entryTime >= "10:00" && entryTime < "15:00";
+  if (entryWindowOpen || native.orders.length || native.positions.length || activeOrders.length) {
+    native = await requireFreshQuote(native);
+    now = nowUtc();
+    today = localDate(now);
+    exitAt = localUtc(today, "21:55");
+    entryWindowOpen = !guideClosedDayReason("BERTO_DAX_0910", today) &&
+      localTime(now) >= "10:00" && localTime(now) < "15:00";
+    await reconcile(run, native);
+    activeOrders = await db.select().from(orders).where(and(
+      eq(orders.userId, run.userId), eq(orders.strategyId, BERTO_DAX_DEMO_ID),
+      eq(orders.accountId, run.accountId),
+      sql`${orders.status} IN ('SUBMITTING','UNCERTAIN','PENDING','OPEN')`));
+  }
+  const pastStoredExit = activeOrders.some(order => {
+    const intent = record(order.intent) ? order.intent : {};
+    return typeof intent.sessionExitAt === "string" && Number.isFinite(Date.parse(intent.sessionExitAt)) &&
+      Date.parse(intent.sessionExitAt) <= now.getTime();
+  });
+  const mustClose = !run.enabled || now.getTime() >= Date.parse(exitAt) || pastStoredExit;
   if (mustClose) {
     for (const order of native.orders) {
       const result = await send(run, intentFor(run, "cancel", native.brokerSymbol, rulesHash, String(order.ticket)), lease);
@@ -226,34 +268,45 @@ export async function runBertoDaxDemoCycle(run: Run, lease: string) {
     return;
   }
 
-  const entryTime = localTime(now);
-  const entryWindowOpen = !guideClosedDayReason("BERTO_DAX_0910", today) &&
-    entryTime >= "10:00" && entryTime < "15:00";
   if (!entryWindowOpen && !native.orders.length && !native.positions.length && !activeOrders.length) {
     const phase = "WAIT_SESSION";
-    const deferral = getPaperReadDeferral("BERTO_DAX_0910", "DAX", false, now);
     await persist(run, lease, book, native, phase,
       guideClosedDayReason("BERTO_DAX_0910", today) ?? "Fuori dalla finestra DAX 10:00–15:00; nessun nuovo ordine.",
-      deferral?.wakeAt);
+      nextDaxEntryAt(now));
     return;
   }
 
   const broker = createDeviceAdapter(run.deviceId);
   const [m1Raw, m15Raw, d1Raw] = await Promise.all([
-    broker.getNativeCandles({ accountId: run.accountId, symbol: "DAX", timeframe: "M1", count: 2000 }),
+    broker.getNativeCandles({ accountId: run.accountId, symbol: "DAX", timeframe: "M1", count: 600 }),
     broker.getNativeCandles({ accountId: run.accountId, symbol: "DAX", timeframe: "M15", count: 2500 }),
-    broker.getNativeCandles({ accountId: run.accountId, symbol: "DAX", timeframe: "D1", count: 70 }),
+    broker.getNativeCandles({ accountId: run.accountId, symbol: "DAX", timeframe: "D1", count: 20 }),
   ]);
   const m1 = guideBars(m1Raw);
   const m15 = guideBars(m15Raw.filter(bar => closedBar(bar, 15 * 60_000, now)));
-  const d1 = guideBars(d1Raw.slice(0, -1));
+  const d1 = guideBars(d1Raw);
   if (d1.length < 20) throw new Error("Servono 20 candele D1 MT5 chiuse per il trailing BERTO 3.");
   if (entryWindowOpen) assertCompleteOpeningRange(m1, now);
-  const lastM1 = m1.filter(bar => closedBar(bar, 60_000, now)).at(-1);
+  let lastM1 = m1.filter(bar => closedBar(bar, 60_000, now)).at(-1);
   if (!lastM1 || now.getTime() - (Date.parse(lastM1.timestamp) + 60_000) > 2 * 60_000) {
     throw new Error("Candele M1 DAX non aggiornate: nessun nuovo ordine autorizzato.");
   }
 
+  native = await requireFreshQuote(native);
+  now = nowUtc();
+  today = localDate(now);
+  exitAt = localUtc(today, "21:55");
+  entryWindowOpen = !guideClosedDayReason("BERTO_DAX_0910", today) &&
+    localTime(now) >= "10:00" && localTime(now) < "15:00";
+  lastM1 = m1.filter(bar => closedBar(bar, 60_000, now)).at(-1);
+  if (!lastM1 || now.getTime() - (Date.parse(lastM1.timestamp) + 60_000) > 2 * 60_000) {
+    throw new Error("Candele M1 DAX non aggiornate al controllo del prezzo: nessun ordine autorizzato.");
+  }
+  await reconcile(run, native);
+  activeOrders = await db.select().from(orders).where(and(
+    eq(orders.userId, run.userId), eq(orders.strategyId, BERTO_DAX_DEMO_ID),
+    eq(orders.accountId, run.accountId),
+    sql`${orders.status} IN ('SUBMITTING','UNCERTAIN','PENDING','OPEN')`));
   const occupied = native.orders.length > 0 || native.positions.length > 0;
   const marketClear = native.marketOccupancy!.orders === native.orders.length &&
     native.marketOccupancy!.positions === native.positions.length;
@@ -300,12 +353,24 @@ export async function runBertoDaxDemoCycle(run: Run, lease: string) {
     book.trailingByPosition = trailingByPosition;
   }
 
-  const decision = evaluateGuide({
-    id: "BERTO_DAX_0910", now, activatedAt: run.activatedAt,
-    bid: native.quote.bid, ask: native.quote.ask, pip: native.contract.tickSize!,
-    balance: native.balance, equity: native.equity!, m1, m5: [], m15, d1,
-    book, hasExposure: occupied, closedThrough: lastM1.timestamp,
-  });
+  if (!marketClear) {
+    await persist(run, lease, book, native, "WAIT_DATA",
+      "Il DAX ha ordini o posizioni non attribuiti a BERTO 3; nessun nuovo ingresso finché non sono chiariti.");
+    return;
+  }
+
+  let decision: ReturnType<typeof evaluateGuide>;
+  try {
+    decision = evaluateGuide({
+      id: "BERTO_DAX_0910", now, activatedAt: run.activatedAt,
+      bid: native.quote.bid, ask: native.quote.ask, pip: native.contract.tickSize!,
+      balance: native.balance, equity: native.equity!, m1, m5: [], m15, d1,
+      book, hasExposure: occupied, closedThrough: lastM1.timestamp,
+    });
+  } catch (error) {
+    if (error instanceof GuideExpectedWait) throw new BertoExpectedWait(error.waitPhase, error.message);
+    throw error;
+  }
   book.date = decision.book.date;
   book.consumed = decision.book.consumed;
   book.touched = decision.book.touched;
@@ -313,9 +378,9 @@ export async function runBertoDaxDemoCycle(run: Run, lease: string) {
   book.highWater = decision.book.highWater;
   book.previousBid = decision.book.previousBid;
   book.previousQuoteAt = decision.book.previousQuoteAt;
-  if (!marketClear) {
-    await persist(run, lease, book, native, "WAIT_DATA",
-      "Il DAX ha ordini o posizioni non attribuiti a BERTO 3; nessun nuovo ingresso finché non sono chiariti.");
+  if (!entryWindowOpen) {
+    await persist(run, lease, book, native, "MONITORING",
+      "Posizione BERTO 3 monitorata fuori dalla finestra d’ingresso; nessun nuovo ordine.");
     return;
   }
 
@@ -323,6 +388,17 @@ export async function runBertoDaxDemoCycle(run: Run, lease: string) {
     eq(orders.strategyId, BERTO_DAX_DEMO_ID), eq(orders.accountId, run.accountId)));
   const alreadyTradedToday = allRows.some(order => localDate(order.createdAt) === today);
   const signal = entryWindowOpen && !alreadyTradedToday ? decision.signals[0] : undefined;
+  if (signal && !occupied) {
+    const blocked = daxEntryBlock(signal, native.quote);
+    if (blocked) {
+      book.consumed = (decision.book.consumed ?? []).filter(key => key !== signal.key);
+      const reason = blocked === "spread"
+        ? "Spread DAX oltre 4 punti: nessun ordine inviato, nuovo controllo al prossimo ciclo."
+        : "Prezzo DAX fuori dalla soglia d’inseguimento di 0,5R: nessun ordine inviato.";
+      await persist(run, lease, book, native, "WAIT_DATA", reason);
+      return;
+    }
+  }
   if (signal && !occupied) {
     const side = signal.side;
     const tick = native.contract.tickSize!;

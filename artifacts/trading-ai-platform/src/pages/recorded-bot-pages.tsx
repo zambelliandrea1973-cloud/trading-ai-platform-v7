@@ -147,6 +147,27 @@ export function RecordedBotPage({ view }: { view: "portfolio" | "history" | "sim
             <p className="mt-2 mono text-sm">Balance: {f.money(data.nativeAccount.balance, data.nativeAccount.currency)} · Equity: {f.money(data.nativeAccount.equity, data.nativeAccount.currency)}</p>
           </div>}
         </section>
+        <section className="panel mt-5 p-5" data-testid="recorded-berto3-demo">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold">BERTO 3 · DAX · Axi DEMO (MT5)</h2>
+            <Badge tone={data.berto3Demo.report.enabled ? "positive" : "neutral"}>
+              {data.berto3Demo.report.enabled ? t("bsp.enabled") : t("system.disabled")}
+            </Badge>
+          </div>
+          <p className="mt-2 text-xs">{t("bsp.state")}: <span>{phaseLabel(data.berto3Demo.report.phase)}</span> · {t("botData.recordedAt")}: {f.date(data.berto3Demo.report.lastCycleAt)}</p>
+          <p className="mt-2 text-xs text-muted-foreground">{data.berto3Demo.report.message}</p>
+          {view === "history" ? <div className="mt-3 max-h-96 overflow-auto">
+            {data.berto3Demo.report.orders.length === 0 ? <p className="text-sm">{t("botData.empty")}</p>
+              : data.berto3Demo.report.orders.map(order => <div className="border-t border-border py-3 text-xs" key={order.id}>
+                <p className="mono break-all">{order.brokerOrderId ?? order.id} · {order.status}</p>
+                <p className="mt-1">{f.date(order.updatedAt)} · {f.money(order.netProfit, data.berto3Demo.report.currency)}</p>
+              </div>)}
+          </div> : <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div><dt className="eyebrow">{t("history.result")}</dt><dd className="mono mt-1 text-sm">{f.money(data.berto3Demo.metrics.netProfit, data.berto3Demo.report.currency)}</dd></div>
+            <div><dt className="eyebrow">{t("dashboard.bertoClosedTrades")}</dt><dd className="mono mt-1 text-sm">{f.number(data.berto3Demo.metrics.closedTrades)}</dd></div>
+            <div><dt className="eyebrow">{t("portfolio.unrealizedPnl")}</dt><dd className="mono mt-1 text-sm">{f.money(data.berto3Demo.report.positionMetrics?.openPnl, data.berto3Demo.report.positionMetrics?.currency ?? data.berto3Demo.report.currency)}</dd></div>
+          </dl>}
+        </section>
         <section className="panel mt-5 overflow-x-auto p-5" data-testid="recorded-paper-bots">
           <h2 className="mb-3 text-sm font-bold">BERTO 2–10 · PAPER</h2>
           {view === "history" ? <>

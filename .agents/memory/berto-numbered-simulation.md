@@ -3,11 +3,11 @@ name: Numbered BERTO internal comparison
 description: Owner-approved boundary between actual BERTO DEMO execution, internal guide simulations, and later LIVE decisions.
 ---
 
-BERTO principale resta operativo su Axi DEMO. I nuovi metodi numerati BERTO 2, 3, ecc. vanno confrontati tramite simulazioni interne separate che riutilizzano i dati reali del bridge, non copiando operazioni o rendimenti del principale.
+BERTO principale resta operativo su Axi DEMO. I metodi numerati BERTO 2, 3, ecc. hanno simulazioni interne separate; BERTO 3 ha inoltre un profilo DEMO DAX MT5 distinto, senza confondere i risultati PAPER con quelli del broker.
 
-L'utente ha chiarito che BERTO 1 è il riferimento collegato ad Axi DEMO: fornisce la sorgente dati condivisa e mantiene anche la possibilità di eseguire ordini DEMO. BERTO 2–8 usano gli stessi dati ma creano posizioni solo nel ledger simulato interno.
+BERTO 1 mantiene l'esecuzione Axi DEMO MT5 e BERTO 10 quella Axi DEMO MT4. Le simulazioni numerate mantengono ledger e risultati indipendenti. Eccezione approvata: BERTO 3 può inviare ordini DEMO nativi DAX da MT5, senza sostituire BERTO 1.
 
-Solo BERTO 1 DEMO Axi deve sincronizzarsi con il bridge MT5. BERTO 2–8 consumano i dati acquisiti e distribuiti da BERTO 1: non vanno conteggiati come otto sincronizzazioni native indipendenti dopo un'interruzione.
+Tra i BERTO, i canali nativi sono BERTO 1 su MT5, BERTO 10 su MT4 e il distinto BERTO 3 DAX DEMO su MT5. Gli altri metodi PAPER mantengono esecuzione virtuale; i bridge distinguono i canali nativi.
 
 **Why:** L'utente ha precisato che soltanto BERTO DEMO Axi deve riconnettersi; gli altri BERTO seguono i dati forniti da quello.
 
@@ -82,3 +82,9 @@ Per BERTO 6 l'utente ha scelto **USTECH — Nasdaq 100 cash**, non NAS100.fs der
 **Why:** L'utente ha selezionato esplicitamente il contratto cash dopo aver visto entrambe le alternative esposte da MT5.
 
 **How to apply:** Usare prezzi, specifiche e storico nativi di USTECH per questa simulazione. Non sostituirlo con NAS100.fs e non cambiare capitale, storico o regole per completare la mappatura.
+
+Per il profilo DEMO BERTO 3, l'utente ha approvato le regole DAX della guida su Axi DEMO MT5, lasciando BERTO 1 invariato. I due possono condividere lo stesso PC e conto solo con simboli broker esatti e distinti; il profilo DAX resta spento finché l'utente non lo avvia esplicitamente. BERTO 3 PAPER e DEMO mantengono identità e risultati separati; LIVE resta escluso.
+
+**Why:** Il profilo DAX è un'eccezione esplicitamente approvata alla precedente politica di soli ordini nativi BERTO 1.
+
+**How to apply:** Non trasferire ordini, configurazione, ledger o P&L fra BERTO 1 e BERTO 3. Verificare l'esatto simbolo broker DAX prima dell'avvio e rifiutare la condivisione se coincide con US500.

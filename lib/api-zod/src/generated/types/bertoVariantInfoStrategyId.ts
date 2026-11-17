@@ -12,4 +12,5 @@ export type BertoVariantInfoStrategyId = typeof BertoVariantInfoStrategyId[keyof
 export const BertoVariantInfoStrategyId = {
   BERTO_GOLDEN_SETUP: 'BERTO_GOLDEN_SETUP',
   BERTO_VARIANT_2: 'BERTO_VARIANT_2',
+  BERTO_DAX_0910_DEMO: 'BERTO_DAX_0910_DEMO',
 } as const;

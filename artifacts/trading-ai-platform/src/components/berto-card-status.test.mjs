@@ -152,6 +152,12 @@ test("BERTO simulation response keeps exact stop-risk figures", () => {
       closedTrades: 0, initialCapital: null, finalCapital: null, netProfit: null, netReturnPct: null,
       maxDrawdownPct: null, maxConsecutiveLosses: null, profitFactor: null, totalCosts: null, from: null, to: null,
     },
+    berto3Demo: {
+      report: { enabled: false, liveEnabled: false, phase: "NOT_STARTED", message: "No DEMO trades",
+        error: null, activatedAt: null, lastCycleAt: null, currency: null, closedTrades: 0, netProfit: null, orders: [] },
+      metrics: { closedTrades: 0, initialCapital: null, finalCapital: null, netProfit: null, netReturnPct: null,
+        maxDrawdownPct: null, maxConsecutiveLosses: null, profitFactor: null, totalCosts: null, from: null, to: null },
+    },
     simulations: [{
       strategyId: "BERTO_TEST", number: 2, label: "Test", symbol: "US500", riskPercent: 1, riskBasis: "TRADE",
       rules: [], enabled: true, phase: "MONITORING", reason: null, brokerSymbol: null, initialCapital: 5000,

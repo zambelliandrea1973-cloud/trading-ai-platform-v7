@@ -1,6 +1,6 @@
 {
-  "release": "1.7.6",
-  "buildId": "sha256:7ee723ef2b1f2e2dc1d08298e16182f50676cf40b7ad1f7188d11132f6725942",
+  "release": "1.7.7",
+  "buildId": "sha256:32d96363a7b92bdb545793e56555e94848abe84247df4f14cf2aa4fe71f1f698",
   "protocol": 2,
   "capabilities": [
     "andrea10-dedicated-demo-v1",
@@ -14,6 +14,8 @@
     "account-cash-flows-readonly-v1",
     "numbered-strategies-readonly-v1",
     "berto-variants-demo-v1",
+    "berto3-dax-demo-mt5-v1",
+    "verified-dax-config-v1",
     "readonly-v1",
     "outbound-pairing-v1",
     "closed-m1-window-v1",

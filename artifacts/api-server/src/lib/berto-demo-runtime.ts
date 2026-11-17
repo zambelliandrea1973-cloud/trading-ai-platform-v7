@@ -26,6 +26,7 @@ import { derivePreviousSession } from "./strategyDemoCycle";
 import { BERTO_RULES, createBertoDailyPlan, evaluateFirstTouch, updateBertoTrailingStop,
   type BertoDailyPlan, type BertoLevelState } from "./bertoGoldenSetup";
 import { BERTO_DAX_DEMO_ID, BERTO_MAIN_ID, bertoDemoProfilesMayShareAccount, bertoProfile, bertoProfileSettings, bertoStatePath, type BertoProfileId } from "./berto-profiles";
+import { runBertoDaxDemoCycle } from "./berto-dax-demo-runtime";
 
 export const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const transport = new Mt5OutboundService(mt5OutboundStore);
@@ -88,7 +89,8 @@ export function validateNativeBertoState(value: unknown, accountId: string, now:
     (data.normalizedSymbol !== "DAX" || !data.marketOccupancy ||
       !Number.isSafeInteger(data.marketOccupancy.orders) || data.marketOccupancy.orders < 0 ||
       !Number.isSafeInteger(data.marketOccupancy.positions) || data.marketOccupancy.positions < 0 ||
-      !positive(data.contract?.tickSize) || !Number.isSafeInteger(data.contract?.digits))) {
+       !positive(data.contract?.tickSize) || !Number.isSafeInteger(data.contract?.digits) ||
+       !positive(data.equity))) {
     throw new Error("Bridge BERTO 3 non pronto: mappatura DAX o contratto MT5 non verificati.");
   }
   return data;
@@ -302,6 +304,7 @@ async function reconcile(run: Run, native: NativeBertoState) {
 }
 
 export async function runBertoCycle(run: Run, lease: string) {
+  if (run.strategyId === BERTO_DAX_DEMO_ID) return runBertoDaxDemoCycle(run, lease);
   const profile = bertoProfile(run.strategyId);
   const now = new Date();
   const owner = await mt5OutboundStore.getDevice(run.deviceId);

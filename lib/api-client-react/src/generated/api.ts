@@ -3041,7 +3041,7 @@ export const useControlBertoSimulation = <TError = ErrorType<void>,
       return useMutation(getControlBertoSimulationMutationOptions(options));
     }
 
-export const getControlBertoVariantUrl = (variantId: 'BERTO_VARIANT_2',) => {
+export const getControlBertoVariantUrl = (variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910_DEMO',) => {
 
 
 
@@ -3052,7 +3052,7 @@ export const getControlBertoVariantUrl = (variantId: 'BERTO_VARIANT_2',) => {
 /**
  * @summary Verify a variant binding or explicitly start or pause its DEMO execution
  */
-export const controlBertoVariant = async (variantId: 'BERTO_VARIANT_2',
+export const controlBertoVariant = async (variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910_DEMO',
     bertoVariantControlInput: BertoVariantControlInput, options?: Parameters<typeof customFetch>[1]): Promise<BertoVariantsStatus> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
@@ -3114,7 +3114,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ControlBertoVariantMutationResult = NonNullable<Awaited<ReturnType<typeof controlBertoVariant>>>
     export type ControlBertoVariantMutationBody = BodyType<BertoVariantControlInput>
     export type ControlBertoVariantMutationError = ErrorType<void>
-    export type ControlBertoVariantMutationVariables = {variantId: 'BERTO_VARIANT_2';data: BodyType<BertoVariantControlInput>}
+    export type ControlBertoVariantMutationVariables = {variantId: 'BERTO_VARIANT_2' | 'BERTO_DAX_0910_DEMO';data: BodyType<BertoVariantControlInput>}
 
     /**
  * @summary Verify a variant binding or explicitly start or pause its DEMO execution

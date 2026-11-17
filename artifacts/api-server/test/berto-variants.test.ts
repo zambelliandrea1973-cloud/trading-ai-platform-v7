@@ -4,7 +4,8 @@ import { once } from "node:events";
 import test from "node:test";
 import express from "express";
 import { GetBertoVariantsResponse, type BertoDemoStatus, type BertoVariantsStatus } from "@workspace/api-zod";
-import { BERTO_MAIN_ID, BERTO_VARIANT_2_ID, bertoProfile, bertoProfileSettings } from "../src/lib/berto-profiles";
+import { BERTO_DAX_DEMO_ID, BERTO_MAIN_ID, BERTO_VARIANT_2_ID, bertoDemoProfilesMayShareAccount,
+  bertoProfile, bertoProfileSettings } from "../src/lib/berto-profiles";
 import { bertoVariantMetrics } from "../src/lib/berto-variant-metrics";
 import { createBertoVariantsRouter } from "../src/routes/berto-variants";
 import { encodeBertoCommand, isBertoCommandPath } from "../src/lib/broker/berto-command";
@@ -13,13 +14,14 @@ const report = (): BertoDemoStatus => ({ enabled: false, liveEnabled: false, pha
   message: "Not started", error: null, activatedAt: null, lastCycleAt: null, currency: null,
   closedTrades: 0, netProfit: null, orders: [] });
 const status = (): BertoVariantsStatus => {
-  const info = (id: typeof BERTO_MAIN_ID | typeof BERTO_VARIANT_2_ID) => ({
+  const info = (id: typeof BERTO_MAIN_ID | typeof BERTO_VARIANT_2_ID | typeof BERTO_DAX_DEMO_ID) => ({
     strategyId: id, label: bertoProfile(id).label, settings: bertoProfileSettings(id),
     settingsLocked: id === BERTO_VARIANT_2_ID, report: report(), metrics: bertoVariantMetrics(report(), undefined),
     deviceId: null, displayName: null, accountId: null, connectionVerifiedAt: null,
   });
   return { liveEnabled: false, executionMode: "AXI_DEMO", main: info(BERTO_MAIN_ID),
-    variants: [info(BERTO_VARIANT_2_ID)], devices: [], verdict: "INSUFFICIENT_DATA", minimumClosedTradesForReview: 100 };
+    variants: [info(BERTO_VARIANT_2_ID), info(BERTO_DAX_DEMO_ID)], devices: [],
+    verdict: "INSUFFICIENT_DATA", minimumClosedTradesForReview: 100 };
 };
 
 test("guide profile is immutable, isolated from edited main settings and registry rejects arbitrary variants", () => {
@@ -32,6 +34,8 @@ test("guide profile is immutable, isolated from edited main settings and registr
   assert.equal(variant.stopPoints, 13);
   variant.riskPercent = .1;
   assert.equal(bertoProfileSettings(BERTO_VARIANT_2_ID).riskPercent, 2);
+  assert.equal(bertoProfile(BERTO_DAX_DEMO_ID).symbol, "DAX");
+  assert.equal(bertoProfileSettings(BERTO_DAX_DEMO_ID).riskPercent, .5);
   assert.throws(() => bertoProfile("BERTO_VARIANT_999"));
 });
 
@@ -40,7 +44,19 @@ test("variant execution identity is closed, optional for legacy BERTO, and canno
     brokerSymbol: "US500.cash", settingsHash: "b".repeat(64), expiresAt: "2026-10-12T18:00:00Z" };
   assert.equal(isBertoCommandPath(encodeBertoCommand(command)), true);
   assert.equal(isBertoCommandPath(encodeBertoCommand({ ...command, strategyId: BERTO_VARIANT_2_ID })), true);
+  assert.equal(isBertoCommandPath(encodeBertoCommand({ ...command, strategyId: BERTO_DAX_DEMO_ID,
+    brokerSymbol: "GER40.cash" })), true);
   assert.throws(() => encodeBertoCommand({ ...command, strategyId: "UNKNOWN" as never }));
+});
+
+test("only BERTO 1 and BERTO 3 may share one paired DEMO account on different symbols", () => {
+  const b1 = { strategyId: BERTO_MAIN_ID, deviceId: "pc", accountId: "12345", brokerSymbol: "US500.cash" } as const;
+  const b3 = { strategyId: BERTO_DAX_DEMO_ID, deviceId: "pc", accountId: "12345", brokerSymbol: "GER40.cash" } as const;
+  assert.equal(bertoDemoProfilesMayShareAccount(b1, b3), true);
+  assert.equal(bertoDemoProfilesMayShareAccount(b1, { ...b3, brokerSymbol: "US500.cash" }), false);
+  assert.equal(bertoDemoProfilesMayShareAccount(b1, { ...b3, deviceId: "other-pc" }), false);
+  assert.equal(bertoDemoProfilesMayShareAccount(b1, { ...b3, accountId: "other-account" }), false);
+  assert.equal(bertoDemoProfilesMayShareAccount(b1, { ...b3, strategyId: BERTO_VARIANT_2_ID }), false);
 });
 
 test("unstarted variants publish null outcomes, not multiplied or invented principal results", () => {
@@ -96,7 +112,7 @@ test("variant permissions inherit BERTO, anonymous/foreign-profile/malformed req
   });
   await withApi({ ...deps, resolveUser: () => "owner" }, async url => {
     assert.equal((await fetch(url)).status, 403);
-    assert.equal((await fetch(`${url}/${BERTO_VARIANT_2_ID}`, post({ action: "start" }))).status, 403);
+    assert.equal((await fetch(`${url}/${BERTO_DAX_DEMO_ID}`, post({ action: "start" }))).status, 403);
     assert.equal((await fetch(`${url}/${BERTO_MAIN_ID}`, post({ action: "start" }))).status, 400);
     for (const data of [{ action: "verify" }, { action: "start", deviceId: "pc" },
       { action: "start", riskPercent: 4 }, { action: "LIVE" }, { action: "start", userId: "other" }]) {
@@ -118,6 +134,10 @@ test("GET and verification never authorize orders; starting is explicit and alwa
     assert.deepEqual(seen, [["verify", "owner", BERTO_VARIANT_2_ID, "owned-pc"]]);
     assert.equal((await fetch(`${url}/${BERTO_VARIANT_2_ID}`, post({ action: "start" }))).status, 200);
     assert.deepEqual(seen[1], ["start", "owner", BERTO_VARIANT_2_ID]);
+    assert.equal((await fetch(`${url}/${BERTO_DAX_DEMO_ID}`, post({ action: "verify", deviceId: "owned-pc" }))).status, 200);
+    assert.deepEqual(seen[2], ["verify", "owner", BERTO_DAX_DEMO_ID, "owned-pc"]);
+    assert.equal((await fetch(`${url}/${BERTO_DAX_DEMO_ID}`, post({ action: "start" }))).status, 200);
+    assert.deepEqual(seen[3], ["start", "owner", BERTO_DAX_DEMO_ID]);
   });
 });
 

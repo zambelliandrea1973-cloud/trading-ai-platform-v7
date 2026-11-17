@@ -275,6 +275,7 @@ export type BertoVariantInfoStrategyId = typeof BertoVariantInfoStrategyId[keyof
 export const BertoVariantInfoStrategyId = {
   BERTO_GOLDEN_SETUP: 'BERTO_GOLDEN_SETUP',
   BERTO_VARIANT_2: 'BERTO_VARIANT_2',
+  BERTO_DAX_0910_DEMO: 'BERTO_DAX_0910_DEMO',
 } as const;
 
 export type BertoVariantInfoRiskBasis = typeof BertoVariantInfoRiskBasis[keyof typeof BertoVariantInfoRiskBasis];
@@ -1164,6 +1165,11 @@ export type SharedFiveBrainsReport = {
   position: SharedFiveBrainsReportPosition;
 } | null;
 
+export interface Berto3DemoSummary {
+  report: BertoDemoStatus;
+  metrics: BertoVariantMetrics;
+}
+
 export type BertoMarketSessionNumber = typeof BertoMarketSessionNumber[keyof typeof BertoMarketSessionNumber];
 
 
@@ -1216,6 +1222,7 @@ export interface BertoSimulationComparison {
   liveEnabled: false;
   native: BertoDemoStatus;
   nativeMetrics: BertoVariantMetrics;
+  berto3Demo: Berto3DemoSummary;
   nativeAccount?: BertoNativeAccountMetrics;
   simulations: BertoSimulationPortfolio[];
   marketSessions: BertoMarketSession[];

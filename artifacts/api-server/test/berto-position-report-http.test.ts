@@ -27,9 +27,15 @@ test("owner HTTP responses retain strategy-only open profit, timestamp and fresh
     }],
     positionMetrics: bertoPositionMetrics({ nativePositionMetrics: snapshot }, "123", "BERTO_GOLDEN_SETUP", "EUR", clock),
   });
+  const daxReport = () => {
+    const original = report(), order = original.orders[0]!;
+    return { ...original, netProfit: 17, closedTrades: 1,
+      orders: [{ ...order, netProfit: 17, fills: order.fills.map(fill => ({ ...fill, profit: 17 })) }] };
+  };
   const comparison = () => ({
     executionMode: "INTERNAL_SIMULATION" as const, liveEnabled: false as const,
     native: report(), nativeMetrics: bertoVariantMetrics(report(), 1000),
+    berto3Demo: { report: daxReport(), metrics: bertoVariantMetrics(daxReport(), 1000) },
     simulations: [], marketSessions: [], sourceDevice: "pc", sourceOnline: true,
     capitalDefault: 1000, currency: "EUR", warnings: [],
     nativeAccount: { status: "READY" as const, reason: null, currency: "EUR",
@@ -74,6 +80,8 @@ test("owner HTTP responses retain strategy-only open profit, timestamp and fresh
       assert.equal(body.native.netProfit, 40);
       assert.equal(body.nativeMetrics.netProfit, 40); // Never 40 + 7.
       assert.equal(body.nativeMetrics.finalCapital, 1040); // Realized capital, not equity.
+      assert.equal(body.berto3Demo.report.netProfit, 17);
+      assert.equal(body.berto3Demo.metrics.netProfit, 17); // BERTO 3 DEMO never pools BERTO 1 or PAPER.
       assert.equal(body.nativeAccount?.equity, 5200); // Account-wide, NOT strategy equity.
       const nativeResponse = await fetch(`${base}/berto-execution`);
       assert.equal(nativeResponse.status, 200);

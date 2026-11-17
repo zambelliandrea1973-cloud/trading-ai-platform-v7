@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { Berto3DemoSummary } from './berto3DemoSummary';
 import type { BertoDemoStatus } from './bertoDemoStatus';
 import type { BertoMarketSession } from './bertoMarketSession';
 import type { BertoMt4Execution } from './bertoMt4Execution';
@@ -23,6 +24,7 @@ export interface BertoSimulationComparison {
   liveEnabled: false;
   native: BertoDemoStatus;
   nativeMetrics: BertoVariantMetrics;
+  berto3Demo: Berto3DemoSummary;
   nativeAccount?: BertoNativeAccountMetrics;
   simulations: BertoSimulationPortfolio[];
   marketSessions: BertoMarketSession[];

@@ -13,6 +13,12 @@ When a future LIVE environment is introduced, its operational views must use onl
 
 **How to apply:** Retain explicit source and observation-time labels. A working API or bridge is not evidence that a bot is running. This reporting requirement does not authorize enabling LIVE execution.
 
+When a strategy has both PAPER and DEMO instances, show each instance separately in portfolio summaries as well as comparison views; never merge their results.
+
+**Why:** The user asked for correct Axi DEMO and internal-simulation figures to be visible as distinct data sources.
+
+**How to apply:** Use each instance's own broker or simulation ledger and show its platform/channel label beside its figures.
+
 For the Five Brains strategy-comparison card, show its own recorded PAPER performance alongside the BERTO cards: total P&L including open exposure, percentage, open P&L, risk at stop, equity, initial capital and its own closed-trade count. Keep BERTO learning counts separate and unavailable observations explicit.
 
 **Why:** The user explicitly requested the same economic comparison section for Five Brains after its PAPER trading was enabled. This supersedes the earlier proposal-only presentation; learning from BERTO is still not a Five Brains trading result.

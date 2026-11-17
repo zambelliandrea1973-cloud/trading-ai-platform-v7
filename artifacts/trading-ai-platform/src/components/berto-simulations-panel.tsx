@@ -26,6 +26,7 @@ import { BertoComparisonGrid } from "@/components/berto-comparison-grid";
 import { SimulationRefreshStatus } from "@/components/simulation-refresh-status";
 import { Andrea9Panel, Andrea9ParametersEditor } from "@/components/andrea9-panel";
 import { Andrea10ComparisonCard } from "@/components/andrea10-comparison-card";
+import { Berto3DemoCard } from "@/components/berto3-demo-card";
 import { BotDetailPanel } from "@/components/bot-detail-panel";
 import {
   buildAndrea10Detail,
@@ -317,13 +318,15 @@ export function BertoSimulationsPanel() {
                 </thead>
                 <tbody>
                   {[
-                    ["BERTO 1", "mt5Native", "mt5Orders"] as const,
-                    ...Array.from({ length: 8 }, (_, index) => [`BERTO ${index + 2}`, "paperOnly", "mt5Data"] as const),
-                    ["BERTO 10", "mt4External", "mt4OrdersMt5Data"] as const,
-                    ["5 Brains", "paperOnly", "mt5Data"] as const,
-                    ["ANDREA9", "paperOnly", "mt5Data"] as const,
-                    ["ANDREA10", "mt5Native", "mt5Orders"] as const,
-                  ].map(([bot, execution, platform]) => (
+                    ["BERTO 1", "mt5Native", "mt5Orders", "paperFeed"] as const,
+                    ["BERTO 2", "paperOnly", "mt5Data", "paperFeed"] as const,
+                    ["BERTO 3", "berto3Demo", "mt5Orders", "berto3DemoFeed"] as const,
+                    ...Array.from({ length: 6 }, (_, index) => [`BERTO ${index + 4}`, "paperOnly", "mt5Data", "paperFeed"] as const),
+                    ["BERTO 10", "mt4External", "mt4OrdersMt5Data", "paperFeed"] as const,
+                    ["5 Brains", "paperOnly", "mt5Data", "paperFeed"] as const,
+                    ["ANDREA9", "paperOnly", "mt5Data", "paperFeed"] as const,
+                    ["ANDREA10", "mt5Native", "mt5Orders", "paperFeed"] as const,
+                  ].map(([bot, execution, platform, simulation]) => (
                     <tr key={bot} className="border-b border-border/60 last:border-0" data-testid={`row-platform-${bot.toLowerCase().replaceAll(" ", "-")}`}>
                       <th scope="row" className="px-2 py-1.5 font-semibold text-foreground">
                         <span className="flex flex-wrap items-center gap-1.5">
@@ -331,8 +334,8 @@ export function BertoSimulationsPanel() {
                           <Badge tone="neutral">{tx(`lab.channel.platform.${platform}`)}</Badge>
                         </span>
                       </th>
-                      <td className="px-2 py-1.5 text-muted-foreground">{tx(`lab.channel.execution.${execution}`)}</td>
-                      <td className="px-2 py-1.5 text-muted-foreground">{tx("lab.channel.paperFeed")}</td>
+              <td className="px-2 py-1.5 text-muted-foreground">{tx(`lab.channel.execution.${execution}`)}</td>
+                      <td className="px-2 py-1.5 text-muted-foreground">{tx(`lab.channel.${simulation}`)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -397,7 +400,7 @@ export function BertoSimulationsPanel() {
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
             <BertoComparisonGrid ownerId={user?.id ?? null} readFailed={q.isError} receivedAt={q.dataUpdatedAt} s={s} sims={sims} mainPaper={mainPaper} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
               pending={ctl.isPending || nativeCtl.isPending} now={now} startable={startable}
-              extraCards={<><Andrea10ComparisonCard marketSessions={s.marketSessions} selected={selectedBotId === "ANDREA10_PAPER"}
+              extraCards={<><Berto3DemoCard /><Andrea10ComparisonCard marketSessions={s.marketSessions} selected={selectedBotId === "ANDREA10_PAPER"}
                   onSelect={() => selectBot("ANDREA10_PAPER")} />
                 <Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
                   capitalUsage={s.capitalUsage?.find(u => u.strategyId === "STATISTICAL_MEAN_REVERSION_V1")}

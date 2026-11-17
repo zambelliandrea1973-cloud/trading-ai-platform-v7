@@ -5,6 +5,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from types import SimpleNamespace as Obj
 from unittest import mock
 
 import outbound_client as client
@@ -204,6 +205,56 @@ class OutboundClientTests(unittest.TestCase):
         )
         self.assertIsNone(client._safe_command_path("orders"))
         self.assertIsNone(client._safe_command_path("rates/m1?timeframe=H1"))
+        self.assertEqual(
+            client._safe_command_path("berto/state?strategyId=BERTO_DAX_0910_DEMO"),
+            ("berto/state", {"strategyId": ["BERTO_DAX_0910_DEMO"]}),
+        )
+
+    def test_verified_dax_setup_preserves_pairing_and_requires_exact_distinct_symbol(self):
+        requested_history = []
+        stored = {
+            "account_id": "12345",
+            "device_id": "paired-device",
+            "symbols": {"US500": {"broker_symbol": "US500.cash", "timeframes": ["M1"]}},
+        }
+        mt5 = Obj(
+            ACCOUNT_TRADE_MODE_DEMO=0, TIMEFRAME_M1=1, TIMEFRAME_M15=2, TIMEFRAME_D1=3,
+            account_info=lambda: Obj(login=12345, trade_mode=0, server="Axi-Demo", company="Axi"),
+            terminal_info=lambda: Obj(connected=True),
+            symbols_get=lambda: [Obj(name="GER40.cash"), Obj(name="US500.cash")],
+            symbol_select=lambda _symbol, enabled: enabled,
+            symbol_info=lambda _symbol: Obj(trade_tick_size=0.5, volume_min=0.1, volume_max=10,
+                                             volume_step=0.1, digits=1),
+            copy_rates_from_pos=lambda _symbol, timeframe, start, count: (
+                requested_history.append((timeframe, start, count)) or [object()] * count),
+        )
+        updated = client.exact_dax_mapping(mt5, stored, "GER40.cash")
+        self.assertEqual(requested_history, [(1, 1, 600), (2, 1, 2500), (3, 1, 20)])
+        self.assertEqual(updated["symbols"]["US500"], stored["symbols"]["US500"])
+        self.assertEqual(updated["symbols"]["DAX"], {
+            "broker_symbol": "GER40.cash", "timeframes": ["M1", "M15", "D1"],
+        })
+        self.assertEqual(stored["symbols"].keys(), {"US500"})
+        with self.assertRaises(client.SafeClientError):
+            client.exact_dax_mapping(mt5, stored, "GER40")
+        with self.assertRaises(client.SafeClientError):
+            client.exact_dax_mapping(mt5, stored, "US500.cash")
+
+    def test_verified_dax_setup_fails_without_complete_native_history(self):
+        stored = {"account_id": "12345", "symbols": {"US500": {"broker_symbol": "US500.cash"}}}
+        mt5 = Obj(
+            ACCOUNT_TRADE_MODE_DEMO=0, TIMEFRAME_M1=1, TIMEFRAME_M15=2, TIMEFRAME_D1=3,
+            account_info=lambda: Obj(login=12345, trade_mode=0, server="Axi-Demo", company="Axi"),
+            terminal_info=lambda: Obj(connected=True),
+            symbols_get=lambda: [Obj(name="GER40.cash")],
+            symbol_select=lambda _symbol, enabled: enabled,
+            symbol_info=lambda _symbol: Obj(trade_tick_size=0.5, volume_min=0.1, volume_max=10,
+                                             volume_step=0.1, digits=1),
+            copy_rates_from_pos=lambda _symbol, timeframe, _start, count: [object()] * (
+                count if timeframe != 3 else count - 2),
+        )
+        with self.assertRaisesRegex(client.SafeClientError, "D1"):
+            client.exact_dax_mapping(mt5, stored, "GER40.cash")
 
     def test_read_command_calls_bridge_directly_and_returns_native_json(self):
         transport = FakeTransport([

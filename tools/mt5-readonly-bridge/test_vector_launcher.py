@@ -43,6 +43,7 @@ class VectorLauncherTests(unittest.TestCase):
         self.assertIn("Install-VectorAI.ps1", CODE_FILES)
         self.assertIn("Launch-VectorAI.ps1", CODE_FILES)
         self.assertIn("ATTIVA_APERTURA_VECTOR_AI.cmd", CODE_FILES)
+        self.assertIn("03_CONFIGURA_BERTO3_DAX.cmd", CODE_FILES)
         for private in ("config.json", "client.log", "berto-demo.enabled", "original-vector-ai.lnk"):
             self.assertNotIn(private, CODE_FILES)
 
@@ -64,6 +65,7 @@ class VectorLauncherTests(unittest.TestCase):
         self.assertIn("Python-Preflight.cmd", install)
         self.assertIn("simulation_data.py", install)
         self.assertIn("account_cash_flows.py", install)
+        self.assertIn("03_CONFIGURA_BERTO3_DAX.cmd", install)
 
     def test_installer_verifies_timestamped_program_backup_before_overwriting(self):
         install = (Path(__file__).parent / "Install-VectorAI.ps1").read_text()

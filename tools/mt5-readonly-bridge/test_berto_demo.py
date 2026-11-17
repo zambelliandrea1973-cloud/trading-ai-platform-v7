@@ -66,10 +66,14 @@ class FakeMt5:
     def terminal_info(self): return Obj(trade_allowed=True)
     def positions_get(self, **kw):
         if self.positions is None: return None
-        return [p for p in self.positions if not kw.get("ticket") or p.ticket == kw["ticket"]]
+        return [p for p in self.positions if
+                (not kw.get("ticket") or p.ticket == kw["ticket"]) and
+                (not kw.get("symbol") or getattr(p, "symbol", None) == kw["symbol"])]
     def orders_get(self, **kw):
         if self.orders is None: return None
-        return [p for p in self.orders if not kw.get("ticket") or p.ticket == kw["ticket"]]
+        return [p for p in self.orders if
+                (not kw.get("ticket") or p.ticket == kw["ticket"]) and
+                (not kw.get("symbol") or getattr(p, "symbol", None) == kw["symbol"])]
     def history_deals_get(self, *args): return self.deals
     def history_orders_get(self, *args): return self.history_orders
     def order_calc_profit(self, side, symbol, volume, price, stop): return volume * (stop - price) * (1 if side == 0 else -1)
@@ -87,8 +91,11 @@ class SafetyTests(unittest.TestCase):
         self.path = Path(self.temp.name) / "journal.sqlite"
         self.mt5 = FakeMt5()
         self.account = Obj(login=12345, trade_mode=0, server="Axi-Demo", company="Axi",
-                           trade_allowed=True, balance=10000, margin_free=10000, currency="USD")
-        self.service = Obj(mt5=self.mt5, config={"account_id": "12345", "symbols": {"US500": {"broker_symbol": "US500.cash"}}},
+                           trade_allowed=True, balance=10000, equity=10000, margin_free=10000, currency="USD")
+        self.service = Obj(mt5=self.mt5, config={"account_id": "12345", "symbols": {
+            "US500": {"broker_symbol": "US500.cash", "timeframes": ["M1"]},
+            "DAX": {"broker_symbol": "GER40.cash", "timeframes": ["M1", "M15", "D1"]},
+        }},
                            berto_demo_enabled=True, berto_journal_path=self.path,
                            _with_terminal=lambda callback: callback(self.account))
 
@@ -132,6 +139,32 @@ class SafetyTests(unittest.TestCase):
             for field in ("positions", "orders", "deals", "historyOrders"):
                 self.assertEqual([row["ticket"] for row in state[field]], [ticket])
 
+    def test_berto3_native_state_reports_only_its_verified_dax_channel(self):
+        magic, prefix = PROFILES["BERTO_DAX_0910_DEMO"]
+        self.mt5.positions = [Obj(ticket=33, identifier=33, magic=magic, symbol="GER40.cash",
+                                  comment=prefix + "d" * 24)]
+        self.mt5.orders = [Obj(ticket=34, magic=magic, symbol="GER40.cash", comment=prefix + "e" * 24)]
+        self.mt5.deals = [Obj(ticket=35, position_id=33, magic=magic, symbol="GER40.cash", entry=0)]
+        self.mt5.history_orders = [Obj(ticket=34, magic=magic, symbol="GER40.cash", comment=prefix + "e" * 24)]
+        state = native_state(self.service, "BERTO_DAX_0910_DEMO")
+        self.assertEqual(state["normalizedSymbol"], "DAX")
+        self.assertEqual(state["brokerSymbol"], "GER40.cash")
+        self.assertEqual(state["equity"], 10000)
+        self.assertEqual(state["marketOccupancy"], {"orders": 1, "positions": 1})
+        self.assertEqual([row["ticket"] for row in state["positions"]], [33])
+        self.assertEqual([row["ticket"] for row in state["orders"]], [34])
+        self.assertEqual([row["ticket"] for row in state["deals"]], [35])
+
+    def test_berto3_refuses_a_dax_alias_that_collides_with_us500(self):
+        self.service.config["symbols"]["DAX"]["broker_symbol"] = "US500.cash"
+        with self.assertRaises(BridgeError):
+            native_state(self.service, "BERTO_DAX_0910_DEMO")
+        result = self.send(self.intent(strategyId="BERTO_DAX_0910_DEMO",
+                                       brokerSymbol="US500.cash", entry=6000,
+                                       stopLoss=5990, riskBudget=50))
+        self.assertEqual(result["status"], "REJECTED")
+        self.assertEqual(self.mt5.sent, [])
+
     def test_open_profit_snapshot_excludes_manual_other_magic_comment_and_symbol(self):
         def position(ticket, magic, symbol, comment, profit):
             return Obj(ticket=ticket, identifier=ticket, magic=magic, symbol=symbol,
@@ -162,9 +195,55 @@ class SafetyTests(unittest.TestCase):
         self.mt5.tick.time -= 60
         self.assertEqual(self.send(self.intent(strategyId="BERTO_VARIANT_2"))["status"], "REJECTED")
         self.mt5.tick.time += 60
-        self.mt5.positions = [Obj(ticket=9)]
+        self.mt5.positions = [Obj(ticket=9, symbol="US500.cash")]
         self.assertEqual(self.send(self.intent(strategyId="BERTO_VARIANT_2"))["status"], "REJECTED")
         self.assertEqual(self.mt5.sent, [])
+
+    def test_berto3_uses_separate_magic_symbol_market_order_and_half_percent_risk(self):
+        intent = self.intent(strategyId="BERTO_DAX_0910_DEMO", brokerSymbol="GER40.cash",
+                             entry=6000, stopLoss=5990, riskBudget=50)
+        self.assertEqual(self.send(intent)["status"], "CONFIRMED")
+        self.assertEqual(len(self.mt5.sent), 1)
+        request = self.mt5.sent[0]
+        self.assertEqual(request["symbol"], "GER40.cash")
+        self.assertEqual(request["magic"], PROFILES["BERTO_DAX_0910_DEMO"][0])
+        self.assertTrue(request["comment"].startswith("BERTO3_"))
+        self.assertEqual(request["action"], self.mt5.TRADE_ACTION_DEAL)
+        self.assertIsNone(intent["takeProfit"])
+
+    def test_berto3_rejects_alias_changes_wide_spread_chase_tp_and_excess_risk(self):
+        base = self.intent(strategyId="BERTO_DAX_0910_DEMO", brokerSymbol="GER40.cash",
+                           entry=6000, stopLoss=5990, riskBudget=50)
+        self.assertEqual(self.send({**base, "requestId": "c" * 64, "brokerSymbol": "DAX"})["status"], "REJECTED")
+        self.mt5.tick.ask = 6005
+        self.assertEqual(self.send({**base, "requestId": "d" * 64})["status"], "REJECTED")
+        self.mt5.tick.ask = 6000.5
+        self.assertEqual(self.send({**base, "requestId": "e" * 64, "entry": 5990})["status"], "REJECTED")
+        self.assertEqual(self.send({**base, "requestId": "f" * 64, "takeProfit": 6010})["status"], "REJECTED")
+        self.assertEqual(self.send({**base, "requestId": "1" * 64, "riskBudget": 51})["status"], "REJECTED")
+        self.assertEqual(self.mt5.sent, [])
+
+    def test_berto3_session_exit_closes_only_its_own_dax_position(self):
+        self.send(self.intent(strategyId="BERTO_DAX_0910_DEMO", brokerSymbol="GER40.cash",
+                              entry=6000, stopLoss=5990, riskBudget=50))
+        import sqlite3
+        with closing(sqlite3.connect(str(self.path))) as journal:
+            journal.execute("UPDATE sessions SET exit_at=?",
+                            ((datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(),))
+            journal.commit()
+        dax_magic, dax_prefix = PROFILES["BERTO_DAX_0910_DEMO"]
+        self.mt5.positions = [
+            Obj(ticket=33, magic=dax_magic, symbol="GER40.cash", comment=dax_prefix + "a" * 24,
+                type=0, sl=5990, tp=0, volume=1),
+            Obj(ticket=11, magic=MAGIC, symbol="US500.cash", comment="BERTO_" + "b" * 24,
+                type=0, sl=5990, tp=0, volume=1),
+        ]
+        self.mt5.resultcode = self.mt5.TRADE_RETCODE_DONE
+        enforce_session_exit(self.service)
+        self.assertEqual(len(self.mt5.sent), 2)
+        self.assertEqual(self.mt5.sent[1]["position"], 33)
+        self.assertEqual(self.mt5.sent[1]["symbol"], "GER40.cash")
+        self.assertEqual(self.mt5.sent[1]["magic"], dax_magic)
 
     def test_variant2_local_exit_guard_preserves_profile_and_legacy_session_schema(self):
         self.send(self.intent(strategyId="BERTO_VARIANT_2"))

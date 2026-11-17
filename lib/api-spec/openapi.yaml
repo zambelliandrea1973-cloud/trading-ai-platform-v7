@@ -682,7 +682,7 @@ paths:
         - name: variantId
           in: path
           required: true
-          schema: { type: string, enum: [BERTO_VARIANT_2] }
+          schema: { type: string, enum: [BERTO_VARIANT_2, BERTO_DAX_0910_DEMO] }
       requestBody:
         required: true
         content:
@@ -970,7 +970,7 @@ components:
       type: object
       required: [strategyId, label, settings, settingsLocked, report, metrics, deviceId, displayName, accountId, connectionVerifiedAt]
       properties:
-        strategyId: { type: string, enum: [BERTO_GOLDEN_SETUP, BERTO_VARIANT_2] }
+        strategyId: { type: string, enum: [BERTO_GOLDEN_SETUP, BERTO_VARIANT_2, BERTO_DAX_0910_DEMO] }
         methodNumber: { type: number }
         symbol: { type: string }
         guideVersion: { type: string }
@@ -1273,7 +1273,7 @@ components:
         netProfit: { type: [number, "null"] }
     BertoSimulationComparison:
       type: object
-      required: [executionMode, liveEnabled, native, nativeMetrics, simulations, marketSessions, sourceDevice, sourceOnline, capitalDefault, currency, warnings]
+      required: [executionMode, liveEnabled, native, nativeMetrics, berto3Demo, simulations, marketSessions, sourceDevice, sourceOnline, capitalDefault, currency, warnings]
       properties:
         mt4Execution: { $ref: "#/components/schemas/BertoMt4Execution" }
         capitalUsage:
@@ -1284,6 +1284,7 @@ components:
         liveEnabled: { type: boolean, enum: [false] }
         native: { $ref: "#/components/schemas/BertoDemoStatus" }
         nativeMetrics: { $ref: "#/components/schemas/BertoVariantMetrics" }
+        berto3Demo: { $ref: "#/components/schemas/Berto3DemoSummary" }
         nativeAccount: { $ref: "#/components/schemas/BertoNativeAccountMetrics" }
         simulations:
           type: array
@@ -1298,6 +1299,12 @@ components:
         warnings:
           type: array
           items: { type: string }
+    Berto3DemoSummary:
+      type: object
+      required: [report, metrics]
+      properties:
+        report: { $ref: "#/components/schemas/BertoDemoStatus" }
+        metrics: { $ref: "#/components/schemas/BertoVariantMetrics" }
     BotCapitalUsage:
       type: object
       required: [strategyId, mode, openPositions, margin, capital, currency, observedAt, reason, positions]

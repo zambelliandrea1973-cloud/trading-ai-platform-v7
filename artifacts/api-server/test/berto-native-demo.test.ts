@@ -5,6 +5,8 @@ import { isWhitelistedReadPath } from "../src/lib/broker/outbound-contract";
 import { bertoVolume, sessionExitUtc, validateNativeBertoState } from "../src/lib/berto-demo-runtime";
 import { projectNativeFill, nativeNetProfit, hasCompleteClosureEvidence } from "../src/lib/berto-demo-report";
 import { GetBertoDemoExecutionResponse } from "@workspace/api-zod";
+import { BERTO_DAX_DEMO_ID } from "../src/lib/berto-profiles";
+import { daxEntryBlock } from "../src/lib/berto-dax-demo-runtime";
 
 test("execution intents are not ordinary read commands", () => {
   const encoded = encodeBertoCommand({ action: "place", requestId: "a".repeat(64), accountId: "12345",
@@ -34,6 +36,42 @@ test("native state refuses stale, wrong account, disabled execution or missing o
     { observedAt: "2026-10-07T17:59:00Z" }, { historyOrders: undefined }]) {
     assert.throws(() => validateNativeBertoState({ ...state, ...changed }, "12345", now));
   }
+});
+
+test("BERTO 3 native readiness requires its own DAX mapping, free occupancy and verified contract", () => {
+  const now = new Date("2026-10-07T18:00:00Z");
+  const state = { accountId: "12345", environment: "DEMO", executionAvailable: true,
+    strategyId: BERTO_DAX_DEMO_ID, normalizedSymbol: "DAX", brokerSymbol: "GER40.cash",
+    observedAt: now.toISOString(), balance: 1000, equity: 1000,
+    quote: { bid: 6000, ask: 6000.5 }, marketOccupancy: { orders: 0, positions: 0 },
+    contract: { minimumLot: .1, maximumLot: 10, lotStep: .1, pointValuePerLot: 1, tickSize: .5, digits: 1 },
+    orders: [], positions: [], deals: [], historyOrders: [] };
+  assert.equal(validateNativeBertoState(state, "12345", now, BERTO_DAX_DEMO_ID), state);
+  for (const changed of [
+    { normalizedSymbol: "US500" },
+    { brokerSymbol: "" },
+    { marketOccupancy: { orders: -1, positions: 0 } },
+    { marketOccupancy: { orders: 0, positions: Number.NaN } },
+    { contract: { ...state.contract, tickSize: 0 } },
+    { equity: 0 },
+  ]) {
+    assert.throws(() => validateNativeBertoState({ ...state, ...changed }, "12345", now, BERTO_DAX_DEMO_ID));
+  }
+});
+
+test("BERTO 3 sends no order beyond its spread and 0.5R chase limits", () => {
+  const buy = { side: "buy" as const, entry: 100, stop: 90 };
+  assert.equal(daxEntryBlock(buy, { bid: 96, ask: 100 }), null);
+  assert.equal(daxEntryBlock(buy, { bid: 101, ask: 105 }), null);
+  assert.equal(daxEntryBlock(buy, { bid: 101.01, ask: 105.01 }), "chase");
+  assert.equal(daxEntryBlock(buy, { bid: 99, ask: 99.99 }), "chase");
+  assert.equal(daxEntryBlock(buy, { bid: 100, ask: 104.01 }), "spread");
+
+  const sell = { side: "sell" as const, entry: 100, stop: 110 };
+  assert.equal(daxEntryBlock(sell, { bid: 100, ask: 104 }), null);
+  assert.equal(daxEntryBlock(sell, { bid: 95, ask: 99 }), null);
+  assert.equal(daxEntryBlock(sell, { bid: 94.99, ask: 98.99 }), "chase");
+  assert.equal(daxEntryBlock(sell, { bid: 100.01, ask: 101 }), "chase");
 });
 
 test("forced exit respects Rome and earlier NYSE half-day exit independently", () => {

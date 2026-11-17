@@ -119,6 +119,9 @@ def profile_symbol(service, strategy_id=MAIN_ID):
     symbol = service.config["symbols"].get(normalized, {}).get("broker_symbol") if normalized else None
     if not symbol:
         raise BridgeError(f"{normalized or 'BERTO'} must have an explicit account symbol mapping.", 409)
+    if strategy_id == "BERTO_DAX_0910_DEMO" and symbol == \
+            service.config["symbols"].get("US500", {}).get("broker_symbol"):
+        raise BridgeError("BERTO 3 DAX must be mapped to a different exact symbol from US500.", 409)
     return normalized, symbol
 
 
@@ -162,7 +165,8 @@ def native_state(service, strategy_id=MAIN_ID):
             "normalizedSymbol": normalized,
             "accountId": str(field(account, "login")), "environment": "DEMO",
             "observedAt": now.isoformat(), "brokerSymbol": symbol,
-            "balance": field(account, "balance"), "freeMargin": field(account, "margin_free"),
+            "balance": field(account, "balance"), "equity": field(account, "equity"),
+            "freeMargin": field(account, "margin_free"),
             "currency": field(account, "currency"),
             "marketOccupancy": {"orders": len(symbol_orders), "positions": len(symbol_positions)},
             "accountCashFlows": read_account_cash_flows(mt5, account, now, native_utc, axi_offset),
@@ -180,7 +184,8 @@ def native_state(service, strategy_id=MAIN_ID):
                                      "volume", "profit", "time", "comment")) for p in positions if own(p)],
             "deals": [project(d, ("ticket", "order", "position_id", "type", "entry", "price", "volume",
                                  "profit", "commission", "swap", "fee", "time", "comment", "magic"))
-                      for d in deals if field(d, "magic") == magic or field(d, "position_id") in owned_positions],
+                       for d in deals if field(d, "symbol") == symbol and
+                       (field(d, "magic") == magic or field(d, "position_id") in owned_positions)],
             "historyOrders": [project(o, ("ticket", "state", "position_id", "time_done", "comment"))
                               for o in history_orders if own(o)],
             "executionAvailable": bool(getattr(service, "berto_demo_enabled", False)),
@@ -265,9 +270,9 @@ def execute(service, encoded, journal_path, operation_deadline_monotonic=None):
                 # One asset cannot be mixed with manual or other strategy positions.
                 positions, pending = mt5.positions_get(symbol=symbol), mt5.orders_get(symbol=symbol)
                 if positions is None or pending is None:
-                    raise BridgeError("US500 occupancy could not be verified.", 503)
+                    raise BridgeError(f"{normalized} occupancy could not be verified.", 503)
                 if positions or pending:
-                    raise BridgeError("US500 is already occupied by an order or position.", 409)
+                    raise BridgeError(f"{normalized} is already occupied by an order or position.", 409)
                 volume, entry, sl = body.get("volume"), body.get("entry"), body.get("stopLoss")
                 tp, budget = body.get("takeProfit"), body.get("riskBudget")
                 buy = body.get("side") == "buy"
@@ -425,13 +430,14 @@ def enforce_session_exit(service):
                        str(field(item, "comment", "")).startswith(prefix)
                        for strategy, (magic, prefix) in PROFILES.items())
         def project(item):
-            return {key: field(item, key, 0) for key in ("ticket", "comment", "volume")}
+            return {key: field(item, key, 0) for key in ("ticket", "comment", "volume", "symbol")}
         return {"orders": [project(o) for o in pending if own(o)],
                 "positions": [project(p) for p in positions if own(p)]}
     state = service._with_terminal(active)
     for item, action in [(o, "cancel") for o in state["orders"]] + [(p, "close") for p in state["positions"]]:
         session = next((s for s in due if s[5] in PROFILES and
                         item["comment"] == PROFILES[s[5]][1] + s[0][:24] and
+                        item["symbol"] == s[2] and
                         item["ticket"] is not None), None)
         if session is None:
             continue

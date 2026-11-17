@@ -46,6 +46,7 @@ export * from './assetAnalysis';
 export * from './assetAnalysisDataStatus';
 export * from './assetAnalysisIndicators';
 export * from './assetAnalysisNewsSourceStatus';
+export * from './berto3DemoSummary';
 export * from './bertoAccountCashFlows';
 export * from './bertoAccountCashFlowsClock';
 export * from './bertoAccountCashFlowsSource';

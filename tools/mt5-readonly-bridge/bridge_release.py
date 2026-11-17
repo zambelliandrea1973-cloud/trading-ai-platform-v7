@@ -2,7 +2,7 @@
 import hashlib
 from pathlib import Path
 
-RELEASE_VERSION = "1.7.6"
+RELEASE_VERSION = "1.7.7"
 PROTOCOL_VERSION = 2
 CAPABILITIES = (
     "andrea10-dedicated-demo-v1",
@@ -16,6 +16,8 @@ CAPABILITIES = (
     "account-cash-flows-readonly-v1",
     "numbered-strategies-readonly-v1",
     "berto-variants-demo-v1",
+    "berto3-dax-demo-mt5-v1",
+    "verified-dax-config-v1",
     "readonly-v1", "outbound-pairing-v1",
     "closed-m1-window-v1", "axi-server-epoch-v1", "berto-demo-orders-v1",
 )
@@ -25,6 +27,7 @@ CODE_FILES = (
     "AVVIA_BRIDGE.cmd", "INSTALLA_AVVIO_AUTOMATICO.cmd",
     "berto_demo.py", "account_cash_flows.py", "simulation_data.py", "position_margins.py", "statistical_data.py", "statistical_swap.py", "market_broadcast.py", "AVVIA_BERTO_DEMO.cmd",
     "AVVIA_BERTO_DEMO_DIAGNOSTICA.cmd",
+    "03_CONFIGURA_BERTO3_DAX.cmd",
     "ATTIVA_APERTURA_VECTOR_AI.cmd", "Install-VectorAI.ps1", "Launch-VectorAI.ps1",
     "Python-Preflight.cmd",
 )
