@@ -25,7 +25,7 @@ import { resolveNyseSessions } from "./nyseCalendar";
 import { derivePreviousSession } from "./strategyDemoCycle";
 import { BERTO_RULES, createBertoDailyPlan, evaluateFirstTouch, updateBertoTrailingStop,
   type BertoDailyPlan, type BertoLevelState } from "./bertoGoldenSetup";
-import { BERTO_MAIN_ID, bertoProfile, bertoProfileSettings, bertoStatePath, type BertoProfileId } from "./berto-profiles";
+import { BERTO_DAX_DEMO_ID, BERTO_MAIN_ID, bertoDemoProfilesMayShareAccount, bertoProfile, bertoProfileSettings, bertoStatePath, type BertoProfileId } from "./berto-profiles";
 
 export const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const transport = new Mt5OutboundService(mt5OutboundStore);
@@ -37,11 +37,15 @@ const qqqSource = createConfiguredGuideQqqSource(async url => {
 type NativeItem = Record<string, number | string>;
 export type NativeBertoState = {
   strategyId?: BertoProfileId;
+  normalizedSymbol?: string;
   accountCashFlows?: unknown;
   accountId: string; environment: string; observedAt: string; executionAvailable: boolean;
   brokerSymbol: string; balance: number; freeMargin: number; currency: string;
   quote: NativeExecutableQuote;
-  contract: { minimumLot: number; maximumLot: number; lotStep: number; pointValuePerLot: number };
+  equity?: number;
+  marketOccupancy?: { orders: number; positions: number };
+  contract: { minimumLot: number; maximumLot: number; lotStep: number; pointValuePerLot: number;
+    tickSize?: number; digits?: number };
    orders: NativeItem[]; positions: NativeItem[]; deals: NativeItem[]; historyOrders: NativeItem[];
 };
 type Book = ComparisonBook & { date?: string; plan?: BertoDailyPlan; levels?: BertoLevelState[]; lastCandle?: string;
@@ -80,7 +84,36 @@ export function validateNativeBertoState(value: unknown, accountId: string, now:
     !Array.isArray(data.historyOrders)) {
     throw new Error("Bridge DEMO non pronto: verificare aggiornamento, avvio DEMO e conto associato.");
   }
+  if (strategyId === BERTO_DAX_DEMO_ID &&
+    (data.normalizedSymbol !== "DAX" || !data.marketOccupancy ||
+      !Number.isSafeInteger(data.marketOccupancy.orders) || data.marketOccupancy.orders < 0 ||
+      !Number.isSafeInteger(data.marketOccupancy.positions) || data.marketOccupancy.positions < 0 ||
+      !positive(data.contract?.tickSize) || !Number.isSafeInteger(data.contract?.digits))) {
+    throw new Error("Bridge BERTO 3 non pronto: mappatura DAX o contratto MT5 non verificati.");
+  }
   return data;
+}
+
+export async function safeBertoSibling(
+  userId: string,
+  strategyId: BertoProfileId,
+  deviceId: string,
+  accountId: string,
+  brokerSymbol: string,
+  peer: Run,
+): Promise<boolean> {
+  const allowedPair = (strategyId === BERTO_MAIN_ID && peer.strategyId === BERTO_DAX_DEMO_ID) ||
+    (strategyId === BERTO_DAX_DEMO_ID && peer.strategyId === BERTO_MAIN_ID);
+  if (!allowedPair || peer.deviceId !== deviceId || peer.accountId !== accountId) return false;
+  const peerId = peer.strategyId as BertoProfileId;
+  const peerState = validateNativeBertoState(
+    await transport.request(peer.deviceId, bertoStatePath(peerId), 10_000),
+    accountId, new Date(), peerId,
+  );
+  return peer.userId === userId && bertoDemoProfilesMayShareAccount(
+    { strategyId, deviceId, accountId, brokerSymbol },
+    { strategyId: peerId, deviceId: peer.deviceId, accountId: peer.accountId, brokerSymbol: peerState.brokerSymbol },
+  );
 }
 
 export function bertoVolume(balance: number, stop: number, risk: number, fixed: number,
@@ -133,6 +166,10 @@ export async function startBertoDemo(userId: string, strategyId: BertoProfileId 
   }
   const nativeState = validateNativeBertoState(await transport.request(device.deviceId,
     bertoStatePath(strategyId), 10_000), account.externalAccountId, new Date(), strategyId);
+  if (strategyId === BERTO_DAX_DEMO_ID &&
+    (nativeState.marketOccupancy!.orders !== 0 || nativeState.marketOccupancy!.positions !== 0)) {
+    throw new Error("BERTO 3 non avviato: il simbolo DAX ha già ordini o posizioni aperti.");
+  }
   const accountId = account.externalAccountId;
   await db.transaction(async tx => {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868450)`);
@@ -183,18 +220,29 @@ export async function startBertoDemo(userId: string, strategyId: BertoProfileId 
     sql`${orders.status} NOT IN ('CLOSED','REJECTED','CANCELLED','EXPIRED')`));
   if (active.length) throw new Error("Prima di riavviare occorre riconciliare o chiudere le operazioni precedenti.");
   const siblings = await tx.select().from(runs).where(and(eq(runs.userId, userId), eq(runs.accountId, accountId)));
-  if (siblings.some(r => r.strategyId !== strategyId &&
-    (r.enabled || !["PAUSED", "READY_DEMO"].includes((r.state as Book).phase ?? "")))) {
-    throw new Error("Un'altra strategia BERTO usa questo conto. Per il confronto simultaneo occorrono conti DEMO separati.");
+  for (const sibling of siblings.filter(r => r.strategyId !== strategyId)) {
+    if (!await safeBertoSibling(userId, strategyId, device.deviceId, accountId, nativeState.brokerSymbol, sibling)) {
+      if (sibling.enabled || !["PAUSED", "READY_DEMO"].includes((sibling.state as Book).phase ?? "")) {
+        throw new Error("Un'altra strategia BERTO usa questo conto. Solo BERTO 1 e BERTO 3 possono condividere il conto verificato su simboli distinti.");
+      }
+      throw new Error("Un'altra strategia BERTO è associata a questo conto: la condivisione è consentita solo tra BERTO 1 e BERTO 3 sullo stesso PC e su simboli diversi.");
+    }
   }
   const siblingOrders = await tx.select().from(orders).where(and(eq(orders.userId, userId),
     eq(orders.accountId, accountId), sql`${orders.strategyId} <> ${strategyId}`,
-    sql`${orders.status} NOT IN ('CLOSED','REJECTED','CANCELLED','EXPIRED')`)).limit(1);
-  if (siblingOrders.length) throw new Error("Il conto contiene operazioni irrisolte di un'altra variante.");
+    sql`${orders.status} NOT IN ('CLOSED','REJECTED','CANCELLED','EXPIRED')`));
+  for (const siblingOrder of siblingOrders) {
+    const peer = siblings.find(r => r.strategyId === siblingOrder.strategyId);
+    if (!peer || !await safeBertoSibling(userId, strategyId, device.deviceId, accountId, nativeState.brokerSymbol, peer)) {
+      throw new Error("Il conto contiene operazioni irrisolte di una strategia non compatibile.");
+    }
+  }
   const deviceRuns = await tx.select().from(runs).where(and(eq(runs.userId, userId), eq(runs.deviceId, device.deviceId)));
-  if (deviceRuns.some(r => r.strategyId !== strategyId && (r.enabled ||
-    !["PAUSED", "READY_DEMO"].includes((r.state as Book).phase ?? "")))) {
-    throw new Error("Il bridge di questo PC è già usato da un'altra strategia. Per operare insieme serve un'associazione separata.");
+  for (const sibling of deviceRuns.filter(r => r.strategyId !== strategyId)) {
+    if (!await safeBertoSibling(userId, strategyId, device.deviceId, accountId, nativeState.brokerSymbol, sibling) &&
+      (sibling.enabled || !["PAUSED", "READY_DEMO"].includes((sibling.state as Book).phase ?? ""))) {
+      throw new Error("Il bridge di questo PC è già usato da un'altra strategia. Solo BERTO 1 e BERTO 3 possono condividere il PC e il conto DEMO.");
+    }
   }
   const activatedAt = new Date();
   const nextState = { phase: "WAIT_DATA", message: "DEMO autorizzato; attendo dati e setup verificati.",

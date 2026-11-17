@@ -3,12 +3,14 @@ import { DEFAULT_BERTO_SETTINGS, resolveBertoSettings, type BertoSettings } from
 export const BERTO_MAIN_ID = "BERTO_GOLDEN_SETUP";
 export const BERTO_MAIN_PAPER_ID = "BERTO_GOLDEN_SETUP_PAPER";
 export const BERTO_VARIANT_2_ID = "BERTO_VARIANT_2";
+export const BERTO_DAX_DEMO_ID = "BERTO_DAX_0910_DEMO";
 export type BertoProfileId = keyof typeof BERTO_PROFILES;
 
 /** New variants require a reviewed profile AND bridge ownership support. */
 export const BERTO_PROFILES = {
-  [BERTO_MAIN_ID]: { label: "BERTO principale", commentPrefix: "BERTO_", guideStandard: false },
-  [BERTO_VARIANT_2_ID]: { label: "Variante 2", commentPrefix: "BERTOV2_", guideStandard: true },
+  [BERTO_MAIN_ID]: { label: "BERTO principale", commentPrefix: "BERTO_", guideStandard: false, symbol: "US500" },
+  [BERTO_VARIANT_2_ID]: { label: "Variante 2", commentPrefix: "BERTOV2_", guideStandard: true, symbol: "US500" },
+  [BERTO_DAX_DEMO_ID]: { label: "BERTO 3 · DAX", commentPrefix: "BERTO3_", guideStandard: true, symbol: "DAX" },
 } as const;
 
 export const GUIDE_METHODS = {
@@ -28,6 +30,16 @@ export function bertoProfile(id: string = BERTO_MAIN_ID) {
   return { id: id as BertoProfileId, ...BERTO_PROFILES[id as BertoProfileId] };
 }
 
+export function bertoDemoProfilesMayShareAccount(
+  first: { strategyId: BertoProfileId; deviceId: string; accountId: string; brokerSymbol: string },
+  second: { strategyId: BertoProfileId; deviceId: string; accountId: string; brokerSymbol: string },
+): boolean {
+  const pair = new Set([first.strategyId, second.strategyId]);
+  return pair.size === 2 && pair.has(BERTO_MAIN_ID) && pair.has(BERTO_DAX_DEMO_ID) &&
+    first.deviceId === second.deviceId && first.accountId === second.accountId &&
+    !!first.brokerSymbol && !!second.brokerSymbol && first.brokerSymbol !== second.brokerSymbol;
+}
+
 export const BERTO_VARIANT_2_SETTINGS: Readonly<BertoSettings> = Object.freeze({
   ...DEFAULT_BERTO_SETTINGS, riskPercent: 2, stopPoints: 13, trailingDistancePoints: 25,
   maximumPreviousRangePct: 1.3, maximumDistanceFromOpenPoints: 50, maximumLots: 50,
@@ -35,7 +47,11 @@ export const BERTO_VARIANT_2_SETTINGS: Readonly<BertoSettings> = Object.freeze({
 });
 
 export function bertoProfileSettings(id: BertoProfileId, mainSettings?: Partial<BertoSettings>): BertoSettings {
-  return resolveBertoSettings(id === BERTO_MAIN_ID ? mainSettings : BERTO_VARIANT_2_SETTINGS);
+  if (id === BERTO_MAIN_ID) return resolveBertoSettings(mainSettings);
+  if (id === BERTO_DAX_DEMO_ID) {
+    return resolveBertoSettings({ ...DEFAULT_BERTO_SETTINGS, riskPercent: GUIDE_METHODS.BERTO_DAX_0910.risk });
+  }
+  return resolveBertoSettings(BERTO_VARIANT_2_SETTINGS);
 }
 
 export function bertoStatePath(id: BertoProfileId): string {

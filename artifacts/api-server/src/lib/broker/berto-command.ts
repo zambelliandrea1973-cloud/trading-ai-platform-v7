@@ -31,7 +31,8 @@ export function isBertoCommandPath(path: unknown): path is string {
       "side", "volume", "entry", "stopLoss", "takeProfit", "riskBudget", "ticket", "sessionExitAt"];
     return body && typeof body === "object" && !Array.isArray(body) &&
       Object.keys(body).every(key => allowed.includes(key)) &&
-      (body.strategyId === undefined || body.strategyId === "BERTO_VARIANT_2") &&
+      (body.strategyId === undefined || body.strategyId === "BERTO_VARIANT_2" ||
+        body.strategyId === "BERTO_DAX_0910_DEMO") &&
       ["place", "protect", "close", "cancel"].includes(body.action) &&
       /^[a-f0-9]{64}$/.test(body.requestId) && /^[a-f0-9]{64}$/.test(body.settingsHash) &&
       typeof body.accountId === "string" && /^\d{1,20}$/.test(body.accountId) &&

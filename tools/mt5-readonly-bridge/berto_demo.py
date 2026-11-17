@@ -17,7 +17,16 @@ MAGIC = 868450
 PREFIX = "BERTO_"
 MAIN_ID = "BERTO_GOLDEN_SETUP"
 MAX_QUOTE_AGE_SECONDS = 10
-PROFILES = {MAIN_ID: (MAGIC, PREFIX), "BERTO_VARIANT_2": (868452, "BERTOV2_")}
+PROFILES = {
+    MAIN_ID: (MAGIC, PREFIX),
+    "BERTO_VARIANT_2": (868452, "BERTOV2_"),
+    "BERTO_DAX_0910_DEMO": (868453, "BERTO3_"),
+}
+NORMALIZED_SYMBOLS = {
+    MAIN_ID: "US500",
+    "BERTO_VARIANT_2": "US500",
+    "BERTO_DAX_0910_DEMO": "DAX",
+}
 ALLOWED_KEYS = {"strategyId", "action", "requestId", "accountId", "brokerSymbol", "settingsHash",
                 "expiresAt", "side", "volume", "entry", "stopLoss", "takeProfit",
                  "riskBudget", "ticket", "sessionExitAt"}
@@ -105,6 +114,14 @@ def profile_identity(strategy_id=MAIN_ID):
     return PROFILES[strategy_id]
 
 
+def profile_symbol(service, strategy_id=MAIN_ID):
+    normalized = NORMALIZED_SYMBOLS.get(strategy_id)
+    symbol = service.config["symbols"].get(normalized, {}).get("broker_symbol") if normalized else None
+    if not symbol:
+        raise BridgeError(f"{normalized or 'BERTO'} must have an explicit account symbol mapping.", 409)
+    return normalized, symbol
+
+
 def ensure_session_schema(journal):
     journal.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, account TEXT, symbol TEXT, settings TEXT, exit_at TEXT, strategy TEXT DEFAULT 'BERTO_GOLDEN_SETUP')")
     if "strategy" not in {row[1] for row in journal.execute("PRAGMA table_info(sessions)")}:
@@ -121,35 +138,40 @@ def native_state(service, strategy_id=MAIN_ID):
     magic, prefix = profile_identity(strategy_id)
     def read(account):
         mt5 = service.mt5
-        symbol = service.config["symbols"].get("US500", {}).get("broker_symbol")
-        if not symbol:
-            raise BridgeError("US500 must have an explicit account symbol mapping.", 409)
+        normalized, symbol = profile_symbol(service, strategy_id)
         info, tick = mt5.symbol_info(symbol), mt5.symbol_info_tick(symbol)
         if info is None or tick is None:
-            raise BridgeError("Native US500 quote/contract is unavailable.", 503)
+            raise BridgeError(f"Native {normalized} quote/contract is unavailable.", 503)
         now = datetime.now(timezone.utc)
         orders, positions = mt5.orders_get(), mt5.positions_get()
+        symbol_orders, symbol_positions = mt5.orders_get(symbol=symbol), mt5.positions_get(symbol=symbol)
         # Native history, like rates, uses the Axi server-wall epoch.
         deals = mt5.history_deals_get(now - timedelta(days=90), now + timedelta(hours=4))
         history_orders = mt5.history_orders_get(now - timedelta(days=90), now + timedelta(hours=4))
-        if orders is None or positions is None or deals is None or history_orders is None:
+        if (orders is None or positions is None or symbol_orders is None or symbol_positions is None
+                or deals is None or history_orders is None):
             raise BridgeError("Native order/position/history reconciliation failed.", 503)
         def project(item, names):
             return {name: field(item, name) for name in names}
         own = lambda item: (field(item, "magic") == magic and field(item, "symbol") == symbol
                             and str(field(item, "comment", "")).startswith(prefix))
-        owned_positions = {field(d, "position_id") for d in deals if field(d, "magic") == magic}
+        owned_positions = {field(d, "position_id") for d in deals
+                           if field(d, "magic") == magic and field(d, "symbol") == symbol}
         return {
             "strategyId": strategy_id,
+            "normalizedSymbol": normalized,
             "accountId": str(field(account, "login")), "environment": "DEMO",
             "observedAt": now.isoformat(), "brokerSymbol": symbol,
             "balance": field(account, "balance"), "freeMargin": field(account, "margin_free"),
             "currency": field(account, "currency"),
+            "marketOccupancy": {"orders": len(symbol_orders), "positions": len(symbol_positions)},
             "accountCashFlows": read_account_cash_flows(mt5, account, now, native_utc, axi_offset),
             "quote": {"bid": field(tick, "bid"), "ask": field(tick, "ask"),
                       "time": field(tick, "time"), "time_msc": field(tick, "time_msc")},
             "contract": {"minimumLot": field(info, "volume_min"), "lotStep": field(info, "volume_step"),
                          "maximumLot": field(info, "volume_max"),
+                         "tickSize": field(info, "trade_tick_size"),
+                         "digits": field(info, "digits"),
                          "pointValuePerLot": abs(mt5.order_calc_profit(mt5.ORDER_TYPE_BUY, symbol, 1.0,
                                                                       field(tick, "ask"), field(tick, "ask") - 1) or 0)},
             "orders": [project(o, ("ticket", "type", "price_open", "sl", "tp", "volume_initial", "comment"))
@@ -230,9 +252,10 @@ def execute(service, encoded, journal_path, operation_deadline_monotonic=None):
                 raise BridgeError("The active terminal is not verified as Axi.", 403)
             if field(account, "trade_allowed") is not True or field(mt5.terminal_info(), "trade_allowed") is not True:
                 raise BridgeError("Terminal/account automated trading permission is disabled.", 403)
-            symbol = service.config["symbols"].get("US500", {}).get("broker_symbol")
+            strategy_id = body.get("strategyId", MAIN_ID)
+            normalized, symbol = profile_symbol(service, strategy_id)
             if body["brokerSymbol"] != symbol:
-                raise BridgeError("BERTO execution symbol differs from the explicit US500 mapping.", 409)
+                raise BridgeError(f"BERTO execution symbol differs from the explicit {normalized} mapping.", 409)
             info, tick = mt5.symbol_info(symbol), mt5.symbol_info_tick(symbol)
             if info is None or tick is None:
                 raise BridgeError("Native quote/contract is unavailable.", 503)
@@ -260,9 +283,16 @@ def execute(service, encoded, journal_path, operation_deadline_monotonic=None):
                 quote = field(tick, "ask" if buy else "bid")
                 spread = field(tick, "ask") - field(tick, "bid")
                 chase = (quote - entry) * (1 if buy else -1)
-                if spread < 0 or spread > 2 or chase > 2:
+                dax_profile = strategy_id == "BERTO_DAX_0910_DEMO"
+                max_spread = 4 if dax_profile else 2
+                max_chase = abs(entry - sl) / 2 if dax_profile else 2
+                if spread < 0 or spread > max_spread or chase > max_chase:
                     raise BridgeError("BERTO native spread/chase limit exceeded.", 409)
+                if dax_profile and (chase < 0 or tp is not None or budget > field(account, "balance") * 0.005 + 0.01):
+                    raise BridgeError("BERTO 3 requires a current breakout price, no take profit and risk at or below 0.5%.", 409)
                 market = chase >= 0
+                if dax_profile and not market:
+                    raise BridgeError("BERTO 3 accepts only a current market breakout; no pending order is authorized.", 409)
                 price = quote if market else entry
                 side = mt5.ORDER_TYPE_BUY if buy else mt5.ORDER_TYPE_SELL
                 loss = mt5.order_calc_profit(side, symbol, volume, price, sl)
@@ -386,13 +416,14 @@ def enforce_session_exit(service):
     if not due:
         return
     def active(account):
-        symbol = service.config["symbols"].get("US500", {}).get("broker_symbol")
         pending, positions = service.mt5.orders_get(), service.mt5.positions_get()
         if pending is None or positions is None:
             raise BridgeError("Local exit occupancy unavailable.", 503)
         def own(item):
-            return any(field(item, "magic") == magic and field(item, "symbol") == symbol and
-                       str(field(item, "comment", "")).startswith(prefix) for magic, prefix in PROFILES.values())
+            return any(field(item, "magic") == magic and
+                       field(item, "symbol") == service.config["symbols"].get(NORMALIZED_SYMBOLS[strategy], {}).get("broker_symbol") and
+                       str(field(item, "comment", "")).startswith(prefix)
+                       for strategy, (magic, prefix) in PROFILES.items())
         def project(item):
             return {key: field(item, key, 0) for key in ("ticket", "comment", "volume")}
         return {"orders": [project(o) for o in pending if own(o)],
@@ -400,7 +431,8 @@ def enforce_session_exit(service):
     state = service._with_terminal(active)
     for item, action in [(o, "cancel") for o in state["orders"]] + [(p, "close") for p in state["positions"]]:
         session = next((s for s in due if s[5] in PROFILES and
-                        item["comment"] == PROFILES[s[5]][1] + s[0][:24]), None)
+                        item["comment"] == PROFILES[s[5]][1] + s[0][:24] and
+                        item["ticket"] is not None), None)
         if session is None:
             continue
         identity = hashlib.sha256(f"local-exit:{action}:{item['ticket']}:{item.get('volume', 0)}".encode()).hexdigest()
