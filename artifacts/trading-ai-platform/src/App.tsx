@@ -18,6 +18,7 @@ import { StrategyComparisonPage } from '@/pages/strategy-comparison';
 import { StrategyControlPage } from '@/pages/strategy-control';
 import { AssetPage, BacktestPage, MarketsPage, NewsPage, SettingsPage, SystemPage } from '@/pages/platform';
 import { HistoryPage, PortfolioPage, RiskPage, SimulatorPage, RecordedOpportunitiesPage } from '@/pages/recorded-bot-pages';
+import { BotReportsPage } from '@/pages/bot-reports-page';
 
 const queryClient = new QueryClient();
 const clerkPubKey = publishableKeyFromHost(
@@ -206,6 +207,7 @@ function AppRoutes() {
     <Route path="/risk"><ProtectedArea><Shell><RiskPage /></Shell></ProtectedArea></Route>
     <Route path="/backtest"><ProtectedArea><Shell><BacktestPage /></Shell></ProtectedArea></Route>
     <Route path="/history"><ProtectedArea><Shell><HistoryPage /></Shell></ProtectedArea></Route>
+    <Route path="/reports"><ProtectedArea><Shell><BotReportsPage /></Shell></ProtectedArea></Route>
     <Route path="/system"><ProtectedArea><Shell><SystemPage /></Shell></ProtectedArea></Route>
     <Route path="/settings"><ProtectedArea><Shell><SettingsPage /></Shell></ProtectedArea></Route>
     <Route component={NotFound} />

@@ -26,6 +26,7 @@ export type BotPerformanceRow = {
   yearPnl: number | null;
   historyComplete: boolean;
   historyNote: "incomplete" | "mt4Limited" | "unavailable" | null;
+  historyRecords: BotClosedRecord[];
   curve: BotDetailPoint[];
   initialCapital: number | null;
   equity: number | null;
@@ -33,7 +34,7 @@ export type BotPerformanceRow = {
   lastUpdatedAt: string | null;
 };
 
-type ClosedRecord = { id?: string; at: string | null; netProfit: number | null };
+export type BotClosedRecord = { id?: string; at: string | null; netProfit: number | null };
 
 function romeMidnight(date: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
@@ -54,7 +55,7 @@ function romeMidnight(date: string): number | null {
   return utcTime;
 }
 
-function periodBoundaries(now: number) {
+export function periodBoundaries(now: number) {
   const parts = new Intl.DateTimeFormat("en", {
     timeZone: "Europe/Rome",
     year: "numeric",
@@ -69,25 +70,25 @@ function periodBoundaries(now: number) {
 }
 
 export function summarizeClosedRecords(
-  records: ClosedRecord[],
+  records: BotClosedRecord[],
   expectedCount: number | null,
   now: number,
   forceUnavailable = false,
-): Pick<BotPerformanceRow, "monthPnl" | "yearPnl" | "historyComplete" | "historyNote" | "curve"> {
+): Pick<BotPerformanceRow, "monthPnl" | "yearPnl" | "historyComplete" | "historyNote" | "historyRecords" | "curve"> {
   if (forceUnavailable || expectedCount == null || expectedCount < 0) {
-    return { monthPnl: null, yearPnl: null, historyComplete: false, historyNote: "unavailable", curve: [] };
+    return { monthPnl: null, yearPnl: null, historyComplete: false, historyNote: "unavailable", historyRecords: [], curve: [] };
   }
   const valid = records.length === expectedCount &&
     records.every((record) => record.at && Number.isFinite(Date.parse(record.at)) &&
       record.netProfit != null && Number.isFinite(record.netProfit)) &&
     new Set(records.map((record) => record.id).filter(Boolean)).size === records.length;
   if (!valid) {
-    return { monthPnl: null, yearPnl: null, historyComplete: false, historyNote: "incomplete", curve: [] };
+    return { monthPnl: null, yearPnl: null, historyComplete: false, historyNote: "incomplete", historyRecords: [], curve: [] };
   }
 
   const boundaries = periodBoundaries(now);
   if (boundaries.month == null || boundaries.year == null) {
-    return { monthPnl: null, yearPnl: null, historyComplete: false, historyNote: "unavailable", curve: [] };
+    return { monthPnl: null, yearPnl: null, historyComplete: false, historyNote: "unavailable", historyRecords: [], curve: [] };
   }
   const chronological = [...records].sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!));
   let running = 0;
@@ -99,7 +100,7 @@ export function summarizeClosedRecords(
     Date.parse(record.at!) >= boundaries.month! ? sum + record.netProfit! : sum, 0);
   const yearPnl = records.reduce((sum, record) =>
     Date.parse(record.at!) >= boundaries.year! ? sum + record.netProfit! : sum, 0);
-  return { monthPnl, yearPnl, historyComplete: true, historyNote: null, curve };
+  return { monthPnl, yearPnl, historyComplete: true, historyNote: null, historyRecords: chronological, curve };
 }
 
 function statusFromEnabled(enabled: boolean | null | undefined, started: boolean): BotPerformanceState {
@@ -142,14 +143,14 @@ function unavailableRow(
     key, name, symbol, channel, platform, dataSource,
     state: "unavailable", connection: "unavailable",
     openPositions: null, closedTrades: null, openPnl: null, currency: null,
-    monthPnl: null, yearPnl: null, historyComplete: false, historyNote: "unavailable", curve: [],
+    monthPnl: null, yearPnl: null, historyComplete: false, historyNote: "unavailable", historyRecords: [], curve: [],
     initialCapital: null, equity: null, totalPnl: null, lastUpdatedAt: null,
   };
 }
 
 function closedDemoOrderRecords(
   orders: BertoSimulationComparison["native"]["orders"],
-): ClosedRecord[] {
+): BotClosedRecord[] {
   return orders.filter((order) => order.status === "CLOSED").map((order) => {
     const closeTimes = order.fills.map((fill) => fill.at).filter(Boolean).sort();
     return { id: order.id, at: closeTimes.at(-1) ?? null, netProfit: order.netProfit };
@@ -158,16 +159,16 @@ function closedDemoOrderRecords(
 
 function simulationRecords(
   trades: BertoSimulationComparison["simulations"][number]["trades"],
-): ClosedRecord[] {
+): BotClosedRecord[] {
   return trades.map((trade) => ({ id: trade.id, at: trade.closedAt, netProfit: trade.netProfit }));
 }
 
-function andrea10Records(report: Andrea10Report | undefined, mode: "SIMULATION" | "DEMO"): ClosedRecord[] {
+function andrea10Records(report: Andrea10Report | undefined, mode: "SIMULATION" | "DEMO"): BotClosedRecord[] {
   return (report?.trades ?? []).filter((trade) => trade.mode === mode && trade.status.toUpperCase() === "CLOSED")
     .map((trade) => ({ id: trade.id, at: trade.closedAt ?? null, netProfit: trade.netProfit ?? null }));
 }
 
-function andrea9Records(report: Andrea9Report | undefined): ClosedRecord[] {
+function andrea9Records(report: Andrea9Report | undefined): BotClosedRecord[] {
   return (report?.events ?? []).filter((event) => event.type.toUpperCase() === "CLOSE").map((event) => {
     const pnl = event.detail.netProfit;
     return {

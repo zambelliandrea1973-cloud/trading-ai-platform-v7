@@ -17,6 +17,7 @@ const navGroups = [
   { key: 'decide', items: [
     { href: '/portfolio', key: 'portfolio', icon: WalletCards },
     { href: '/history', key: 'history', icon: History },
+    { href: '/reports', key: 'reports', icon: BarChart3 },
   ]},
   { key: 'execution', items: [
     { href: '/axi-demo', key: 'axiDemo', icon: Landmark },

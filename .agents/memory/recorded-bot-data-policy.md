@@ -25,6 +25,12 @@ Show monthly and yearly P&L only when the closed-trade history is complete and r
 
 **How to apply:** Check row counts and required close times/P&L before aggregating. If MT4 only returns its latest 100 trades without proving full-period coverage, keep monthly and yearly totals unavailable.
 
+For cumulative “since start” performance, each bot’s window begins with its first verified closed trade. Do not combine cumulative percentages across bots with different start dates.
+
+**Why:** The user selected the first verified trade for each bot as the start of its cumulative report.
+
+**How to apply:** Keep the lifetime start date visible per bot. Aggregate lifetime percentages or drawdown only when the periods and capital basis are genuinely comparable.
+
 For the Five Brains strategy-comparison card, show its own recorded PAPER performance alongside the BERTO cards: total P&L including open exposure, percentage, open P&L, risk at stop, equity, initial capital and its own closed-trade count. Keep BERTO learning counts separate and unavailable observations explicit.
 
 **Why:** The user explicitly requested the same economic comparison section for Five Brains after its PAPER trading was enabled. This supersedes the earlier proposal-only presentation; learning from BERTO is still not a Five Brains trading result.
