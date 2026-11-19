@@ -9,7 +9,7 @@ Keep BERTO 10 on its MT4 Expert Advisor and BERTO 1 on its MT5 program/bridge ex
 
 **Why:** The user explicitly wants the bots to keep their current terminals while trading and communicating with the program in a similar way.
 
-**How to apply:** Do not move BERTO 1 to MT4 or add a second independent order executor. Reuse the existing MT5 execution path for BERTO 1; connect BERTO 10's MT4 evidence to the program without presenting PAPER trades as broker executions.
+**How to apply:** Do not move BERTO 1 to MT4 or add a second independent order executor. Reuse the existing MT5 execution path for BERTO 1; connect BERTO 10's MT4 evidence to the program without presenting PAPER trades as broker executions. The user explicitly confirmed “Solo MT4” for BERTO 10 when asked to choose between the existing EA and a separate MT5 engine; this supersedes older plans for a new BERTO 10 MT5 executor.
 
 The user requested: “allinea senza modificare le regole d'ingaggio dei berto”.
 
