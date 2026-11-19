@@ -86,3 +86,65 @@ test("the summary keeps all 17 bot channels separate and labels each DEMO termin
   assert.equal(rows.find((row) => row.key === "BERTO-10-AXI-MT4").monthPnl, null);
   assert.equal(rows.find((row) => row.key === "BERTO-10-AXI-MT4").totalPnl, null);
 });
+
+test("monthly PAPER return uses verified opening capital and reconciled history", () => {
+  const comparison = {
+    native: { enabled: false, orders: [], positionMetrics: { status: "UNAVAILABLE" } },
+    nativeMetrics: { closedTrades: 0 },
+    berto3Demo: { report: { enabled: false, orders: [], positionMetrics: { status: "UNAVAILABLE" } }, metrics: { closedTrades: 0 } },
+    mt4Execution: null,
+    simulations: [{
+      number: 2, symbol: "US500", enabled: true, startedAt: "2026-01-01T00:00:00Z",
+      positions: [], closedTrades: 2, currency: "EUR", initialCapital: 1000,
+      equity: 1110, balance: 1110, netProfit: 110, lastCycleAt: null,
+      dataHealth: null,
+      trades: [
+        { id: "prior", closedAt: "2026-10-31T12:00:00Z", netProfit: 100 },
+        { id: "current", closedAt: "2026-11-05T12:00:00Z", netProfit: 10 },
+      ],
+    }],
+    fiveBrains: null,
+  };
+  const row = buildBotPerformanceRows({ comparison, now: Date.parse("2026-11-17T12:00:00Z") })
+    .find((item) => item.key === "BERTO-2-PAPER");
+  assert.ok(Math.abs(row.monthReturnPct - (10 / 1100 * 100)) < 1e-8);
+});
+
+test("percentage stays unavailable for missing currency or capital changes that break reconciliation", () => {
+  const base = {
+    native: { enabled: false, orders: [], positionMetrics: { status: "UNAVAILABLE" } },
+    nativeMetrics: { closedTrades: 0 },
+    berto3Demo: { report: { enabled: false, orders: [], positionMetrics: { status: "UNAVAILABLE" } }, metrics: { closedTrades: 0 } },
+    mt4Execution: null,
+    simulations: [{
+      number: 2, symbol: "US500", enabled: true, startedAt: "2026-01-01T00:00:00Z",
+      positions: [], closedTrades: 1, currency: "EUR", initialCapital: 1000,
+      equity: 1200, balance: 1200, netProfit: 100, lastCycleAt: null, dataHealth: null,
+      trades: [{ id: "current", closedAt: "2026-11-05T12:00:00Z", netProfit: 100 }],
+    }],
+    fiveBrains: null,
+  };
+  const rows = buildBotPerformanceRows({ comparison: base, now: Date.parse("2026-11-17T12:00:00Z") });
+  assert.equal(rows.find((item) => item.key === "BERTO-2-PAPER").monthReturnPct, null);
+  base.simulations[0].equity = 1100;
+  base.simulations[0].currency = null;
+  const missingCurrency = buildBotPerformanceRows({ comparison: base, now: Date.parse("2026-11-17T12:00:00Z") })
+    .find((item) => item.key === "BERTO-2-PAPER");
+  assert.equal(missingCurrency.monthReturnPct, null);
+});
+
+test("Axi DEMO percentages stay hidden when capital belongs to the shared account", () => {
+  const native = {
+    enabled: true, activatedAt: "2026-01-01T00:00:00Z", lastBrokerReadAt: "2026-11-17T12:00:00Z",
+    currency: "EUR", orders: [{ id: "n1", status: "CLOSED", fills: [{ at: "2026-11-05T12:00:00Z" }], netProfit: 10 }],
+    positionMetrics: { status: "READY", observedAt: "2026-11-17T12:00:00Z", openPositions: 0, openPnl: 0 },
+  };
+  const comparison = {
+    native, nativeMetrics: { closedTrades: 1, initialCapital: 1000, netProfit: 10 },
+    berto3Demo: { report: { enabled: false, orders: [], positionMetrics: { status: "UNAVAILABLE" } }, metrics: { closedTrades: 0 } },
+    mt4Execution: null, simulations: [], fiveBrains: null,
+  };
+  const row = buildBotPerformanceRows({ comparison, now: Date.parse("2026-11-17T12:00:00Z") })
+    .find((item) => item.key === "BERTO-1-AXI-MT5");
+  assert.equal(row.monthReturnPct, null);
+});

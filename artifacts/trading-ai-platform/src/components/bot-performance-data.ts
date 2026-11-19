@@ -24,6 +24,8 @@ export type BotPerformanceRow = {
   currency: string | null;
   monthPnl: number | null;
   yearPnl: number | null;
+  monthReturnPct?: number | null;
+  yearReturnPct?: number | null;
   historyComplete: boolean;
   historyNote: "incomplete" | "mt4Limited" | "unavailable" | null;
   historyRecords: BotClosedRecord[];
@@ -144,6 +146,7 @@ function unavailableRow(
     state: "unavailable", connection: "unavailable",
     openPositions: null, closedTrades: null, openPnl: null, currency: null,
     monthPnl: null, yearPnl: null, historyComplete: false, historyNote: "unavailable", historyRecords: [], curve: [],
+    monthReturnPct: null, yearReturnPct: null,
     initialCapital: null, equity: null, totalPnl: null, lastUpdatedAt: null,
   };
 }
@@ -395,5 +398,36 @@ export function buildBotPerformanceRows({
       lastUpdatedAt: null,
     });
   }
-  return rows;
+  return rows.map((row) => {
+    // Axi DEMO rows share an account; account capital is not an assigned bot denominator.
+    // PAPER percentages require a complete ledger that reconciles to both P&L and equity.
+    if (row.channel !== "PAPER" || !row.historyComplete ||
+      !row.currency || !Number.isFinite(row.initialCapital) || row.initialCapital! <= 0 ||
+      !Number.isFinite(row.totalPnl) || !Number.isFinite(row.equity) || !Number.isFinite(row.openPnl)) {
+      return { ...row, monthReturnPct: null, yearReturnPct: null };
+    }
+    const realized = row.historyRecords.reduce((sum, trade) => sum + trade.netProfit!, 0);
+    const expectedEquity = row.initialCapital! + row.totalPnl! + row.openPnl!;
+    const tolerance = Math.max(0.01, Math.abs(expectedEquity) * 1e-8);
+    if (Math.abs(realized - row.totalPnl!) > tolerance ||
+      Math.abs(expectedEquity - row.equity!) > tolerance) {
+      return { ...row, monthReturnPct: null, yearReturnPct: null };
+    }
+    const boundaries = periodBoundaries(now);
+    const openingCapital = (boundary: number | null) => {
+      if (boundary == null) return null;
+      const priorPnl = row.historyRecords
+        .filter((trade) => Date.parse(trade.at!) < boundary)
+        .reduce((sum, trade) => sum + trade.netProfit!, 0);
+      const capital = row.initialCapital! + priorPnl;
+      return Number.isFinite(capital) && capital > 0 ? capital : null;
+    };
+    const monthCapital = openingCapital(boundaries.month);
+    const yearCapital = openingCapital(boundaries.year);
+    return {
+      ...row,
+      monthReturnPct: monthCapital == null || row.monthPnl == null ? null : row.monthPnl / monthCapital * 100,
+      yearReturnPct: yearCapital == null || row.yearPnl == null ? null : row.yearPnl / yearCapital * 100,
+    };
+  });
 }

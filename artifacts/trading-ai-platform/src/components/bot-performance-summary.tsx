@@ -74,12 +74,12 @@ export function BotPerformanceSummary({ rows }: Props) {
     <div className="grid grid-cols-2 gap-x-3 gap-y-1">
       <div className="min-w-0"><span className="mr-1 text-[9px] text-muted-foreground">{monthName}</span>
         <span className={`mono text-[10px] ${amountTone(row.monthPnl) === "negative" ? "text-destructive" : row.monthPnl == null ? "text-muted-foreground" : "text-positive"}`}>
-          {money(row.monthPnl, row.currency, numberLocale)}
+          {money(row.monthPnl, row.currency, numberLocale)}{row.monthReturnPct != null ? ` · ${row.monthReturnPct >= 0 ? "+" : ""}${row.monthReturnPct.toLocaleString(numberLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%` : ""}
         </span>
       </div>
       <div className="min-w-0"><span className="mr-1 text-[9px] text-muted-foreground">{yearName}</span>
         <span className={`mono text-[10px] ${amountTone(row.yearPnl) === "negative" ? "text-destructive" : row.yearPnl == null ? "text-muted-foreground" : "text-positive"}`}>
-          {money(row.yearPnl, row.currency, numberLocale)}
+          {money(row.yearPnl, row.currency, numberLocale)}{row.yearReturnPct != null ? ` · ${row.yearReturnPct >= 0 ? "+" : ""}${row.yearReturnPct.toLocaleString(numberLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%` : ""}
         </span>
       </div>
     </div>
@@ -214,8 +214,8 @@ export function BotPerformanceSummary({ rows }: Props) {
           <Metric label={t("dashboard.botClosedTrades")} value={selected.closedTrades == null ? "—" : String(selected.closedTrades)} />
           <Metric label={t("dashboard.botCapital")} value={money(selected.initialCapital, selected.currency, numberLocale)} />
           <Metric label={t("dashboard.botEquity")} value={money(selected.equity, selected.currency, numberLocale)} />
-          <Metric label={monthName} value={money(selected.monthPnl, selected.currency, numberLocale)} tone={amountTone(selected.monthPnl)} />
-          <Metric label={yearName} value={money(selected.yearPnl, selected.currency, numberLocale)} tone={amountTone(selected.yearPnl)} />
+          <Metric label={monthName} value={`${money(selected.monthPnl, selected.currency, numberLocale)}${selected.monthReturnPct != null ? ` · ${selected.monthReturnPct >= 0 ? "+" : ""}${selected.monthReturnPct.toLocaleString(numberLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%` : ""}`} tone={amountTone(selected.monthPnl)} />
+          <Metric label={yearName} value={`${money(selected.yearPnl, selected.currency, numberLocale)}${selected.yearReturnPct != null ? ` · ${selected.yearReturnPct >= 0 ? "+" : ""}${selected.yearReturnPct.toLocaleString(numberLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%` : ""}`} tone={amountTone(selected.yearPnl)} />
         </dl>
         {selected.historyComplete && selected.curve.length > 0
           ? <div className="mt-4"><BertoPnlTimeline history={selected.curve} active={false} f={f} tx={tx}
