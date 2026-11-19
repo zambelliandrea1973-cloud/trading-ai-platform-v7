@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useUser } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -6,15 +6,70 @@ import {
   useControlBertoVariant,
   useGetBertoVariants,
 } from "@workspace/api-client-react";
-import type { BertoVariantsStatus, controlBertoVariant } from "@workspace/api-client-react";
+import type { Berto3DemoSummary, BertoVariantsStatus, controlBertoVariant } from "@workspace/api-client-react";
 import { Badge, Notice } from "@/components/common";
 import { useI18n } from "@/lib/i18n";
 import { bertoOutcomeKey, bertoOutcomeTone, isBertoReadRecovering } from "./berto-outcome";
+import { InfoButton } from "./info-button";
+import { ComparisonMetricCell as Cell, ComparisonStandardMetrics, type StaleMark } from "./comparison-standard-metrics";
+import type { Fmt, Tx } from "./berto-simulation-detail";
 
 type Action = Parameters<typeof controlBertoVariant>[1];
 const STRATEGY = "BERTO_DAX_0910_DEMO" as const;
 
-export function Berto3DemoCard() {
+export function Berto3DemoMetrics({ demo, now, readFailed, tx, f }: {
+  demo?: Berto3DemoSummary | null;
+  now: number;
+  readFailed: boolean;
+  tx: Tx;
+  f: Fmt;
+}) {
+  const report = demo?.report;
+  const metrics = demo?.metrics;
+  const position = report?.positionMetrics;
+  const positionAge = now - Date.parse(position?.observedAt ?? "");
+  const positionsFresh = !readFailed && position?.status === "READY" &&
+    positionAge >= -1000 && positionAge <= 15_000 &&
+    (!position.expiresAt || Date.parse(position.expiresAt) > now);
+  const reportAt = report?.lastBrokerReadAt ?? report?.lastCycleAt ?? null;
+  const reportAge = reportAt ? now - Date.parse(reportAt) : Number.POSITIVE_INFINITY;
+  const reportFresh = !readFailed && Number.isFinite(reportAge) &&
+    reportAge >= -1000 && reportAge <= 90_000;
+  const stale: Partial<Record<"pnl" | "trades", StaleMark>> = {};
+  if (!reportFresh && metrics?.netProfit != null) stale.pnl = { at: reportAt, value: metrics.netProfit };
+  if (!reportFresh && metrics?.closedTrades != null) stale.trades = { at: reportAt, value: metrics.closedTrades };
+  const unavailable = tx("cmp.unavailable");
+
+  return <div data-testid="metrics-berto3-demo">
+    <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5 border-t border-border/60 pt-3">
+      <Cell k={tx("botDetail.openPositions")}
+        v={positionsFresh && position?.openPositions != null ? String(position.openPositions) : unavailable}
+        testId="text-compare-berto-3-demo-open-positions" />
+      <Cell k={tx("lab.mt4.margin")} v={unavailable} testId="text-compare-berto-3-demo-margin" />
+    </dl>
+    <ComparisonStandardMetrics
+      totalPnl={metrics?.closedTrades ? metrics.netProfit : null}
+      totalPct={null}
+      openPnl={positionsFresh ? position?.openPnl ?? null : null}
+      riskAtStop={null}
+      equity={null}
+      capital={null}
+      closedTrades={metrics?.closedTrades ?? null}
+      currency={report?.currency ?? position?.currency}
+      showRiskAtStop={false}
+      stale={stale}
+      tx={tx}
+      f={f}
+      testIdPrefix="text-compare-berto-3-demo"
+    />
+  </div>;
+}
+
+export function Berto3DemoCard({ demo, now, readFailed }: {
+  demo?: Berto3DemoSummary | null;
+  now: number;
+  readFailed: boolean;
+}) {
   const { user } = useUser();
   const { locale, t } = useI18n();
   const qc = useQueryClient();
@@ -27,16 +82,23 @@ export function Berto3DemoCard() {
   const [confirming, setConfirming] = useState<"start" | "stop" | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string }>();
   const variant = query.data?.variants.find(item => item.strategyId === STRATEGY);
+  const report = demo?.report ?? variant?.report;
   const copy = (name: string) => (t as unknown as (key: string) => string)(`b3demo.${name}`);
+  const tx: Tx = (key, fallback) => (t as unknown as (key: string) => string)(key) || fallback || key;
+  const loc = locale === "en" ? "en-GB" : "it-IT";
+  const f: Fmt = {
+    date: value => value ? new Intl.DateTimeFormat(loc, {
+      dateStyle: "short", timeStyle: "short", timeZone: "Europe/Rome",
+    }).format(new Date(value)) : copy("notAvailable"),
+    money: (value, currency) => value == null ? copy("notAvailable")
+      : `${value.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${currency ? ` ${currency}` : ""}`,
+    num: (value, suffix = "") => value == null ? copy("notAvailable")
+      : `${value.toLocaleString(loc, { maximumFractionDigits: 2 })}${suffix}`,
+  };
   const date = (value?: string | null) => value
     ? new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "it-IT", {
       dateStyle: "short", timeStyle: "short", timeZone: "Europe/Rome",
     }).format(new Date(value)) : copy("notAvailable");
-  const money = (value?: number | null, currency?: string | null) => value == null
-    ? copy("notAvailable")
-    : `${value.toLocaleString(locale === "en" ? "en-GB" : "it-IT", {
-      minimumFractionDigits: 2, maximumFractionDigits: 2,
-    })}${currency ? ` ${currency}` : ""}`;
   const run = (action: Action) => {
     if (!user?.id) return;
     control.mutate({ variantId: STRATEGY, data: action }, {
@@ -70,8 +132,8 @@ export function Berto3DemoCard() {
   const canStart = !!variant && !variant.report.enabled &&
     ["READY_DEMO", "PAUSED"].includes(variant.report.phase) &&
     !!variant.connectionVerifiedAt && !!variant.deviceId;
-  const tone = !variant ? "neutral" : isBertoReadRecovering(variant.report) ? "amber" :
-    variant.report.error ? "negative" : variant.report.enabled ? "positive" : "neutral";
+  const tone = !report ? "neutral" : isBertoReadRecovering(report) ? "amber" :
+    report.error ? "negative" : report.enabled ? "positive" : "neutral";
 
   return (
     <li className="comparison-card flex min-w-0 flex-col rounded-lg border border-border p-2.5 sm:p-3"
@@ -83,24 +145,21 @@ export function Berto3DemoCard() {
         </div>
         <Badge tone="amber">DEMO</Badge>
       </div>
-      {query.isLoading && <p className="mt-2 text-[11px] text-muted-foreground">{copy("loading")}</p>}
+      {query.isLoading && !variant && !report && <p className="mt-2 text-[11px] text-muted-foreground">{copy("loading")}</p>}
       {query.isError && <p role="alert" className="mt-2 break-words text-[11px] text-destructive">{copy("loadFailed")}</p>}
-      {variant && (
+      {report && (
         <>
           <p className="mt-2 flex items-start gap-1.5 text-[11px] font-semibold text-foreground" data-testid="status-berto-3-demo">
             <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${tone === "positive" ? "bg-positive" : tone === "amber" ? "bg-primary" : tone === "negative" ? "bg-destructive" : "bg-muted-foreground/40"}`} />
-            <span>{copy(`phase.${variant.report.phase}`) || variant.report.phase}</span>
+            <span>{copy(`phase.${report.phase}`) || report.phase}</span>
           </p>
-          {variant.report.message && <p className="mt-1 text-[10px] text-muted-foreground">{variant.report.message}</p>}
-          {variant.report.error && <p className="mt-1 break-words text-[10px] text-destructive">{variant.report.error}</p>}
+          {report.message && <p className="mt-1 text-[10px] text-muted-foreground">{report.message}</p>}
+          {report.error && <p className="mt-1 break-words text-[10px] text-destructive">{report.error}</p>}
           <dl className="mt-2 space-y-1 text-[10px]">
-            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{copy("account")}</dt><dd className="mono text-right text-foreground">{variant.accountId ?? copy("notBound")}</dd></div>
-            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{copy("verified")}</dt><dd className="mono text-right text-foreground">{date(variant.connectionVerifiedAt)}</dd></div>
-            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{copy("closed")}</dt><dd className="mono text-foreground">{variant.report.closedTrades}</dd></div>
-            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{copy("net")}</dt><dd className="mono text-foreground">{money(variant.report.netProfit, variant.report.currency)}</dd></div>
-            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{copy("lastUpdate")}</dt><dd className="mono text-right text-foreground">{date(variant.report.lastCycleAt)}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{copy("account")}</dt><dd className="mono text-right text-foreground">{variant?.accountId ?? copy("notBound")}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{copy("verified")}</dt><dd className="mono text-right text-foreground">{date(variant?.connectionVerifiedAt)}</dd></div>
           </dl>
-          {variant.report.orders.slice(0, 1).map(order => (
+          {report.orders.slice(0, 1).map(order => (
             <div key={order.id} className="mt-2 rounded border border-border/70 bg-secondary/20 p-2 text-[10px]">
               <div className="flex items-center justify-between gap-2">
                 <span className="mono">{copy("lastOrder")} · {order.brokerOrderId ?? order.id.slice(0, 8)}</span>
@@ -108,7 +167,7 @@ export function Berto3DemoCard() {
               </div>
             </div>
           ))}
-          {!variant.connectionVerifiedAt && (
+          {variant && !variant.connectionVerifiedAt && (
             <div className="mt-3 space-y-2">
               <label htmlFor="b3-demo-device" className="text-[10px] text-muted-foreground">{copy("selectDevice")}</label>
               <select id="b3-demo-device" value={deviceId} onChange={event => setDeviceId(event.target.value)}
@@ -127,10 +186,10 @@ export function Berto3DemoCard() {
                 data-testid="button-berto-3-verify">{control.isPending ? copy("working") : copy("verify")}</button>
             </div>
           )}
-          {variant.connectionVerifiedAt && !variant.report.enabled && (
+          {variant?.connectionVerifiedAt && !report.enabled && (
             <p className="mt-2 text-[10px] text-muted-foreground">{copy("ready")}</p>
           )}
-          <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
+          {variant && <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
             {!variant.report.enabled ? (
               <button type="button" disabled={!canStart || control.isPending}
                 onClick={() => setConfirming("start")}
@@ -142,10 +201,20 @@ export function Berto3DemoCard() {
                 className="rounded border border-destructive/50 px-2.5 py-1.5 text-[11px] font-semibold text-destructive disabled:opacity-40"
                 data-testid="button-berto-3-stop">{copy("stop")}</button>
             )}
-          </div>
+          </div>}
         </>
       )}
-      {confirming && (
+      <Berto3DemoMetrics demo={demo ?? (variant ? { report: variant.report, metrics: variant.metrics } : null)}
+        now={now} readFailed={readFailed} tx={tx} f={f} />
+      <div className="mt-2">
+        <InfoButton title={copy("metricsTitle")} testId="button-info-berto-3-demo-metrics">
+          <p>{copy("metricsScope")}</p>
+        </InfoButton>
+      </div>
+      {report && <p className="mt-auto pt-3 text-[10px] text-muted-foreground">
+        {copy("lastUpdate")}: {date(report.lastBrokerReadAt ?? report.lastCycleAt)}
+      </p>}
+      {confirming && variant && (
         <div role="alertdialog" aria-labelledby="b3-demo-confirm-title" className="mt-3 rounded border border-primary/50 bg-background p-2.5">
           <p id="b3-demo-confirm-title" className="text-[11px] font-bold text-foreground">
             {confirming === "start" ? copy("confirmStartTitle") : copy("confirmStopTitle")}
