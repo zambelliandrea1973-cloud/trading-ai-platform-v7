@@ -133,6 +133,10 @@ function feedFromHealth(
   return Number.isFinite(age) && age >= -1_000 && age <= 15 * 60_000 ? "fresh" : "waiting";
 }
 
+function currentTimestamp(value: string | null | undefined, now: number, ttl: number) {
+  return connectionFromTimestamp(value, now, ttl) === "connected";
+}
+
 function unavailableRow(
   key: string,
   name: string,
@@ -189,6 +193,7 @@ function simulationRow(
 ): BotPerformanceRow {
   const started = !!item?.startedAt;
   const positions = item?.positions.filter((position) => position.status === "OPEN").length ?? null;
+  const markCurrent = positions === 0 || currentTimestamp(item?.dataHealth?.lastVerifiedAt, now, 10_000);
   const records = item ? simulationRecords(item.trades) : [];
   return {
     key: `BERTO-${number}-PAPER`,
@@ -201,11 +206,11 @@ function simulationRow(
     connection: item ? feedFromHealth(item.dataHealth, now) : "unavailable",
     openPositions: positions,
     closedTrades: item?.closedTrades ?? null,
-    openPnl: item?.equity != null && item.balance != null ? item.equity - item.balance : null,
+    openPnl: markCurrent && item?.equity != null && item.balance != null ? item.equity - item.balance : null,
     currency: item?.currency ?? null,
     ...summarizeClosedRecords(records, item?.closedTrades ?? null, now),
     initialCapital: item?.initialCapital ?? null,
-    equity: item?.equity ?? null,
+    equity: markCurrent ? item?.equity ?? null : null,
     totalPnl: item?.netProfit ?? null,
     lastUpdatedAt: item?.lastCycleAt ?? null,
   };
@@ -235,6 +240,9 @@ export function buildBotPerformanceRows({
     readAt: string | null | undefined,
   ) => {
     const positionMetrics = report?.positionMetrics;
+    const positionsCurrent = positionMetrics?.status === "READY" &&
+      currentTimestamp(positionMetrics.observedAt, now, 15_000) &&
+      (!positionMetrics.expiresAt || Date.parse(positionMetrics.expiresAt) > now);
     const records = report ? closedDemoOrderRecords(report.orders) : [];
     rows.push({
       key,
@@ -246,31 +254,33 @@ export function buildBotPerformanceRows({
       state: statusFromEnabled(report?.enabled, !!report?.activatedAt),
       connection: connectionFromTimestamp(readAt ?? positionMetrics?.observedAt, now, 90_000,
         !!report && (positionMetrics?.status === "READY" || !!readAt)),
-      openPositions: positionMetrics?.status === "READY" ? positionMetrics.openPositions : null,
+      openPositions: positionsCurrent ? positionMetrics.openPositions : null,
       closedTrades: metrics?.closedTrades ?? null,
-      openPnl: positionMetrics?.status === "READY" ? positionMetrics.openPnl : null,
+      openPnl: positionsCurrent ? positionMetrics.openPnl : null,
       currency: report?.currency ?? null,
       ...summarizeClosedRecords(records, metrics?.closedTrades ?? null, now),
-      initialCapital: metrics?.initialCapital ?? null,
+      // The native metric's initial balance belongs to the whole Axi account.
+      initialCapital: null,
       equity: null,
       totalPnl: metrics?.netProfit ?? null,
       lastUpdatedAt: readAt ?? report?.lastCycleAt ?? null,
     });
   };
 
-  if (comparison) {
+  {
     for (let number = 1; number <= 10; number += 1) {
       if (number === 1) {
-        appendDemo("BERTO 1", "BERTO-1-AXI-MT5", comparison.native, comparison.nativeMetrics,
-          "US500", comparison.native.lastBrokerReadAt);
+        appendDemo("BERTO 1", "BERTO-1-AXI-MT5", comparison?.native, comparison?.nativeMetrics,
+          "US500", comparison?.native.lastBrokerReadAt);
       }
       rows.push(simulationRow(simulationByNumber.get(number), number, now));
       if (number === 3) {
-        appendDemo("BERTO 3", "BERTO-3-AXI-MT5", comparison.berto3Demo.report,
-          comparison.berto3Demo.metrics, "DAX", comparison.berto3Demo.report.lastBrokerReadAt);
+        appendDemo("BERTO 3", "BERTO-3-AXI-MT5", comparison?.berto3Demo?.report,
+          comparison?.berto3Demo?.metrics, "DAX", comparison?.berto3Demo?.report.lastBrokerReadAt);
       }
       if (number === 10) {
-        const mt4 = comparison.mt4Execution;
+        const mt4 = comparison?.mt4Execution;
+        const mt4Current = mt4?.status === "READY" && currentTimestamp(mt4.observedAt, now, 30_000);
         rows.push(mt4 ? {
           key: "BERTO-10-AXI-MT4",
           name: "BERTO 10",
@@ -280,7 +290,7 @@ export function buildBotPerformanceRows({
           dataSource: null,
           state: "unverified",
           connection: connectionFromTimestamp(mt4.observedAt, now, 45_000, mt4.status === "READY"),
-          openPositions: mt4.status === "READY" ? mt4.openPositions : null,
+           openPositions: mt4Current ? mt4.openPositions : null,
           closedTrades: mt4.status === "READY" ? mt4.closedTrades : null,
           openPnl: null,
           currency: mt4.status === "READY" ? mt4.currency : null,
@@ -297,6 +307,7 @@ export function buildBotPerformanceRows({
 
   if (andrea9) {
     const records = andrea9Records(andrea9);
+    const markCurrent = !andrea9.position || currentTimestamp(andrea9.lastMarkedAt, now, 10_000);
     rows.push({
       key: "ANDREA9-PAPER",
       name: "ANDREA9",
@@ -308,11 +319,11 @@ export function buildBotPerformanceRows({
       connection: feedFromHealth(andrea9.dataHealth, now),
       openPositions: andrea9.position ? 1 : 0,
       closedTrades: andrea9.closedTrades,
-      openPnl: andrea9.openPnl,
+      openPnl: markCurrent ? andrea9.openPnl : null,
       currency: andrea9.currency,
       ...summarizeClosedRecords(records, andrea9.closedTrades, now),
       initialCapital: andrea9.initialCapital,
-      equity: andrea9.equity,
+      equity: markCurrent ? andrea9.equity : null,
       totalPnl: andrea9.netProfit,
       lastUpdatedAt: andrea9.lastCycleAt,
     });
@@ -328,6 +339,8 @@ export function buildBotPerformanceRows({
     const records = andrea10Records(report, mode);
     const rowKey = `ANDREA10-${mode}`;
     const isDemo = mode === "DEMO";
+    const hasOpen = report?.trades.some((trade) => trade.mode === mode && trade.status.toUpperCase() === "OPEN");
+    const markCurrent = !hasOpen || currentTimestamp(report?.marketObservedAt, now, 10_000);
     const connection = connectionFromTimestamp(
       report?.marketObservedAt ?? report?.lastCycleAt, now, 5 * 60_000, !!report,
     );
@@ -343,11 +356,11 @@ export function buildBotPerformanceRows({
       connection: isDemo && connection === "connected" ? "fresh" : connection,
       openPositions: report?.trades.filter((trade) => trade.mode === mode && trade.status.toUpperCase() === "OPEN").length ?? null,
       closedTrades: report?.closedTrades ?? null,
-      openPnl: report?.openProfit ?? null,
+      openPnl: !isDemo && markCurrent ? report?.openProfit ?? null : null,
       currency: null,
       ...summarizeClosedRecords(records, report?.closedTrades ?? null, now),
-      initialCapital: report?.initialCapital ?? null,
-      equity: report?.equity ?? null,
+      initialCapital: !isDemo ? report?.initialCapital ?? null : null,
+      equity: !isDemo && markCurrent ? report?.equity ?? null : null,
       totalPnl: report?.netProfit ?? null,
       lastUpdatedAt: report?.lastCycleAt ?? null,
     });
@@ -358,6 +371,7 @@ export function buildBotPerformanceRows({
   const fiveBrains = comparison?.fiveBrains;
   if (fiveBrains) {
     const records = simulationRecords(fiveBrains.trades);
+    const markCurrent = !fiveBrains.position || currentTimestamp(fiveBrains.dataHealth?.lastVerifiedAt, now, 10_000);
     rows.push({
       key: "FIVE-BRAINS-PAPER",
       name: "FIVE BRAINS",
@@ -369,11 +383,11 @@ export function buildBotPerformanceRows({
       connection: feedFromHealth(fiveBrains.dataHealth, now),
       openPositions: fiveBrains.position ? 1 : 0,
       closedTrades: fiveBrains.closedTrades,
-      openPnl: fiveBrains.openPnl,
+      openPnl: markCurrent ? fiveBrains.openPnl : null,
       currency: fiveBrains.currency,
       ...summarizeClosedRecords(records, fiveBrains.closedTrades, now),
       initialCapital: fiveBrains.initialCapital,
-      equity: fiveBrains.equity,
+      equity: markCurrent ? fiveBrains.equity : null,
       totalPnl: fiveBrains.netProfit,
       lastUpdatedAt: fiveBrains.lastCycleAt,
     });

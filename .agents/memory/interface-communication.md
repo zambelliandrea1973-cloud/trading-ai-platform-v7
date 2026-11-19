@@ -117,8 +117,8 @@ Anche la dicitura «Salute dati» deve seguire lo stesso intervallo visivo di qu
 
 **How to apply:** Allineare la dicitura visibile ai valori conservati; mantenere verifiche operative e cause effettive consultabili in Info. Non mascherare problemi gravi che richiedono intervento né trasformare OFF e attese programmate in dati verificati.
 
-BERTO 1 e ANDREA10 hanno due canali separati, DEMO Axi e simulazione interna; gli altri bot sono simulazioni interne pure basate sui dati Axi e devono mantenere schede uniformi. L'utente ha approvato un canale PAPER indipendente anche per BERTO 1.
+BERTO 1 e ANDREA10 hanno due canali separati, DEMO Axi e simulazione interna. Anche BERTO 3 DEMO MT5 e BERTO 10 nativo DEMO MT4 devono avere schede uniformi alle altre, con gli stessi parametri da confrontare e i dati ricevuti da Axi. I canali PAPER restano separati.
 
-**Why:** L'utente ha chiarito che BERTO 1 e ANDREA10 devono poter operare in DEMO e comparire anche nel Laboratorio, mentre tutti gli altri bot sono simulazioni pure.
+**Why:** Dopo la richiesta iniziale sui due canali di BERTO 1 e ANDREA10, l'utente ha chiesto esplicitamente schede confrontabili anche per BERTO 3 DEMO e BERTO 10 nativo MT4.
 
-**How to apply:** Tenere separati stati, posizioni, risultati e autorizzazioni tra DEMO e PAPER; il canale PAPER di BERTO 1 riusa le sue regole/impostazioni e il feed condiviso, ma resta inizialmente spento e non invia ordini. Le card dei bot solo PAPER condividono grafica, layout e funzioni.
+**How to apply:** Tenere separati stati, posizioni, risultati e autorizzazioni tra DEMO e PAPER; il canale PAPER di BERTO 1 riusa le sue regole/impostazioni e il feed condiviso, ma resta inizialmente spento e non invia ordini. Uniformare i campi delle schede senza riempire dati nativi mancanti con risultati PAPER o saldi dell'intero conto.

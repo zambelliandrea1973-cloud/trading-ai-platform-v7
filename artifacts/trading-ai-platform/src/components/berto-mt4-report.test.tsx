@@ -22,7 +22,8 @@ test("MT4 panel shows separate DEMO evidence and hides stale or failed reads", (
   const html = (now: number, readFailed = false, input = report) => renderToStaticMarkup(
     <BertoMt4Report {...props} report={input} now={now} readFailed={readFailed} />,
   );
-  assert.match(html(NOW), /NATIVE DEMO Axi · MT4/);
+  assert.match(html(NOW), /Axi DEMO · MT4/);
+  assert.match(html(NOW), /NATIVE DEMO/);
   assert.match(html(NOW), /known-ticket/);
   for (const output of [html(NOW + 31000), html(NOW, true)]) {
     assert.doesNotMatch(output, /known-ticket|987\.65/);
@@ -31,4 +32,25 @@ test("MT4 panel shows separate DEMO evidence and hides stale or failed reads", (
   const missing = html(NOW, false, { ...report, status: "UNAVAILABLE", reason: "ATTRIBUTION_MISSING" });
   assert.match(missing, /lab.mt4.ATTRIBUTION_MISSING/);
   assert.doesNotMatch(missing, /known-ticket|987\.65/);
+});
+
+test("MT4 retains standard comparison fields when disconnected, without inventing account metrics", () => {
+  for (const input of [undefined, { ...report, status: "UNAVAILABLE" as const, reason: "ACCOUNT_NOT_LINKED" as const }]) {
+    const output = renderToStaticMarkup(
+      <BertoMt4Report {...props} report={input} now={NOW} readFailed={false} />,
+    );
+    for (const field of ["pnl", "pct", "open-pnl", "equity", "capital", "trades", "open-positions", "margin"]) {
+      assert.match(output, new RegExp(`data-testid="text-compare-mt4-${field}"`));
+    }
+    assert.match(output, /lab.mt4.limited/);
+    assert.match(output, /lab.mt4.metricsScope/);
+    assert.doesNotMatch(output, /known-ticket|987\.65/);
+  }
+});
+
+test("MT4 returned net profit is separate from unavailable lifetime P&L", () => {
+  const output = renderToStaticMarkup(<BertoMt4Report {...props} report={report} now={NOW} readFailed={false} />);
+  assert.match(output, /data-testid="text-compare-mt4-pnl"[^>]*>UNAVAILABLE/);
+  assert.match(output, /data-testid="text-compare-mt4-returned-net"[^>]*>987\.65/);
+  assert.match(output, /data-testid="text-compare-mt4-open-positions"[^>]*>1/);
 });
