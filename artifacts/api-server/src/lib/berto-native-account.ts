@@ -49,19 +49,19 @@ export function bertoPositionMetrics(state: unknown, accountId: string | undefin
  * row must retain its native comment so an empty strategy match is meaningful.
  */
 export function projectBertoPositionsRead(value: {
-  accountId: string; currency: string; observedAt: string; positions: NormalizedPosition[];
-  commentPrefix: string; strategyId?: string;
+  accountId: string; currency: string; observedAt: string; accountObservedAt: string;
+  positions: NormalizedPosition[]; commentPrefix: string; strategyId?: string; now?: number;
 }): { metrics: BertoNativePositionMetrics; positions: NormalizedPosition[] } | null {
   if (!value.accountId || !value.currency || !value.commentPrefix ||
-    !Number.isFinite(Date.parse(value.observedAt))) return null;
+    !fresh(value.observedAt, value.now ?? Date.now()) ||
+    !fresh(value.accountObservedAt, value.now ?? Date.now())) return null;
   if (value.positions.some(position => !position.externalId || !position.symbol ||
     typeof position.comment !== "string" || !position.comment.trim()) ||
     new Set(value.positions.map(position => position.externalId)).size !== value.positions.length) return null;
   const positions = value.positions.filter(position => position.comment!.startsWith(value.commentPrefix));
   const profits = positions.map(position => position.profit);
-  const openPnl = profits.every(finite)
-    ? Number(profits.reduce((sum, profit) => sum + profit, 0).toFixed(8))
-    : null;
+  if (!profits.every(finite)) return null;
+  const openPnl = Number(profits.reduce((sum, profit) => sum + profit, 0).toFixed(8));
   const observedAt = value.observedAt;
   return {
     metrics: {

@@ -120,6 +120,7 @@ test("direct MT5 positions produce BERTO-only metrics only with complete broker 
   });
   const result = projectBertoPositionsRead({
     accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(),
+    accountObservedAt: new Date(at).toISOString(), now: at,
     commentPrefix: "BERTO_", strategyId: "BERTO_GOLDEN_SETUP",
     positions: [
       position("10", "BERTO_abc", 4.5),
@@ -133,18 +134,31 @@ test("direct MT5 positions produce BERTO-only metrics only with complete broker 
 
   const verifiedFlat = projectBertoPositionsRead({
     accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(),
+    accountObservedAt: new Date(at).toISOString(), now: at,
     commentPrefix: "BERTO_", positions: [position("11", "BERTOV2_def", -2)],
   });
   assert.equal(verifiedFlat?.metrics.openPositions, 0);
   assert.equal(verifiedFlat?.metrics.openPnl, 0);
   assert.equal(projectBertoPositionsRead({
     accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(),
+    accountObservedAt: new Date(at).toISOString(), now: at,
     commentPrefix: "BERTO_", positions: [position("12", "", 1)],
   }), null);
   assert.equal(projectBertoPositionsRead({
     accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(),
+    accountObservedAt: new Date(at).toISOString(), now: at,
     commentPrefix: "BERTO_", positions: [position("12", "BERTO_x", Number.NaN)],
-  })?.metrics.openPnl, null);
+  }), null);
+  assert.equal(projectBertoPositionsRead({
+    accountId: "123", currency: "EUR", observedAt: new Date(at).toISOString(),
+    accountObservedAt: new Date(at - 30_001).toISOString(), now: at,
+    commentPrefix: "BERTO_", positions: [position("13", "BERTO_x", 1)],
+  }), null);
+  assert.equal(projectBertoPositionsRead({
+    accountId: "123", currency: "EUR", observedAt: new Date(at - 30_001).toISOString(),
+    accountObservedAt: new Date(at).toISOString(), now: at,
+    commentPrefix: "BERTO_", positions: [position("14", "BERTO_x", 1)],
+  }), null);
 });
 
 test("only positively typed read timeouts are labelled read errors; order timeouts remain uncertain", () => {

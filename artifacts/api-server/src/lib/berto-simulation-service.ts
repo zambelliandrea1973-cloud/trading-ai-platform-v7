@@ -66,9 +66,17 @@ function readDirectBertoPositions(input: {
           throw new Error("The fresh MT5 DEMO account identity was not verified.");
         }
         const positions = await adapter.getPositions();
+        const positionsReceivedAt = Date.now();
+        // The account identity read must still be fresh after the positions
+        // request; do not stamp a slow/stale response as a new snapshot.
+        if (positionsReceivedAt - Date.parse(account.observedAt) > 30_000 ||
+          positionsReceivedAt - Date.parse(account.observedAt) < -1_000) {
+          throw new Error("MT5 account evidence expired while reading positions.");
+        }
         const projected = projectBertoPositionsRead({
           accountId: input.accountId!, currency: input.currency!,
-          observedAt: new Date(Date.now()).toISOString(), positions,
+          accountObservedAt: account.observedAt,
+          observedAt: new Date(positionsReceivedAt).toISOString(), now: positionsReceivedAt, positions,
           commentPrefix: bertoProfile(BERTO_MAIN_ID).commentPrefix,
           strategyId: BERTO_MAIN_ID,
         });
