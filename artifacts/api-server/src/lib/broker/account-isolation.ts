@@ -33,6 +33,7 @@ export function personalDataScope(account: TradingAccountIdentity) {
 }
 
 export function brokerSecretScope(account: TradingAccountConfiguration) {
+  personalDataScope(account);
   assertNonEmpty(account.brokerConnectionId, "brokerConnectionId");
   return Object.freeze({ userId: account.userId, tradingAccountId: account.tradingAccountId, brokerConnectionId: account.brokerConnectionId });
 }

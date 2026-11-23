@@ -10,11 +10,12 @@ import { createDeviceBridgeAuditStore } from "./audit-store";
 import { requireFlatNativeState, requireOnlineDemoDevice, requirePausedExecution, resolveExecutionDevice } from "./execution-device-policy";
 import { BERTO_MAIN_ID, bertoProfile, bertoStatePath } from "../berto-profiles";
 
-export function createDeviceAdapter(deviceId: string) {
+export function createDeviceAdapter(deviceId: string, expectedAccountId?: string) {
   return new Mt5BridgeAdapter({
     env: { MT5_BRIDGE_TRANSPORT: "outbound", MT5_OUTBOUND_DEVICE_ID: deviceId },
     outboundTransport: new Mt5OutboundService(mt5OutboundStore),
     auditStore: createDeviceBridgeAuditStore(deviceId),
+    expectedAccountId,
   });
 }
 

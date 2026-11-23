@@ -8,6 +8,70 @@
 import * as zod from 'zod';
 
 
+export const ListTradingAccountsResponseItem = zod.object({
+  "id": zod.string(),
+  "displayName": zod.string(),
+  "mode": zod.enum(['PAPER', 'DEMO']),
+  "venue": zod.enum(['INTERNAL', 'MT4', 'MT5']),
+  "externalAccountId": zod.string().nullable(),
+  "deviceId": zod.string().nullable(),
+  "verifiedAt": zod.coerce.date().nullable()
+})
+export const ListTradingAccountsResponse = zod.array(ListTradingAccountsResponseItem)
+
+
+export const registerTradingAccountBodyDisplayNameMax = 80;
+
+export const registerTradingAccountBodyDeviceIdMax = 128;
+
+
+
+export const RegisterTradingAccountBody = zod.object({
+  "displayName": zod.string().min(1).max(registerTradingAccountBodyDisplayNameMax),
+  "mode": zod.enum(['PAPER', 'DEMO']),
+  "deviceId": zod.string().min(1).max(registerTradingAccountBodyDeviceIdMax).optional()
+})
+
+export const RegisterTradingAccountResponse = zod.object({
+  "id": zod.string(),
+  "displayName": zod.string(),
+  "mode": zod.enum(['PAPER', 'DEMO']),
+  "venue": zod.enum(['INTERNAL', 'MT4', 'MT5']),
+  "externalAccountId": zod.string().nullable(),
+  "deviceId": zod.string().nullable(),
+  "verifiedAt": zod.coerce.date().nullable()
+})
+
+
+
+
+
+export const ListUnassignedAccountHistoryResponseItem = zod.object({
+  "id": zod.number().min(1),
+  "symbol": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+export const ListUnassignedAccountHistoryResponse = zod.array(ListUnassignedAccountHistoryResponseItem)
+
+
+export const AssignAccountHistoryHeader = zod.object({
+  "x-trading-account-id": zod.string()
+})
+
+
+
+
+export const AssignAccountHistoryBody = zod.object({
+  "recordId": zod.number().min(1),
+  "confirm": zod.literal(true)
+})
+
+export const AssignAccountHistoryResponse = zod.object({
+  "id": zod.number(),
+  "tradingAccountId": zod.string()
+})
+
+
 /**
  * @summary Independent PAPER report; never starts either execution channel
  */
@@ -634,6 +698,15 @@ export const GetBrokerQuotesResponse = zod.array(GetBrokerQuotesResponseItem)
 /**
  * @summary Get normalized MT5 account snapshot
  */
+export const getBrokerAccountHeaderXTradingAccountIdMin = 6;
+export const getBrokerAccountHeaderXTradingAccountIdMax = 128;
+
+
+
+export const GetBrokerAccountHeader = zod.object({
+  "x-trading-account-id": zod.string().min(getBrokerAccountHeaderXTradingAccountIdMin).max(getBrokerAccountHeaderXTradingAccountIdMax)
+})
+
 export const GetBrokerAccountResponse = zod.object({
   "externalAccountId": zod.string().optional(),
   "balance": zod.number(),
@@ -647,6 +720,15 @@ export const GetBrokerAccountResponse = zod.object({
 /**
  * @summary Get normalized MT5 positions
  */
+export const getBrokerPositionsHeaderXTradingAccountIdMin = 6;
+export const getBrokerPositionsHeaderXTradingAccountIdMax = 128;
+
+
+
+export const GetBrokerPositionsHeader = zod.object({
+  "x-trading-account-id": zod.string().min(getBrokerPositionsHeaderXTradingAccountIdMin).max(getBrokerPositionsHeaderXTradingAccountIdMax)
+})
+
 export const GetBrokerPositionsResponseItem = zod.object({
   "externalId": zod.string(),
   "symbol": zod.string(),
@@ -666,6 +748,15 @@ export const GetBrokerPositionsResponse = zod.array(GetBrokerPositionsResponseIt
 export const GetBrokerHistoryQueryParams = zod.object({
   "from": zod.date().optional(),
   "to": zod.date().optional()
+})
+
+export const getBrokerHistoryHeaderXTradingAccountIdMin = 6;
+export const getBrokerHistoryHeaderXTradingAccountIdMax = 128;
+
+
+
+export const GetBrokerHistoryHeader = zod.object({
+  "x-trading-account-id": zod.string().min(getBrokerHistoryHeaderXTradingAccountIdMin).max(getBrokerHistoryHeaderXTradingAccountIdMax)
 })
 
 export const GetBrokerHistoryResponseItem = zod.object({

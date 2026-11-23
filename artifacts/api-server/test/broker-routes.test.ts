@@ -565,7 +565,8 @@ test("malformed bridge health responses remain a valid blocked status document",
     assert.equal(status.connected, false);
     assert.equal(status.health, "degraded");
     assert.match(status.message, /health check failed/);
-    assert.match(status.lastError ?? "", /health\.heartbeatAt must be a valid ISO date/);
+    assert.equal(status.lastError, "MT5 health protocol is invalid.",
+      "status exposes a safe category, not parser or bridge response details");
   });
 });
 

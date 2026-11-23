@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:multi-account": "NODE_ENV=test tsx --test test/multi-account-postgres.test.ts test/multi-account-bridge.test.ts",
     "dev": "export NODE_ENV=development && pnpm run build && pnpm run start",
     "build": "tsx scripts/check-native-clock-contract.ts && node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",

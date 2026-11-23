@@ -6,6 +6,7 @@ import { useGetAssetAnalysis, getGetAssetAnalysisQueryKey, useGetBrokerStatus, g
 import { Badge, MarketRow, Metric, Notice, OpportunityCard, PageButton, PageHeader, SectionLabel, StateMessage } from '@/components/common';
 import { useI18n } from '@/lib/i18n';
 import { Mt5OutboundPanel } from '@/components/mt5-outbound-panel';
+import { TradingAccountsPanel } from '@/components/trading-accounts-panel';
 import { FiveBrainsRecord } from '@/pages/recorded-bot-pages';
 import { useGetMt5OutboundDeviceStatus } from '@workspace/api-client-react';
 import { selectedBrokerContact } from '@/lib/broker-device-contact';
@@ -413,6 +414,7 @@ export function SystemPage() {
       </div>
     </div>}
     <Mt5OutboundPanel />
+    <TradingAccountsPanel />
     <FiveBrainsRecord />
     <div className="mb-5 panel p-5 md:p-6">
       <SectionLabel>{t('broker.auditTrail')}</SectionLabel>

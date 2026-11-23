@@ -57,6 +57,8 @@ export interface Mt5BridgeAdapterOptions {
   /** Defaults closed. Must re-read and approve current server-side strategy settings. */
   demoOrderAuthorizer?: DemoOrderAuthorizer;
   outboundTransport?: Pick<Mt5OutboundService, "request">;
+  /** Internal server-owned binding. Every financial response must prove it. */
+  expectedAccountId?: string;
 }
 
 interface BridgeConfig {
@@ -95,6 +97,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
   private readonly now: () => Date;
   private readonly auditStore: BridgeAuditStore;
   private readonly demoOrderAuthorizer?: DemoOrderAuthorizer;
+  private readonly expectedAccountId?: string;
   private readonly outboundConfig:
     | { deviceId: string; timeoutMs: number; heartbeatTtlMs: number }
     | undefined;
@@ -120,6 +123,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     this.now = options.now ?? (() => new Date());
     this.auditStore = options.auditStore ?? bridgeAuditStore;
     this.demoOrderAuthorizer = options.demoOrderAuthorizer;
+    this.expectedAccountId = options.expectedAccountId;
 
     const transport = env["MT5_BRIDGE_TRANSPORT"];
     if (transport === "outbound") {
@@ -292,6 +296,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
   async getAccountSnapshot(): Promise<AccountSnapshot> {
     return this.trackDataRead("account", async () => {
       const payload = await this.request<unknown>("account");
+      this.assertScopedFinancialPayload(payload);
       return normalizeAccount(readObject(payload, "account"), this.now());
     });
   }
@@ -329,6 +334,7 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
   async getPositions(): Promise<NormalizedPosition[]> {
     return this.trackDataRead("positions", async () => {
       const payload = await this.request<unknown>("positions");
+      this.assertScopedFinancialPayload(payload);
       return readArray(payload, "positions").map(normalizePosition);
     });
   }
@@ -343,8 +349,21 @@ export class Mt5BridgeAdapter implements BrokerAdapter {
     const suffix = params.toString() ? `?${params.toString()}` : "";
     return this.trackDataRead("history", async () => {
       const payload = await this.request<unknown>(`history${suffix}`);
+      this.assertScopedFinancialPayload(payload);
       return readArray(payload, "history").map(normalizeHistoryEntry);
     });
+  }
+
+  private assertScopedFinancialPayload(payload: unknown): void {
+    if (!this.expectedAccountId) return;
+    // An earlier account probe is insufficient: identity must accompany the
+    // actual financial response, otherwise a terminal account switch can leak data.
+    const account = normalizeAccount(readObject(payload, "account"), this.now());
+    if (account.externalAccountId !== this.expectedAccountId ||
+      account.accountIdentityVerified !== true || account.accountEnvironment !== "DEMO" ||
+      account.terminalType !== "MT5") {
+      throw new BrokerProtocolError("Financial response does not prove the selected MT5 DEMO account.");
+    }
   }
 
   async getM1Candles(

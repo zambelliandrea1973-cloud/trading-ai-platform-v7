@@ -1,5 +1,9 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { getAuth } from "@clerk/express";
+import { getTradingAccountContext } from "../lib/broker/account-context";
+import { AccountIsolationError } from "../lib/broker/account-isolation";
+import { requireOwnedTradingAccount, saveAccountReadStatus, type AccountContext } from "../lib/broker/trading-accounts";
+import { createDeviceAdapter } from "../lib/broker/execution-device";
 import { getOwnerExecutionAdapter } from "../lib/broker/execution-device";
 import { mt5OutboundStore } from "../lib/broker/outbound-postgres-store";
 import {
@@ -91,8 +95,28 @@ export function createBrokerRouter(options: BrokerRouterOptions = {}): IRouter {
   const router: IRouter = Router();
   async function readerFor(req: Request): Promise<Mt5BridgeAdapter> {
     if (options.adapter) return adapter;
-    const owner = getAuth(req).userId;
+    const auth = getAuth(req);
+    const identity = auth.sessionClaims?.userId ?? auth.userId;
+    const owner = typeof identity === "string" ? identity : undefined;
     if (!owner) throw new BrokerUnavailableError("Authentication required.");
+    if (req.path !== "/broker/status" && req.path !== "/broker/quotes") {
+      const account = await requireOwnedTradingAccount(getTradingAccountContext(req));
+      if (account.mode !== "DEMO" || account.venue !== "MT5" || !account.deviceId) {
+        throw new AccountIsolationError("This financial read requires a verified MT5 DEMO account.");
+      }
+      const device = (await mt5OutboundStore.listDevices(owner))
+        .find(d => d.deviceId === account.deviceId && d.status === "paired");
+      if (!device) throw new AccountIsolationError("Owned account device unavailable.");
+      const scoped = createDeviceAdapter(account.deviceId, account.externalAccountId ?? undefined);
+      const native = await scoped.getAccountSnapshot();
+      const age = Date.now() - Date.parse(native.observedAt ?? "");
+      if (native.accountIdentityVerified !== true || native.accountEnvironment !== "DEMO" ||
+        native.terminalType !== "MT5" || native.externalAccountId !== account.externalAccountId ||
+        !Number.isFinite(age) || age < -1000 || age > 30_000) {
+        throw new AccountIsolationError("Native account identity changed or expired; read rejected.");
+      }
+      return scoped;
+    }
     const paired = (await mt5OutboundStore.listDevices(owner)).filter(device => device.status === "paired");
     if (!paired.length) return adapter; // Existing explicitly configured legacy transport.
     return getOwnerExecutionAdapter(owner);
@@ -106,7 +130,20 @@ export function createBrokerRouter(options: BrokerRouterOptions = {}): IRouter {
       await respondWithBrokerData(res, undefined, undefined, async () => { throw error; });
       return;
     }
-    await respondWithBrokerData(res, reader, endpoint, () => read(reader));
+    const context: AccountContext | undefined = !options.adapter &&
+      endpoint !== "quotes" ? getTradingAccountContext(req) : undefined;
+    res.setHeader("Cache-Control", "private, no-store");
+    await respondWithBrokerData(res, reader, endpoint, async () => {
+      try {
+        const result = await read(reader);
+        if (context) await saveAccountReadStatus(context, endpoint, "available");
+        return result;
+      } catch (error) {
+        if (context) await saveAccountReadStatus(context, endpoint,
+          error instanceof BrokerProtocolError ? "malformed" : "unavailable");
+        throw error;
+      }
+    });
   }
 
   router.get("/broker/status", async (req, res): Promise<void> => {
@@ -202,6 +239,10 @@ async function respondWithBrokerData(
     if (adapter && endpoint) await adapter.recordDataReadSuccess(endpoint);
     res.json(data);
   } catch (error) {
+    if (error instanceof AccountIsolationError) {
+      res.status(403).json({ error: error.message });
+      return;
+    }
     if (error instanceof BrokerProtocolError) {
       if (adapter && endpoint) await adapter.recordDataReadFailure(endpoint, "malformed");
       res.status(502).json({ error: error.message });

@@ -5,6 +5,76 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type TradingAccountSummaryMode = typeof TradingAccountSummaryMode[keyof typeof TradingAccountSummaryMode];
+
+
+export const TradingAccountSummaryMode = {
+  PAPER: 'PAPER',
+  DEMO: 'DEMO',
+} as const;
+
+export type TradingAccountSummaryVenue = typeof TradingAccountSummaryVenue[keyof typeof TradingAccountSummaryVenue];
+
+
+export const TradingAccountSummaryVenue = {
+  INTERNAL: 'INTERNAL',
+  MT4: 'MT4',
+  MT5: 'MT5',
+} as const;
+
+export interface TradingAccountSummary {
+  id: string;
+  displayName: string;
+  mode: TradingAccountSummaryMode;
+  venue: TradingAccountSummaryVenue;
+  /** @nullable */
+  externalAccountId: string | null;
+  /** @nullable */
+  deviceId: string | null;
+  /** @nullable */
+  verifiedAt: string | null;
+}
+
+export type TradingAccountRegistrationMode = typeof TradingAccountRegistrationMode[keyof typeof TradingAccountRegistrationMode];
+
+
+export const TradingAccountRegistrationMode = {
+  PAPER: 'PAPER',
+  DEMO: 'DEMO',
+} as const;
+
+export interface TradingAccountRegistration {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  displayName: string;
+  mode: TradingAccountRegistrationMode;
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  deviceId?: string;
+}
+
+export interface UnassignedAccountHistory {
+  /** @minimum 1 */
+  id: number;
+  symbol: string;
+  createdAt: string;
+}
+
+export interface HistoricalAccountAssignment {
+  /** @minimum 1 */
+  recordId: number;
+  confirm: true;
+}
+
+export interface AccountAssignmentResult {
+  id: number;
+  tradingAccountId: string;
+}
+
 export type Andrea10ControlMode = typeof Andrea10ControlMode[keyof typeof Andrea10ControlMode];
 
 
@@ -2297,6 +2367,8 @@ export type BridgeProtocolFailureResponse = Error;
  * Bridge is unavailable or read access is not configured
  */
 export type BridgeUnavailableResponse = Error;
+
+export type TradingAccountHeaderParameter = string;
 
 export type GetNewsParams = {
   symbol?: string;

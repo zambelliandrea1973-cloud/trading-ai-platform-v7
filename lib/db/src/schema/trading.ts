@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { pgTable, serial, text, numeric, timestamp, jsonb, boolean, integer, primaryKey, check } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, numeric, timestamp, jsonb, boolean, integer, primaryKey, check, foreignKey, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { tradingAccountsTable } from "./trading-accounts";
 
 export const marketSnapshotsTable = pgTable("market_snapshots", {
   id: serial("id").primaryKey(),
@@ -18,6 +19,8 @@ export const marketSnapshotsTable = pgTable("market_snapshots", {
 
 export const paperAnalysesTable = pgTable("paper_analyses", {
   id: serial("id").primaryKey(),
+  userId: text("user_id"),
+  tradingAccountId: text("trading_account_id"),
   symbol: text("symbol").notNull(),
   decision: text("decision").notNull(),
   confidence: numeric("confidence", { precision: 5, scale: 2 }).notNull(),
@@ -25,12 +28,20 @@ export const paperAnalysesTable = pgTable("paper_analyses", {
   explanation: text("explanation").notNull(),
   evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+}, t => [
+  index("paper_analyses_owner_account_idx").on(t.userId, t.tradingAccountId),
+  foreignKey({ name: "paper_analyses_account_owner_fk", columns: [t.userId, t.tradingAccountId],
+    foreignColumns: [tradingAccountsTable.userId, tradingAccountsTable.id] }),
+  check("paper_analyses_scope_pair", sql`(${t.userId} IS NULL) = (${t.tradingAccountId} IS NULL)`),
+]);
 
 export const decisionMemoryTable = pgTable("decision_memory", {
   id: serial("id").primaryKey(),
   // Preserve the existing nullable column during schema-diff publishing.
   userId: text("user_id"),
+  // Legacy records without proven account attribution remain nullable and are
+  // excluded from account-scoped queries. Never default to the selected account.
+  tradingAccountId: text("trading_account_id"),
   externalId: text("external_id").notNull(),
   symbol: text("symbol").notNull(),
   algorithmVersion: text("algorithm_version").notNull(),
@@ -48,7 +59,13 @@ export const decisionMemoryTable = pgTable("decision_memory", {
   exitReason: text("exit_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   closedAt: timestamp("closed_at", { withTimezone: true }),
-});
+}, t => [
+  uniqueIndex("decision_memory_owner_external_unique").on(t.userId, t.tradingAccountId, t.externalId),
+  index("decision_memory_owner_account_idx").on(t.userId, t.tradingAccountId),
+  foreignKey({ name: "decision_memory_account_owner_fk", columns: [t.userId, t.tradingAccountId],
+    foreignColumns: [tradingAccountsTable.userId, tradingAccountsTable.id] }),
+  check("decision_memory_account_requires_owner", sql`${t.tradingAccountId} IS NULL OR ${t.userId} IS NOT NULL`),
+]);
 
 export const insertMarketSnapshotSchema = createInsertSchema(marketSnapshotsTable);
 export const insertPaperAnalysisSchema = createInsertSchema(paperAnalysesTable);

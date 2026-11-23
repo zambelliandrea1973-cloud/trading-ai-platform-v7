@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { auditEventsTable, brokerDataStatusTable, mt5OutboundDevicesTable, db } from "@workspace/db";
 import type {
@@ -58,7 +58,13 @@ return {
         at: auditEventsTable.createdAt,
       })
       .from(auditEventsTable)
-      .where(eq(auditEventsTable.mode, "paper"))
+      // This repository is shared technical telemetry, never personal account
+      // audit. Owner-scoped events must not enter another user's broker status.
+      .where(and(
+        eq(auditEventsTable.mode, "paper"),
+        isNull(auditEventsTable.clerkUserId),
+        isNull(auditEventsTable.tradingAccountId),
+      ))
       .orderBy(desc(auditEventsTable.createdAt))
       .limit(MAX_PERSISTED_EVENTS);
 

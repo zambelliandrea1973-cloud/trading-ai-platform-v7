@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
+import tradingAccountsRouter from "./trading-accounts";
 import tradingRouter from "./trading";
 import marketsRouter from "./markets";
 import andrea9Router from "./andrea9";
@@ -30,6 +31,7 @@ router.use(mt5HeartbeatRouter);
 // These routes cannot dispatch orders or change the existing heartbeat policy.
 router.use(mt5OutboundMachineRouter);
 router.use(requireAuth);
+router.use(tradingAccountsRouter);
 router.use(mt5OutboundRouter);
 router.use(tradingRouter);
 router.use(marketsRouter);

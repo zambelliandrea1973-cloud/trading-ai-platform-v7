@@ -2,9 +2,10 @@
 import hashlib
 from pathlib import Path
 
-RELEASE_VERSION = "1.7.7"
+RELEASE_VERSION = "1.7.8"
 PROTOCOL_VERSION = 2
 CAPABILITIES = (
+    "account-scoped-financial-read-v1",
     "andrea10-dedicated-demo-v1",
     "outbound-lease-v2",
     "continuous-market-broadcast-v1",

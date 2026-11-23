@@ -1,11 +1,33 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request } from "express";
 import { db, decisionMemoryTable } from "@workspace/db";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+import { getTradingAccountContext } from "../lib/broker/account-context";
+import { AccountIsolationError } from "../lib/broker/account-isolation";
+import { requireOwnedTradingAccount, type AccountContext, type AccountDatabase } from "../lib/broker/trading-accounts";
 import { getActiveAxiRules, refreshAxiRules } from "../lib/axiRulesSentinel";
 import { evaluateAxiProtection, evaluateCrashSentinel, optimizeExecution, rankOpportunities, championChallengerDecision, postTradeDiagnosis } from "../lib/v72PerformanceEngine";
 import { allocatePortfolio, bullBearResearchJudge, evaluateDataIntegrity, mapGeopoliticalShock } from "../lib/v72AdvancedAgents";
 
+export function createV72Router(options: {
+  context?: (req: Request) => AccountContext;
+  store?: AccountDatabase;
+} = {}) {
 const router: IRouter = Router();
+const store = options.store ?? db;
+
+router.use("/decision-memory", async (req, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  try {
+    const scope = (options.context ?? getTradingAccountContext)(req);
+    await requireOwnedTradingAccount(scope, store);
+    res.locals.tradingAccountContext = scope;
+    next();
+  } catch (error) {
+    res.status(error instanceof AccountIsolationError ? 403 : 503).json({
+      error: error instanceof AccountIsolationError ? error.message : "Account validation unavailable.",
+    });
+  }
+});
 
 router.get("/v72/schema", (_req, res) => {
   res.json({
@@ -43,12 +65,15 @@ router.post("/post-trade/diagnose", (req, res) => res.json(postTradeDiagnosis(re
 router.post("/validation/champion-challenger", (req, res) => res.json(championChallengerDecision(req.body?.champion, req.body?.challenger)));
 
 router.post("/decision-memory", async (req, res) => {
+  const scope = res.locals.tradingAccountContext as AccountContext;
   const body = req.body ?? {};
   if (!body.externalId || !body.symbol || !body.algorithmVersion || !body.regime || !body.decision) {
     res.status(400).json({ error: "externalId, symbol, algorithmVersion, regime and decision are required" });
     return;
   }
-  const [created] = await db.insert(decisionMemoryTable).values({
+  const [created] = await store.insert(decisionMemoryTable).values({
+    userId: scope.userId,
+    tradingAccountId: scope.tradingAccountId,
     externalId: String(body.externalId),
     symbol: String(body.symbol),
     algorithmVersion: String(body.algorithmVersion),
@@ -65,19 +90,25 @@ router.post("/decision-memory", async (req, res) => {
     maxFavourableExcursionR: null,
     exitReason: null,
     closedAt: null,
-  }).returning();
+  }).onConflictDoNothing().returning();
+  if (!created) { res.status(409).json({ error: "Decision identifier already exists in this account." }); return; }
   res.status(201).json(created);
 });
 
 router.patch("/decision-memory/:externalId/outcome", async (req, res) => {
+  const scope = res.locals.tradingAccountContext as AccountContext;
   const body = req.body ?? {};
-  const [updated] = await db.update(decisionMemoryTable).set({
+  const [updated] = await store.update(decisionMemoryTable).set({
     outcomeR: body.outcomeR == null ? null : String(body.outcomeR),
     maxAdverseExcursionR: body.maxAdverseExcursionR == null ? null : String(body.maxAdverseExcursionR),
     maxFavourableExcursionR: body.maxFavourableExcursionR == null ? null : String(body.maxFavourableExcursionR),
     exitReason: body.exitReason == null ? null : String(body.exitReason),
     closedAt: new Date(),
-  }).where(eq(decisionMemoryTable.externalId, req.params.externalId)).returning();
+  }).where(and(
+    eq(decisionMemoryTable.userId, scope.userId),
+    eq(decisionMemoryTable.tradingAccountId, scope.tradingAccountId),
+    eq(decisionMemoryTable.externalId, req.params.externalId),
+  )).returning();
   if (!updated) {
     res.status(404).json({ error: "decision memory record not found" });
     return;
@@ -86,9 +117,15 @@ router.patch("/decision-memory/:externalId/outcome", async (req, res) => {
 });
 
 router.get("/decision-memory/recent", async (req, res) => {
+  const scope = res.locals.tradingAccountContext as AccountContext;
   const limit = Math.max(1, Math.min(200, Number(req.query.limit ?? 50) || 50));
-  const rows = await db.select().from(decisionMemoryTable).orderBy(desc(decisionMemoryTable.createdAt)).limit(limit);
+  const rows = await store.select().from(decisionMemoryTable).where(and(
+    eq(decisionMemoryTable.userId, scope.userId),
+    eq(decisionMemoryTable.tradingAccountId, scope.tradingAccountId),
+  )).orderBy(desc(decisionMemoryTable.createdAt)).limit(limit);
   res.json(rows);
 });
 
-export default router;
+return router;
+}
+export default createV72Router();

@@ -21,10 +21,16 @@ identificatori non segreti, non credenziali.
 
 ## Stato reale
 
-Questa è una preparazione, non l'attivazione del multi-account.
-Le funzioni di controllo del contesto esistono già su Replit, ma questo da solo
-non dimostra che tutte le query e tutte le scritture siano account-scoped.
-Non dichiarare la separazione completa finché i percorsi dati non sono verificati.
+Il registro account e il contesto verificato sono usati dai percorsi di
+memoria decisionale, attribuzione storica e lettura finanziaria generica MT5.
+I test PostgreSQL/HTTP verificano due utenti, due conti dello stesso utente,
+identificativi falsificati nel corpo, aggiornamenti, duplicati e storico ambiguo.
+I bot nativi mantengono i propri contesti già associati e i limiti operativi
+per utente/strategia: la nuova selezione non li trasferisce tra conti.
+
+Le colonne legacy sono nullable intenzionalmente: i record non attribuiti non
+entrano nei risultati account-scoped. Non dichiarare una conversione totale
+del legacy o più istanze simultanee dello stesso bot per effetto del registro.
 
 Il LIVE resta disabilitato. La migrazione non autorizza ordini o avvii DEMO.
 
@@ -40,4 +46,4 @@ Il LIVE resta disabilitato. La migrazione non autorizza ordini o avvii DEMO.
 - Avvio, rendicontazione e riconciliazione ANDREA10/BERTO MT4/MT5 conservano
   proprietà, modalità e conto verificati; PAPER non sostituisce DEMO.
 
-Vedere [la preparazione della migrazione](MULTI_ACCOUNT_MIGRATION.md).
+Vedere [l'integrazione compatibile e i limiti di attribuzione](MULTI_ACCOUNT_MIGRATION.md).

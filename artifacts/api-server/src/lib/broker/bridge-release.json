@@ -1,8 +1,9 @@
 {
-  "release": "1.7.7",
-  "buildId": "sha256:32d96363a7b92bdb545793e56555e94848abe84247df4f14cf2aa4fe71f1f698",
+  "release": "1.7.8",
+  "buildId": "sha256:eac83e71f96da5b58cce543814827689fde2f0113ab53e88f2b4ab497e7f3b49",
   "protocol": 2,
   "capabilities": [
+    "account-scoped-financial-read-v1",
     "andrea10-dedicated-demo-v1",
     "outbound-lease-v2",
     "continuous-market-broadcast-v1",

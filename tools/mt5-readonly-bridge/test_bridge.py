@@ -167,6 +167,23 @@ class BridgeHTTPTests(unittest.TestCase):
         self.assertIn("DEMO", payload["error"])
         self.assertEqual(self.mt5.shutdown_calls, 1)
 
+    def test_financial_reads_prove_same_account_and_reject_mid_read_switch(self):
+        for endpoint in ("/api/positions", "/api/history"):
+            with self.subTest(endpoint=endpoint):
+                self.mt5.account_reads = 0
+                self.mt5.logins = ["12345"]
+                status, payload = self.request(endpoint)
+                self.assertEqual(status, 200)
+                self.assertEqual(payload["account"]["externalAccountId"], "12345")
+                self.assertTrue(payload["account"]["identityVerified"])
+                self.mt5.account_reads = 0
+                self.mt5.logins = ["12345", "99999"]
+                status, payload = self.request(endpoint)
+                self.assertEqual(status, 403)
+                self.assertIn("error", payload)
+                self.assertNotIn("positions", payload)
+                self.assertNotIn("history", payload)
+
     def test_positions_include_readonly_strategy_attribution_fields(self):
         self.mt5.positions = [{
             "ticket": 101, "identifier": 1001, "symbol": "US500.cash", "type": 0,

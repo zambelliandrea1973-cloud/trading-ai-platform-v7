@@ -1,10 +1,60 @@
-# Preparazione dell'integrazione GitHub e della migrazione multi-account
+# Integrazione GitHub e migrazione multi-account compatibile
 
 ## Stato e limiti
 
-Documento di preparazione. Nessuna migrazione è stata applicata e nessun
-pull, merge, push o aggiornamento della produzione è stato eseguito.
-L'applicazione continua a usare lo schema corrente.
+Il registro dei conti, le colonne additive e i vincoli compositi sono implementati
+nello schema Drizzle e applicati soltanto allo sviluppo, preservando i record
+preesistenti. Nessuna modifica di database o pubblicazione è stata eseguita
+in produzione. La sezione Git in fondo distingue integrazione locale e push.
+
+## Percorsi implementati
+
+- `decision_memory`: POST, PATCH outcome e GET recent richiedono utente autenticato
+  e header `x-trading-account-id`. Il registro verifica ownership. Le query
+  filtrano entrambi gli identificativi; il corpo non può sostituirli.
+  La deduplicazione è owner/conto/externalId, non globale.
+- `GET/POST /api/trading-accounts`: lista personale e registrazione PAPER o
+  MT5 DEMO. Per DEMO serve una nuova lettura nativa dal PC posseduto: non basta
+  un vecchio heartbeat. La registrazione non seleziona PC operativi né avvia bot.
+- `GET /api/trading-accounts/unassigned-history`: solo record legacy della
+  memoria con owner autenticato e conto mancante. I record senza owner restano
+  conservati ma non possono essere rivendicati attraverso questa API.
+- `POST /api/trading-accounts/assign-history`: conferma esplicita, singola,
+  transazionale e idempotente. Registra l'audit, non sposta attribuzioni già
+  presenti e rifiuta prove broker discordanti.
+- In Preferenze il pannello conti consente registrazione, selezione esplicita,
+  revisione e attribuzione dello storico. Le query includono utente e conto,
+  senza dati segnaposto appartenenti alla selezione precedente.
+- `broker_connections`, `paper_proposals`, `paper_analyses`, `audit_events`:
+  scope aggiuntivo nullable per preservare il legacy, con vincoli owner/conto.
+  Non si riempiono campi mancanti deducendo il conto dall'utente o dal PC attuale.
+- `broker_data_status` resta invariato. `broker_account_data_status` conserva
+  separatamente stato e data delle letture per owner/conto/endpoint.
+- `/broker/account`, `/broker/positions`, `/broker/history`: oltre ai precedenti
+  controlli chiave/rete, richiedono un conto MT5 DEMO e una prova dell'identità
+  nella risposta finanziaria stessa. Un controllo precedente non è sufficiente.
+  Il nuovo bridge allega la prova e ricontrolla il conto dopo la lettura.
+  Un bridge vecchio privo della prova viene rifiutato per posizioni/storico:
+  nessun dato PAPER o globale lo sostituisce. Il pacchetto aggiornato non viene
+  installato automaticamente sul PC Windows.
+- L'audit tecnico condiviso esclude gli eventi personali; quote pubbliche e
+  contatto del PC non dimostrano disponibilità dei dati di un conto.
+
+## Compatibilità dei bot e attribuzione storica
+
+ANDREA10 mantiene le proprie tabelle, il proprio conto e le restrizioni di
+deduplicazione/singola posizione. I report esistenti filtrano owner/conto/modalità.
+BERTO conserva owner/strategia/conto/PC e il rifiuto di migrare implicitamente un
+portafoglio esistente su altra sorgente. La nuova selezione della memoria non
+cambia queste associazioni e non abilita due conti simultanei dello stesso bot.
+I writer e gli scheduler nativi continuano a usare i propri contesti verificati:
+non ereditano il conto scelto nel browser.
+
+I due record legacy di `decision_memory` non contengono nei metadati esaminati
+una prova del conto originale. Rimangono conservati e separati dai risultati
+dei conti; il proprietario può confermare l'attribuzione dal pannello quando
+conosce il conto originale. Non si associa uno storico ambiguo al conto oggi
+selezionato. Gli eventi tecnici senza owner non diventano risultati finanziari.
 
 Il ramo di lavoro è `integration/github-main-multi-account`.
 I riferimenti confrontati sono:
@@ -29,13 +79,13 @@ né un merge `ours` per far apparire importate modifiche non integrate.
 | Vecchia correzione DOM del testo AI | Non reintrodurla automaticamente: su Replit è stata rimossa; usare la localizzazione e i componenti correnti. |
 | Asset presente solo su GitHub | Non cancellarlo dal repository senza una decisione esplicita. |
 
-Questo documento non certifica ancora la revisione di tutti i file differenti.
+La revisione Git è distinta dalla compatibilità strutturale del database.
 
 ## Inventario in sola lettura
 
-La lettura dei metadati ha confermato che sviluppo e produzione hanno,
-per le tabelle interessate, lo stesso insieme di colonne. Non esiste ancora
-`trading_accounts`. Non sono stati letti o salvati contenuti finanziari personali.
+L'inventario iniziale in sola lettura ha preceduto le modifiche dello sviluppo.
+In quel momento non esisteva `trading_accounts` in nessuno dei due ambienti.
+La produzione non viene modificata durante questa integrazione.
 
 Conteggi osservati durante la preparazione (possono cambiare):
 
@@ -51,7 +101,7 @@ Conteggi osservati durante la preparazione (possono cambiare):
 Questo inventario riguarda le tabelle modificate da GitHub: non sostituisce
 l'inventario completo di BERTO, ANDREA10, bridge e apprendimento.
 
-## Fase 1 — Preparazione e attribuzione
+## Criteri conservati per l'attribuzione
 
 1. Inventariare anche tutte le tabelle personali di bot, account bindings,
    dispositivi, report, scheduler e apprendimento.
@@ -67,9 +117,9 @@ l'inventario completo di BERTO, ANDREA10, bridge e apprendimento.
 Non connette database, non esegue SQL e non attribuisce record automaticamente.
 Un risultato positivo certifica soltanto quella mappa, non l'intera migrazione.
 
-## Fase 2 — Espansione non distruttiva dello schema
+## Criteri dell'espansione non distruttiva
 
-Da implementare nello schema Drizzle, non con migrazioni ad hoc della produzione:
+L'espansione è definita nello schema Drizzle, non in DDL di produzione:
 
 - Aggiungere un registro dei conti con owner obbligatorio e chiave univoca
   owner/conto; nessuna modalità LIVE abilitata per effetto della migrazione.
@@ -88,9 +138,9 @@ Da implementare nello schema Drizzle, non con migrazioni ad hoc della produzione
 Provare la transizione prima su PostgreSQL isolato con righe legacy popolate,
 non soltanto su un database nuovo. Verificare conteggi e identità delle righe.
 
-## Fase 3 — Applicazione e lettura account-scoped
+## Regole di lettura e scrittura
 
-Implementare il registro/selector del conto e la verifica server-side.
+Il registro/selector del conto è accompagnato dalla verifica server-side.
 Il client può selezionare il conto, ma non determinarne il proprietario.
 Aggiornare query, scritture, cache, chiavi di idempotenza, job e riconciliazione.
 Una cache non può essere condivisa tra utenti/conti; cambiare conto deve
@@ -105,9 +155,10 @@ passano esclusivamente dal confronto schema di Publish, dopo verifica e
 approvazione. Non generare script DDL che puntino alla produzione.
 La preparazione attuale non autorizza pubblicazione o scritture in produzione.
 
-## Fase 4 — Vincoli finali e controlli
+## Vincoli conclusivi prima della pubblicazione
 
-Solo dopo attribuzione completa e aggiornamento di tutti i writer:
+Finché esiste storico ambiguo, le colonne legacy restano nullable. Solo dopo
+attribuzione completa si possono valutare vincoli NOT NULL ulteriori:
 
 - Rafforzare i vincoli sui dati personali: nessun owner/conto mancante.
 - Verificare che dati pubblici e telemetria siano ancora trattati separatamente.

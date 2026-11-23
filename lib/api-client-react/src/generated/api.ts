@@ -20,6 +20,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AccountAssignmentResult,
   AccountSnapshot,
   Andrea10Control,
   Andrea10Report,
@@ -50,6 +51,7 @@ import type {
   GetNewsParams,
   GetTradeHistoryParams,
   HealthStatus,
+  HistoricalAccountAssignment,
   MarketFeed,
   Mt5BridgeHeartbeat,
   Mt5DeviceNameInput,
@@ -75,7 +77,10 @@ import type {
   Opportunity,
   StrategyComparisonSnapshot,
   StrategyOperationalStatus,
-  TradeHistoryPage
+  TradeHistoryPage,
+  TradingAccountRegistration,
+  TradingAccountSummary,
+  UnassignedAccountHistory
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -104,6 +109,312 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getListTradingAccountsUrl = () => {
+
+
+
+
+  return `/api/trading-accounts`
+}
+
+export const listTradingAccounts = async ( options?: Parameters<typeof customFetch>[1]): Promise<TradingAccountSummary[]> => {
+
+  return customFetch<TradingAccountSummary[]>(getListTradingAccountsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListTradingAccountsQueryKey = () => {
+    return [
+    `/api/trading-accounts`
+    ] as const;
+    }
+
+
+export const getListTradingAccountsQueryOptions = <TData = Awaited<ReturnType<typeof listTradingAccounts>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTradingAccounts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListTradingAccountsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTradingAccounts>>> = ({ signal }) => listTradingAccounts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTradingAccounts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListTradingAccountsQueryResult = NonNullable<Awaited<ReturnType<typeof listTradingAccounts>>>
+export type ListTradingAccountsQueryError = ErrorType<unknown>
+
+
+
+export function useListTradingAccounts<TData = Awaited<ReturnType<typeof listTradingAccounts>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTradingAccounts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListTradingAccountsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRegisterTradingAccountUrl = () => {
+
+
+
+
+  return `/api/trading-accounts`
+}
+
+export const registerTradingAccount = async (tradingAccountRegistration: TradingAccountRegistration, options?: Parameters<typeof customFetch>[1]): Promise<TradingAccountSummary> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TradingAccountSummary>(getRegisterTradingAccountUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(tradingAccountRegistration)
+  }
+);}
+
+
+
+
+
+export const getRegisterTradingAccountMutationKey = () => ['registerTradingAccount'] as const;
+
+export const getRegisterTradingAccountMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerTradingAccount>>, TError,RegisterTradingAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerTradingAccount>>, TError,RegisterTradingAccountMutationVariables, TContext> => {
+
+const mutationKey = getRegisterTradingAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerTradingAccount>>, RegisterTradingAccountMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  registerTradingAccount(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterTradingAccountMutationResult = NonNullable<Awaited<ReturnType<typeof registerTradingAccount>>>
+    export type RegisterTradingAccountMutationBody = BodyType<TradingAccountRegistration>
+    export type RegisterTradingAccountMutationError = ErrorType<void>
+    export type RegisterTradingAccountMutationVariables = {data: BodyType<TradingAccountRegistration>}
+
+    export const useRegisterTradingAccount = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerTradingAccount>>, TError,RegisterTradingAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof registerTradingAccount>>,
+        TError,
+        RegisterTradingAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegisterTradingAccountMutationOptions(options));
+    }
+
+export const getListUnassignedAccountHistoryUrl = () => {
+
+
+
+
+  return `/api/trading-accounts/unassigned-history`
+}
+
+export const listUnassignedAccountHistory = async ( options?: Parameters<typeof customFetch>[1]): Promise<UnassignedAccountHistory[]> => {
+
+  return customFetch<UnassignedAccountHistory[]>(getListUnassignedAccountHistoryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListUnassignedAccountHistoryQueryKey = () => {
+    return [
+    `/api/trading-accounts/unassigned-history`
+    ] as const;
+    }
+
+
+export const getListUnassignedAccountHistoryQueryOptions = <TData = Awaited<ReturnType<typeof listUnassignedAccountHistory>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listUnassignedAccountHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListUnassignedAccountHistoryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listUnassignedAccountHistory>>> = ({ signal }) => listUnassignedAccountHistory({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listUnassignedAccountHistory>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListUnassignedAccountHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof listUnassignedAccountHistory>>>
+export type ListUnassignedAccountHistoryQueryError = ErrorType<unknown>
+
+
+
+export function useListUnassignedAccountHistory<TData = Awaited<ReturnType<typeof listUnassignedAccountHistory>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listUnassignedAccountHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListUnassignedAccountHistoryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAssignAccountHistoryUrl = () => {
+
+
+
+
+  return `/api/trading-accounts/assign-history`
+}
+
+export const assignAccountHistory = async (historicalAccountAssignment: HistoricalAccountAssignment, options?: Parameters<typeof customFetch>[1]): Promise<AccountAssignmentResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AccountAssignmentResult>(getAssignAccountHistoryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(historicalAccountAssignment)
+  }
+);}
+
+
+
+
+
+export const getAssignAccountHistoryMutationKey = () => ['assignAccountHistory'] as const;
+
+export const getAssignAccountHistoryMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignAccountHistory>>, TError,AssignAccountHistoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof assignAccountHistory>>, TError,AssignAccountHistoryMutationVariables, TContext> => {
+
+const mutationKey = getAssignAccountHistoryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof assignAccountHistory>>, AssignAccountHistoryMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  assignAccountHistory(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AssignAccountHistoryMutationResult = NonNullable<Awaited<ReturnType<typeof assignAccountHistory>>>
+    export type AssignAccountHistoryMutationBody = BodyType<HistoricalAccountAssignment>
+    export type AssignAccountHistoryMutationError = ErrorType<void>
+    export type AssignAccountHistoryMutationVariables = {data: BodyType<HistoricalAccountAssignment>}
+
+    export const useAssignAccountHistory = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignAccountHistory>>, TError,AssignAccountHistoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof assignAccountHistory>>,
+        TError,
+        AssignAccountHistoryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAssignAccountHistoryMutationOptions(options));
+    }
 
 export const getGetAndrea10SimulationUrl = () => {
 

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './accountAssignmentResult';
 export * from './accountSnapshot';
 export * from './analysisRiskLimits';
 export * from './analysisThesis';
@@ -144,6 +145,7 @@ export * from './getNewsLocale';
 export * from './getNewsParams';
 export * from './getTradeHistoryParams';
 export * from './healthStatus';
+export * from './historicalAccountAssignment';
 export * from './historicalOutcome';
 export * from './historicalOutcomeHorizon';
 export * from './historicalPrecedent';
@@ -227,3 +229,10 @@ export * from './strategyOperationalStatus';
 export * from './tradeHistoryItem';
 export * from './tradeHistoryPage';
 export * from './tradeHistoryPageSource';
+export * from './tradingAccountHeaderParameter';
+export * from './tradingAccountRegistration';
+export * from './tradingAccountRegistrationMode';
+export * from './tradingAccountSummary';
+export * from './tradingAccountSummaryMode';
+export * from './tradingAccountSummaryVenue';
+export * from './unassignedAccountHistory';

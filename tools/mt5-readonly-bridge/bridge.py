@@ -353,10 +353,10 @@ class BridgeService:
                 return self._quotes(query)
             if endpoint == "positions":
                 validate_query_keys(query, set())
-                return self._positions()
+                return self._financial_payload(self._positions(), account)
             if endpoint == "history":
                 validate_query_keys(query, {"from", "to"})
-                return self._history(query, account)
+                return self._financial_payload(self._history(query, account), account)
             if endpoint == "rates":
                 validate_query_keys(query, {"accountId", "normalizedSymbol", "symbol",
                                              "timeframe", "count", "from", "to"})
@@ -364,6 +364,13 @@ class BridgeService:
             raise BridgeError("Unknown endpoint.", 404)
 
         return self._with_terminal(run)
+
+    def _financial_payload(self, payload: dict[str, Any], account: Any) -> dict[str, Any]:
+        """Attach identity from this read, never from an earlier cloud probe."""
+        current = self._account()
+        if current is None or str(field(current, "login")) != str(field(account, "login")):
+            raise BridgeError("MT5 account changed during the financial read.", 409)
+        return {**payload, "account": self._account_payload(account)}
 
     def _account_payload(self, account: Any) -> dict[str, Any]:
         try:

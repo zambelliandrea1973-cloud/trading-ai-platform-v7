@@ -17,6 +17,66 @@ tags:
   - name: comparison
     description: Strategy comparison snapshots and entitlement-scoped measurement audit
 paths:
+  /trading-accounts:
+    get:
+      operationId: listTradingAccounts
+      tags: [trading]
+      responses:
+        "200":
+          description: Owned accounts; no implicit selection
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TradingAccountSummary" }
+    post:
+      operationId: registerTradingAccount
+      tags: [trading]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TradingAccountRegistration" }
+      responses:
+        "201":
+          description: Registered PAPER or verified MT5 DEMO account; no orders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradingAccountSummary" }
+        "409": { description: Native identity not verified }
+  /trading-accounts/unassigned-history:
+    get:
+      operationId: listUnassignedAccountHistory
+      tags: [trading]
+      responses:
+        "200":
+          description: Owner-only historical records without account attribution
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/UnassignedAccountHistory" }
+  /trading-accounts/assign-history:
+    post:
+      operationId: assignAccountHistory
+      tags: [trading]
+      parameters:
+        - name: x-trading-account-id
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HistoricalAccountAssignment" }
+      responses:
+        "200":
+          description: Explicit, audited, idempotent attribution
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountAssignmentResult" }
+        "409": { description: Conflicting ownership or historical evidence }
   /andrea10/simulation:
     get:
       operationId: getAndrea10Simulation
@@ -229,6 +289,8 @@ paths:
   /broker/account:
     get:
       operationId: getBrokerAccount
+      parameters:
+        - $ref: "#/components/parameters/TradingAccountHeader"
       tags: [broker]
       summary: Get normalized MT5 account snapshot
       security:
@@ -246,6 +308,8 @@ paths:
   /broker/positions:
     get:
       operationId: getBrokerPositions
+      parameters:
+        - $ref: "#/components/parameters/TradingAccountHeader"
       tags: [broker]
       summary: Get normalized MT5 positions
       security:
@@ -270,6 +334,7 @@ paths:
       security:
         - BrokerReadKey: []
       parameters:
+        - $ref: "#/components/parameters/TradingAccountHeader"
         - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
         - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
       responses:
@@ -797,6 +862,12 @@ paths:
         "409": { description: Active strategy state prevents parameter changes }
         "503": { description: Settings storage unavailable }
 components:
+  parameters:
+    TradingAccountHeader:
+      name: x-trading-account-id
+      in: header
+      required: true
+      schema: { type: string, minLength: 6, maxLength: 128 }
   responses:
     BrokerReadUnauthorized:
       description: Missing or invalid broker read key
@@ -832,6 +903,45 @@ components:
       in: header
       name: x-broker-read-key
   schemas:
+    TradingAccountSummary:
+      type: object
+      required: [id, displayName, mode, venue, externalAccountId, deviceId, verifiedAt]
+      properties:
+        id: { type: string }
+        displayName: { type: string }
+        mode: { type: string, enum: [PAPER, DEMO] }
+        venue: { type: string, enum: [INTERNAL, MT4, MT5] }
+        externalAccountId: { type: [string, "null"] }
+        deviceId: { type: [string, "null"] }
+        verifiedAt: { type: [string, "null"], format: date-time }
+    TradingAccountRegistration:
+      type: object
+      additionalProperties: false
+      required: [displayName, mode]
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+        mode: { type: string, enum: [PAPER, DEMO] }
+        deviceId: { type: string, minLength: 1, maxLength: 128 }
+    UnassignedAccountHistory:
+      type: object
+      required: [id, symbol, createdAt]
+      properties:
+        id: { type: number, minimum: 1 }
+        symbol: { type: string }
+        createdAt: { type: string, format: date-time }
+    HistoricalAccountAssignment:
+      type: object
+      additionalProperties: false
+      required: [recordId, confirm]
+      properties:
+        recordId: { type: number, minimum: 1 }
+        confirm: { type: boolean, enum: [true] }
+    AccountAssignmentResult:
+      type: object
+      required: [id, tradingAccountId]
+      properties:
+        id: { type: number }
+        tradingAccountId: { type: string }
     Andrea10Control:
       type: object
       additionalProperties: false
