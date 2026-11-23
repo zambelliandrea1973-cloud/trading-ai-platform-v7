@@ -17,3 +17,8 @@ singleton limits. Keep ambiguous legacy records unassigned and excluded from
 account results; require explicit ownership and original-account evidence before
 attribution. Do not infer a historical account from the current UI selection,
 the latest heartbeat, or the fact that only one account exists.
+
+The user explicitly approved keeping the two historical records without
+verifiable attribution separate, preserved and excluded from account results.
+
+**Why:** The user chose to keep them separate rather than supply an attribution.
