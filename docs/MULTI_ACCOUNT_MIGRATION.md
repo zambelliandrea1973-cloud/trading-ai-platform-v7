@@ -51,9 +51,11 @@ I writer e gli scheduler nativi continuano a usare i propri contesti verificati:
 non ereditano il conto scelto nel browser.
 
 I due record legacy di `decision_memory` non contengono nei metadati esaminati
-una prova del conto originale. Rimangono conservati e separati dai risultati
-dei conti; il proprietario può confermare l'attribuzione dal pannello quando
-conosce il conto originale. Non si associa uno storico ambiguo al conto oggi
+una prova del conto originale. Uno ha proprietario noto, l'altro no. Rimangono
+conservati e separati dai risultati dei conti; il proprietario può confermare
+l'attribuzione del proprio record dal pannello quando conosce il conto originale.
+Quello senza owner richiede prima una prova della proprietà: non può essere
+rivendicato dal pannello. Non si associa uno storico ambiguo al conto oggi
 selezionato. Gli eventi tecnici senza owner non diventano risultati finanziari.
 
 Il ramo di lavoro è `integration/github-main-multi-account`.
@@ -167,12 +169,32 @@ attribuzione completa si possono valutare vincoli NOT NULL ulteriori:
 - Ispezionare il diff di Publish: niente DROP, TRUNCATE, overwrite o perdita
   non approvata; fermarsi se emerge drift distruttivo estraneo alla migrazione.
 
-## Quando si può procedere con Git
+## Verifiche eseguite
 
-Il pull resta sospeso: una preparazione non equivale a un'integrazione completa.
-Prima occorrono la revisione completa delle differenze, il commit di integrazione
-che conservi entrambe le cronologie senza scartare codice e i controlli superati.
-Ricontrollare poi `main` remoto. Eseguire `git pull --ff-only` soltanto se il ramo
-attuale può avanzare linearmente o risulta già aggiornato. Non forzare la
-cronologia, non eseguire reset distruttivi e non aggiornare `main` remoto
-senza autorizzazione al push/merge.
+- Typecheck delle librerie, API e frontend; build del frontend e del server.
+- 23 test API/broker, comprendenti PostgreSQL e HTTP per due owner, due conti,
+  falsificazione del corpo, duplicati, aggiornamenti, FK, sovrapposizione delle
+  richieste, stato letture separato e attribuzione idempotente.
+- 8 test del validatore offline e 25 test Python del bridge; identità coerente
+  tra sorgenti bridge, pacchetto e manifest API.
+- Prova browser autenticata con un nuovo utente di test e due conti PAPER:
+  registrazione, checkbox obbligatoria, attribuzione, cambio conto senza dati
+  della selezione precedente, rifiuto del conto falso e del trasferimento di
+  attribuzione. Tutti i dati finanziari di test sono stati rimossi; i due record
+  legacy sono rimasti invariati. Nessun PC o bot reale è stato azionato.
+- Il diff successivo delle nuove tabelle non ripropone vincoli owner/conto.
+  Il toolkit segnala ancora nomi di vincoli legacy preesistenti non modificati
+  da questa integrazione: revisionare il diff Publish, senza forzarlo.
+
+## Esito Git
+
+Le differenze sono state risolte secondo `GITHUB_MAIN_INTEGRATION.md` in un
+worktree temporaneo, mantenendo fuori dall'app i conflitti intermedi.
+Il merge locale `597f072e43377ea5cb5c1e91c20197ddb1bea7f2` conserva entrambi
+i genitori e include GitHub main `c068c02faabaeed66bbd126dff7182727c79180a`.
+
+Ricontrollato il riferimento remoto, eseguito
+`git pull --ff-only github main`: risultato `Already up to date`.
+Nessun force, reset, push o pubblicazione. Il ramo locale contiene quindi
+GitHub main e l'integrazione corrente; non è una dichiarazione che GitHub main
+o il deployment siano stati aggiornati con il codice Replit più recente.

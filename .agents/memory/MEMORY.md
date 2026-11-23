@@ -24,6 +24,7 @@
 - [BERTO strategy identifier](berto-strategy-identifier.md) — keep the historical strategy ID stable when changing execution rules; version the rules instead.
 - [Managed DB publish schema](managed-db-publish-schema.md) — rely on the schema diff for publishing; custom SQL triggers and dev-only migrations must not be assumed in production.
 - [Composite ownership constraints](managed-db-constraint-introspection.md) — use physical column order, UNIQUE constraints and short names to avoid repeated ownership schema diffs.
+- [Account ownership migration](account-ownership-migration.md) — preserve ambiguous history and native bot risk limits; a registry is not a default strategy or permission for more executions.
 - [Five Brains feed policy](five-brains-feed-policy.md) — six verified sources, owner-approved schedule checks, private temporary news, and future professional feeds kept disabled.
 - [Shared-source isolation](source-cache-isolation.md) — a shared calendar is not shared trading context; reused checks must keep their original clocks and failures must not trigger retry floods.
 - [Feed consumer contention](feed-consumer-contention.md) — frequent bot reads must not take publication row locks on every poll; demand renewal never refreshes quote clocks.
