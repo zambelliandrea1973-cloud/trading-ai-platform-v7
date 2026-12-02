@@ -14,6 +14,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 type LevelState = { state: "EXCLUDED" | "ARMED" | "RETEST" | "ACTIVE"; groups: number; lastClosedAt?: string };
 type BreakoutState = { arrival: -1 | 1; touchedAt: string; state: "WAITING" | "DONE" };
+type BertoPositionState = NonNullable<PaperPosition["berto10"]>;
 type Berto10State = {
   date: string;
   levels: number[];
@@ -78,6 +79,12 @@ function priorWeekday(date: string) {
 
 function calendarStatus(now: Date) {
   const nyDate = clock(now, "America/New_York").date;
+  const fomcDays = new Set([
+    "2026-01-28", "2026-03-18", "2026-04-29", "2026-06-17", "2026-07-29", "2026-09-16",
+    "2026-10-28", "2026-12-09", "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09",
+    "2027-07-28", "2027-09-15", "2027-10-27", "2027-12-08",
+  ]);
+  if (fomcDays.has(nyDate)) return { session: null, blocked: "Giorno FOMC: nessun ingresso." };
   const resolved = resolveNyseSessions(nyDate);
   if (resolved.state !== "READY") return { session: null, blocked: resolved.reason };
   if (resolved.current.kind !== "REGULAR") {
@@ -115,9 +122,12 @@ function riskLots(risk: number, distance: number, pointValue: number, commission
 function makePosition(input: {
   id: string; group: string; market: PaperMarket; side: "buy" | "sell"; entry: number; stop: number;
   takeProfit: number | null; volume: number; riskAmount: number; spread: number; exitAt: string;
-  createdAt: string; method: NonNullable<PaperPosition["berto10"]>["method"];
+  createdAt: string; strategyNumber: 10 | 11; method: BertoPositionState["method"];
   level: number; arrival: -1 | 1; session: 1 | 2; leg: number; pending?: boolean;
 }): PaperPosition {
+  const strategyState: BertoPositionState = {
+    method: input.method, level: input.level, arrival: input.arrival, session: input.session, leg: input.leg,
+  };
   return {
     id: input.id, group: input.group, side: input.side, entry: input.entry, stop: input.stop,
     takeProfit: input.takeProfit, volume: input.volume, status: input.pending ? "PENDING" : "OPEN",
@@ -125,17 +135,21 @@ function makePosition(input: {
     kind: input.pending ? "limit" : "market", riskAmount: input.riskAmount, value: input.market.pointValue,
     spread: input.spread, extreme: input.entry, initialRisk: Math.abs(input.entry - input.stop),
     pnlHistory: input.pending ? undefined : [{ at: input.createdAt, netProfit: 0 }],
-    berto10: { method: input.method, level: input.level, arrival: input.arrival, session: input.session, leg: input.leg },
+    ...(input.strategyNumber === 11 ? { berto11: strategyState } : { berto10: strategyState }),
   };
 }
 
-export function advanceBerto10Paper(input: {
-  id: "BERTO_VARIANT_10"; owner: string; enabled: boolean; book: PaperBook; market: PaperMarket;
+function advanceBertoPaperCore(input: {
+  id: "BERTO_VARIANT_10" | "BERTO_VARIANT_11"; owner: string; enabled: boolean; book: PaperBook; market: PaperMarket;
   commission: number; slippage: number; manualClose?: boolean; now: string;
   /** Private deterministic Respinta-only replay; never saved as trading evidence. */
   rotationReplay?: boolean;
 }): { book: PaperBook; trades: PaperTrade[]; message: string; ready: boolean;
   waitPhase?: "WAIT_SESSION" | "WAIT_FIRST_CANDLE" } {
+  const strategyNumber = input.id === "BERTO_VARIANT_11" ? 11 : 10;
+  const strategyStateKey = strategyNumber === 11 ? "berto11" : "berto10";
+  const strategyPrefix = `BERTO${strategyNumber}`;
+  const groupPrefix = `B${strategyNumber}`;
   const { market: m } = input;
   const book = structuredClone(input.book);
   const trades: PaperTrade[] = [];
@@ -143,7 +157,12 @@ export function advanceBerto10Paper(input: {
   const local = clock(m.now);
   const calendar = calendarStatus(m.now);
   const closeRequested = input.manualClose === true;
-  let state = stateFrom(book.berto10);
+  let state = stateFrom(strategyNumber === 11 ? book.berto11 : book.berto10);
+  const metadata = (position: PaperPosition) => strategyNumber === 11 ? position.berto11 : position.berto10;
+  const saveState = () => {
+    if (strategyNumber === 11) book.berto11 = state;
+    else book.berto10 = state;
+  };
   const quoteAt = Date.parse(m.quoteAt ?? "");
   const freshQuote = Number.isFinite(quoteAt) && m.now.getTime() - quoteAt >= -1000 &&
     m.now.getTime() - quoteAt <= AXI_MAX_QUOTE_AGE_MS;
@@ -155,15 +174,16 @@ export function advanceBerto10Paper(input: {
     const replayNow = new Date(localUtc(state.date, "17:01"));
     // The MQ4 rotation shadow replays raw M1 bars without spread/slippage/commission,
     // then deducts its fixed half-point cost from each filled contract.
-    const shadow = advanceBerto10Paper({ ...input, enabled: true, commission: 0, slippage: 0, rotationReplay: true,
+    const shadow = advanceBertoPaperCore({ ...input, enabled: true, commission: 0, slippage: 0, rotationReplay: true,
       book: { positions: [], cash: 10_000, equity: 10_000, peak: 10_000, maxDrawdown: 0,
-        berto10: newState(state.date, state.levels, 5) },
+        [strategyStateKey]: newState(state.date, state.levels, 5) },
       market: { ...m, ask: m.bid, now: replayNow, activatedAt: new Date(localUtc(state.date, "00:00")),
         quoteAt: replayNow.toISOString(), closedThrough: localUtc(state.date, "17:00"),
         m1: m.m1.filter(bar => clock(bar.timestamp).date === state!.date) },
     });
     state.rotationReady = shadow.ready;
-    if (shadow.ready) state.rotationPoints = (shadow.book.berto10 as Berto10State).respPoints;
+    if (shadow.ready) state.rotationPoints = (strategyNumber === 11
+      ? shadow.book.berto11 as Berto10State : shadow.book.berto10 as Berto10State).respPoints;
   }
   const freshDay = !state || state.date !== local.date;
   if (freshDay) {
@@ -180,16 +200,17 @@ export function advanceBerto10Paper(input: {
   }
   state!.blockedReason = calendar.blocked;
   state!.dayEligible = !calendar.blocked;
-  book.berto10 = state;
+  saveState();
   if (closeRequested) {
     const open = book.positions.filter(position => position.status === "OPEN");
     if (open.length && (!Number.isFinite(quoteAt) || m.now.getTime() - quoteAt < -1000 ||
       m.now.getTime() - quoteAt > AXI_MAX_QUOTE_AGE_MS)) {
       throw new Error(`WAIT_QUOTE: chiusura PAPER in attesa di un prezzo verificato entro ${AXI_MAX_QUOTE_AGE_MS / 1000} secondi.`);
     }
-    const groups = new Map<string, NonNullable<PaperPosition["berto10"]>>();
+    const groups = new Map<string, BertoPositionState>();
     for (const position of [...book.positions]) {
-      if (position.berto10?.method === "RESPINTA") groups.set(position.group, position.berto10);
+      const meta = metadata(position);
+      if (meta?.method === "RESPINTA") groups.set(position.group, meta);
       if (position.status === "OPEN") close(position, position.side === "buy" ? m.bid : m.ask, m.quoteAt!, "MANUAL_CLOSE");
       else book.positions = book.positions.filter(item => item.id !== position.id);
     }
@@ -236,7 +257,7 @@ export function advanceBerto10Paper(input: {
   }
 
   function close(position: PaperPosition, rawExit: number, at: string, reason: string) {
-    const b10 = position.berto10;
+    const b10 = metadata(position);
     const exit = ROUND(rawExit - sign(position.side) * input.slippage);
     const costs = ROUND(position.volume * input.commission * 2);
     const netProfit = ROUND((exit - position.entry) * sign(position.side) * position.volume * position.value - costs);
@@ -255,7 +276,7 @@ export function advanceBerto10Paper(input: {
     }
   }
 
-  function finalizeRespGroup(group: string, meta: NonNullable<PaperPosition["berto10"]>, at: string) {
+  function finalizeRespGroup(group: string, meta: BertoPositionState, at: string) {
     if (meta.method !== "RESPINTA" || state!.finalizedGroups.includes(group) ||
       book.positions.some(item => item.group === group)) return;
     if (!(state!.groupClosedLegs[group] ?? 0)) return;
@@ -274,7 +295,7 @@ export function advanceBerto10Paper(input: {
 
   function closeGroup(group: string, price: number, at: string, reason: string) {
     const positions = [...book.positions].filter(item => item.group === group);
-    const meta = positions.find(item => item.berto10)?.berto10;
+    const meta = positions.map(metadata).find((item): item is BertoPositionState => !!item);
     for (const position of positions) {
       if (position.status === "OPEN") close(position, price, at, reason);
       else book.positions = book.positions.filter(item => item.id !== position.id);
@@ -286,12 +307,39 @@ export function advanceBerto10Paper(input: {
   function isCrossed(bar: GuideBar, price: number, side: "buy" | "sell") {
     return side === "buy" ? bar.low + spread <= price : bar.high >= price;
   }
+  function russellFactor(level: number, spTouchAt: string, entryAt: string): number {
+    const r = m.russell;
+    if (strategyNumber !== 11 || !r || !m.qqqCandle ||
+      ![r.bid, r.ask].every(value => Number.isFinite(value) && value > 0) ||
+      Date.parse(entryAt) < Date.parse(spTouchAt) ||
+      !Number.isFinite(Date.parse(r.quoteAt)) ||
+      Math.abs(m.now.getTime() - Date.parse(r.quoteAt)) > 5 * 60_000) return 1;
+    const levels = buildLevels(m.qqqCandle, (r.bid + r.ask) / 2);
+    const start = Date.parse(spTouchAt) - 30 * 60_000;
+    const end = Date.parse(entryAt);
+    const touches = r.m1.filter(bar => {
+      const at = Date.parse(bar.timestamp);
+      return at >= start && at <= end && levels.some(value => bar.low <= value && bar.high >= value);
+    });
+    if (touches.some(bar => Date.parse(bar.timestamp) > Date.parse(spTouchAt))) return 2;
+    if (touches.some(bar => Date.parse(bar.timestamp) <= Date.parse(spTouchAt))) return 1.5;
+    return 0.75;
+  }
   function fillPending(position: PaperPosition, price: number, at: string) {
+    const meta = metadata(position);
+    if (meta?.method === "RESPINTA" && strategyNumber === 11) {
+      const factor = russellFactor(meta.level, position.createdAt, at);
+      const lots = normalizedLots(position.volume * factor, m);
+      if (!lots) return false;
+      position.riskAmount = ROUND(position.riskAmount * lots / position.volume);
+      position.volume = lots;
+    }
     position.status = "OPEN";
     position.entry = ROUND(price + sign(position.side) * input.slippage);
     position.openedAt = at;
     position.extreme = position.entry;
     position.pnlHistory = [{ at, netProfit: 0 }];
+    return true;
   }
   function manageBar(bar: GuideBar) {
     const at = bar.timestamp;
@@ -300,15 +348,17 @@ export function advanceBerto10Paper(input: {
     // Fill all crossed legs before evaluating group exits. A bar reaching the
     // shared stop necessarily crossed the second limit too.
     for (const position of book.positions) {
-      if (position.status === "PENDING" && position.berto10?.method === "RESPINTA" &&
+      if (position.status === "PENDING" && metadata(position)?.method === "RESPINTA" &&
         Date.parse(position.createdAt) <= barTime && barTime < lastRespEntry &&
         input.enabled && freshQuote && !state!.dataGap &&
-        isCrossed(bar, position.entry, position.side)) fillPending(position, position.entry, at);
+        isCrossed(bar, position.entry, position.side) && !fillPending(position, position.entry, at)) {
+        book.positions = book.positions.filter(item => item.id !== position.id);
+      }
     }
     const active = [...book.positions];
 
     for (const position of active) {
-      const meta = position.berto10;
+      const meta = metadata(position);
       if (!meta || Date.parse(position.createdAt) > barTime ||
         !book.positions.some(item => item.id === position.id)) continue;
       if (position.status === "PENDING") {
@@ -317,12 +367,17 @@ export function advanceBerto10Paper(input: {
           book.positions = book.positions.filter(item => item.id !== position.id);
           continue;
         }
-        if (isCrossed(bar, position.entry, position.side)) fillPending(position, position.entry, at);
+        if (isCrossed(bar, position.entry, position.side)) {
+          if (!fillPending(position, position.entry, at)) {
+            book.positions = book.positions.filter(item => item.id !== position.id);
+            continue;
+          }
+        }
         else continue;
       }
       if (position.status !== "OPEN") continue;
       if (barTime >= (meta.method === "RESPINTA" ? respEnd : allEnd)) {
-        close(position, position.side === "buy" ? bar.open : bar.open + spread, endAt, "BERTO10_SESSION_CLOSE");
+        close(position, position.side === "buy" ? bar.open : bar.open + spread, endAt, `${strategyPrefix}_SESSION_CLOSE`);
         continue;
       }
 
@@ -346,8 +401,8 @@ export function advanceBerto10Paper(input: {
       if (stopHit) {
         const exit = buy ? Math.min(position.stop, bar.open) : Math.max(position.stop, bar.open + spread);
         const group = position.group;
-        const reason = meta.method === "RESPINTA" ? "BERTO10_RESPINTA_STOP" :
-          meta.method === "REVERSAL" ? "BERTO10_REVERSAL_STOP" : "BERTO10_ROTTURA_STOP";
+        const reason = meta.method === "RESPINTA" ? `${strategyPrefix}_RESPINTA_STOP` :
+          meta.method === "REVERSAL" ? `${strategyPrefix}_REVERSAL_STOP` : `${strategyPrefix}_ROTTURA_STOP`;
         close(position, exit, endAt, reason);
         if (meta.method === "RESPINTA") {
           for (const other of [...book.positions].filter(item => item.group === group && item.status === "OPEN")) {
@@ -363,15 +418,15 @@ export function advanceBerto10Paper(input: {
       }
       if (tpHit) {
         if (meta.method === "RESPINTA" && groupPositions(position.group).some(item => item.status === "OPEN" && item.id !== position.id)) {
-          closeGroup(position.group, position.takeProfit!, endAt, "BERTO10_RESPINTA_GROUP_TARGET");
+          closeGroup(position.group, position.takeProfit!, endAt, `${strategyPrefix}_RESPINTA_GROUP_TARGET`);
         } else {
           const group = position.group;
           close(position, position.takeProfit!, endAt,
-            meta.method === "RESPINTA" ? "BERTO10_RESPINTA_TARGET" :
-              meta.method === "REVERSAL" ? "BERTO10_REVERSAL_TRAIL" : "BERTO10_ROTTURA_TRAIL");
+            meta.method === "RESPINTA" ? `${strategyPrefix}_RESPINTA_TARGET` :
+              meta.method === "REVERSAL" ? `${strategyPrefix}_REVERSAL_TRAIL` : `${strategyPrefix}_ROTTURA_TRAIL`);
           if (meta.method === "RESPINTA") {
             for (const other of [...book.positions].filter(item => item.group === group)) {
-              if (other.status === "OPEN") close(other, position.takeProfit!, endAt, "BERTO10_RESPINTA_GROUP_TARGET");
+              if (other.status === "OPEN") close(other, position.takeProfit!, endAt, `${strategyPrefix}_RESPINTA_GROUP_TARGET`);
               else book.positions = book.positions.filter(item => item.id !== other.id);
             }
             finalizeRespGroup(group, meta, endAt);
@@ -403,14 +458,16 @@ export function advanceBerto10Paper(input: {
 
   function respLots(factor: number) {
     const worst = 20 + Math.max(20 - 8, 0) + 2 * 5 + 4 * (spread + input.slippage);
-    const risk = book.cash * 0.01;
+    const risk = book.cash * (strategyNumber === 11 ? 0.009 : 0.01);
     return normalizedLots(riskLots(risk, worst, m.pointValue, input.commission, 2) * factor, m);
   }
 
   function createRespGroup(level: number, arrival: -1 | 1, session: 1 | 2, bar: GuideBar) {
     const levelState = state!.resp[keyOf(level)];
+    const nyTime = clock(bar.timestamp, "America/New_York").time;
     if (!levelState || levelState.state !== "ARMED" || state!.respStopped || state!.respPoints >= 16 ||
       Date.parse(bar.timestamp) < respStart || Date.parse(bar.timestamp) >= lastRespEntry ||
+      (session === 2 && nyTime >= "09:30" && nyTime < "10:00") ||
       spread > 3 || (!input.rotationReplay && Math.abs(m.bid - level) > 60) ||
       calendar.blocked || (!input.rotationReplay && (!freshQuote || state!.rotationReady === false ||
         Date.parse(bar.timestamp) < m.activatedAt.getTime()))) return;
@@ -420,7 +477,7 @@ export function advanceBerto10Paper(input: {
     const lots = respLots(factor);
     if (!lots) { levelState.state = "EXCLUDED"; return; }
     const side = SIDE(-arrival as -1 | 1);
-    const group = `B10:RS:${local.date}:${session}:${keyOf(level)}:${levelState.groups}`;
+    const group = `${groupPrefix}:RS:${local.date}:${session}:${keyOf(level)}:${levelState.groups}`;
     const stop = level + arrival * 20;
     const soloEma = minuteEma(m.m1, bar.timestamp);
     const emaTarget = soloEma !== null && (-arrival) * (soloEma - level) >= 3 ? soloEma : null;
@@ -432,16 +489,16 @@ export function advanceBerto10Paper(input: {
     const exitAt = localUtc(local.date, "17:00");
     const first = makePosition({ id: `${group}:1`, group, market: m, side, entry: level, stop,
       takeProfit: soloTarget, volume: lots, riskAmount: firstRisk, spread, exitAt, createdAt: bar.timestamp,
-      method: "RESPINTA", level, arrival, session, leg: 1, pending: true });
+      strategyNumber, method: "RESPINTA", level, arrival, session, leg: 1, pending: true });
     const second = makePosition({ id: `${group}:2`, group, market: m, side, entry: level + arrival * 8, stop,
       takeProfit: commonTarget, volume: lots, riskAmount: secondRisk, spread, exitAt, createdAt: bar.timestamp,
-      method: "RESPINTA", level, arrival, session, leg: 2, pending: true });
+      strategyNumber, method: "RESPINTA", level, arrival, session, leg: 2, pending: true });
     book.positions.push(first, second);
     const groupState = groupPositions(group);
     if (!groupState.length) levelState.state = "RETEST";
   }
 
-  function createReverse(meta: NonNullable<PaperPosition["berto10"]>, group: string, at: string, stopFill: number) {
+  function createReverse(meta: BertoPositionState, group: string, at: string, stopFill: number) {
     if (input.rotationReplay || state!.reversedGroups.includes(group) ||
       Date.parse(at) >= allEnd || state!.dataGap) return;
     state!.reversedGroups.push(group);
@@ -456,7 +513,7 @@ export function advanceBerto10Paper(input: {
       stop: entry - meta.arrival * 5, takeProfit: null, volume: lots,
       riskAmount: ROUND(lots * 5 * m.pointValue + lots * input.commission * 2),
       spread, exitAt: localUtc(local.date, "22:00"), createdAt: at, method: "REVERSAL",
-       level: meta.level, arrival: meta.arrival, session: meta.session, leg: 4 }));
+       strategyNumber, level: meta.level, arrival: meta.arrival, session: meta.session, leg: 4 }));
   }
 
   function tryBreakout(level: number, signal: BreakoutState, at: string, bar?: GuideBar) {
@@ -476,16 +533,17 @@ export function advanceBerto10Paper(input: {
     const h1 = (m.h1 ?? []).filter(item => Date.parse(item.timestamp) + 3_600_000 <= atMs);
     const emaH1 = ema(h1.map(item => item.close), 50);
     if (emaH1 === null || signal.arrival * (trigger - emaH1) > 70) return;
-    const risk = book.cash * 0.0025;
-    const lots = normalizedLots(riskLots(risk, 5 + spread + input.slippage, m.pointValue, input.commission) , m);
+    const risk = book.cash * (strategyNumber === 11 ? 0.00225 : 0.0025);
+    const factor = russellFactor(level, signal.touchedAt, at);
+    const lots = normalizedLots(riskLots(risk, 5 + spread + input.slippage, m.pointValue, input.commission) * factor, m);
     if (!lots) return;
     const side = SIDE(signal.arrival);
     const entry = ROUND((side === "buy" ? m.ask : m.bid) + signal.arrival * input.slippage);
-    const group = `B10:RR:${local.date}:${signal.touchedAt}:${keyOf(level)}:${signal.arrival}`;
+    const group = `${groupPrefix}:RR:${local.date}:${signal.touchedAt}:${keyOf(level)}:${signal.arrival}`;
     book.positions.push(makePosition({ id: `${group}:1`, group, market: m, side, entry,
       stop: entry - signal.arrival * 5, takeProfit: null, volume: lots, riskAmount: ROUND(risk),
       spread, exitAt: localUtc(local.date, "22:00"), createdAt: m.now.toISOString(), method: "ROTTURA15",
-      level, arrival: signal.arrival, session: state!.breakoutSession as 1 | 2, leg: 1 }));
+      strategyNumber, level, arrival: signal.arrival, session: state!.breakoutSession as 1 | 2, leg: 1 }));
   }
 
   function initializeSession(kind: "resp" | "breakout", session: 1 | 2, price: number) {
@@ -555,11 +613,12 @@ export function advanceBerto10Paper(input: {
 
     // Session exits and entry cutoffs are evaluated on verified closed M1 data.
     if (barMs + 60_000 >= respEnd) {
-      const groups = new Map<string, NonNullable<PaperPosition["berto10"]>>();
-      for (const position of [...book.positions].filter(item => item.berto10?.method === "RESPINTA")) {
-        if (position.berto10) groups.set(position.group, position.berto10);
+      const groups = new Map<string, BertoPositionState>();
+      for (const position of [...book.positions].filter(item => metadata(item)?.method === "RESPINTA")) {
+        const meta = metadata(position);
+        if (meta) groups.set(position.group, meta);
         if (position.status === "OPEN") close(position, position.side === "buy" ? bar.close : bar.close + spread,
-          new Date(barMs + 60_000).toISOString(), "BERTO10_SESSION_CLOSE");
+          new Date(barMs + 60_000).toISOString(), `${strategyPrefix}_SESSION_CLOSE`);
         else book.positions = book.positions.filter(item => item.id !== position.id);
       }
       for (const [group, meta] of groups) finalizeRespGroup(group, meta, new Date(barMs + 60_000).toISOString());
@@ -567,7 +626,7 @@ export function advanceBerto10Paper(input: {
     if (barMs + 60_000 >= allEnd) {
       for (const position of [...book.positions]) {
         if (position.status === "OPEN") close(position, position.side === "buy" ? bar.close : bar.close + spread,
-          new Date(barMs + 60_000).toISOString(), "BERTO10_SESSION_CLOSE");
+          new Date(barMs + 60_000).toISOString(), `${strategyPrefix}_SESSION_CLOSE`);
         else book.positions = book.positions.filter(item => item.id !== position.id);
       }
     }
@@ -620,7 +679,18 @@ export function advanceBerto10Paper(input: {
     : calendar.blocked
       ? `Calendario USA: ${calendar.blocked}`
         : state!.respStopped || state!.respPoints >= 16
-        ? "Respinta: limite giornaliero raggiunto; inversioni e Rottura 15 restano gestite."
-        : "BERTO 10: Respinta stop + Rottura 15 valutate su dati Axi verificati; solo PAPER.";
+      ? "Respinta: limite giornaliero raggiunto; inversioni e Rottura 15 restano gestite."
+      : `BERTO ${strategyNumber}: Respinta stop + Rottura 15 valutate su dati Axi verificati; solo PAPER.`;
   return { book, trades, message, ready: !state!.dataGap && freshQuote && state!.rotationReady !== false };
+}
+
+type BertoPaperCoreInput = Parameters<typeof advanceBertoPaperCore>[0];
+type BertoPaperCoreResult = ReturnType<typeof advanceBertoPaperCore>;
+
+export function advanceBerto10Paper(input: Omit<BertoPaperCoreInput, "id"> & { id: "BERTO_VARIANT_10" }): BertoPaperCoreResult {
+  return advanceBertoPaperCore(input);
+}
+
+export function advanceBerto11Paper(input: Omit<BertoPaperCoreInput, "id"> & { id: "BERTO_VARIANT_11" }): BertoPaperCoreResult {
+  return advanceBertoPaperCore(input);
 }

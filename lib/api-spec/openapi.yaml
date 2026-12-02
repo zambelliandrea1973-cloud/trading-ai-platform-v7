@@ -1128,6 +1128,21 @@ components:
         openedAt: { type: string }
         closedAt: { type: string }
         reason: { type: string }
+        strategyVersion: { type: string }
+        strategyRule: { type: string, enum: [RESPINTA, REVERSAL, ROTTURA15] }
+        sourceEvidence:
+          type: object
+          properties:
+            terminal: { type: string, enum: [MT4] }
+            environment: { type: string, enum: [DEMO] }
+            dataType: { type: string, enum: [NATIVE_RATES, EXECUTABLE_QUOTE] }
+            marketSymbol: { type: string }
+            brokerSymbol: { type: string }
+            quoteAt: { type: string }
+            qqqProvider: { type: string }
+            qqqSessionDate: { type: string }
+            russellBrokerSymbol: { type: string }
+            russellQuoteAt: { type: string }
         pnlHistory:
           type: array
           items: { $ref: "#/components/schemas/BertoSimulationPnlPoint" }

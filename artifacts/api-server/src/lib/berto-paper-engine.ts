@@ -9,10 +9,10 @@ import { BERTO_RULES, createBertoDailyPlan, evaluateFirstTouch, updateBertoTrail
 import { derivePreviousSession } from "./strategyDemoCycle";
 import { getNyseSession, resolveNyseSessions } from "./nyseCalendar";
 import { newBerto2ProfitProtection, protectBerto2Profit, type Berto2ProfitProtection } from "./berto2-profit-protection";
-import { advanceBerto10Paper } from "./berto10-paper-engine";
+import { advanceBerto10Paper, advanceBerto11Paper } from "./berto10-paper-engine";
 
 export const PAPER_IDS = [BERTO_MAIN_PAPER_ID, "BERTO_VARIANT_2", "BERTO_DAX_0910", "BERTO_FADE_QQQ", "BERTO_GBPUSD_ASIA",
-  "BERTO_NASDAQ_ASIA", "BERTO_STRADDLE_QQQ", "BERTO_USDJPY_ASIA", "BERTO_VARIANT_10"] as const;
+  "BERTO_NASDAQ_ASIA", "BERTO_STRADDLE_QQQ", "BERTO_USDJPY_ASIA", "BERTO_VARIANT_10", "BERTO_VARIANT_11"] as const;
 export type PaperId = typeof PAPER_IDS[number];
 export const paperId = (v: string): v is PaperId => (PAPER_IDS as readonly string[]).includes(v);
 const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -31,7 +31,7 @@ export type PaperPosition = {
   breakEvenAfterProfit?: boolean;
   /** Versioned opt-in, captured at creation; absent on all legacy positions. */
   profitProtection?: Berto2ProfitProtection;
-  /** Strategy-owned state for the Respinta stop + Rottura 15 PAPER method. */
+  /** Strategy-owned state for the v1.20/v1.24 Respinta + Rottura methods. */
   berto10?: {
     method: "RESPINTA" | "REVERSAL" | "ROTTURA15";
     level: number;
@@ -39,6 +39,7 @@ export type PaperPosition = {
     session: 1 | 2;
     leg: number;
   };
+  berto11?: PaperPosition["berto10"];
   /** The independent BERTO 1 PAPER channel snapshots its approved settings at activation. */
   bertoMain?: { level: number; initialStop: number; trailingDistancePoints: number };
 };
@@ -47,6 +48,7 @@ export type PaperBook = GuideBook & {
   lastBar?: string; breakout?: BertoLevelState[]; breakoutDate?: string; activeFrom?: string;
   manualCloseRequestedAt?: string;
   berto10?: Record<string, unknown>;
+  berto11?: Record<string, unknown>;
   bertoSettings?: BertoSettings;
 };
 export type PaperMarket = Omit<GuideInput, "id" | "book" | "balance" | "equity" | "hasExposure"> & {
@@ -54,6 +56,10 @@ export type PaperMarket = Omit<GuideInput, "id" | "book" | "balance" | "equity" 
   h1?: GuideBar[];
   quoteAt?: string;
   qqqCandle?: QqqDailyCandle;
+  russell?: {
+    bid: number; ask: number; quoteAt: string; brokerSymbol: string;
+    m1: GuideBar[]; pointValue: number; minimumLot: number; maximumLot: number; lotStep: number;
+  };
 };
 export function initialPaperBook(capital: number): PaperBook {
   if (!Number.isFinite(capital) || capital <= 0) throw new Error("Capitale virtuale non valido.");
@@ -73,6 +79,9 @@ export function advancePaper(input: {
   }
   if (id === "BERTO_VARIANT_10") {
     return advanceBerto10Paper({ ...input, id, book, now });
+  }
+  if (id === "BERTO_VARIANT_11") {
+    return advanceBerto11Paper({ ...input, id: "BERTO_VARIANT_11", book, now });
   }
   const spread = m.ask - m.bid, trades: PaperTrade[] = [];
   for (const p of book.positions) p.value = m.pointValue;
