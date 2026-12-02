@@ -130,3 +130,4 @@ overrides:
   rollup>@rollup/rollup-win32-x64-gnu: '-'
   rollup>@rollup/rollup-win32-x64-msvc: '-'
   source-map-js@>=1.0.0 <1.2.2: 1.2.2
+  cross-spawn: 7.1.2
