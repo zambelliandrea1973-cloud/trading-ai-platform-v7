@@ -633,7 +633,8 @@ export function buildAndrea10Detail(
     [signal.status, signal.reason, signal.entry == null ? null : `${tx("a10.col.entry")}: ${f.num(signal.entry)}`,
       signal.stop == null ? null : `${tx("a10.col.stop")}: ${f.num(signal.stop)}`,
       signal.target == null ? null : `${tx("a10.col.target")}: ${f.num(signal.target)}`,
-      signal.volume == null ? null : `${tx("a10.col.volume")}: ${f.num(signal.volume)}`]
+      signal.volume == null ? null : `${tx("a10.col.volume")}: ${f.num(signal.volume)}`,
+      signal.riskMultiplier == null ? null : `${tx("a10.learnedSize")}: ×${f.num(signal.riskMultiplier)}`]
       .filter(Boolean).join(" · "),
   ));
   return {
@@ -661,6 +662,8 @@ export function buildAndrea10Detail(
     parameters: [
       metric(tx("a10.strategy"), report.strategy),
       metric(tx("a10.validation"), report.validation),
+      ...(report.berto11Learning ? [metric(tx("a10.berto11Learning"),
+        `${report.berto11Learning.phase} · ×${f.num(report.berto11Learning.riskMultiplier)} · ${report.berto11Learning.observations} esiti verificati`)] : []),
     ],
     extraSections: [{
       title: tx("a10.scanner"),

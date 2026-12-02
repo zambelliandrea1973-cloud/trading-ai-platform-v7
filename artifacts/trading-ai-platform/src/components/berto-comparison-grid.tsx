@@ -564,7 +564,8 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
           : x.positions.every((position) => typeof position.riskAmount === "number" && Number.isFinite(position.riskAmount))
             ? x.positions.reduce((sum, position) => sum + (position.riskAmount ?? 0), 0) : null;
         const stale = x.enabled && (!x.lastCycleAt || now - new Date(x.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS);
-        const market = marketSessions.get(x.number);
+        const marketNumber = x.number === 11 ? 1 : x.number;
+        const market = marketSessions.get(marketNumber);
         const stateInput = { phase: x.phase, enabled: x.enabled, stale, hasOpen, hasPending, marketStatus: market?.status, dataHealth: x.dataHealth, now };
         const showStale = stale && !isBertoScheduledWait(stateInput);
         const status = bertoCardStatus(stateInput);
@@ -595,7 +596,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
                 <p className="mt-2">{tx("lab.channel.berto10Mt4Note")}</p>
               </>}
             </InfoButton></div>
-            <div className="comparison-card-markets">{marketLine(x.number)}</div>
+            <div className="comparison-card-markets">{marketLine(marketNumber, String(x.number))}</div>
             <div className="comparison-card-body" data-testid={`body-compare-berto-${x.number}`}>
             <BotDataHealth input={stateInput} tx={tx} f={f} scope={retentionEntries[x.strategyId]?.scope} receivedAt={receivedAt} />
             <BotCapitalMetrics report={s.capitalUsage?.find(u => u.strategyId === x.strategyId)}

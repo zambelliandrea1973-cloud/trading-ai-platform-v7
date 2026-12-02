@@ -92,7 +92,8 @@ export const GetAndrea10SimulationResponse = zod.object({
   "entry": zod.number().nullish(),
   "stop": zod.number().nullish(),
   "target": zod.number().nullish(),
-  "volume": zod.number().nullish()
+  "volume": zod.number().nullish(),
+  "riskMultiplier": zod.number().nullish()
 })),
   "trades": zod.array(zod.object({
   "id": zod.string(),
@@ -132,6 +133,12 @@ export const GetAndrea10SimulationResponse = zod.object({
   "freeMargin": zod.number().nullable(),
   "strategyOpenPnl": zod.number().nullable(),
   "strategyObservedAt": zod.string().nullable()
+}),zod.null()]).optional(),
+  "berto11Learning": zod.union([zod.object({
+  "phase": zod.enum(['COLLECTING', 'REDUCED', 'UNCHANGED', 'WAIT_SOURCE']),
+  "riskMultiplier": zod.union([zod.literal(0.5),zod.literal(1)]),
+  "observations": zod.int(),
+  "excluded": zod.int()
 }),zod.null()]).optional()
 })
 
@@ -171,7 +178,8 @@ export const ControlAndrea10SimulationResponse = zod.object({
   "entry": zod.number().nullish(),
   "stop": zod.number().nullish(),
   "target": zod.number().nullish(),
-  "volume": zod.number().nullish()
+  "volume": zod.number().nullish(),
+  "riskMultiplier": zod.number().nullish()
 })),
   "trades": zod.array(zod.object({
   "id": zod.string(),
@@ -211,6 +219,12 @@ export const ControlAndrea10SimulationResponse = zod.object({
   "freeMargin": zod.number().nullable(),
   "strategyOpenPnl": zod.number().nullable(),
   "strategyObservedAt": zod.string().nullable()
+}),zod.null()]).optional(),
+  "berto11Learning": zod.union([zod.object({
+  "phase": zod.enum(['COLLECTING', 'REDUCED', 'UNCHANGED', 'WAIT_SOURCE']),
+  "riskMultiplier": zod.union([zod.literal(0.5),zod.literal(1)]),
+  "observations": zod.int(),
+  "excluded": zod.int()
 }),zod.null()]).optional()
 })
 
@@ -235,7 +249,8 @@ export const GetAndrea10Response = zod.object({
   "entry": zod.number().nullish(),
   "stop": zod.number().nullish(),
   "target": zod.number().nullish(),
-  "volume": zod.number().nullish()
+  "volume": zod.number().nullish(),
+  "riskMultiplier": zod.number().nullish()
 })),
   "trades": zod.array(zod.object({
   "id": zod.string(),
@@ -275,6 +290,12 @@ export const GetAndrea10Response = zod.object({
   "freeMargin": zod.number().nullable(),
   "strategyOpenPnl": zod.number().nullable(),
   "strategyObservedAt": zod.string().nullable()
+}),zod.null()]).optional(),
+  "berto11Learning": zod.union([zod.object({
+  "phase": zod.enum(['COLLECTING', 'REDUCED', 'UNCHANGED', 'WAIT_SOURCE']),
+  "riskMultiplier": zod.union([zod.literal(0.5),zod.literal(1)]),
+  "observations": zod.int(),
+  "excluded": zod.int()
 }),zod.null()]).optional()
 })
 
@@ -311,7 +332,8 @@ export const ControlAndrea10Response = zod.object({
   "entry": zod.number().nullish(),
   "stop": zod.number().nullish(),
   "target": zod.number().nullish(),
-  "volume": zod.number().nullish()
+  "volume": zod.number().nullish(),
+  "riskMultiplier": zod.number().nullish()
 })),
   "trades": zod.array(zod.object({
   "id": zod.string(),
@@ -351,6 +373,12 @@ export const ControlAndrea10Response = zod.object({
   "freeMargin": zod.number().nullable(),
   "strategyOpenPnl": zod.number().nullable(),
   "strategyObservedAt": zod.string().nullable()
+}),zod.null()]).optional(),
+  "berto11Learning": zod.union([zod.object({
+  "phase": zod.enum(['COLLECTING', 'REDUCED', 'UNCHANGED', 'WAIT_SOURCE']),
+  "riskMultiplier": zod.union([zod.literal(0.5),zod.literal(1)]),
+  "observations": zod.int(),
+  "excluded": zod.int()
 }),zod.null()]).optional()
 })
 
@@ -1805,6 +1833,21 @@ export const GetBertoSimulationsResponse = zod.object({
   "openedAt": zod.string(),
   "closedAt": zod.string(),
   "reason": zod.string(),
+  "strategyVersion": zod.string().optional(),
+  "strategyRule": zod.enum(['RESPINTA', 'REVERSAL', 'ROTTURA15']).optional(),
+  "sourceEvidence": zod.object({
+  "terminal": zod.enum(['MT4']).optional(),
+  "environment": zod.enum(['DEMO']).optional(),
+  "dataType": zod.string().optional(),
+  "marketSymbol": zod.string().optional(),
+  "brokerSymbol": zod.string().optional(),
+  "accountFingerprint": zod.string().optional(),
+  "quoteAt": zod.string().optional(),
+  "qqqProvider": zod.string().optional(),
+  "qqqSessionDate": zod.string().optional(),
+  "russellBrokerSymbol": zod.string().optional(),
+  "russellQuoteAt": zod.string().optional()
+}).optional(),
   "pnlHistory": zod.array(zod.object({
   "at": zod.string().describe('ISO 8601 timestamp of a verified P&L mark.'),
   "netProfit": zod.number()
@@ -2083,6 +2126,21 @@ export const GetBertoSimulationsResponse = zod.object({
   "openedAt": zod.string(),
   "closedAt": zod.string(),
   "reason": zod.string(),
+  "strategyVersion": zod.string().optional(),
+  "strategyRule": zod.enum(['RESPINTA', 'REVERSAL', 'ROTTURA15']).optional(),
+  "sourceEvidence": zod.object({
+  "terminal": zod.enum(['MT4']).optional(),
+  "environment": zod.enum(['DEMO']).optional(),
+  "dataType": zod.string().optional(),
+  "marketSymbol": zod.string().optional(),
+  "brokerSymbol": zod.string().optional(),
+  "accountFingerprint": zod.string().optional(),
+  "quoteAt": zod.string().optional(),
+  "qqqProvider": zod.string().optional(),
+  "qqqSessionDate": zod.string().optional(),
+  "russellBrokerSymbol": zod.string().optional(),
+  "russellQuoteAt": zod.string().optional()
+}).optional(),
   "pnlHistory": zod.array(zod.object({
   "at": zod.string().describe('ISO 8601 timestamp of a verified P&L mark.'),
   "netProfit": zod.number()
@@ -2473,6 +2531,21 @@ export const ControlBertoSimulationResponse = zod.object({
   "openedAt": zod.string(),
   "closedAt": zod.string(),
   "reason": zod.string(),
+  "strategyVersion": zod.string().optional(),
+  "strategyRule": zod.enum(['RESPINTA', 'REVERSAL', 'ROTTURA15']).optional(),
+  "sourceEvidence": zod.object({
+  "terminal": zod.enum(['MT4']).optional(),
+  "environment": zod.enum(['DEMO']).optional(),
+  "dataType": zod.string().optional(),
+  "marketSymbol": zod.string().optional(),
+  "brokerSymbol": zod.string().optional(),
+  "accountFingerprint": zod.string().optional(),
+  "quoteAt": zod.string().optional(),
+  "qqqProvider": zod.string().optional(),
+  "qqqSessionDate": zod.string().optional(),
+  "russellBrokerSymbol": zod.string().optional(),
+  "russellQuoteAt": zod.string().optional()
+}).optional(),
   "pnlHistory": zod.array(zod.object({
   "at": zod.string().describe('ISO 8601 timestamp of a verified P&L mark.'),
   "netProfit": zod.number()
@@ -2751,6 +2824,21 @@ export const ControlBertoSimulationResponse = zod.object({
   "openedAt": zod.string(),
   "closedAt": zod.string(),
   "reason": zod.string(),
+  "strategyVersion": zod.string().optional(),
+  "strategyRule": zod.enum(['RESPINTA', 'REVERSAL', 'ROTTURA15']).optional(),
+  "sourceEvidence": zod.object({
+  "terminal": zod.enum(['MT4']).optional(),
+  "environment": zod.enum(['DEMO']).optional(),
+  "dataType": zod.string().optional(),
+  "marketSymbol": zod.string().optional(),
+  "brokerSymbol": zod.string().optional(),
+  "accountFingerprint": zod.string().optional(),
+  "quoteAt": zod.string().optional(),
+  "qqqProvider": zod.string().optional(),
+  "qqqSessionDate": zod.string().optional(),
+  "russellBrokerSymbol": zod.string().optional(),
+  "russellQuoteAt": zod.string().optional()
+}).optional(),
   "pnlHistory": zod.array(zod.object({
   "at": zod.string().describe('ISO 8601 timestamp of a verified P&L mark.'),
   "netProfit": zod.number()

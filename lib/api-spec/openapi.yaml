@@ -964,6 +964,7 @@ components:
         stop: { type: [number, "null"] }
         target: { type: [number, "null"] }
         volume: { type: [number, "null"] }
+        riskMultiplier: { type: [number, "null"] }
     Andrea10Trade:
       type: object
       required: [id, mode, symbol, side, status, openedAt, entry, stop, target, volume]
@@ -1015,6 +1016,16 @@ components:
         nativeAccount:
           anyOf:
             - { $ref: "#/components/schemas/BertoNativeAccountMetrics" }
+            - { type: "null" }
+        berto11Learning:
+          anyOf:
+            - type: object
+              required: [phase, riskMultiplier, observations, excluded]
+              properties:
+                phase: { type: string, enum: [COLLECTING, REDUCED, UNCHANGED, WAIT_SOURCE] }
+                riskMultiplier: { type: number, enum: [0.5, 1] }
+                observations: { type: integer }
+                excluded: { type: integer }
             - { type: "null" }
     BertoSettingsInput:
       type: object
@@ -1135,9 +1146,10 @@ components:
           properties:
             terminal: { type: string, enum: [MT4] }
             environment: { type: string, enum: [DEMO] }
-            dataType: { type: string, enum: [NATIVE_RATES, EXECUTABLE_QUOTE] }
+            dataType: { type: string }
             marketSymbol: { type: string }
             brokerSymbol: { type: string }
+            accountFingerprint: { type: string }
             quoteAt: { type: string }
             qqqProvider: { type: string }
             qqqSessionDate: { type: string }

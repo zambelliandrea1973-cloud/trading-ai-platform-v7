@@ -235,6 +235,9 @@ test("comparison cards explain method windows separately from market hours", asy
   sims[6].lastCycleAt = new Date(Date.parse(at) - 6 * 60 * 1000).toISOString();
   sims.push({ ...sims[0], number: 10, strategyId: "BERTO_VARIANT_10", label: "BERTO 10",
     symbol: "US500", brokerSymbol: "US500", positions: [], closedTrades: 2, riskBasis: "LEVEL_GROUP" });
+  sims.push({ ...sims[0], number: 11, strategyId: "BERTO_VARIANT_11", label: "BERTO 11 v1.24",
+    symbol: "US500", brokerSymbol: "US500.cash", positions: [], closedTrades: 0, phase: "NOT_STARTED",
+    enabled: false, startedAt: null });
   const s = {
     native: {
       enabled: true, phase: "WAIT_DATA", lastCycleAt: at, error: "health check failed", orders: [],
@@ -274,7 +277,7 @@ test("comparison cards explain method windows separately from market hours", asy
     onSelect() {}, onStart() {}, onPause() {}, startable: () => true, extraCards,
   }))))).document;
   const doc = render();
-  assert.equal(doc.querySelectorAll("[data-session-state]").length, 10);
+  assert.equal(doc.querySelectorAll("[data-session-state]").length, 11);
   assert.equal(doc.querySelectorAll('[data-testid="card-compare-berto-1"]').length, 1);
   assert.equal(doc.querySelector('[data-testid="panel-berto-1-paper"]').closest("li").dataset.testid, "card-compare-berto-1",
     "BERTO 1 PAPER is a channel inside the first card, not a separate card");
@@ -283,7 +286,9 @@ test("comparison cards explain method windows separately from market hours", asy
   const berto10Paper = doc.querySelector('[data-testid="card-compare-berto-10"]');
   assert.ok(berto10Demo);
   assert.ok(berto10Paper);
-  assert.match(berto10Demo.textContent, /BERTO 10 · NATIVO DEMO Axi · MT4/);
+  assert.match(berto10Demo.textContent, /BERTO 10.*Axi DEMO · MT4.*NATIVO DEMO/);
+  assert.ok(doc.querySelector('[data-testid="card-compare-berto-11"]'));
+  assert.match(doc.querySelector('[data-testid="status-market-11"]').textContent, /US500/);
   assert.match(berto10Demo.textContent, /987\.65 EUR/);
   assert.doesNotMatch(berto10Paper.textContent, /987\.65 EUR/);
   assert.match(berto10Paper.querySelector('[data-testid="text-compare-trades-10"]').parentElement.textContent, /Gruppi chiusi\s*2/);
@@ -361,7 +366,7 @@ test("comparison cards explain method windows separately from market hours", asy
     const expectedOrder = ["card-compare-berto-1", "card-compare-berto-10-mt4", "card-compare-andrea10", "card-compare-andrea9",
      "card-compare-five-brains", "card-compare-berto-2", "card-compare-berto-3",
      "card-compare-berto-4", "card-compare-berto-5", "card-compare-berto-6",
-      "card-compare-berto-7", "card-compare-berto-8", "card-compare-berto-10"];
+       "card-compare-berto-7", "card-compare-berto-8", "card-compare-berto-10", "card-compare-berto-11"];
    assert.deepEqual(cards.map(card => card.dataset.testid), expectedOrder);
   assert.match(doc.querySelector("[data-testid=card-compare-berto-3]").textContent, /In attesa della prima candela/);
    assert.match(doc.querySelector("[data-testid=card-compare-berto-4]").textContent, /Attivo, in attesa del segnale/);

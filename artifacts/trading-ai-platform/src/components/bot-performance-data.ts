@@ -15,7 +15,7 @@ export type BotPerformanceRow = {
   symbol: string;
   channel: BotPerformanceChannel;
   platform: "MT4" | "MT5" | null;
-  dataSource: "MT5" | null;
+  dataSource: "MT4" | "MT5" | null;
   state: BotPerformanceState;
   connection: BotConnectionState;
   openPositions: number | null;
@@ -143,7 +143,7 @@ function unavailableRow(
   symbol: string,
   channel: BotPerformanceChannel,
   platform: "MT4" | "MT5" | null = null,
-  dataSource: "MT5" | null = null,
+  dataSource: "MT4" | "MT5" | null = null,
 ): BotPerformanceRow {
   return {
     key, name, symbol, channel, platform, dataSource,
@@ -201,7 +201,7 @@ function simulationRow(
     symbol: item?.symbol ?? "—",
     channel: "PAPER",
     platform: null,
-    dataSource: null,
+    dataSource: number === 11 ? "MT4" : null,
     state: statusFromEnabled(item ? item.enabled : null, started),
     connection: item ? feedFromHealth(item.dataHealth, now) : "unavailable",
     openPositions: positions,
@@ -268,7 +268,7 @@ export function buildBotPerformanceRows({
   };
 
   {
-    for (let number = 1; number <= 10; number += 1) {
+    for (let number = 1; number <= 11; number += 1) {
       if (number === 1) {
         appendDemo("BERTO 1", "BERTO-1-AXI-MT5", comparison?.native, comparison?.nativeMetrics,
           "US500", comparison?.native.lastBrokerReadAt);

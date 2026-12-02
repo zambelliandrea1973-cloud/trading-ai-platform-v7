@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { failedBotData, readBotDataHealth, verifiedBotData } from "./bot-data-health";
 import { and, eq, isNull, lt, lte, or, sql, desc } from "drizzle-orm";
 import { db, bertoSimulationsTable as portfolios, bertoSimulationTradesTable as trades,
-  bertoDemoRunsTable as nativeRuns } from "@workspace/db";
+  bertoDemoRunsTable as nativeRuns, brokerConnectionsTable } from "@workspace/db";
 import type { BertoSimulationComparison, BertoSimulationPortfolio, BertoSimulationTrade } from "@workspace/api-zod";
 import { BERTO_DAX_DEMO_ID, BERTO_MAIN_ID, BERTO_MAIN_PAPER_ID, GUIDE_METHODS, bertoProfile, isGuideMethod } from "./berto-profiles";
 import { PAPER_IDS, paperId, initialPaperBook, advancePaper, paperStatistics,
@@ -19,7 +19,9 @@ import { createSampleDrivenRunner, paperConsumerRetryAt } from "./sample-driven-
 import { axiServerTimestampToUtc } from "./broker/axi-time";
 import { getPaperReadDeferral } from "./paper-entry-schedule";
 import { AXI_MAX_QUOTE_AGE_MS } from "./broker/quote-policy";
+import { getAxiTradingStatus } from "./axi-trading-hours";
 import { createConfiguredGuideQqqSource } from "./qqqPreviousDailySource";
+import type { QqqDailyCandle } from "./qqqPreviousDailySource";
 import { resolveNyseSessions } from "./nyseCalendar";
 import { getBertoMarketSessions } from "./berto-market-hours";
 import { getBotCapitalUsage } from "./bot-capital-usage";
@@ -32,6 +34,7 @@ import { FIVE_BRAINS_PAPER_ID } from "./fiveBrains-paper-engine";
 import { selectFiveBrainsMarket, fiveBrainsMarket } from "./fiveBrains-markets";
 import { DEFAULT_BERTO_SETTINGS, type BertoSettings } from "./bertoGoldenSetup";
 import { getBertoSettings } from "./bertoSettingsStore";
+import { mt4BridgeAdapter } from "./broker/mt4-bridge-adapter";
 const readNativeAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
 type DirectNativePositionRead = NonNullable<ReturnType<typeof projectBertoPositionsRead>>;
 const directNativePositionReads = new Map<string, {
@@ -104,6 +107,34 @@ const qqqSource = createConfiguredGuideQqqSource(async url => {
   if (!r.ok) throw new Error("Fonte QQQ non disponibile.");
   return r.json();
 });
+const BERTO11_ID = "BERTO_VARIANT_11" as const;
+const BERTO11_DEVICE = "MT4_READONLY_BRIDGE";
+const berto11Identity = (user: string) => identity(user, BERTO11_ID);
+
+async function readBerto11Account(userId: string) {
+  const connections = await db.select().from(brokerConnectionsTable).where(and(
+    eq(brokerConnectionsTable.clerkUserId, userId),
+    eq(brokerConnectionsTable.provider, "axi"),
+    eq(brokerConnectionsTable.venue, "mt4"),
+    eq(brokerConnectionsTable.mode, "paper"),
+  ));
+  const connection = connections[0];
+  const accountId = connection?.externalAccountId?.trim();
+  if (connections.length !== 1 || !connection || !accountId) {
+    throw new Error("WAIT_MAPPING: collega un solo conto Axi MT4 DEMO al profilo.");
+  }
+  const status = await mt4BridgeAdapter.getStatus();
+  if (!status.connected) throw new Error("WAIT_DATA: bridge Axi MT4 non connesso.");
+  const account = await mt4BridgeAdapter.getAccountSnapshot();
+  if (account.externalAccountId !== accountId ||
+    account.accountIdentityVerified !== true || account.accountEnvironment !== "DEMO" ||
+    account.terminalType !== "MT4" || !account.currency || !account.observedAt ||
+    Math.abs(Date.now() - Date.parse(account.observedAt)) > 30_000) {
+    throw new Error("WAIT_DATA: identità fresca del conto Axi MT4 DEMO non verificata.");
+  }
+  return { connection, account, accountId };
+}
+
 export const simulationMethod = (id: PaperId, mainSettings?: BertoSettings) => id === BERTO_MAIN_PAPER_ID ? {
   number: 1, label: "BERTO 1", symbol: "US500", riskPercent: mainSettings?.riskPercent ?? DEFAULT_BERTO_SETTINGS.riskPercent,
   riskBasis: "TRADE",
@@ -124,6 +155,17 @@ export const simulationMethod = (id: PaperId, mainSettings?: BertoSettings) => i
     "Rottura 15: prima toccata per sessione, ingresso 15 punti nel verso d’arrivo; inseguimento massimo 3, spread massimo 3, EMA50 H1 entro 70 punti, stop 5 e trailing 20.",
     "Rottura 09:00–21:00 Europe/Rome; chiusura Rottura e inversioni alle 22:00. Nessun ingresso nei festivi, nelle mezze sedute o nel giorno feriale successivo.",
     "Rischio iniziale: Respinta 1% sul caso peggiore del gruppo e inversione; Rottura 0,25% per trade. PAPER interno: nessun ordine broker.",
+  ],
+} : id === BERTO11_ID ? {
+  number: 11, label: "BERTO 11 — PAPER MT4", symbol: "US500", riskPercent: 0.9, riskBasis: "LEVEL_GROUP",
+  rules: [
+    "v1.24: dati nativi e recenti Axi MT4 DEMO per US500 e US2000; QQQ giornaliero verificato da Yahoo Finance.",
+    "Respinta stop: livelli dai centesimi High/Low QQQ; due ingressi contro l’arrivo a livello, stop 20, EMA50 M1/6 e target gruppo 3.",
+    "Respinta 08:00–16:00 Roma, esclusa la finestra 09:30–10:00 NY; chiusura 17:00, stop giornaliero al primo gruppo negativo o +16, inversione 2× con stop 5 e trailing 20.",
+    "Rotazione: cinque sedute a size piena, poi metà fino alla prima seduta negativa. Rottura 15 fino alle 21:00 Roma, EMA50 H1 entro 70, stop 5 e trailing 20; chiusura 22:00.",
+    "Russell: size ×1,5 se tocca il livello nei 30 minuti precedenti S&P, ×2 dopo il tocco S&P e prima dell’ingresso, ×0,75 senza tocco; feed mancante/scaduto ×1.",
+    "Nessun ingresso in festivi, mezze sedute, giorno feriale successivo o giorni FOMC. Solo simulazione interna: nessun ordine MT4/MT5.",
+    "Rischio predefinito: 0,90% Respinta e 0,225% Rottura 15. Commissioni e slippage sono ipotesi PAPER configurabili.",
   ],
 } : { number: 2, label: "BERTO 2", symbol: "US500", riskPercent: 2, riskBasis: "TRADE",
   rules: ["Breakout QQQ v4.50 con protezione aggiuntiva: stop 13 punti; trailing 25; nessun TP fisso.",
@@ -249,6 +291,60 @@ async function requestPaperClose(userId: string, id: string) {
   });
 }
 
+async function controlBerto11(userId: string, input: SimulationControl) {
+  if (input.brokerSymbol) throw new Error("BERTO11 usa la mappatura nativa MT4; non selezionare simboli dal feed MT5.");
+  const { connection, account, accountId } = await readBerto11Account(userId);
+  const mapping = await mt4BridgeAdapter.resolveBrokerSymbol(accountId, "US500", "M1");
+  const deviceId = `${BERTO11_DEVICE}:${connection.id}`;
+  await db.transaction(async tx => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868499)`);
+    const [old] = await tx.select().from(portfolios).where(and(
+      eq(portfolios.userId, userId), eq(portfolios.strategyId, BERTO11_ID),
+    )).for("update");
+    const oldBook = old?.state as PaperBook | undefined;
+    if (input.action === "start" && typeof oldBook?.manualCloseRequestedAt === "string") {
+      throw new Error("Attendi la chiusura PAPER prima di riavviare BERTO11.");
+    }
+    if (input.action === "configure" && old && (old.enabled || oldBook?.positions.length)) {
+      throw new Error("Sospendi BERTO11 e attendi che le posizioni PAPER siano chiuse prima di cambiare i costi.");
+    }
+    if (old && (old.accountId !== accountId || old.deviceId !== deviceId || old.currency !== account.currency)) {
+      throw new Error("Il conto MT4 di BERTO11 è cambiato: nessuna migrazione automatica di conto o cronologia.");
+    }
+    if (old?.brokerSymbol && old.brokerSymbol !== mapping.brokerSymbol) {
+      throw new Error("La mappatura MT4 di US500 è cambiata: nessuna riscrittura dello storico BERTO11.");
+    }
+    if (old && input.initialCapital !== undefined && input.initialCapital !== old.initialCapital) {
+      throw new Error("Il capitale iniziale salvato non può essere riscritto dopo l’avvio.");
+    }
+    const capital = old?.initialCapital ?? input.initialCapital ?? 10_000;
+    const enabled = input.action === "start";
+    const book = oldBook ?? initialPaperBook(capital);
+    const state = enabled && !old?.enabled
+      ? { ...book, activeFrom: new Date().toISOString() } : book;
+    const values = {
+      deviceId, accountId, brokerSymbol: mapping.brokerSymbol, currency: account.currency,
+      initialCapital: capital, enabled,
+      phase: enabled ? "WAIT_DATA" : "PAUSED",
+      reason: enabled
+        ? "BERTO11 PAPER attende candele Axi MT4 DEMO verificate; non invia ordini."
+        : "BERTO11 PAPER in pausa; storico conservato.",
+      state,
+      ...(input.commissionPerLot !== undefined ? { commissionPerLot: input.commissionPerLot } : {}),
+      ...(input.slippagePoints !== undefined ? { slippagePoints: input.slippagePoints } : {}),
+      leaseOwner: null, leaseUntil: null,
+    };
+    if (old) await tx.update(portfolios).set(values).where(eq(portfolios.id, old.id));
+    else await tx.insert(portfolios).values({
+      id: berto11Identity(userId), userId, strategyId: BERTO11_ID,
+      deviceId, accountId, initialCapital: capital, currency: account.currency,
+      commissionPerLot: input.commissionPerLot ?? 0, slippagePoints: input.slippagePoints ?? 0,
+      enabled, phase: values.phase, reason: values.reason, state,
+      brokerSymbol: mapping.brokerSymbol,
+    });
+  });
+}
+
 export async function controlSimulation(userId: string, id: string, input: SimulationControl) {
   if (id !== "ALL" && id !== FIVE_BRAINS_PAPER_ID && !paperId(id)) throw new Error("Strategia simulata sconosciuta.");
   if (input.action === "close") {
@@ -259,7 +355,8 @@ export async function controlSimulation(userId: string, id: string, input: Simul
   }
   // Preserve BERTO bulk configuration/capital semantics. ALL pause also stops
   // new Five Brains entries; its independent capital is never rewritten.
-  const ids = id === "ALL" ? [...PAPER_IDS, ...(input.action === "pause" ? [FIVE_BRAINS_PAPER_ID, "STATISTICAL_MEAN_REVERSION_V1"] : [])] : [id];
+  const ids = id === "ALL" ? [...PAPER_IDS.filter(method => method !== BERTO11_ID),
+    ...(input.action === "pause" ? [BERTO11_ID, FIVE_BRAINS_PAPER_ID, "STATISTICAL_MEAN_REVERSION_V1"] : [])] : [id];
   if (id === "ALL" && input.action === "configure") throw new Error("Configura un simbolo alla volta.");
   if (input.action === "pause") {
     for (const method of ids) {
@@ -275,6 +372,11 @@ export async function controlSimulation(userId: string, id: string, input: Simul
       reason: sql`CASE WHEN ${hasExposure} THEN ${reasonOpen} ELSE ${reasonClosed} END`, leaseOwner: null, leaseUntil: null })
       .where(and(eq(portfolios.userId, userId), eq(portfolios.strategyId, method)));
     }
+    wakePaperScheduler?.();
+    return;
+  }
+  if (id === BERTO11_ID) {
+    await controlBerto11(userId, input);
     wakePaperScheduler?.();
     return;
   }
@@ -379,8 +481,154 @@ export function validatePaperSnapshot(raw: unknown, accountId: string, currency:
   return { ...s, ...bars, quoteAt: new Date(quote).toISOString(),
     closedThrough: new Date((Math.min(Math.floor(quote / 60000), Math.floor(now.getTime() / 60000)) - 1) * 60000).toISOString() };
 }
+
+function toGuideBars(rows: Awaited<ReturnType<typeof mt4BridgeAdapter.getNativeCandles>>): GuideBar[] {
+  return rows.map(({ timestamp, open, high, low, close }) => ({ timestamp, open, high, low, close }));
+}
+
+function assertBerto11H1Coverage(bars: GuideBar[], now: Date) {
+  const closed = bars.filter(bar => Date.parse(bar.timestamp) + 3_600_000 <= now.getTime());
+  if (closed.length < 50) throw new Error("WAIT_DATA: servono 50 candele H1 MT4 chiuse per l’EMA.");
+  const timestamps = new Set(closed.map(bar => Date.parse(bar.timestamp)));
+  const start = Math.ceil(Date.parse(closed[0]!.timestamp) / 3_600_000) * 3_600_000;
+  const end = Date.parse(closed.at(-1)!.timestamp);
+  for (let time = start; time <= end; time += 3_600_000) {
+    if (getAxiTradingStatus("US500", new Date(time)) !== "CLOSED" && !timestamps.has(time)) {
+      throw new Error("WAIT_DATA: lacuna nelle candele H1 native MT4; ingressi Rottura 15 sospesi.");
+    }
+  }
+}
+
+async function readBerto11Market(row: Portfolio, now: Date, closeRequested: boolean) {
+  const { connection, account, accountId } = await readBerto11Account(row.userId);
+  if (row.accountId !== accountId || row.currency !== account.currency ||
+    row.deviceId !== `${BERTO11_DEVICE}:${connection.id}`) {
+    throw new Error("WAIT_DATA: la connessione MT4 assegnata a BERTO11 è cambiata.");
+  }
+  const local = clock(now);
+  const start = localUtc(local.date, "00:00");
+  const end = now.toISOString();
+  const us500Context = await mt4BridgeAdapter.getPaperMarketContext(accountId, "US500");
+  const us500H1Mapping = await mt4BridgeAdapter.resolveBrokerSymbol(accountId, "US500", "H1");
+  if (us500H1Mapping.brokerSymbol !== us500Context.brokerSymbol) {
+    throw new Error("WAIT_MAPPING: mapping MT4 US500 diverso tra M1 e H1.");
+  }
+  const [m1Raw, h1Raw] = await Promise.all([
+    mt4BridgeAdapter.getNativeCandles({ accountId, symbol: "US500", timeframe: "M1", from: start, to: end }),
+    mt4BridgeAdapter.getNativeCandles({ accountId, symbol: "US500", timeframe: "H1", count: 100 }),
+  ]);
+  const m1 = toGuideBars(m1Raw);
+  const h1 = toGuideBars(h1Raw);
+  assertGuideBars(m1, now);
+  assertGuideBars(h1, now);
+  assertBerto11H1Coverage(h1, now);
+
+  let russell: PaperMarket["russell"];
+  try {
+    const context = await mt4BridgeAdapter.getPaperMarketContext(accountId, "US2000");
+    const [rates, quote] = await Promise.all([
+      mt4BridgeAdapter.getNativeCandles({ accountId, symbol: "US2000", timeframe: "M1", from: start, to: end }),
+      mt4BridgeAdapter.getVerifiedQuote(accountId, "US2000"),
+    ]);
+    if (quote.brokerSymbol !== context.brokerSymbol) throw new Error("Mapping Russell cambiato durante la lettura.");
+    russell = { bid: quote.bid, ask: quote.ask, quoteAt: quote.timestamp, brokerSymbol: quote.brokerSymbol,
+      m1: toGuideBars(rates), pointValue: context.pointValue, minimumLot: context.minimumLot,
+      maximumLot: context.maximumLot, lotStep: context.lotStep };
+  } catch (error) {
+    logger.info({ err: error, strategyId: BERTO11_ID }, "Russell confirmation unavailable; v1.24 multiplier defaults to 1");
+  }
+  const quote = await mt4BridgeAdapter.getVerifiedQuote(accountId, "US500");
+  if (quote.brokerSymbol !== us500Context.brokerSymbol) throw new Error("Mapping MT4 US500 cambiato durante la lettura.");
+  let qqq: QqqDailyCandle | undefined;
+  let qqqProvider = "";
+  let qqqSessionDate = "";
+  let qqqReason: string | undefined;
+  if (!closeRequested) {
+    const calendar = resolveNyseSessions(clock(now, "America/New_York").date);
+    if (calendar.state === "READY") {
+      const answer = await qqqSource.getPreviousDaily({
+        sessionDate: calendar.current.date,
+        previousSessionDate: calendar.previous.date,
+        sessionKind: calendar.current.kind as "REGULAR" | "HALF_DAY",
+        previousSessionKind: calendar.previous.kind as "REGULAR" | "HALF_DAY",
+        dataSource: "YAHOO",
+        now,
+      });
+      if (answer.state === "READY") {
+        qqq = answer.data.candle;
+        qqqProvider = "provider" in answer.data ? answer.data.provider : answer.data.provenance.source;
+        qqqSessionDate = answer.data.sessionDate;
+      } else qqqReason = `WAIT_DATA: QQQ precedente non verificato da Yahoo Finance: ${answer.reason}`;
+    } else qqqReason = `WAIT_DATA: calendario NYSE non disponibile: ${calendar.reason}`;
+  }
+  const quoteTime = Date.parse(quote.timestamp);
+  const closedThrough = new Date((Math.floor(quoteTime / 60_000) - 1) * 60_000).toISOString();
+  const market: PaperMarket = {
+    bid: quote.bid, ask: quote.ask, quoteAt: quote.timestamp, pointValue: us500Context.pointValue,
+    pip: 1, minimumLot: us500Context.minimumLot, maximumLot: us500Context.maximumLot,
+    lotStep: us500Context.lotStep, m1, h1, d1: [], m5: [], m15: [],
+    now, closedThrough, activatedAt: new Date((row.state as PaperBook).activeFrom ?? row.startedAt),
+    qqqCandle: qqq,
+    ...(russell ? { russell } : {}),
+    berto11Source: {
+      accountFingerprint: createHash("sha256").update(accountId).digest("hex").slice(0, 16),
+      brokerSymbol: quote.brokerSymbol, qqqProvider, qqqSessionDate,
+    },
+  };
+  return { market, qqqReason };
+}
+
+async function runBerto11Simulation(row: Portfolio, lease: string) {
+  const closeRequested = typeof (row.state as PaperBook).manualCloseRequestedAt === "string";
+  if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP") && !closeRequested) {
+    throw new Error("Permesso BERTO richiesto.");
+  }
+  const now = new Date();
+  const { market, qqqReason } = await readBerto11Market(row, now, closeRequested);
+  const savedBerto11 = (row.state as PaperBook).berto11 as {
+    qqqProvider?: string; qqqSessionDate?: string;
+  } | undefined;
+  if (closeRequested && market.berto11Source && savedBerto11?.qqqProvider) {
+    market.berto11Source = { ...market.berto11Source,
+      qqqProvider: savedBerto11.qqqProvider, qqqSessionDate: savedBerto11.qqqSessionDate ?? "" };
+  }
+  const advanced = advancePaper({ id: BERTO11_ID, owner: row.userId,
+    enabled: row.enabled && !qqqReason, book: row.state as PaperBook, market,
+    commission: row.commissionPerLot, slippage: row.slippagePoints, manualClose: closeRequested });
+  await db.transaction(async tx => {
+    const [current] = await tx.select().from(portfolios).where(and(eq(portfolios.id, row.id),
+      eq(portfolios.leaseOwner, lease), sql`${portfolios.leaseUntil} > now()`)).for("update");
+    if (!current) return;
+    const currentBook = current.state as PaperBook;
+    const currentCloseRequested = typeof currentBook.manualCloseRequestedAt === "string";
+    const committed = currentCloseRequested
+      ? advancePaper({ id: BERTO11_ID, owner: row.userId, enabled: false, book: currentBook,
+          market: { ...market, now: new Date() }, commission: current.commissionPerLot,
+          slippage: current.slippagePoints, manualClose: true })
+      : advanced;
+    const ready = committed.ready && !qqqReason;
+    const phase = ready ? "MONITORING" : "WAIT_DATA";
+    const reason = !ready && qqqReason ? qqqReason : committed.message;
+    const state = { ...committed.book, dataHealth: ready
+      ? verifiedBotData(currentBook, market.quoteAt!, phase)
+      : failedBotData({ dataHealth: readBotDataHealth(currentBook) }, reason) };
+    const updated = await tx.update(portfolios).set({ state, lastCycleAt: new Date(),
+      brokerSymbol: row.brokerSymbol, phase: currentCloseRequested
+        ? committed.book.positions.length ? "CLOSING" : "PAUSED"
+        : current.enabled ? phase : committed.book.positions.length ? "PAUSING" : "PAUSED",
+      reason, leaseOwner: null, leaseUntil: null })
+      .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease))).returning();
+    if (!updated.length) return;
+    for (const trade of committed.trades) {
+      await tx.insert(trades).values({ id: trade.id, userId: row.userId, strategyId: BERTO11_ID,
+        closedAt: new Date(trade.closedAt), evidence: trade }).onConflictDoNothing();
+    }
+  });
+}
+
 export async function runSimulation(row: Portfolio, lease: string, readMarket?: () => Promise<unknown>) {
   if (!paperId(row.strategyId)) throw new Error("Metodo sconosciuto.");
+  if (row.strategyId === BERTO11_ID) return runBerto11Simulation(row, lease);
   const device = await mt5OutboundStore.getDevice(row.deviceId);
   if (!device || device.clerkUserId !== row.userId || device.status !== "paired") throw new Error("Bridge non più associato.");
   const closeRequested = typeof (row.state as PaperBook).manualCloseRequestedAt === "string";
@@ -499,6 +747,7 @@ export function startSimulationScheduler() {
       nextEnrollment = active.length ? Date.now() + 60_000 : nextEnrollment;
       const owners = new Set<string>();
       for (const row of active) {
+        if (row.strategyId === BERTO11_ID) continue;
         if (!paperId(row.strategyId) || owners.has(row.userId)) continue;
         owners.add(row.userId);
         if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP")) continue;

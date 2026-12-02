@@ -106,7 +106,13 @@ export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigur
                   <td className="mono px-2 py-1.5">{tr.side.toUpperCase()} {f.num(tr.volume)}</td>
                   <td className="mono px-2 py-1.5">{f.num(tr.entry)} → {f.num(tr.exit)}</td>
                   <td className={`mono px-2 py-1.5 text-right ${tr.netProfit >= 0 ? "text-positive" : "text-destructive"}`}>{f.money(tr.netProfit, cur)}</td>
-                  <td className="px-2 py-1.5 text-muted-foreground">{tr.reason}</td>
+                  <td className="px-2 py-1.5 text-muted-foreground">
+                    {tr.strategyVersion ? `v${tr.strategyVersion} · ${tr.strategyRule ?? "—"} · ` : ""}{tr.reason}
+                    {tr.sourceEvidence && <span className="block text-[10px]">
+                      {tr.sourceEvidence.terminal} {tr.sourceEvidence.environment} · {tr.sourceEvidence.marketSymbol} ·
+                      {tr.sourceEvidence.qqqProvider} · {tr.sourceEvidence.quoteAt}
+                    </span>}
+                  </td>
                   {tr.pnlHistory && tr.pnlHistory.length > 0 && <td className="px-2 py-1.5"><details><summary className="cursor-pointer text-primary">{tx("bsp.pnlShow")}</summary><BertoPnlTimeline history={tr.pnlHistory} active={false} f={f} tx={tx} /></details></td>}
                 </tr>))}</tbody>
             </table>

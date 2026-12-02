@@ -127,6 +127,24 @@ test("many positive outcomes from a consistently winning bot outweigh a thin los
     "sample strength and positive per-bot results should outweigh a thin losing source");
 });
 
+test("BERTO11 v1.24 Respinta and Rottura outcomes train US500, never the NASDAQ brain", () => {
+  const now = Date.now(), at = new Date(now).toISOString();
+  const borderline: MasterDecisionInput = { ...input, technical: { score: 62, confidence: 90 },
+    macroNews: { score: 62, confidence: 90 }, fundamentals: undefined, statistical: undefined,
+    safety: { brokerConnected: true, dataHealth: "OK" } };
+  const base = evidence(now, .4)[0]!;
+  const berto11 = Array.from({ length: 40 }, (_, i) => ({
+    ...base, id: `berto11-${i}`, rule: `BERTO_VARIANT_11:${i % 2 ? "RESPINTA" : "ROTTURA15"}`,
+    symbol: "US500", r: .4,
+    openedAt: new Date(now - 90 * 60_000 - i * 60_000).toISOString(),
+    closedAt: new Date(now - 60 * 60_000 - i * 60_000).toISOString(),
+  }));
+  const us500 = fiveBrainsCandidates(borderline, berto11, at, true, "US500").responsive;
+  const nasdaq = fiveBrainsCandidates(borderline, berto11, at, true, "NASDAQ").responsive;
+  assert.equal(us500.decision, "BUY");
+  assert.deepEqual(nasdaq, fiveBrainsCandidates(borderline, [], at, true, "NASDAQ").responsive);
+});
+
 test("safety/news/feed vetoes and stale signals cannot be overridden by any learned profile", () => {
   const now = Date.now(), at = new Date(now).toISOString();
   const veto = fiveBrainsCandidates({ ...input, safety: { ...input.safety, dailyLossPct: 4 } });

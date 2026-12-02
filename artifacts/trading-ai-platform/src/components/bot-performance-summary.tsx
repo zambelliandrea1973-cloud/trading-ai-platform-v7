@@ -67,7 +67,8 @@ export function BotPerformanceSummary({ rows }: Props) {
   const connectionLabel = (state: BotPerformanceRow["connection"]) => t(`dashboard.botConnection.${state}`);
   const sourceLabel = (row: BotPerformanceRow) => row.channel === "AXI_DEMO"
     ? t("dashboard.botTerminal")
-    : row.dataSource === "MT5" ? t("dashboard.botPaperMt5Source") : t("dashboard.botInternalSource");
+    : row.dataSource === "MT5" ? t("dashboard.botPaperMt5Source")
+    : row.dataSource === "MT4" ? t("dashboard.botPaperMt4Source") : t("dashboard.botInternalSource");
   const chartLabel = (row: BotPerformanceRow) => `${t("dashboard.botChart")} · ${row.name} · ${channelLabel(row)}`;
 
   const PeriodValues = ({ row }: { row: BotPerformanceRow }) => (

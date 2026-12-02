@@ -221,6 +221,38 @@ test("MT4 account-scoped executable quote retains exact broker symbol and termin
   assert.deepEqual(calls, ["/account", "/account", "/symbols", "/quote"]);
 });
 
+test("MT4 PAPER market context verifies DEMO provenance and stays read-only", async () => {
+  const calls: string[] = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const method = init?.method ?? "GET";
+    calls.push(`${method}:${url.pathname}`);
+    if (url.pathname === "/account") return json(account());
+    if (url.pathname === "/symbols") {
+      return json({ accountId: ACCOUNT_ID,
+        symbols: [{ symbol: "US500", brokerSymbol: BROKER_SYMBOL, timeframes: ["M1"] }] });
+    }
+    if (url.pathname === "/demo/order-context") {
+      return json({
+        accountId: ACCOUNT_ID, identityVerified: true, accountEnvironment: "DEMO",
+        terminalType: "MT4", normalizedSymbol: "US500", brokerSymbol: BROKER_SYMBOL,
+        observedAt: NOW.toISOString(),
+        quote: { accountId: ACCOUNT_ID, brokerSymbol: BROKER_SYMBOL, bid: 6_000, ask: 6_000.5,
+          timestamp: NOW.toISOString(),
+          provenance: { source: "mt4-terminal", dataType: "executable-quote" } },
+        contract: { currency: "USD", pointValuePerUnit: 1, marginRequiredPerLot: 100,
+          minimumLot: 0.01, lotStep: 0.01, maximumLot: 100 },
+      });
+    }
+    throw new Error(`Unexpected mocked path: ${url.pathname}`);
+  };
+  const context = await adapter(fetchImpl).getPaperMarketContext(ACCOUNT_ID, "US500");
+  assert.equal(context.brokerSymbol, BROKER_SYMBOL);
+  assert.equal(context.marginRequiredPerLot, 100);
+  assert.equal(context.quoteAt, NOW.toISOString());
+  assert.deepEqual(calls, ["GET:/account", "GET:/account", "GET:/symbols", "GET:/demo/order-context"]);
+});
+
 test("MT4 DEMO order path requires broker context, fresh quote, settings approval and server SL ack", async () => {
   let postCount = 0;
   const fetchImpl: typeof fetch = async (input, init) => {

@@ -195,6 +195,57 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
     );
   }
 
+  /** Read-only account-bound specifications for internal PAPER sizing. Never submits an order. */
+  async getPaperMarketContext(accountId: string, symbol: string) {
+    const account = await this.getAccountSnapshot();
+    const now = this.now();
+    if (account.externalAccountId !== accountId || account.accountIdentityVerified !== true ||
+      account.accountEnvironment !== "DEMO" || account.terminalType !== "MT4" || !account.observedAt ||
+      Math.abs(now.getTime() - Date.parse(account.observedAt)) > (this.config?.accountTtlMs ?? DEFAULT_ACCOUNT_TTL_MS)) {
+      throw new BrokerProtocolError("A fresh verified Axi MT4 DEMO account is required for PAPER data.");
+    }
+    const mapping = await this.resolveBrokerSymbol(accountId, symbol, "M1");
+    const query = new URLSearchParams({ accountId, normalizedSymbol: symbol });
+    const envelope = requireRecord(await this.get(`demo/order-context?${query}`), "MT4 PAPER market context");
+    if (requireString(envelope.accountId, "context.accountId") !== accountId ||
+      envelope.identityVerified !== true || envelope.accountEnvironment !== "DEMO" ||
+      requireString(envelope.terminalType, "context.terminalType") !== "MT4" ||
+      requireString(envelope.normalizedSymbol, "context.normalizedSymbol") !== symbol ||
+      requireString(envelope.brokerSymbol, "context.brokerSymbol") !== mapping.brokerSymbol) {
+      throw new BrokerProtocolError("MT4 PAPER market context does not match the verified DEMO account and symbol.");
+    }
+    const observedAt = requireIsoDate(envelope.observedAt, "context.observedAt");
+    if (Math.abs(now.getTime() - Date.parse(observedAt)) > (this.config?.accountTtlMs ?? DEFAULT_ACCOUNT_TTL_MS)) {
+      throw new BrokerProtocolError("MT4 PAPER market context is stale.");
+    }
+    const quote = requireRecord(envelope.quote, "context.quote");
+    const provenance = requireRecord(quote.provenance, "context.quote.provenance");
+    if (requireString(quote.accountId, "context.quote.accountId") !== accountId ||
+      requireString(quote.brokerSymbol, "context.quote.brokerSymbol") !== mapping.brokerSymbol ||
+      provenance.source !== "mt4-terminal" || provenance.dataType !== "executable-quote") {
+      throw new BrokerProtocolError("MT4 PAPER quote lacks matching terminal provenance.");
+    }
+    const quoteAt = requireIsoDate(quote.timestamp, "context.quote.timestamp");
+    if (Math.abs(now.getTime() - Date.parse(quoteAt)) > 2_000) {
+      throw new BrokerProtocolError("MT4 PAPER executable quote is stale.");
+    }
+    const bid = requirePositiveNumber(quote.bid, "context.quote.bid");
+    const ask = requirePositiveNumber(quote.ask, "context.quote.ask");
+    if (ask < bid) throw new BrokerProtocolError("MT4 PAPER quote ask is below bid.");
+    const contract = requireRecord(envelope.contract, "context.contract");
+    const currency = requireString(contract.currency, "context.contract.currency");
+    const pointValue = requirePositiveNumber(contract.pointValuePerUnit, "context.contract.pointValuePerUnit");
+    const marginRequiredPerLot = requirePositiveNumber(contract.marginRequiredPerLot, "context.contract.marginRequiredPerLot");
+    const minimumLot = requirePositiveNumber(contract.minimumLot, "context.contract.minimumLot");
+    const lotStep = requirePositiveNumber(contract.lotStep, "context.contract.lotStep");
+    const maximumLot = requirePositiveNumber(contract.maximumLot, "context.contract.maximumLot");
+    if (currency !== account.currency || maximumLot < minimumLot) {
+      throw new BrokerProtocolError("MT4 PAPER contract currency or lot limits are inconsistent.");
+    }
+    return { account, accountId, symbol, brokerSymbol: mapping.brokerSymbol, observedAt,
+      bid, ask, quoteAt, pointValue, currency, marginRequiredPerLot, minimumLot, lotStep, maximumLot };
+  }
+
   async getAccountSnapshot(): Promise<AccountSnapshot> {
     const envelope = requireRecord(await this.get("account"), "account response");
     return normalizeTerminalAccount(

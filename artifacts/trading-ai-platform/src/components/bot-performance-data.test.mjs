@@ -47,7 +47,7 @@ test("an explicitly limited source cannot produce period totals", () => {
   assert.equal(result.yearPnl, null);
 });
 
-test("the summary keeps all 17 bot channels separate and labels each DEMO terminal", () => {
+test("the summary keeps all 18 bot channels separate and labels each DEMO terminal", () => {
   const unavailableDemo = {
     enabled: false,
     activatedAt: null,
@@ -76,8 +76,8 @@ test("the summary keeps all 17 bot channels separate and labels each DEMO termin
     now: Date.parse("2026-11-17T12:00:00Z"),
   });
 
-  assert.equal(rows.length, 17);
-  assert.equal(new Set(rows.map((row) => row.key)).size, 17);
+  assert.equal(rows.length, 18);
+  assert.equal(new Set(rows.map((row) => row.key)).size, 18);
   assert.deepEqual(
     rows.filter((row) => row.channel === "AXI_DEMO").map((row) => [row.name, row.platform]),
     [["BERTO 1", "MT5"], ["BERTO 3", "MT5"], ["BERTO 10", "MT4"], ["ANDREA10", "MT5"]],
@@ -85,6 +85,7 @@ test("the summary keeps all 17 bot channels separate and labels each DEMO termin
   assert.ok(rows.filter((row) => row.channel === "PAPER").every((row) => row.platform === null));
   assert.equal(rows.find((row) => row.key === "BERTO-10-AXI-MT4").monthPnl, null);
   assert.equal(rows.find((row) => row.key === "BERTO-10-AXI-MT4").totalPnl, null);
+  assert.equal(rows.find((row) => row.key === "BERTO-11-PAPER").dataSource, "MT4");
 });
 
 test("monthly PAPER return uses verified opening capital and reconciled history", () => {
@@ -108,6 +109,24 @@ test("monthly PAPER return uses verified opening capital and reconciled history"
   const row = buildBotPerformanceRows({ comparison, now: Date.parse("2026-11-17T12:00:00Z") })
     .find((item) => item.key === "BERTO-2-PAPER");
   assert.ok(Math.abs(row.monthReturnPct - (10 / 1100 * 100)) < 1e-8);
+});
+
+test("BERTO11 performance is shown as its own PAPER portfolio with an MT4 data source", () => {
+  const comparison = comparisonFixture();
+  comparison.simulations.push({
+    strategyId: "BERTO_VARIANT_11", number: 11, symbol: "US500",
+    enabled: false, phase: "PAUSED", startedAt: OLD, lastCycleAt: AT,
+    dataHealth: { ...health }, currency: "USD", initialCapital: 10_000,
+    balance: 10_025, equity: 10_025, netProfit: 25, closedTrades: 1,
+    positions: [], trades: [{ ...closed("berto11-close", 25), strategyVersion: "1.24",
+      strategyRule: "RESPINTA", sourceEvidence: { terminal: "MT4", environment: "DEMO" } }],
+  });
+  const row = buildBotPerformanceRows({ comparison, now: NOW }).find(item => item.key === "BERTO-11-PAPER");
+  assert.equal(row?.channel, "PAPER");
+  assert.equal(row?.platform, null);
+  assert.equal(row?.dataSource, "MT4");
+  assert.equal(row?.closedTrades, 1);
+  assert.equal(row?.monthPnl, 25);
 });
 
 test("percentage stays unavailable for missing currency or capital changes that break reconciliation", () => {
@@ -298,7 +317,7 @@ test("ANDREA9, both ANDREA10 channels and Five Brains use their own API records"
 
 test("an unavailable comparison preserves every bot row without invented zeroes", () => {
   const rows = buildBotPerformanceRows({ now: NOW });
-  assert.equal(rows.length, 17);
+  assert.equal(rows.length, 18);
   for (const row of rows) {
     assert.equal(row.state, "unavailable");
     assert.equal(row.connection, "unavailable");
@@ -322,7 +341,8 @@ test("expired open marks disappear while verified closed history remains availab
   paper.marketObservedAt = OLD;
   paper.lastCycleAt = OLD;
   const rows = buildBotPerformanceRows({ comparison, andrea9, andrea10Paper: paper, now: NOW });
-  for (const row of rows.filter(r => r.channel === "PAPER" && r.key !== "ANDREA10-DEMO")) {
+  for (const row of rows.filter(r => r.channel === "PAPER" &&
+    r.key !== "ANDREA10-DEMO" && r.key !== "BERTO-11-PAPER")) {
     assert.equal(row.openPnl, null, row.key);
     assert.equal(row.equity, null, row.key);
     assert.notEqual(row.monthPnl, null, "closed evidence is independent of the current quote");

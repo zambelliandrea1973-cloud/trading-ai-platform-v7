@@ -56,6 +56,9 @@ export type PaperMarket = Omit<GuideInput, "id" | "book" | "balance" | "equity" 
   h1?: GuideBar[];
   quoteAt?: string;
   qqqCandle?: QqqDailyCandle;
+  berto11Source?: {
+    accountFingerprint: string; brokerSymbol: string; qqqProvider: string; qqqSessionDate: string;
+  };
   russell?: {
     bid: number; ask: number; quoteAt: string; brokerSymbol: string;
     m1: GuideBar[]; pointValue: number; minimumLot: number; maximumLot: number; lotStep: number;

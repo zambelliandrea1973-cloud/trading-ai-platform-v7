@@ -14,8 +14,8 @@ export type FiveBrainsLearning = {
 export type BrainCandidates = Record<LearningState["profile"], MasterDecisionResult>;
 
 const clippedR = (r: number) => Math.max(-3, Math.min(3, r));
-const sourceBot = (rule: string) => rule.startsWith("BERTO_VARIANT_10:")
-  ? "BERTO_VARIANT_10" : rule;
+const sourceBot = (rule: string) => rule.startsWith("BERTO_VARIANT_10:") ? "BERTO_VARIANT_10"
+  : rule.startsWith("BERTO_VARIANT_11:") ? "BERTO_VARIANT_11" : rule;
 
 function sourceEdge(rows: RuleOutcome[]) {
   if (!rows.length) return 0;

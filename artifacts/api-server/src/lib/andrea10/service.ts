@@ -16,16 +16,34 @@ import { nativeStateSchema, reconcileIntent } from "./reconciliation";
 import { auditEvent } from "./audit";
 import { createBertoAccountReader } from "../berto-native-account";
 import { createDeviceAdapter } from "../broker/execution-device";
+import { loadBerto11LearningEvidence } from "../berto11-learning";
 
 // Read-only, account-bound reporting. Never borrow BERTO strategy results or authorizations.
 const readReportingAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
 
 export type Mode = "OFF" | "SIMULATION" | "DEMO";
 type State = { phase: string; reason: string; costs?: Costs; signals: SignalReport[]; position?: Position; openProfit?: number; marketObservedAt?: string;
-  cash?: number; initialCapital?: number; executionMode?: Mode };
+  cash?: number; initialCapital?: number; executionMode?: Mode;
+  berto11Learning?: { phase: "COLLECTING" | "REDUCED" | "UNCHANGED" | "WAIT_SOURCE";
+    riskMultiplier: 0.5 | 1; observations: number; excluded: number } };
 type SignalReport = { symbol: string; status: string; reason: string; signalAt?: string; side?: string;
-  entry?: number; stop?: number; target?: number; volume?: number };
+  entry?: number; stop?: number; target?: number; volume?: number; riskMultiplier?: number | null };
 type Row = typeof andrea10RunsTable.$inferSelect;
+type Andrea10Size = ReturnType<typeof size>;
+
+export function scaleAndrea10PaperSize(
+  base: Andrea10Size,
+  multiplier: 0.5 | 1,
+  minimumLot: number,
+  lotStep: number,
+): Andrea10Size | null {
+  if (multiplier === 1) return base;
+  if (!(lotStep > 0) || !(minimumLot > 0) || !(base.volume > 0)) return null;
+  const volume = Number((Math.floor((base.volume * multiplier + 1e-12) / lotStep) * lotStep).toFixed(8));
+  return volume < minimumLot ? null : {
+    ...base, volume, riskAmount: Number((base.riskAmount * volume / base.volume).toFixed(8)),
+  };
+}
 // Owner explicitly approved the DEMO experiment after local DEMO/hedging/FOK,
 // build identity and read-only native-state checks. This is NOT profitability
 // validation, a request to start, or consent inherited from BERTO.
@@ -82,6 +100,7 @@ async function report(user: string) {
     winRate: stats?.count ? 100 * stats.wins / stats.count : null,
     lastCycleAt: row?.lastCycleAt?.toISOString() ?? null, strategy: STRATEGY,
     initialCapital: paperOnly ? state.initialCapital ?? null : null,
+    berto11Learning: paperOnly ? state.berto11Learning ?? null : null,
     nativeAccountScope: !paperOnly && row ? digest([user, row.deviceId, row.accountId]) : null,
     nativeAccount,
     balance: paperOnly ? state.cash ?? null : null,
@@ -221,6 +240,15 @@ async function cycle(user: string) {
       accountId: string; environment: string; symbols: { brokerSymbol: string; description: string; symbol?: string }[] };
     if (inventory.accountId !== row.accountId || inventory.environment !== "DEMO") throw new Error("WAIT_ACCOUNT_IDENTITY");
     state.signals = [];
+    if (paperOnly) {
+      try {
+        const evidence = await loadBerto11LearningEvidence(user, new Date().toISOString());
+        state.berto11Learning = { phase: evidence.phase, riskMultiplier: evidence.riskMultiplier,
+          observations: evidence.outcomes.length, excluded: evidence.excluded };
+      } catch {
+        state.berto11Learning = { phase: "WAIT_SOURCE", riskMultiplier: 1, observations: 0, excluded: 0 };
+      }
+    }
     for (const symbol of ["US500", "NASDAQ"]) {
       try {
       if (state.position && state.position.symbol !== symbol) continue;
@@ -255,14 +283,23 @@ async function cycle(user: string) {
       }
       if (row.mode === "OFF") break;
       const result = scan(symbol, m.bars, Date.now(), m.quote.at);
-      const signalReport: SignalReport = { symbol, status: "WAIT", reason: result.reason };
+      const sourceMultiplier = paperOnly && symbol === "US500" ? state.berto11Learning?.riskMultiplier ?? 1 : 1;
+      const signalReport: SignalReport = { symbol, status: "WAIT", reason: result.reason,
+        riskMultiplier: paperOnly && symbol === "US500" ? sourceMultiplier : null };
       state.signals.push(signalReport);
       if (!result.signal) continue;
       const signal = result.signal;
        await db.insert(events).values(auditEvent(row, "SIGNAL", { signal, quote: m.quote,
          contract: m.contract, costs, strategy: STRATEGY }, signal.key, signal.key,
          new Date(m.quote.at))).onConflictDoNothing();
-      const sized = size(signal, m.quote, m.contract, costs, Math.min(state.cash ?? 5000, m.equity), Date.now());
+      const rawSized = size(signal, m.quote, m.contract, costs, Math.min(state.cash ?? 5000, m.equity), Date.now());
+      const sized = scaleAndrea10PaperSize(rawSized, sourceMultiplier,
+        m.contract.minimumLot, m.contract.lotStep);
+      if (!sized) {
+        signalReport.status = "RISK_BLOCK";
+        signalReport.reason = "La riduzione PAPER appresa da BERTO11 scenderebbe sotto il lotto minimo MT5.";
+        continue;
+      }
       const p: Position = { id: digest([user, row.accountId, row.mode, signal.key]), symbol,
         brokerSymbol: mapping.brokerSymbol, side: signal.side, ...sized, value: m.contract.pointValue, ...costs,
         openedAt: new Date(m.quote.at).toISOString(), signalKey: signal.key, lastQuoteAt: m.quote.at };

@@ -13,6 +13,7 @@ import { readBook, summary, runFiveBrainsPaperCycle } from "./fiveBrains-paper-s
 import { sharedMarketFeed } from "./shared-market-feed-service";
 import { sharedMarketBrokerReader } from "./shared-market-broker-reader";
 import { loadAndrea9Evidence } from "./andrea9-learning-evidence";
+import { loadBerto11LearningEvidence } from "./berto11-learning";
 import { fiveBrainsCandidates, type BrainCandidates } from "./fiveBrains-learning";
 import type { RuleOutcome } from "./adaptive-paper-learning";
 import { selectFiveBrainsMarket, fiveBrainsBrainSymbol, FIVE_BRAINS_MARKETS } from "./fiveBrains-markets";
@@ -146,6 +147,15 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
       } catch {
         learningEvidence = [];
         learningIssue = "Storico BERTO temporaneamente indisponibile; esplorazione PAPER autonoma e nuovo tentativo automatico.";
+      }
+      if (symbol === "US500") {
+        try {
+          const berto11 = await loadBerto11LearningEvidence(row.userId, new Date().toISOString());
+          learningEvidence = [...(learningEvidence ?? []), ...berto11.outcomes];
+        } catch {
+          learningIssue = [learningIssue, "Esiti BERTO11 PAPER non disponibili per questo ciclo."]
+            .filter(Boolean).join(" ");
+        }
       }
       const permission = fiveBrainsPaperReadiness(feeds);
       const baseline = permission.ready ? evaluateMasterDecision({ ...feeds.input, feedEvidence: feeds.evidence },

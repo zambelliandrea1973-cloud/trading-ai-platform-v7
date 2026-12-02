@@ -115,6 +115,8 @@ export interface Andrea10Signal {
   target?: number | null;
   /** @nullable */
   volume?: number | null;
+  /** @nullable */
+  riskMultiplier?: number | null;
 }
 
 export interface Andrea10Trade {
@@ -149,6 +151,31 @@ export const Andrea10ReportMode = {
   SIMULATION: 'SIMULATION',
   DEMO: 'DEMO',
 } as const;
+
+export type Andrea10ReportBerto11LearningPhase = typeof Andrea10ReportBerto11LearningPhase[keyof typeof Andrea10ReportBerto11LearningPhase];
+
+
+export const Andrea10ReportBerto11LearningPhase = {
+  COLLECTING: 'COLLECTING',
+  REDUCED: 'REDUCED',
+  UNCHANGED: 'UNCHANGED',
+  WAIT_SOURCE: 'WAIT_SOURCE',
+} as const;
+
+export type Andrea10ReportBerto11LearningRiskMultiplier = typeof Andrea10ReportBerto11LearningRiskMultiplier[keyof typeof Andrea10ReportBerto11LearningRiskMultiplier];
+
+
+export const Andrea10ReportBerto11LearningRiskMultiplier = {
+  '05': 0.5,
+  NUMBER_1: 1,
+} as const;
+
+export type Andrea10ReportBerto11Learning = {
+  phase: Andrea10ReportBerto11LearningPhase;
+  riskMultiplier: Andrea10ReportBerto11LearningRiskMultiplier;
+  observations: number;
+  excluded: number;
+} | null;
 
 export type BertoNativeAccountMetricsStatus = typeof BertoNativeAccountMetricsStatus[keyof typeof BertoNativeAccountMetricsStatus];
 
@@ -214,6 +241,7 @@ export interface Andrea10Report {
   /** @nullable */
   nativeAccountScope?: string | null;
   nativeAccount?: BertoNativeAccountMetrics | null;
+  berto11Learning?: Andrea10ReportBerto11Learning;
 }
 
 export type BertoSettingsInputDataSource = typeof BertoSettingsInputDataSource[keyof typeof BertoSettingsInputDataSource];
@@ -736,6 +764,43 @@ export const BertoSimulationTradeSide = {
   sell: 'sell',
 } as const;
 
+export type BertoSimulationTradeStrategyRule = typeof BertoSimulationTradeStrategyRule[keyof typeof BertoSimulationTradeStrategyRule];
+
+
+export const BertoSimulationTradeStrategyRule = {
+  RESPINTA: 'RESPINTA',
+  REVERSAL: 'REVERSAL',
+  ROTTURA15: 'ROTTURA15',
+} as const;
+
+export type BertoSimulationTradeSourceEvidenceTerminal = typeof BertoSimulationTradeSourceEvidenceTerminal[keyof typeof BertoSimulationTradeSourceEvidenceTerminal];
+
+
+export const BertoSimulationTradeSourceEvidenceTerminal = {
+  MT4: 'MT4',
+} as const;
+
+export type BertoSimulationTradeSourceEvidenceEnvironment = typeof BertoSimulationTradeSourceEvidenceEnvironment[keyof typeof BertoSimulationTradeSourceEvidenceEnvironment];
+
+
+export const BertoSimulationTradeSourceEvidenceEnvironment = {
+  DEMO: 'DEMO',
+} as const;
+
+export type BertoSimulationTradeSourceEvidence = {
+  terminal?: BertoSimulationTradeSourceEvidenceTerminal;
+  environment?: BertoSimulationTradeSourceEvidenceEnvironment;
+  dataType?: string;
+  marketSymbol?: string;
+  brokerSymbol?: string;
+  accountFingerprint?: string;
+  quoteAt?: string;
+  qqqProvider?: string;
+  qqqSessionDate?: string;
+  russellBrokerSymbol?: string;
+  russellQuoteAt?: string;
+};
+
 export interface BertoSimulationPnlPoint {
   /** ISO 8601 timestamp of a verified P&L mark. */
   at: string;
@@ -756,6 +821,9 @@ export interface BertoSimulationTrade {
   openedAt: string;
   closedAt: string;
   reason: string;
+  strategyVersion?: string;
+  strategyRule?: BertoSimulationTradeStrategyRule;
+  sourceEvidence?: BertoSimulationTradeSourceEvidence;
   pnlHistory?: BertoSimulationPnlPoint[];
 }
 

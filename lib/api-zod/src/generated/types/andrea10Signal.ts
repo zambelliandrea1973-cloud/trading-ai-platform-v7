@@ -22,4 +22,6 @@ export interface Andrea10Signal {
   target?: number | null;
   /** @nullable */
   volume?: number | null;
+  /** @nullable */
+  riskMultiplier?: number | null;
 }

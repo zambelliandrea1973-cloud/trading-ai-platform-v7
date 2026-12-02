@@ -189,6 +189,14 @@ function Stats({ report, t }: { report: Andrea10Report; t: TFn }) {
     <div className="mt-3 grid gap-3 md:grid-cols-2">
       <div className="panel p-4"><p className="eyebrow">{t('a10.strategy')}</p><p className="mt-1.5 text-xs leading-relaxed text-foreground" data-testid="text-a10-strategy">{report.strategy}</p></div>
       <div className="panel p-4"><p className="eyebrow">{t('a10.validation')}</p><p className="mt-1.5 text-xs leading-relaxed text-foreground" data-testid="text-a10-validation">{report.validation}</p></div>
+      {report.berto11Learning && <div className="panel p-4" data-testid="panel-a10-berto11-learning">
+        <p className="eyebrow">{t('a10.berto11Learning')}</p>
+        <p className="mt-1.5 text-xs leading-relaxed text-foreground">
+          {t(`a10.learnPhase.${report.berto11Learning.phase}`)} · {t('a10.learnedSize')} ×{fmtNum(report.berto11Learning.riskMultiplier, 2)}
+          {" · "}{report.berto11Learning.observations} {t('a10.learnedOutcomes')}
+          {" · "}{report.berto11Learning.excluded} {t('a10.learnedExcluded')}
+        </p>
+      </div>}
     </div>
   </section>;
 }

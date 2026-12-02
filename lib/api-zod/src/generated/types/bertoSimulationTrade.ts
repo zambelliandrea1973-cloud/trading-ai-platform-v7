@@ -7,6 +7,8 @@
  */
 import type { BertoSimulationPnlPoint } from './bertoSimulationPnlPoint';
 import type { BertoSimulationTradeSide } from './bertoSimulationTradeSide';
+import type { BertoSimulationTradeSourceEvidence } from './bertoSimulationTradeSourceEvidence';
+import type { BertoSimulationTradeStrategyRule } from './bertoSimulationTradeStrategyRule';
 
 export interface BertoSimulationTrade {
   id: string;
@@ -22,5 +24,8 @@ export interface BertoSimulationTrade {
   openedAt: string;
   closedAt: string;
   reason: string;
+  strategyVersion?: string;
+  strategyRule?: BertoSimulationTradeStrategyRule;
+  sourceEvidence?: BertoSimulationTradeSourceEvidence;
   pnlHistory?: BertoSimulationPnlPoint[];
 }

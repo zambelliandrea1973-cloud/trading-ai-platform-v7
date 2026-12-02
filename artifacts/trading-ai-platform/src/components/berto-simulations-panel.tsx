@@ -323,6 +323,7 @@ export function BertoSimulationsPanel() {
                     ["BERTO 3", "berto3Demo", "mt5Orders", "berto3DemoFeed"] as const,
                     ...Array.from({ length: 6 }, (_, index) => [`BERTO ${index + 4}`, "paperOnly", "mt5Data", "paperFeed"] as const),
                     ["BERTO 10", "mt4External", "mt4OrdersMt5Data", "paperFeed"] as const,
+                    ["BERTO 11", "paperOnly", "mt4Data", "paperFeedMt4"] as const,
                     ["5 Brains", "paperOnly", "mt5Data", "paperFeed"] as const,
                     ["ANDREA9", "paperOnly", "mt5Data", "paperFeed"] as const,
                     ["ANDREA10", "mt5Native", "mt5Orders", "paperFeed"] as const,
@@ -490,7 +491,8 @@ export function BertoSimulationsPanel() {
                 parametersContent={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"
                   ? <Andrea9ParametersEditor /> : undefined} />
               {p && <SimulationDetail key={p.strategyId} p={p} tx={tx} f={f} pending={ctl.isPending}
-                defaultCapital={s.capitalDefault} onConfigure={configure} mode="configuration" />}
+                defaultCapital={p.strategyId === "BERTO_VARIANT_11" ? 10_000 : s.capitalDefault}
+                onConfigure={configure} mode="configuration" />}
             </div>
           )}
         </div>

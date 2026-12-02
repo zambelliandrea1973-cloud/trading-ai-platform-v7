@@ -38,6 +38,8 @@ type Berto10State = {
   blockedReason: string | null;
   rotationPoints?: number;
   rotationReady?: boolean;
+  qqqProvider?: string;
+  qqqSessionDate?: string;
 };
 
 const stateFrom = (value: unknown): Berto10State | undefined => {
@@ -192,14 +194,22 @@ function advanceBertoPaperCore(input: {
         : state.dayEligible && state.fullDaysLeft > 0 ? state.fullDaysLeft - 1 : state.fullDaysLeft
       : 4;
     const levels = closeRequested || input.rotationReplay ? state?.levels ?? [] :
-      calendar.blocked && !m.qqqCandle ? [] : buildLevels(m.qqqCandle, m.bid);
+      (calendar.blocked || strategyNumber === 11) && !m.qqqCandle ? [] : buildLevels(m.qqqCandle, m.bid);
     const unresolvedRotation = state?.dayEligible && state.rotationPoints === undefined;
     state = newState(local.date, levels, Math.max(0, fullDays));
     if (unresolvedRotation) state.rotationReady = false;
     book.lastBar = undefined;
   }
+  if (!closeRequested && !calendar.blocked && strategyNumber === 11 &&
+    !state!.levels.length && m.qqqCandle) {
+    state!.levels = buildLevels(m.qqqCandle, m.bid);
+  }
   state!.blockedReason = calendar.blocked;
   state!.dayEligible = !calendar.blocked;
+  if (strategyNumber === 11 && m.berto11Source?.qqqProvider) {
+    state!.qqqProvider = m.berto11Source.qqqProvider;
+    state!.qqqSessionDate = m.berto11Source.qqqSessionDate;
+  }
   saveState();
   if (closeRequested) {
     const open = book.positions.filter(position => position.status === "OPEN");
@@ -265,7 +275,21 @@ function advanceBertoPaperCore(input: {
     history.push({ at, netProfit });
     trades.push({ id: position.id, group: position.group, side: position.side, entry: position.entry, exit,
       volume: position.volume, netProfit, costs, riskAmount: position.riskAmount, openedAt: position.openedAt ?? at,
-      closedAt: at, reason, pnlHistory: history });
+      closedAt: at, reason, pnlHistory: history,
+      ...(strategyNumber === 11 && b10 ? {
+        strategyVersion: "1.24",
+        strategyRule: b10.method,
+        sourceEvidence: {
+          terminal: "MT4" as const, environment: "DEMO" as const,
+          dataType: "MT4_NATIVE_RATES_AND_EXECUTABLE_QUOTE",
+          marketSymbol: "US500", brokerSymbol: m.berto11Source?.brokerSymbol ?? "",
+          accountFingerprint: m.berto11Source?.accountFingerprint ?? "",
+          quoteAt: m.quoteAt ?? "",
+          qqqProvider: m.berto11Source?.qqqProvider ?? "",
+          qqqSessionDate: m.berto11Source?.qqqSessionDate ?? "",
+          ...(m.russell ? { russellBrokerSymbol: m.russell.brokerSymbol, russellQuoteAt: m.russell.quoteAt } : {}),
+        },
+      } : {}) });
     book.cash = ROUND(book.cash + netProfit);
     book.positions = book.positions.filter(item => item.id !== position.id);
     if (b10?.method === "RESPINTA") {
@@ -309,14 +333,23 @@ function advanceBertoPaperCore(input: {
   }
   function russellFactor(level: number, spTouchAt: string, entryAt: string): number {
     const r = m.russell;
-    if (strategyNumber !== 11 || !r || !m.qqqCandle ||
+    if (strategyNumber !== 11 || input.rotationReplay || !r || !m.qqqCandle ||
       ![r.bid, r.ask].every(value => Number.isFinite(value) && value > 0) ||
+      !Number.isFinite(level) || !r.m1.length ||
       Date.parse(entryAt) < Date.parse(spTouchAt) ||
       !Number.isFinite(Date.parse(r.quoteAt)) ||
-      Math.abs(m.now.getTime() - Date.parse(r.quoteAt)) > 5 * 60_000) return 1;
-    const levels = buildLevels(m.qqqCandle, (r.bid + r.ask) / 2);
+      Math.abs(m.now.getTime() - Date.parse(r.quoteAt)) > 5 * 60_000 ||
+      m.now.getTime() - Date.parse(r.m1.at(-1)!.timestamp) > 5 * 60_000 ||
+      Date.parse(r.m1[0]!.timestamp) > Date.parse(spTouchAt) - 30 * 60_000) return 1;
+    const suffix = levelSuffix(level);
+    const levels = buildLevels(m.qqqCandle, (r.bid + r.ask) / 2)
+      .filter(value => levelSuffix(value) === suffix);
     const start = Date.parse(spTouchAt) - 30 * 60_000;
     const end = Date.parse(entryAt);
+    const russellTimes = new Set(r.m1.map(bar => Date.parse(bar.timestamp)));
+    for (let at = Math.ceil(start / 60_000) * 60_000; at <= end; at += 60_000) {
+      if (getAxiTradingStatus("US2000", new Date(at)) !== "CLOSED" && !russellTimes.has(at)) return 1;
+    }
     const touches = r.m1.filter(bar => {
       const at = Date.parse(bar.timestamp);
       return at >= start && at <= end && levels.some(value => bar.low <= value && bar.high >= value);
