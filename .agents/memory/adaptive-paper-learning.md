@@ -45,6 +45,12 @@ La stessa esplorazione progressiva è richiesta per Five Brains, con i cinque ce
 
 **How to apply:** Apprendere da esiti positivi e negativi, inclusi i propri esiti PAPER e alternative simulate distinte. Questo supera il precedente divieto di apprendere dai propri trade Five Brains. Preservare il ruolo del cervello sicurezza, i requisiti delle notizie e l'assenza di ordini broker; non dichiarare operatività immediata se mancano informazioni verificate.
 
+BERTO11 deve essere una fonte PAPER distinta, basata sulle regole v1.24 consegnate dall'utente. I suoi esiti chiusi, attribuiti a mercato e regola, devono alimentare l'apprendimento PAPER di Five Brains e ANDREA10; non devono cambiare il canale DEMO di ANDREA10.
+
+**Why:** L'utente ha chiesto di creare BERTO11 in simulazione con dati Axi MT4 DEMO e di usare le sue performance per addestrare Five Brains e ANDREA10.
+
+**How to apply:** Solo evidenze PAPER chiuse e verificate possono aggiornare l'apprendimento. BERTO11 fornisce evidenza US500: non trasferirla a USTECH/NASDAQ. Mantenere separati i conti e i risultati MT4 DEMO, PAPER e ANDREA10 DEMO; non copiare segnali, modificare posizioni aperte o superare i limiti di rischio già in vigore.
+
 Five Brains deve valutare e apprendere separatamente per US500 e USTECH: candele, segnali, prove e risultati di un mercato non certificano l'altro. Il portafoglio PAPER mantiene comunque una sola posizione reale complessiva.
 
 **Why:** L'utente ha chiarito che mercati diversi producono prezzi e candele diversi e ha scelto una sola posizione totale tra US500 e USTECH.
