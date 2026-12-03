@@ -9,6 +9,12 @@ For a Replit-managed PostgreSQL database, treat the ORM schema as the source of 
 
 **How to apply:** When adding DEMO or other immutable records, verify that data preservation is enforced by the application's write paths and ORM schema. Treat any extra SQL-only protection as optional defense in depth, and consult the database skill before proposing production migration steps.
 
+Before declaring a schema-dependent feature ready to publish, verify that its schema changes exist in the actual development database, not only in the ORM source.
+
+**Why:** Publishing compares actual database schemas. Unapplied development changes can leave a successful production build querying columns that neither database contains.
+
+**How to apply:** Apply the normal development schema flow, inspect the resulting production diff for data loss, and only then request publishing.
+
 Do not force a broad schema push when an additive feature exposes unrelated destructive drift. Preserve deployed optional columns and represent existing single-column primary keys consistently with PostgreSQL introspection.
 
 **Why:** An additive BERTO change exposed a proposed deletion of a populated legacy column and a needless primary-key replacement. Naming the same single-column table-level key did not resolve the warning; representing it as an inline primary key did, without changing the database constraint.
