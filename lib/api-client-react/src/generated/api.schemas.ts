@@ -1162,11 +1162,76 @@ export type BertoMt4ExecutionReason = typeof BertoMt4ExecutionReason[keyof typeo
 export const BertoMt4ExecutionReason = {
   VERIFIED: 'VERIFIED',
   ACCOUNT_NOT_LINKED: 'ACCOUNT_NOT_LINKED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
   BRIDGE_UNAVAILABLE: 'BRIDGE_UNAVAILABLE',
   IDENTITY_UNVERIFIED: 'IDENTITY_UNVERIFIED',
   ATTRIBUTION_MISSING: 'ATTRIBUTION_MISSING',
   COSTS_MISSING: 'COSTS_MISSING',
 } as const;
+
+export type Mt4ReadDiagnosticsMapping = typeof Mt4ReadDiagnosticsMapping[keyof typeof Mt4ReadDiagnosticsMapping];
+
+
+export const Mt4ReadDiagnosticsMapping = {
+  LINKED: 'LINKED',
+  MISSING: 'MISSING',
+  AMBIGUOUS: 'AMBIGUOUS',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+export type Mt4ReadDiagnosticsBridge = typeof Mt4ReadDiagnosticsBridge[keyof typeof Mt4ReadDiagnosticsBridge];
+
+
+export const Mt4ReadDiagnosticsBridge = {
+  CONNECTED: 'CONNECTED',
+  UNAVAILABLE: 'UNAVAILABLE',
+  BLOCKED: 'BLOCKED',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+export type Mt4ReadDiagnosticsAccount = typeof Mt4ReadDiagnosticsAccount[keyof typeof Mt4ReadDiagnosticsAccount];
+
+
+export const Mt4ReadDiagnosticsAccount = {
+  VERIFIED: 'VERIFIED',
+  UNVERIFIED: 'UNVERIFIED',
+  NOT_CHECKED: 'NOT_CHECKED',
+} as const;
+
+export type Mt4ReadDiagnosticsMarket = typeof Mt4ReadDiagnosticsMarket[keyof typeof Mt4ReadDiagnosticsMarket];
+
+
+export const Mt4ReadDiagnosticsMarket = {
+  VERIFIED: 'VERIFIED',
+  UNAVAILABLE: 'UNAVAILABLE',
+  NOT_CHECKED: 'NOT_CHECKED',
+} as const;
+
+export type Mt4ReadDiagnosticsSource = typeof Mt4ReadDiagnosticsSource[keyof typeof Mt4ReadDiagnosticsSource];
+
+
+export const Mt4ReadDiagnosticsSource = {
+  'mt4-terminal': 'mt4-terminal',
+} as const;
+
+export interface Mt4ReadDiagnostics {
+  checkedAt: string;
+  mapping: Mt4ReadDiagnosticsMapping;
+  bridge: Mt4ReadDiagnosticsBridge;
+  /** @nullable */
+  heartbeatAt: string | null;
+  account: Mt4ReadDiagnosticsAccount;
+  /** @nullable */
+  accountObservedAt: string | null;
+  market: Mt4ReadDiagnosticsMarket;
+  /** @nullable */
+  quoteAt: string | null;
+  /** @nullable */
+  latestCandleAt: string | null;
+  /** @nullable */
+  brokerSymbol: string | null;
+  source: Mt4ReadDiagnosticsSource;
+}
 
 export type BertoMt4TradeSide = typeof BertoMt4TradeSide[keyof typeof BertoMt4TradeSide];
 
@@ -1190,6 +1255,7 @@ export interface BertoMt4Trade {
 }
 
 export interface BertoMt4Execution {
+  diagnostics?: Mt4ReadDiagnostics;
   status: BertoMt4ExecutionStatus;
   reason: BertoMt4ExecutionReason;
   /** @nullable */
@@ -2117,6 +2183,13 @@ export interface Mt5BridgeHeartbeat {
   heartbeatAt: string;
 }
 
+export type Mt5ReadVerificationReportQuoteSource = typeof Mt5ReadVerificationReportQuoteSource[keyof typeof Mt5ReadVerificationReportQuoteSource];
+
+
+export const Mt5ReadVerificationReportQuoteSource = {
+  'mt5-terminal': 'mt5-terminal',
+} as const;
+
 export type Mt5ReadVerificationReportReason = typeof Mt5ReadVerificationReportReason[keyof typeof Mt5ReadVerificationReportReason];
 
 
@@ -2131,6 +2204,13 @@ export const Mt5ReadVerificationReportReason = {
 } as const;
 
 export interface Mt5ReadVerificationReport {
+  /** @nullable */
+  accountObservedAt?: string | null;
+  /** @nullable */
+  quoteAt?: string | null;
+  /** @nullable */
+  brokerSymbol?: string | null;
+  quoteSource?: Mt5ReadVerificationReportQuoteSource;
   deviceId: string;
   checkedAt: string;
   reason: Mt5ReadVerificationReportReason;

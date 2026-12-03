@@ -11,7 +11,8 @@ import { Badge, Notice } from './common';
 import { InfoButton } from './info-button';
 
 export function isDeviceOnline(device: Mt5OutboundDeviceStatus, now = Date.now()) {
-  return device.status === 'paired' && !!device.lastSeenAt && now - Date.parse(device.lastSeenAt) < 30_000;
+  const age = now - Date.parse(device.lastSeenAt ?? "");
+  return device.status === 'paired' && Number.isFinite(age) && age >= 0 && age < 30_000;
 }
 
 export function useDeviceLabel() {

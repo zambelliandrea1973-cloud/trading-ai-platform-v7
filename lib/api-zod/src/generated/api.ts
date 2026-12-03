@@ -846,6 +846,10 @@ export const getMt5ReadVerificationResponseReportOneCandleCountMin = 0;
 
 export const GetMt5ReadVerificationResponse = zod.object({
   "report": zod.union([zod.object({
+  "accountObservedAt": zod.string().nullish(),
+  "quoteAt": zod.string().nullish(),
+  "brokerSymbol": zod.string().nullish(),
+  "quoteSource": zod.enum(['mt5-terminal']).optional(),
   "deviceId": zod.string(),
   "checkedAt": zod.coerce.date(),
   "reason": zod.enum(['verified', 'health_unavailable', 'account_unavailable', 'account_not_demo', 'candles_unavailable', 'candles_empty', 'clock_unverified']),
@@ -872,6 +876,10 @@ export const verifyMt5ReadsResponseReportOneCandleCountMin = 0;
 
 export const VerifyMt5ReadsResponse = zod.object({
   "report": zod.union([zod.object({
+  "accountObservedAt": zod.string().nullish(),
+  "quoteAt": zod.string().nullish(),
+  "brokerSymbol": zod.string().nullish(),
+  "quoteSource": zod.enum(['mt5-terminal']).optional(),
   "deviceId": zod.string(),
   "checkedAt": zod.coerce.date(),
   "reason": zod.enum(['verified', 'health_unavailable', 'account_unavailable', 'account_not_demo', 'candles_unavailable', 'candles_empty', 'clock_unverified']),
@@ -1763,8 +1771,21 @@ export const getBertoSimulationsResponseSimulationsItemPositionsItemRiskAmountMi
 
 export const GetBertoSimulationsResponse = zod.object({
   "mt4Execution": zod.object({
+  "diagnostics": zod.object({
+  "checkedAt": zod.string(),
+  "mapping": zod.enum(['LINKED', 'MISSING', 'AMBIGUOUS', 'UNAVAILABLE']),
+  "bridge": zod.enum(['CONNECTED', 'UNAVAILABLE', 'BLOCKED', 'UNKNOWN']),
+  "heartbeatAt": zod.string().nullable(),
+  "account": zod.enum(['VERIFIED', 'UNVERIFIED', 'NOT_CHECKED']),
+  "accountObservedAt": zod.string().nullable(),
+  "market": zod.enum(['VERIFIED', 'UNAVAILABLE', 'NOT_CHECKED']),
+  "quoteAt": zod.string().nullable(),
+  "latestCandleAt": zod.string().nullable(),
+  "brokerSymbol": zod.string().nullable(),
+  "source": zod.enum(['mt4-terminal'])
+}).optional(),
   "status": zod.enum(['READY', 'UNAVAILABLE']),
-  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
   "observedAt": zod.string().nullable(),
   "currency": zod.string().nullable(),
   "openPositions": zod.number().nullable(),
@@ -2461,8 +2482,21 @@ export const controlBertoSimulationResponseSimulationsItemPositionsItemRiskAmoun
 
 export const ControlBertoSimulationResponse = zod.object({
   "mt4Execution": zod.object({
+  "diagnostics": zod.object({
+  "checkedAt": zod.string(),
+  "mapping": zod.enum(['LINKED', 'MISSING', 'AMBIGUOUS', 'UNAVAILABLE']),
+  "bridge": zod.enum(['CONNECTED', 'UNAVAILABLE', 'BLOCKED', 'UNKNOWN']),
+  "heartbeatAt": zod.string().nullable(),
+  "account": zod.enum(['VERIFIED', 'UNVERIFIED', 'NOT_CHECKED']),
+  "accountObservedAt": zod.string().nullable(),
+  "market": zod.enum(['VERIFIED', 'UNAVAILABLE', 'NOT_CHECKED']),
+  "quoteAt": zod.string().nullable(),
+  "latestCandleAt": zod.string().nullable(),
+  "brokerSymbol": zod.string().nullable(),
+  "source": zod.enum(['mt4-terminal'])
+}).optional(),
   "status": zod.enum(['READY', 'UNAVAILABLE']),
-  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
   "observedAt": zod.string().nullable(),
   "currency": zod.string().nullable(),
   "openPositions": zod.number().nullable(),
@@ -3579,8 +3613,21 @@ export const ReviewBertoDemoSessionResponse = zod.object({
  * @summary Read the independent owner-scoped MT4 DEMO connection and BERTO 10 report
  */
 export const GetBertoMt4ConnectionResponse = zod.object({
+  "diagnostics": zod.object({
+  "checkedAt": zod.string(),
+  "mapping": zod.enum(['LINKED', 'MISSING', 'AMBIGUOUS', 'UNAVAILABLE']),
+  "bridge": zod.enum(['CONNECTED', 'UNAVAILABLE', 'BLOCKED', 'UNKNOWN']),
+  "heartbeatAt": zod.string().nullable(),
+  "account": zod.enum(['VERIFIED', 'UNVERIFIED', 'NOT_CHECKED']),
+  "accountObservedAt": zod.string().nullable(),
+  "market": zod.enum(['VERIFIED', 'UNAVAILABLE', 'NOT_CHECKED']),
+  "quoteAt": zod.string().nullable(),
+  "latestCandleAt": zod.string().nullable(),
+  "brokerSymbol": zod.string().nullable(),
+  "source": zod.enum(['mt4-terminal'])
+}).optional(),
   "status": zod.enum(['READY', 'UNAVAILABLE']),
-  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
   "observedAt": zod.string().nullable(),
   "currency": zod.string().nullable(),
   "openPositions": zod.number().nullable(),
@@ -3604,8 +3651,21 @@ export const GetBertoMt4ConnectionResponse = zod.object({
  * @summary Perform a fresh read-only MT4 DEMO connection check
  */
 export const CheckBertoMt4ConnectionResponse = zod.object({
+  "diagnostics": zod.object({
+  "checkedAt": zod.string(),
+  "mapping": zod.enum(['LINKED', 'MISSING', 'AMBIGUOUS', 'UNAVAILABLE']),
+  "bridge": zod.enum(['CONNECTED', 'UNAVAILABLE', 'BLOCKED', 'UNKNOWN']),
+  "heartbeatAt": zod.string().nullable(),
+  "account": zod.enum(['VERIFIED', 'UNVERIFIED', 'NOT_CHECKED']),
+  "accountObservedAt": zod.string().nullable(),
+  "market": zod.enum(['VERIFIED', 'UNAVAILABLE', 'NOT_CHECKED']),
+  "quoteAt": zod.string().nullable(),
+  "latestCandleAt": zod.string().nullable(),
+  "brokerSymbol": zod.string().nullable(),
+  "source": zod.enum(['mt4-terminal'])
+}).optional(),
   "status": zod.enum(['READY', 'UNAVAILABLE']),
-  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
   "observedAt": zod.string().nullable(),
   "currency": zod.string().nullable(),
   "openPositions": zod.number().nullable(),

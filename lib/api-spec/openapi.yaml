@@ -1383,8 +1383,9 @@ components:
       type: object
       required: [status, reason, observedAt, currency, openPositions, closedTrades, netProfit, trades]
       properties:
+        diagnostics: { $ref: "#/components/schemas/Mt4ReadDiagnostics" }
         status: { type: string, enum: [READY, UNAVAILABLE] }
-        reason: { type: string, enum: [VERIFIED, ACCOUNT_NOT_LINKED, BRIDGE_UNAVAILABLE, IDENTITY_UNVERIFIED, ATTRIBUTION_MISSING, COSTS_MISSING] }
+        reason: { type: string, enum: [VERIFIED, ACCOUNT_NOT_LINKED, SERVICE_UNAVAILABLE, BRIDGE_UNAVAILABLE, IDENTITY_UNVERIFIED, ATTRIBUTION_MISSING, COSTS_MISSING] }
         observedAt: { type: [string, "null"] }
         currency: { type: [string, "null"] }
         openPositions: { type: [number, "null"] }
@@ -1395,6 +1396,21 @@ components:
         trades:
           type: array
           items: { $ref: "#/components/schemas/BertoMt4Trade" }
+    Mt4ReadDiagnostics:
+      type: object
+      required: [checkedAt, mapping, bridge, heartbeatAt, account, accountObservedAt, market, quoteAt, latestCandleAt, brokerSymbol, source]
+      properties:
+        checkedAt: { type: string }
+        mapping: { type: string, enum: [LINKED, MISSING, AMBIGUOUS, UNAVAILABLE] }
+        bridge: { type: string, enum: [CONNECTED, UNAVAILABLE, BLOCKED, UNKNOWN] }
+        heartbeatAt: { type: [string, "null"] }
+        account: { type: string, enum: [VERIFIED, UNVERIFIED, NOT_CHECKED] }
+        accountObservedAt: { type: [string, "null"] }
+        market: { type: string, enum: [VERIFIED, UNAVAILABLE, NOT_CHECKED] }
+        quoteAt: { type: [string, "null"] }
+        latestCandleAt: { type: [string, "null"] }
+        brokerSymbol: { type: [string, "null"] }
+        source: { type: string, enum: [mt4-terminal] }
     BertoMt4Trade:
       type: object
       required: [ticket, symbol, side, volume, openPrice, closePrice, openedAt, closedAt, netProfit]
@@ -2329,6 +2345,10 @@ components:
       type: object
       required: [deviceId, checkedAt, reason, accountVerified, candlesVerified, candleCount, latestCandleAt, latestClose, readOnly, liveEnabled]
       properties:
+        accountObservedAt: { type: [string, "null"] }
+        quoteAt: { type: [string, "null"] }
+        brokerSymbol: { type: [string, "null"] }
+        quoteSource: { type: string, enum: [mt5-terminal] }
         deviceId: { type: string }
         checkedAt: { type: string, format: date-time }
         reason:

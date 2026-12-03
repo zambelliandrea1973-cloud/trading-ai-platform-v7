@@ -6,6 +6,7 @@ import { useGetAssetAnalysis, getGetAssetAnalysisQueryKey, useGetBrokerStatus, g
 import { Badge, MarketRow, Metric, Notice, OpportunityCard, PageButton, PageHeader, SectionLabel, StateMessage } from '@/components/common';
 import { useI18n } from '@/lib/i18n';
 import { Mt5OutboundPanel } from '@/components/mt5-outbound-panel';
+import { BertoMt4ConnectionPanel } from '@/components/berto-mt4-connection-panel';
 import { TradingAccountsPanel } from '@/components/trading-accounts-panel';
 import { FiveBrainsRecord } from '@/pages/recorded-bot-pages';
 import { useGetMt5OutboundDeviceStatus } from '@workspace/api-client-react';
@@ -328,12 +329,12 @@ export function SystemPage() {
   const query = useHealthCheck();
   const online = query.data?.status === 'ok' || query.data?.status === 'healthy';
   const brokerQuery = useGetBrokerStatus({ query: { queryKey: [...getGetBrokerStatusQueryKey(), user?.id, contact.device?.deviceId ?? 'legacy'], enabled: !!user?.id, refetchInterval: 5_000 } });
-  const broker = brokerQuery.data;
+  const broker = brokerQuery.isError ? undefined : brokerQuery.data;
   const services = [
     [t('system.marketData'), broker?.dataStatus.quotes.status ?? t('broker.dataUnknown'), broker?.dataStatus.quotes.status === 'available'],
     [t('system.healthEndpoint'), query.isLoading ? t('system.checking') : online ? t('system.healthy') : t('system.unavailable'), online],
   ];
-  const brokerState = broker?.connected ? t('broker.ready')
+   const brokerState = brokerQuery.isError ? t('bridgeEvidence.serviceUnknown') : broker?.connected ? t('broker.ready')
     : contact.fresh ? t('broker.deviceAliveCheckPending') : t('broker.disconnected');
   const healthTone = broker?.health === 'healthy' ? 'positive' : broker?.health === 'degraded' ? 'negative' : 'amber';
    const databaseTone = broker?.database?.status === 'healthy' ? 'positive' : broker?.database?.status === 'degraded' ? 'negative' : 'amber';
@@ -381,6 +382,7 @@ export function SystemPage() {
   const formatTimestamp = (value?: string) => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value)) : t('broker.noHeartbeat');
   return <div className="content-wrap">
     <PageHeader eyebrow={t('system.eyebrow')} title={t('system.title')} subtitle={t('system.subtitle')} action={<button onClick={() => { query.refetch(); brokerQuery.refetch(); }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-primary" data-testid="button-refresh-system"><RefreshCw size={14} />{t('system.runChecks')}</button>} />
+    {brokerQuery.isError && <Notice tone="negative">{t('bridgeEvidence.serviceUnknown')}</Notice>}
     <div className="mb-5 grid gap-3 md:grid-cols-3">
       <Metric label={t('system.state')} value={query.isLoading ? t('system.checking') : online ? t('system.healthy') : t('system.unavailable')} detail={t('botData.apiOnly')} tone={online ? "positive" : "amber"} icon={<Wifi size={15} className="text-accent" />} />
       <Metric label={t('broker.readQuotes')} value={broker ? dataReadLabel(broker.dataStatus.quotes.status) : t('broker.dataUnknown')} detail={formatTimestamp(broker?.dataStatus.quotes.lastCheckedAt)} tone="amber" icon={<Timer size={15} className="text-primary" />} />
@@ -414,6 +416,7 @@ export function SystemPage() {
       </div>
     </div>}
     <Mt5OutboundPanel />
+    <BertoMt4ConnectionPanel />
     <FiveBrainsRecord />
     <div className="mb-5 panel p-5 md:p-6">
       <SectionLabel>{t('broker.auditTrail')}</SectionLabel>

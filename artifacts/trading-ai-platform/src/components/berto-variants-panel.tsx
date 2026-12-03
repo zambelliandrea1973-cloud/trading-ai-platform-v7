@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useUser } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   getGetBertoVariantsQueryKey,
@@ -10,6 +11,7 @@ import { Badge, Notice, SectionLabel } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useI18n } from "@/lib/i18n";
 import { BertoHistoryComparison } from "@/components/berto-history-comparison";
+import { bertoMayShareDemo } from "@/lib/native-demo-sharing";
 import { BertoOrderReason, bertoOutcomeKey, bertoOutcomeTone, isBertoReadRecovering, bertoRequestNeedsIntervention } from "./berto-outcome";
 
 type VariantId = Parameters<typeof controlBertoVariant>[0];
@@ -30,37 +32,45 @@ function errText(e: unknown): { status?: number; text: string } {
   return { status: err?.status, text: [err?.status ? `HTTP ${err.status}` : null, detail ?? err?.message ?? String(e)].filter(Boolean).join(" · ") };
 }
 
-export function BertoVariantsPanel() {
+export function BertoVariantsPanel({ commandsOnly = false }: { commandsOnly?: boolean } = {}) {
+  const { user } = useUser();
+  const owner = useRef(user?.id);
+  owner.current = user?.id;
   const { locale, t } = useI18n();
   const c = Object.fromEntries(COPY_KEYS.map((k) => [k, t(`bvp.${k}`)])) as Copy;
   const variantLabel = t("bvp.variant");
   const phaseLabel = (phase: string) => isPhase(phase) ? t(`bvp.phase.${phase}`) : phase;
   const loc = locale === "en" ? "en-GB" : "it-IT";
   const qc = useQueryClient();
-  const q = useGetBertoVariants({ query: { queryKey: getGetBertoVariantsQueryKey(), refetchInterval: 15000 } });
+  const queryKey = [...getGetBertoVariantsQueryKey(), user?.id];
+  const q = useGetBertoVariants({ query: { queryKey, enabled: !!user?.id, refetchInterval: 10000, retry: false } });
   const ctl = useControlBertoVariant();
   const [selId, setSelId] = useState<VariantId>(DEFAULT_ID);
   const [deviceId, setDeviceId] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
+  useEffect(() => { setConfirming(false); setDeviceId(""); setMsg(undefined); }, [user?.id]);
 
   const date = (v: string | null) => (v ? new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Rome" }).format(new Date(v)) : c.na);
   const money = (v: number | null, cur: string | null) => (v == null ? c.na : `${v.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${cur ? ` ${cur}` : ""}`);
   const num = (v: number | null, suf = "") => (v == null ? c.na : `${v.toLocaleString(loc, { maximumFractionDigits: 2 })}${suf}`);
 
   const run = (action: "verify" | "start" | "stop") => {
+    if (!user?.id || (action !== "stop" && q.isError)) return;
+    const requestedBy = user.id;
     setMsg(undefined);
     const target = selId;
     ctl.mutate(
       { variantId: target, data: action === "verify" ? { action, deviceId } : { action } },
       {
         onSuccess: (s: BertoVariantsStatus) => {
-          qc.setQueryData(getGetBertoVariantsQueryKey(), s);
-          void qc.invalidateQueries({ queryKey: getGetBertoVariantsQueryKey() });
+          if (owner.current !== requestedBy) return;
+          qc.setQueryData(queryKey, s);
+          void qc.invalidateQueries({ queryKey });
           setMsg({ ok: true, text: c.updated });
           setConfirming(false);
         },
-        onError: (e) => { setMsg({ ok: false, text: `${c.errPrefix}: ${errText(e).text}` }); setConfirming(false); },
+        onError: (e) => { if (owner.current === requestedBy) { setMsg({ ok: false, text: `${c.errPrefix}: ${errText(e).text}` }); setConfirming(false); } },
       },
     );
   };
@@ -72,14 +82,15 @@ export function BertoVariantsPanel() {
   const ordered = [...all].sort((a, b) => numOf(a) - numOf(b));
   const v = s?.variants.find((x) => x.strategyId === selId);
   const others = all.filter((x) => x !== v && x.report.enabled);
-  const sameAccount = !!(v?.accountId && others.some((o) => o.accountId === v.accountId));
-  const sameDevice = !!(v?.deviceId && others.some((o) => o.deviceId === v.deviceId));
+  const conflicts = v ? others.filter(o => !bertoMayShareDemo(v, o)) : others;
+  const sameAccount = !!(v?.accountId && conflicts.some((o) => o.accountId === v.accountId));
+  const sameDevice = !!(v?.deviceId && conflicts.some((o) => o.deviceId === v.deviceId));
   const sid = v?.strategyId ?? "";
   const riskWarns = [sid.includes("USDJPY") && t("bvp2.warnUsdjpy"), sid.includes("FADE") && t("bvp2.warnFade"), sid.includes("STRADDLE") && t("bvp2.warnStraddle")].filter(Boolean) as string[];
   const isGuide = !!v && v.strategyId !== "BERTO_VARIANT_2";
   const pick = (id: string) => { setSelId(id as VariantId); setDeviceId(""); setConfirming(false); setMsg(undefined); };
   const startablePhase = v?.report.phase === "READY_DEMO" || v?.report.phase === "PAUSED";
-  const canStart = !!(v && !v.report.enabled && startablePhase && v.deviceId && v.connectionVerifiedAt && !sameAccount && !sameDevice && !ctl.isPending);
+  const canStart = !!(v && !q.isError && !v.report.enabled && startablePhase && v.deviceId && v.connectionVerifiedAt && !sameAccount && !sameDevice && !ctl.isPending);
 
   const settingRows = (m: BertoVariantInfo, x?: BertoVariantInfo): [string, string, string][] => [
     [c.risk, `${m.settings.riskPercent}%`, x ? `${x.settings.riskPercent}%` : c.na],
@@ -162,7 +173,7 @@ export function BertoVariantsPanel() {
               );
             })}
           </div>
-          <div>
+          {!commandsOnly && <div>
             <div className="mb-2 flex items-center gap-2"><h3 className="eyebrow">{t("bvp2.compareTitle")}</h3><InfoButton title={t("bvp2.compareTitle")} testId="button-info-variant-compare"><p>{t("bvp2.compareInfo")}</p></InfoButton></div>
             <div className="max-w-full overflow-x-auto rounded-md border border-border">
               <table className="w-full min-w-[56rem] text-left text-[11px]" data-testid="table-variant-compare">
@@ -192,10 +203,10 @@ export function BertoVariantsPanel() {
               </table>
             </div>
             <p className="mt-2 text-[11px] text-muted-foreground" data-testid="text-variant-period-note">{t("bvp2.periodNote")} {c.noVerdict} ({t(`bvp.verdict.${s.verdict}`)}) · {s.minimumClosedTradesForReview} {c.minTrades}.</p>
-          </div>
-        <BertoHistoryComparison status={s} />
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-          <div className="min-w-0 space-y-4">
+          </div>}
+        {!commandsOnly && <BertoHistoryComparison status={s} />}
+        <div className={commandsOnly ? "min-w-0" : "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"}>
+          {!commandsOnly && <div className="min-w-0 space-y-4">
             {!v && <Notice tone="amber"><span>{t("bvp2.noVariant")}</span></Notice>}
             {v && (
               <div className="min-w-0 rounded-md border border-border bg-background/35 p-3 text-xs" data-testid="panel-variant-guide">
@@ -244,7 +255,7 @@ export function BertoVariantsPanel() {
                 ))}
               </div>
             </div>
-          </div>
+          </div>}
 
           <div className="min-w-0 space-y-3 rounded-md border border-primary/30 bg-primary/5 p-4 [&_dd]:min-w-0 [&_dd]:break-words [&_dd]:text-right" data-testid="panel-variant-setup">
             <div className="flex items-center justify-between"><h3 className="eyebrow">{c.setup}</h3><Badge tone="amber">{s.executionMode.replace("_", " ")}</Badge></div>
@@ -264,11 +275,11 @@ export function BertoVariantsPanel() {
                   {s.devices.length === 0 ? <p className="mt-2 text-[11px] text-muted-foreground">{c.noDevices}</p> : (
                     <div className="mt-2 flex flex-wrap gap-2">
                       <label htmlFor="bvp-device" className="sr-only">{c.device}</label>
-                      <select id="bvp-device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} disabled={ctl.isPending || v.report.enabled} data-testid="select-variant-device" className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-xs text-foreground">
+                       <select id="bvp-device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} disabled={q.isError || ctl.isPending || v.report.enabled} data-testid="select-variant-device" className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-xs text-foreground">
                         <option value="">{c.choose}</option>
                         {s.devices.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.displayName}{d.online ? "" : ` (${c.offline})`}</option>)}
                       </select>
-                      <button type="button" disabled={!deviceId || ctl.isPending || v.report.enabled} onClick={() => run("verify")} data-testid="button-variant-verify" className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:border-primary/50 disabled:opacity-40">{ctl.isPending ? c.working : c.verify}</button>
+                       <button type="button" disabled={q.isError || !deviceId || ctl.isPending || v.report.enabled} onClick={() => run("verify")} data-testid="button-variant-verify" className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:border-primary/50 disabled:opacity-40">{ctl.isPending ? c.working : c.verify}</button>
                     </div>
                   )}
                 </li>

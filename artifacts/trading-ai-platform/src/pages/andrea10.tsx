@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { useUser } from '@clerk/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getGetAndrea10QueryKey, useControlAndrea10, useGetAndrea10 } from '@workspace/api-client-react';
@@ -45,7 +45,7 @@ function Skeleton() {
   </div>;
 }
 
-export function Andrea10Page() {
+export function Andrea10Page({ embedded = false }: { embedded?: boolean } = {}) {
   const { t, locale } = useI18n();
   const { user } = useUser();
   const qc = useQueryClient();
@@ -64,9 +64,9 @@ export function Andrea10Page() {
 
   const report = query.data;
 
-  if (query.isLoading) return <div className="content-wrap"><Skeleton /></div>;
+  if (query.isLoading) return <div className={embedded ? "space-y-4" : "content-wrap"}><Skeleton /></div>;
   if (!report) {
-    return <div className="content-wrap">
+    return <div className={embedded ? "space-y-4" : "content-wrap"}>
       <section className="panel border-primary/40 p-5" role="alert">
         <p className="text-sm font-semibold text-foreground" data-testid="text-a10-load-error">{t('a10.loadError')}</p>
         {apiErrorReason(query.error) && <p className="mt-1 text-xs text-muted-foreground">{apiErrorReason(query.error)}</p>}
@@ -88,7 +88,7 @@ export function Andrea10Page() {
     setPending(m); setAck(false); setFeedback(null);
   };
   const submit = () => {
-    if (!pending || !ack) return;
+    if (!pending || !ack || (pending !== 'OFF' && query.isError)) return;
     let data: Andrea10Control;
     try { data = buildAndrea10Control(pending, ack, report.demoAllowed, commission, slippage); }
     catch { return; }
@@ -98,26 +98,33 @@ export function Andrea10Page() {
     });
   };
 
-  return <div className="content-wrap space-y-5">
-    <Header report={report} t={t} locale={locale} refreshError={query.isError} fetching={query.isFetching} />
-    <section className="panel flex flex-wrap items-center justify-between gap-3 p-4 text-xs fade-up" data-testid="text-a10-parallel">
+  return <div className={embedded ? "space-y-4" : "content-wrap space-y-5"}>
+    {!embedded && <Header report={report} t={t} locale={locale} refreshError={query.isError} fetching={query.isFetching} />}
+    {!embedded && <section className="panel flex flex-wrap items-center justify-between gap-3 p-4 text-xs fade-up" data-testid="text-a10-parallel">
       <p className="max-w-3xl leading-relaxed text-muted-foreground">{t('a10.parallel')}</p>
       <Link href="/laboratory" className="rounded border border-accent/40 px-3 py-1.5 font-semibold text-accent no-underline" data-testid="link-a10-lab">{t('a10.toLab')}</Link>
-    </section>
+    </section>}
     {query.isError
       ? <section className="panel border-primary/40 p-4 text-xs text-primary" role="alert" data-testid="text-a10-stats-hidden">{t('a10.statsHidden')}</section>
-      : <Stats report={report} t={t} />}
+      : !embedded && <Stats report={report} t={t} />}
+    {embedded && <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="axi-andrea10-state">
+      <span className="mono font-semibold">ANDREA10 · MT5</span>
+      <span className={`rounded border px-2 py-0.5 ${modeTone(report.mode)}`}>{t(`a10.mode.${report.mode}`)}</span>
+      <span className="break-words text-muted-foreground">{report.reason}</span>
+      <Link href="/andrea10" className="ml-auto min-h-9 rounded border border-border px-3 py-2 font-semibold no-underline">{t('bde.details')}</Link>
+    </div>}
     <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
       <ControlPanel
         report={report} t={t} commission={commission} slippage={slippage}
         setCommission={setCommission} setSlippage={setSlippage} costsValid={costsValid}
         onSelect={openConfirm} busy={control.isPending} feedback={feedback}
+        startBlocked={query.isError}
         roundTrip={Number.isFinite(c) ? c * 2 : null}
       />
       <Blockers report={report} t={t} />
     </div>
-    <Scanner report={report} t={t} locale={locale} />
-    <Trades report={report} t={t} locale={locale} />
+    {!embedded && <Scanner report={report} t={t} locale={locale} />}
+    {!embedded && <Trades report={report} t={t} locale={locale} />}
 
     {pending && <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4" role="dialog" aria-modal="true" aria-labelledby="a10-confirm-title">
       <div className="panel w-full max-w-md p-5 fade-up">
@@ -140,7 +147,7 @@ export function Andrea10Page() {
         {feedback && !feedback.ok && <p className="mt-3 rounded border border-primary/40 bg-primary/10 p-2 text-xs text-primary" role="alert">{feedback.msg}</p>}
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={() => setPending(null)} className="rounded border border-border px-3 py-1.5 text-xs font-semibold text-foreground" data-testid="button-a10-cancel">{t('a10.cancel')}</button>
-          <button type="button" onClick={submit} disabled={!ack || control.isPending} className="rounded bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-40" data-testid="button-a10-confirm">
+          <button type="button" onClick={submit} disabled={!ack || control.isPending || (pending !== 'OFF' && query.isError)} className="rounded bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-40" data-testid="button-a10-confirm">
             {control.isPending ? t('a10.sending') : t('a10.confirm')}
           </button>
         </div>
@@ -201,14 +208,15 @@ function Stats({ report, t }: { report: Andrea10Report; t: TFn }) {
   </section>;
 }
 
-function ControlPanel(p: {
+export function ControlPanel(p: {
   report: Andrea10Report; t: TFn; commission: string; slippage: string; setCommission: (v: string) => void; setSlippage: (v: string) => void;
   costsValid: boolean; onSelect: (m: Mode) => void; busy: boolean; feedback: { ok: boolean; msg: string } | null; roundTrip: number | null;
+  startBlocked?: boolean;
 }) {
   const { report, t } = p;
   const btn = (m: Mode, disabled: boolean) => {
     const active = report.mode === m;
-    return <button type="button" disabled={disabled || active || p.busy} onClick={() => p.onSelect(m)}
+    return <button type="button" disabled={disabled || active || p.busy || (m !== 'OFF' && p.startBlocked)} onClick={() => p.onSelect(m)}
       className={`rounded px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${active ? 'border border-border text-muted-foreground' : 'bg-primary text-primary-foreground hover:brightness-110'}`}
       data-testid={`button-a10-mode-${m.toLowerCase()}`}>{active ? t('a10.current') : t(`a10.action.${m}`)}</button>;
   };

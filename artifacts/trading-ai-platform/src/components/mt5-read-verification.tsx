@@ -5,19 +5,28 @@ import { useGetMt5ReadVerification, useVerifyMt5Reads } from '@workspace/api-cli
 import { RefreshCw } from 'lucide-react';
 import { Badge, Notice } from '@/components/common';
 import { useI18n } from '@/lib/i18n';
+import { isBridgeEvidenceFresh, nativeReadEvidence } from '@/lib/bridge-evidence';
 
-export function Mt5ReadVerification() {
+export function Mt5ReadVerification({ selectedDeviceId, terminal }: {
+  selectedDeviceId?: string | null;
+  terminal?: { status: string; checkedAt?: string | null };
+}) {
   const { user } = useUser();
   const { t } = useI18n();
   const client = useQueryClient();
   const owner = useRef(user?.id);
   owner.current = user?.id;
-  const queryKey = ['mt5-native-read-verification', user?.id];
+  const queryKey = ['mt5-native-read-verification', user?.id, selectedDeviceId ?? 'unselected'];
   const query = useGetMt5ReadVerification({
     query: { queryKey, enabled: !!user?.id, staleTime: 0, refetchInterval: 10_000, retry: false },
   });
   const mutation = useVerifyMt5Reads();
   const [error, setError] = useState('');
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => { setError(''); mutation.reset(); }, [user?.id]);
 
   async function verify() {
@@ -45,7 +54,8 @@ export function Mt5ReadVerification() {
   // These offset-bearing values are formatted by the server using event-date DST rules.
   const formatBrokerTime = (value: string) => value.slice(0, 19).replace('T', ' ')
     + ` (UTC${value.slice(-6)})`;
-  const candlesVerified = !!report?.candlesVerified && report.clockAligned === true;
+  const evidence = nativeReadEvidence(report, selectedDeviceId, now, terminal);
+  const candlesVerified = evidence.candles;
   return <div className="mt-4 rounded-md border border-border p-4" data-testid="mt5-read-verification">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm font-semibold text-foreground">{t('mt5Read.title')}</p>
@@ -65,15 +75,26 @@ export function Mt5ReadVerification() {
       <p className="text-xs text-muted-foreground">{t('mt5Read.checkedAt')}: {formatTime(report.checkedAt)}</p>
       <div className="flex items-center justify-between gap-3 text-xs">
         <span>{t('mt5Read.account')}</span>
-        <Badge tone={report.accountVerified ? 'positive' : 'amber'}>{t(report.accountVerified ? 'mt5Read.passed' : 'mt5Read.notVerified')}</Badge>
+        <Badge tone={evidence.account ? 'positive' : 'amber'}>{t(evidence.account ? 'mt5Read.passed' : 'mt5Read.notVerified')}</Badge>
       </div>
       <div className="flex items-center justify-between gap-3 text-xs">
         <span>{t('mt5Read.candles')}</span>
         <Badge tone={candlesVerified ? 'positive' : 'amber'}>{t(candlesVerified ? 'mt5Read.passed' : 'mt5Read.notVerified')}</Badge>
       </div>
-      <p className="text-xs text-muted-foreground">{t(`mt5Read.reason.${report.reason}`)}</p>
+      {evidence.current && <p className="text-xs text-muted-foreground">{t(`mt5Read.reason.${report.reason}`)}</p>}
+      {!evidence.current && <p role="status" className="text-xs text-amber-400">{t('bridgeEvidence.expired')}</p>}
+      <div className="flex items-center justify-between gap-3 text-xs" data-testid="mt5-current-quote">
+        <span>{t('bridgeEvidence.mt5Quote')}</span>
+        <Badge tone={evidence.current && isBridgeEvidenceFresh(report.quoteAt, now, 10_000) ? 'positive' : 'amber'}>
+          {t(evidence.current && isBridgeEvidenceFresh(report.quoteAt, now, 10_000)
+            ? 'bridgeEvidence.market.VERIFIED' : 'bridgeEvidence.market.NOT_CHECKED')}
+        </Badge>
+      </div>
+      <p className="text-xs text-muted-foreground">{t('bridgeEvidence.quoteAt')}: {report.quoteAt ? formatTime(report.quoteAt) : '—'}</p>
+      <p className="text-xs text-muted-foreground">{t('bridgeEvidence.source')}: {report.quoteSource ?? '—'} · US500 · {report.brokerSymbol ?? '—'}</p>
+      <p className="text-xs text-muted-foreground">{t('bridgeEvidence.mt5Historical')}</p>
       {!report.clockAligned && report.candlesVerified && <p className="text-xs text-amber-400">{t('mt5Read.clockRecheck')}</p>}
-      {candlesVerified && <p className="mono text-xs text-foreground">
+      {report.candlesVerified && report.clockAligned && <p className="mono text-xs text-foreground">
         {t('mt5Read.count')}: {report.candleCount}<br />
         {t('mt5Read.latestAxi')}: {report.latestCandleAxiAt ? formatBrokerTime(report.latestCandleAxiAt) : '—'}<br />
         {t('mt5Read.latestRome')}: {report.latestCandleRomeAt ? formatBrokerTime(report.latestCandleRomeAt) : '—'}<br />

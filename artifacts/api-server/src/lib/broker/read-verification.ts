@@ -5,7 +5,8 @@ import type { Mt5BridgeAdapter } from "./mt5-bridge-adapter";
 import { axiTimestamp, romeTimestamp } from "./axi-time";
 
 export type ReadVerificationAdapter = Pick<Mt5BridgeAdapter,
-  "getStatus" | "getAccountSnapshot" | "getNativeCandles" | "recordDataReadSuccess" | "recordDataReadFailure">;
+  "getStatus" | "getAccountSnapshot" | "getNativeCandles" | "recordDataReadSuccess" | "recordDataReadFailure"> &
+  Partial<Pick<Mt5BridgeAdapter, "getVerifiedQuote">>;
 
 export interface ReadVerificationStore {
   load(deviceId: string): Promise<Mt5ReadVerificationReport | null>;
@@ -85,7 +86,23 @@ export async function verifyNativeReads(
     return finish();
   }
   report.accountVerified = true;
+  report.accountObservedAt = account.observedAt ?? null;
   await adapter.recordDataReadSuccess("account");
+  if (adapter.getVerifiedQuote) {
+    try {
+      const quote = await adapter.getVerifiedQuote(account.externalAccountId, "US500");
+      const age = now().getTime() - Date.parse(quote.timestamp);
+      if (quote.accountId === account.externalAccountId && quote.terminalType === "MT5" &&
+        quote.accountEnvironment === "DEMO" && quote.symbol === "US500" &&
+        quote.provenance.source === "mt5-terminal" && Number.isFinite(age) && age >= -1000 && age <= 10_000) {
+        report.quoteAt = quote.timestamp;
+        report.brokerSymbol = quote.brokerSymbol;
+        report.quoteSource = "mt5-terminal";
+      }
+    } catch {
+      // Missing current ticks never erase or upgrade historical candle evidence.
+    }
+  }
   report.reason = "candles_unavailable";
   try {
     // Adapter verifies fresh account identity, exact broker symbol mapping and native-rate provenance.

@@ -8,8 +8,10 @@
 import type { BertoMt4ExecutionReason } from './bertoMt4ExecutionReason';
 import type { BertoMt4ExecutionStatus } from './bertoMt4ExecutionStatus';
 import type { BertoMt4Trade } from './bertoMt4Trade';
+import type { Mt4ReadDiagnostics } from './mt4ReadDiagnostics';
 
 export interface BertoMt4Execution {
+  diagnostics?: Mt4ReadDiagnostics;
   status: BertoMt4ExecutionStatus;
   reason: BertoMt4ExecutionReason;
   /** @nullable */

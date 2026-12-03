@@ -5,9 +5,17 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { Mt5ReadVerificationReportQuoteSource } from './mt5ReadVerificationReportQuoteSource';
 import type { Mt5ReadVerificationReportReason } from './mt5ReadVerificationReportReason';
 
 export interface Mt5ReadVerificationReport {
+  /** @nullable */
+  accountObservedAt?: string | null;
+  /** @nullable */
+  quoteAt?: string | null;
+  /** @nullable */
+  brokerSymbol?: string | null;
+  quoteSource?: Mt5ReadVerificationReportQuoteSource;
   deviceId: string;
   checkedAt: Date;
   reason: Mt5ReadVerificationReportReason;

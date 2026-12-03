@@ -100,7 +100,7 @@ export function Mt5OutboundPanel() {
       {status.isLoading && <p className="text-xs text-muted-foreground">{t('mt5Outbound.loading')}</p>}
       {status.data && !status.data.devices.length && <p className="text-xs text-muted-foreground">{t('mt5Outbound.noDevices')}</p>}
       {status.data?.devices.map(device => {
-        const recent = device.status === 'paired' && !!device.lastSeenAt
+        const recent = !status.isError && device.status === 'paired' && !!device.lastSeenAt
           && now - Date.parse(device.lastSeenAt) >= 0 && now - Date.parse(device.lastSeenAt) < 30_000;
         const identified = recent && device.installation?.status !== 'UNKNOWN'
           && !!device.installation?.checkedAt && now >= Date.parse(device.installation.checkedAt)
@@ -110,6 +110,7 @@ export function Mt5OutboundPanel() {
           ? device.terminal?.status ?? 'UNKNOWN' : 'UNKNOWN';
         return <div key={device.deviceId} className="rounded-md border border-border p-3" data-testid="mt5-device-diagnostics">
           <p className="text-xs font-semibold">{device.displayName?.trim() || t('mt5Execution.unnamed')}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{t('mt5Outbound.lastSeen')}: {device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : '—'}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Badge tone={identified ? 'positive' : 'amber'}>{t(identified ? 'mt5Bridge.identified' : 'mt5Bridge.UNKNOWN')}</Badge>
             <Badge tone={terminal === 'READS_AVAILABLE' ? 'positive' : 'amber'}>{t(`mt5Terminal.${terminal}`)}</Badge>
@@ -126,7 +127,8 @@ export function Mt5OutboundPanel() {
       <summary className="cursor-pointer text-xs font-semibold">{t('mt5Execution.technical')}</summary>
       <div className="mt-3 space-y-3">
       {status.data.devices.map((device) => {
-        const recent = device.status === 'paired' && !!device.lastSeenAt && now - Date.parse(device.lastSeenAt) < 30_000;
+        const recent = !status.isError && device.status === 'paired' && !!device.lastSeenAt &&
+          now - Date.parse(device.lastSeenAt) >= 0 && now - Date.parse(device.lastSeenAt) < 30_000;
         return <div key={device.deviceId} className="rounded-md border border-border p-3" data-testid="mt5-bridge-installation">
           <p className="text-xs font-semibold text-foreground">{device.displayName?.trim() || t('mt5Execution.unnamed')}</p>
           <p className="mt-1 text-[10px] text-muted-foreground">{t('mt5Execution.deviceId')}:</p>
@@ -144,7 +146,9 @@ export function Mt5OutboundPanel() {
       })}
       </div>
     </details>}
-    <Mt5ReadVerification key={status.data?.selectedDeviceId ?? 'unselected'} />
+    <Mt5ReadVerification key={status.data?.selectedDeviceId ?? 'unselected'}
+      selectedDeviceId={status.isError ? null : status.data?.selectedDeviceId}
+      terminal={status.data?.devices.find(d => d.deviceId === status.data?.selectedDeviceId)?.terminal} />
     <div className="mt-4"><Notice>{t('mt5Outbound.safety')}</Notice></div>
   </section>;
 }

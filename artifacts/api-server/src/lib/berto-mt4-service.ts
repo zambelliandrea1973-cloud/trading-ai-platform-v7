@@ -1,26 +1,34 @@
 import { and, eq } from "drizzle-orm";
 import { db, brokerConnectionsTable } from "@workspace/db";
+import type { BertoMt4Execution } from "@workspace/api-zod";
 import { mt4BridgeAdapter } from "./broker/mt4-bridge-adapter";
 import { readBertoMt4Report, unavailableMt4Report } from "./berto-mt4-report";
+import { verifyMt4ReadSource } from "./mt4-read-diagnostics";
 
-async function readOwnedReport(userId: string) {
-  const connections = await db.select({ externalAccountId: brokerConnectionsTable.externalAccountId })
+async function readOwnedReport(userId: string): Promise<BertoMt4Execution> {
+  let connections: Array<{ externalAccountId: string | null }> = [];
+  const diagnostics = await verifyMt4ReadSource(async () => {
+    connections = await db.select({ externalAccountId: brokerConnectionsTable.externalAccountId })
     .from(brokerConnectionsTable).where(and(
       eq(brokerConnectionsTable.clerkUserId, userId),
       eq(brokerConnectionsTable.provider, "axi"),
       eq(brokerConnectionsTable.venue, "mt4"),
       eq(brokerConnectionsTable.mode, "paper"),
     ));
-  if (connections.length !== 1 || !connections[0].externalAccountId?.trim()) {
-    return unavailableMt4Report("ACCOUNT_NOT_LINKED");
+    return connections;
+  }, mt4BridgeAdapter);
+  if (diagnostics.mapping !== "LINKED") {
+    return { ...unavailableMt4Report(diagnostics.mapping === "UNAVAILABLE"
+      ? "SERVICE_UNAVAILABLE" : "ACCOUNT_NOT_LINKED"), diagnostics };
   }
-  const status = await mt4BridgeAdapter.getStatus();
-  if (!status.connected) return unavailableMt4Report("BRIDGE_UNAVAILABLE");
-  return readBertoMt4Report(connections[0].externalAccountId.trim(), mt4BridgeAdapter);
+  if (diagnostics.bridge !== "CONNECTED") return { ...unavailableMt4Report("BRIDGE_UNAVAILABLE"), diagnostics };
+  const report = await readBertoMt4Report(connections[0].externalAccountId!.trim(), mt4BridgeAdapter);
+  return { ...report, diagnostics };
 }
 
 /** Explicit owner-triggered check that bypasses the dashboard polling cache. */
 export function checkBertoMt4Report(userId: string) {
+  reads.delete(userId);
   return readOwnedReport(userId).catch(() => unavailableMt4Report("BRIDGE_UNAVAILABLE"));
 }
 

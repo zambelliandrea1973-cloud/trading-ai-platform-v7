@@ -59,6 +59,26 @@ test("offline health prevents all account and candle reads", async () => {
   assert.equal(result.accountVerified, false);
 });
 
+test("current quotes have independent source clocks and missing ticks do not upgrade historical proof", async () => {
+  const source = adapter({
+    getVerifiedQuote: async () => ({
+      accountId: "private-account", symbol: "US500", brokerSymbol: "SP500",
+      terminalType: "MT5", accountEnvironment: "DEMO", bid: 5700, ask: 5701,
+      timestamp: time.toISOString(),
+      provenance: { source: "mt5-terminal", dataType: "executable-quote", retrievedAt: time.toISOString() },
+    }),
+  });
+  const result = await verifyNativeReads(selected, source, () => time);
+  assert.equal(result.quoteAt, time.toISOString());
+  assert.equal(result.quoteSource, "mt5-terminal");
+  assert.equal(JSON.stringify(result).includes("private-account"), false);
+  const missing = await verifyNativeReads(selected, adapter({
+    getVerifiedQuote: async () => { throw new Error("private quote unavailable"); },
+  }), () => time);
+  assert.equal(missing.quoteAt, undefined);
+  assert.equal(missing.candlesVerified, true);
+});
+
 test("LIVE, unknown, unverified and MT4 accounts cannot proceed to candles", async () => {
   for (const invalid of [
     { accountEnvironment: "REAL" as const },
