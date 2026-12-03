@@ -7,9 +7,10 @@ import { Badge, Notice } from '@/components/common';
 import { useI18n } from '@/lib/i18n';
 import { isBridgeEvidenceFresh, nativeReadEvidence } from '@/lib/bridge-evidence';
 
-export function Mt5ReadVerification({ selectedDeviceId, terminal }: {
+export function Mt5ReadVerification({ selectedDeviceId, terminal, compact = false }: {
   selectedDeviceId?: string | null;
   terminal?: { status: string; checkedAt?: string | null };
+  compact?: boolean;
 }) {
   const { user } = useUser();
   const { t } = useI18n();
@@ -66,12 +67,31 @@ export function Mt5ReadVerification({ selectedDeviceId, terminal }: {
         {t(mutation.isPending ? 'mt5Read.running' : 'mt5Read.run')}
       </button>
     </div>
-    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{t('mt5Read.description')}</p>
+    {!compact && <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{t('mt5Read.description')}</p>}
     {query.isLoading && <p className="mt-3 text-xs text-muted-foreground">{t('mt5Read.loading')}</p>}
     {query.isError && <p role="alert" className="mt-3 text-xs text-muted-foreground">{t('mt5Read.unavailable')}</p>}
     {error && <p role="alert" className="mt-3 text-xs text-destructive">{error}</p>}
     {!query.isLoading && !query.isError && !report && <p className="mt-3 text-xs text-muted-foreground">{t('mt5Read.empty')}</p>}
-    {report && <div className="mt-4 space-y-3" data-testid="mt5-native-read-report">
+    {report && compact && <div className="mt-4 space-y-3" data-testid="mt5-native-read-report">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex items-center justify-between gap-3 text-xs"><span>{t('mt5Read.account')}</span><Badge tone={evidence.account ? 'positive' : 'amber'}>{t(evidence.account ? 'mt5Read.passed' : 'mt5Read.notVerified')}</Badge></div>
+        <div className="flex items-center justify-between gap-3 text-xs"><span>{t('mt5Read.candles')}</span><Badge tone={candlesVerified ? 'positive' : 'amber'}>{t(candlesVerified ? 'mt5Read.passed' : 'mt5Read.notVerified')}</Badge></div>
+      </div>
+      <p className="text-xs text-muted-foreground">{t('mt5Read.latestRome')}: {candlesVerified && report.latestCandleRomeAt ? formatBrokerTime(report.latestCandleRomeAt) : '—'}</p>
+      <p className="text-xs text-muted-foreground">{t('mt5Read.checkedAt')}: {formatTime(report.checkedAt)}</p>
+      <details className="rounded-md border border-border p-3" data-testid="mt5-read-details">
+        <summary className="cursor-pointer text-xs font-semibold">{t('mt5Read.details')}</summary>
+        <div className="mt-3 space-y-3">
+          <p className="text-xs text-muted-foreground">{t('bridgeEvidence.quoteAt')}: {report.quoteAt ? formatTime(report.quoteAt) : '—'}</p>
+          <p className="text-xs text-muted-foreground">{t('bridgeEvidence.source')}: {report.quoteSource ?? '—'} · US500 · {report.brokerSymbol ?? '—'}</p>
+          <p className="text-xs text-muted-foreground">{t('bridgeEvidence.mt5Historical')}</p>
+          {candlesVerified && <p className="mono text-xs text-foreground">{t('mt5Read.count')}: {report.candleCount}<br />{t('mt5Read.close')}: {report.latestClose?.toLocaleString() ?? '—'}</p>}
+          <p className="text-xs text-muted-foreground">{t('mt5Read.clockPolicy')}</p>
+          <Notice>{t('mt5Read.historical')}</Notice>
+        </div>
+      </details>
+    </div>}
+    {report && !compact && <div className="mt-4 space-y-3" data-testid="mt5-native-read-report">
       <p className="text-xs text-muted-foreground">{t('mt5Read.checkedAt')}: {formatTime(report.checkedAt)}</p>
       <div className="flex items-center justify-between gap-3 text-xs">
         <span>{t('mt5Read.account')}</span>

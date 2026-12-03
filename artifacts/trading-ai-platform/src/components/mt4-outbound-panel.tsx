@@ -8,7 +8,7 @@ import { useI18n } from '@/lib/i18n';
 const downloadPath = `${import.meta.env.BASE_URL}downloads/VectorAI-MT4-Bridge.zip?release=1.0.3`;
 
 /** Read-only MT4 bridge: pairing, PC contact and DEMO account link. No order controls exist here. */
-export function Mt4OutboundPanel() {
+export function Mt4OutboundPanel({ compact = false }: { compact?: boolean } = {}) {
   const { t } = useI18n();
   const { user } = useUser();
   const owner = useRef(user?.id);
@@ -84,7 +84,7 @@ export function Mt4OutboundPanel() {
 
   return <section className="mb-5 panel p-5 md:p-6" data-testid="mt4-outbound-panel">
     <SectionLabel aside={<Badge tone="amber">{t('mt4Outbound.readOnly')}</Badge>}>{t('mt4Outbound.title')}</SectionLabel>
-    <p className="mb-4 text-sm leading-relaxed text-muted-foreground">{t('mt4Outbound.description')}</p>
+    {!compact && <p className="mb-4 text-sm leading-relaxed text-muted-foreground">{t('mt4Outbound.description')}</p>}
     <label htmlFor="mt4-device-name" className="mb-3 block max-w-md text-xs font-medium text-muted-foreground">
       {t('mt4Outbound.deviceName')}
       <input id="mt4-device-name" value={deviceName} maxLength={60} onChange={event => setDeviceName(event.target.value)}

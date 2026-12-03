@@ -264,6 +264,7 @@ const messages = {
     'mt5Read.error': 'Verifica non completata o non salvata. Mantieni MT5 e il bridge aperti e riprova.',
     'mt5Read.busy': 'Una verifica è già in corso. Attendi il risultato prima di riprovare.',
     'mt5Read.checkedAt': 'Ultima verifica salvata',
+    'mt5Read.details': 'Dettagli della verifica',
     'mt5Read.account': 'Identità conto DEMO · MT5',
     'mt5Read.candles': 'Candele native US500 · M1',
     'mt5Read.passed': 'VERIFICATO',
@@ -1203,8 +1204,11 @@ const messages = {
 
     // System
     'system.eyebrow': 'Controlla / diagnostica',
-    'system.title': 'Stato del sistema',
-    'system.subtitle': 'Una lettura chiara ed esplicita su cosa è connesso e cosa no.',
+    'system.title': 'Connessioni e dati',
+    'system.subtitle': 'PC master, bridge MT4/MT5, conto DEMO e ultime candele verificate.',
+    'system.bridgeSources': 'Bridge e dati Axi',
+    'system.technicalDetails': 'Audit e dettagli tecnici',
+    'system.masterPc': 'PC master',
     'system.runChecks': 'Esegui controlli',
     'system.state': 'Stato della piattaforma',
     'system.operational': 'Operativo',
@@ -2396,6 +2400,7 @@ const messages = {
     'mt5Read.error': 'Verification did not complete or could not be saved. Keep MT5 and the bridge open and try again.',
     'mt5Read.busy': 'A verification is already running. Wait for its result before retrying.',
     'mt5Read.checkedAt': 'Last saved verification',
+    'mt5Read.details': 'Verification details',
     'mt5Read.account': 'DEMO account identity · MT5',
     'mt5Read.candles': 'Native US500 candles · M1',
     'mt5Read.passed': 'VERIFIED',
@@ -3335,8 +3340,11 @@ const messages = {
 
     // System
     'system.eyebrow': 'Control / diagnostics',
-    'system.title': 'System status',
-    'system.subtitle': 'A quiet, explicit read on what is connected and what is not.',
+    'system.title': 'Connections and data',
+    'system.subtitle': 'Master PC, MT4/MT5 bridges, DEMO account, and latest verified candles.',
+    'system.bridgeSources': 'Axi bridges and data',
+    'system.technicalDetails': 'Audit and technical details',
+    'system.masterPc': 'Master PC',
     'system.runChecks': 'Run checks',
     'system.state': 'Platform state',
     'system.operational': 'Operational',

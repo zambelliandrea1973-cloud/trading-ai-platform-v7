@@ -1,6 +1,6 @@
 import { useState, type FormEvent, useMemo } from 'react';
 import { useUser } from "@clerk/react";
-import { BarChart3, Brain, CheckCircle2, Clock3, ExternalLink, Info, LockKeyhole, Pause, Play, Plus, Radio, RefreshCw, ShieldAlert, SlidersHorizontal, Timer, Wifi } from 'lucide-react';
+import { BarChart3, Brain, CheckCircle2, Clock3, ExternalLink, Info, LockKeyhole, Play, Plus, Radio, RefreshCw, ShieldAlert, SlidersHorizontal, Wifi } from 'lucide-react';
 import { Link, useLocation, useParams } from 'wouter';
 import { useGetAssetAnalysis, getGetAssetAnalysisQueryKey, useGetBrokerStatus, getGetBrokerStatusQueryKey, getGetMarketsQueryKey, getGetOpportunitiesQueryKey, useGetMarkets, useGetOpportunities, useHealthCheck, useGetNews, getGetNewsQueryKey, type AssetAnalysis, type Market, type GetNewsParams } from '@workspace/api-client-react';
 import { Badge, MarketRow, Metric, Notice, OpportunityCard, PageButton, PageHeader, SectionLabel, StateMessage } from '@/components/common';
@@ -9,7 +9,6 @@ import { Mt5OutboundPanel } from '@/components/mt5-outbound-panel';
 import { BertoMt4ConnectionPanel } from '@/components/berto-mt4-connection-panel';
 import { Mt4OutboundPanel } from '@/components/mt4-outbound-panel';
 import { TradingAccountsPanel } from '@/components/trading-accounts-panel';
-import { FiveBrainsRecord } from '@/pages/recorded-bot-pages';
 import { useGetMt5OutboundDeviceStatus } from '@workspace/api-client-react';
 import { selectedBrokerContact } from '@/lib/broker-device-contact';
 
@@ -383,48 +382,51 @@ export function SystemPage() {
   const formatTimestamp = (value?: string) => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value)) : t('broker.noHeartbeat');
   return <div className="content-wrap">
     <PageHeader eyebrow={t('system.eyebrow')} title={t('system.title')} subtitle={t('system.subtitle')} action={<button onClick={() => { query.refetch(); brokerQuery.refetch(); }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-primary" data-testid="button-refresh-system"><RefreshCw size={14} />{t('system.runChecks')}</button>} />
-    {brokerQuery.isError && <Notice tone="negative">{t('bridgeEvidence.serviceUnknown')}</Notice>}
-    <div className="mb-5 grid gap-3 md:grid-cols-3">
-      <Metric label={t('system.state')} value={query.isLoading ? t('system.checking') : online ? t('system.healthy') : t('system.unavailable')} detail={t('botData.apiOnly')} tone={online ? "positive" : "amber"} icon={<Wifi size={15} className="text-accent" />} />
-      <Metric label={t('broker.readQuotes')} value={broker ? dataReadLabel(broker.dataStatus.quotes.status) : t('broker.dataUnknown')} detail={formatTimestamp(broker?.dataStatus.quotes.lastCheckedAt)} tone="amber" icon={<Timer size={15} className="text-primary" />} />
-      <Metric label={t('system.execLink')} value={t('system.disabled')} detail={t('system.paperOnlyEnv')} icon={<Pause size={15} className="text-muted-foreground" />} />
-    </div>
-    {heartbeatState === 'stale' && <Notice tone="negative"><div><p className="font-semibold">{t('broker.heartbeatStaleTitle')}</p><p className="mt-1">{t('broker.heartbeatStaleDetail')} <strong>{formatHeartbeatAge(heartbeatAgeMs)}</strong>. {t('broker.checkVps')}</p></div></Notice>}
-    {heartbeatState === 'missing' && <Notice><div><p className="font-semibold">{t('broker.heartbeatMissingTitle')}</p><p className="mt-1">{t('broker.heartbeatMissingDetail')} {t('broker.checkVps')}</p></div></Notice>}
-    {hasDataReadIssue && <div className="mt-3"><Notice tone="negative"><div><p className="font-semibold">{t('broker.dataReadAttentionTitle')}</p><p className="mt-1">{t('broker.dataReadAttentionDetail')}</p></div></Notice></div>}
-    <div className="mb-5 panel p-5 md:p-6">
-      <SectionLabel aside={<Badge tone={broker?.connected ? 'positive' : 'amber'}>{broker?.mode === 'paper' ? t('broker.paperOnly') : brokerState}</Badge>}>{t('broker.title')}</SectionLabel>
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div><p className="text-sm font-semibold text-foreground">{brokerState}</p><p className="mt-1 text-xs text-muted-foreground">{contact.fresh && !broker?.connected ? t('broker.deviceAliveDetail') : broker?.message ?? t('broker.bridgeRequired')}</p></div>
-        <div className="flex flex-wrap gap-2"><Badge tone="neutral">{broker?.provider?.toUpperCase() ?? 'AXI'}</Badge><Badge tone="neutral">{broker?.venue?.toUpperCase() ?? 'MT5'}</Badge><Badge tone="negative">{t('broker.executionDisabled')}</Badge></div>
-      </div>
-       <div className="mt-5 grid gap-3 border-t border-border pt-4 sm:grid-cols-5">
-        <div><p className="eyebrow">{t('broker.mt5HealthCheck')}</p><Badge tone={healthTone}>{broker?.health ?? 'unknown'}</Badge></div>
-        <div><p className="eyebrow">{t(contact.device ? 'broker.deviceContact' : 'broker.heartbeatStatus')}</p><Badge tone={heartbeatTone}>{heartbeatState === 'fresh' ? t('broker.heartbeatFresh') : heartbeatState === 'stale' ? t('broker.heartbeatStale') : heartbeatState === 'missing' ? t('broker.heartbeatMissing') : t('broker.heartbeatUnknown')}</Badge></div>
-        <div><p className="eyebrow">{t(contact.device ? 'broker.lastDeviceContact' : 'broker.lastHeartbeat')}</p><p className="mt-1 mono text-xs text-foreground">{formatTimestamp(heartbeatAt ?? undefined)}</p></div>
-        <div><p className="eyebrow">{t('broker.version')}</p><p className="mt-1 mono text-xs text-foreground">{broker?.bridgeVersion ?? '—'}</p></div>
-         <div><p className="eyebrow">{t('broker.auditPersistence')}</p><Badge tone={databaseTone}>{databaseLabel}</Badge><p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">{databaseMessage}</p></div>
+    <SectionLabel>{t('system.bridgeSources')}</SectionLabel>
+    <div className="mb-5 grid gap-4 xl:grid-cols-2">
+      <Mt5OutboundPanel compact />
+      <div className="space-y-4">
+        <Mt4OutboundPanel compact />
+        <BertoMt4ConnectionPanel nativeOnly compact />
       </div>
     </div>
-    {broker && <div className="mb-5 panel p-5 md:p-6">
-      <SectionLabel>{t('broker.dataReads')}</SectionLabel>
-      <p className="mb-3 text-xs leading-relaxed text-muted-foreground">{t('broker.dataReadsDetail')}</p>
-      <div className="divide-y divide-border">
-        {dataReads.map(([key, label, read]) => <div className="flex items-center justify-between gap-4 py-3" key={key} data-testid={`broker-read-status-${key}`}>
-          <div><p className="text-sm font-semibold text-foreground">{label}</p><p className="mt-1 mono text-[10px] text-muted-foreground">{read.lastCheckedAt ? formatTimestamp(read.lastCheckedAt) : t('broker.dataUnknown')}</p></div>
-          <Badge tone={dataReadTone(read.status)}>{dataReadLabel(read.status)}</Badge>
-        </div>)}
+    <details className="panel p-5 md:p-6" data-testid="system-technical-details">
+      <summary className="cursor-pointer text-sm font-bold text-foreground">{t('system.technicalDetails')}</summary>
+      <div className="mt-5 space-y-5">
+        {brokerQuery.isError && <Notice tone="negative">{t('bridgeEvidence.serviceUnknown')}</Notice>}
+        {heartbeatState === 'stale' && <Notice tone="negative"><div><p className="font-semibold">{t('broker.heartbeatStaleTitle')}</p><p className="mt-1">{t('broker.heartbeatStaleDetail')} <strong>{formatHeartbeatAge(heartbeatAgeMs)}</strong>. {t('broker.checkVps')}</p></div></Notice>}
+        {heartbeatState === 'missing' && <Notice><div><p className="font-semibold">{t('broker.heartbeatMissingTitle')}</p><p className="mt-1">{t('broker.heartbeatMissingDetail')} {t('broker.checkVps')}</p></div></Notice>}
+        {hasDataReadIssue && <Notice tone="negative"><div><p className="font-semibold">{t('broker.dataReadAttentionTitle')}</p><p className="mt-1">{t('broker.dataReadAttentionDetail')}</p></div></Notice>}
+        <section>
+          <SectionLabel aside={<Badge tone={broker?.connected ? 'positive' : 'amber'}>{broker?.mode === 'paper' ? t('broker.paperOnly') : brokerState}</Badge>}>{t('broker.title')}</SectionLabel>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div><p className="eyebrow">{t('broker.mt5HealthCheck')}</p><Badge tone={healthTone}>{broker?.health ?? 'unknown'}</Badge></div>
+            <div><p className="eyebrow">{t(contact.device ? 'broker.deviceContact' : 'broker.heartbeatStatus')}</p><Badge tone={heartbeatTone}>{heartbeatState === 'fresh' ? t('broker.heartbeatFresh') : heartbeatState === 'stale' ? t('broker.heartbeatStale') : heartbeatState === 'missing' ? t('broker.heartbeatMissing') : t('broker.heartbeatUnknown')}</Badge></div>
+            <div><p className="eyebrow">{t(contact.device ? 'broker.lastDeviceContact' : 'broker.lastHeartbeat')}</p><p className="mt-1 mono text-xs text-foreground">{formatTimestamp(heartbeatAt ?? undefined)}</p></div>
+            <div><p className="eyebrow">{t('broker.version')}</p><p className="mt-1 mono text-xs text-foreground">{broker?.bridgeVersion ?? '—'}</p></div>
+            <div><p className="eyebrow">{t('broker.auditPersistence')}</p><Badge tone={databaseTone}>{databaseLabel}</Badge><p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">{databaseMessage}</p></div>
+          </div>
+        </section>
+        {broker && <section>
+          <SectionLabel>{t('broker.dataReads')}</SectionLabel>
+          <p className="mb-3 text-xs leading-relaxed text-muted-foreground">{t('broker.dataReadsDetail')}</p>
+          <div className="divide-y divide-border">
+            {dataReads.map(([key, label, read]) => <div className="flex items-center justify-between gap-4 py-3" key={key} data-testid={`broker-read-status-${key}`}>
+              <div><p className="text-sm font-semibold text-foreground">{label}</p><p className="mt-1 mono text-[10px] text-muted-foreground">{read.lastCheckedAt ? formatTimestamp(read.lastCheckedAt) : t('broker.dataUnknown')}</p></div>
+              <Badge tone={dataReadTone(read.status)}>{dataReadLabel(read.status)}</Badge>
+            </div>)}
+          </div>
+        </section>}
+        <section>
+          <SectionLabel>{t('broker.auditTrail')}</SectionLabel>
+          {broker?.auditTrail?.length ? <div className="divide-y divide-border">{broker.auditTrail.slice(-5).reverse().map((event) => <div className="flex items-start justify-between gap-4 py-3" key={`${event.at}-${event.event}`}><div><p className="mono text-xs text-foreground">{event.event}</p><p className="mt-1 text-xs text-muted-foreground">{event.detail ?? event.actor}</p></div><time className="shrink-0 mono text-[10px] text-muted-foreground">{formatTimestamp(event.at)}</time></div>)}</div> : <p className="text-sm text-muted-foreground">{t('broker.noAudit')}</p>}
+        </section>
+        <section className="border-t border-border pt-4">
+          <SectionLabel aside={<Badge tone={online ? 'positive' : 'amber'}>{online ? t('system.healthy') : t('system.mockFallback')}</Badge>}>{t('system.serviceChecks')}</SectionLabel>
+          <div className="divide-y divide-border">{services.map(([name, status, good]) => <div className="flex items-center justify-between py-3" key={name as string}><div className="flex items-center gap-3"><span className={`h-2 w-2 rounded-full ${good ? 'bg-accent' : 'bg-primary'}`} /><span className="text-sm text-foreground">{name}</span></div><span className={`mono text-xs ${good ? 'text-accent' : 'text-primary'}`}>{status}</span></div>)}</div>
+        </section>
       </div>
-    </div>}
-    <Mt5OutboundPanel />
-    <Mt4OutboundPanel />
-    <BertoMt4ConnectionPanel />
-    <FiveBrainsRecord />
-    <div className="mb-5 panel p-5 md:p-6">
-      <SectionLabel>{t('broker.auditTrail')}</SectionLabel>
-      {broker?.auditTrail?.length ? <div className="divide-y divide-border">{broker.auditTrail.slice(-5).reverse().map((event) => <div className="flex items-start justify-between gap-4 py-3" key={`${event.at}-${event.event}`}><div><p className="mono text-xs text-foreground">{event.event}</p><p className="mt-1 text-xs text-muted-foreground">{event.detail ?? event.actor}</p></div><time className="shrink-0 mono text-[10px] text-muted-foreground">{formatTimestamp(event.at)}</time></div>)}</div> : <p className="text-sm text-muted-foreground">{t('broker.noAudit')}</p>}
-    </div>
-    <div className="panel p-5 md:p-6"><SectionLabel aside={<Badge tone={online ? 'positive' : 'amber'}>{online ? t('system.healthy') : t('system.mockFallback')}</Badge>}>{t('system.serviceChecks')}</SectionLabel><div className="divide-y divide-border">{services.map(([name, status, good]) => <div className="flex items-center justify-between py-4" key={name as string}><div className="flex items-center gap-3"><span className={`h-2 w-2 rounded-full ${good ? 'bg-accent' : 'bg-primary'}`} /><span className="text-sm text-foreground">{name}</span></div><span className={`mono text-xs ${good ? 'text-accent' : 'text-primary'}`}>{status}</span></div>)}</div></div>
+    </details>
   </div>;
 }
 

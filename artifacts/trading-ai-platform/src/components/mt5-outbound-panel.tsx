@@ -9,7 +9,7 @@ import { Mt5ExecutionSelector } from './mt5-execution-selector';
 
 const downloadPath = `${import.meta.env.BASE_URL}downloads/VectorAI-MT5-Bridge.zip`;
 
-export function Mt5OutboundPanel() {
+export function Mt5OutboundPanel({ compact = false }: { compact?: boolean } = {}) {
   const { t } = useI18n();
   const { user } = useUser();
   const currentOwner = useRef(user?.id);
@@ -69,8 +69,8 @@ export function Mt5OutboundPanel() {
   const alreadyPaired = status.data?.devices.some(device => device.status === 'paired') === true;
   return <section className="mb-5 panel p-5 md:p-6" data-testid="mt5-outbound-panel">
     <SectionLabel aside={<Badge tone="amber">{t('mt5Outbound.readOnly')}</Badge>}>{t('mt5Outbound.title')}</SectionLabel>
-    <p className="mb-4 text-sm leading-relaxed text-muted-foreground">{t('mt5Outbound.description')}</p>
-    <div className="mb-4"><Notice>{t('mt5Outbound.siteVsBridge')}</Notice></div>
+    {!compact && <p className="mb-4 text-sm leading-relaxed text-muted-foreground">{t('mt5Outbound.description')}</p>}
+    {!compact && <div className="mb-4"><Notice>{t('mt5Outbound.siteVsBridge')}</Notice></div>}
     {!alreadyPaired && !status.isLoading && !status.isError && <ol className="mb-4 list-inside list-decimal space-y-2 text-xs text-muted-foreground">
       <li>{t('mt5Outbound.stepDownload')}</li>
       <li>{t('mt5Outbound.stepPair')}</li>
@@ -111,17 +111,17 @@ export function Mt5OutboundPanel() {
         return <div key={device.deviceId} className="rounded-md border border-border p-3" data-testid="mt5-device-diagnostics">
           <p className="text-xs font-semibold">{device.displayName?.trim() || t('mt5Execution.unnamed')}</p>
           <p className="mt-1 text-xs text-muted-foreground">{t('mt5Outbound.lastSeen')}: {device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : '—'}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
+          {!compact && <div className="mt-2 flex flex-wrap gap-2">
             <Badge tone={identified ? 'positive' : 'amber'}>{t(identified ? 'mt5Bridge.identified' : 'mt5Bridge.UNKNOWN')}</Badge>
             <Badge tone={terminal === 'READS_AVAILABLE' ? 'positive' : 'amber'}>{t(`mt5Terminal.${terminal}`)}</Badge>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">{t('mt5Bridge.identityOnly')}</p>
-          {device.terminal?.checkedAt && <p className="mt-1 text-[10px] text-muted-foreground">{t('mt5Terminal.checkedAt')}: {new Date(device.terminal.checkedAt).toLocaleString()}</p>}
+          </div>}
+          {!compact && <p className="mt-2 text-xs text-muted-foreground">{t('mt5Bridge.identityOnly')}</p>}
+          {!compact && device.terminal?.checkedAt && <p className="mt-1 text-[10px] text-muted-foreground">{t('mt5Terminal.checkedAt')}: {new Date(device.terminal.checkedAt).toLocaleString()}</p>}
         </div>;
       })}
     </div>
     {status.data && status.data.devices.length > 0 && <div className="mt-5 border-t border-border pt-5"><Mt5ExecutionSelector
-      devices={status.data.devices} selectedDeviceId={status.data.selectedDeviceId ?? null}
+      devices={status.data.devices} selectedDeviceId={status.data.selectedDeviceId ?? null} showBotStatus={!compact}
       onSaved={() => { void status.refetch(); }} /></div>}
     {status.data && status.data.devices.length > 0 && <details className="mt-5 rounded-md border border-border p-3" data-testid="mt5-technical-details">
       <summary className="cursor-pointer text-xs font-semibold">{t('mt5Execution.technical')}</summary>
@@ -148,7 +148,8 @@ export function Mt5OutboundPanel() {
     </details>}
     <Mt5ReadVerification key={status.data?.selectedDeviceId ?? 'unselected'}
       selectedDeviceId={status.isError ? null : status.data?.selectedDeviceId}
-      terminal={status.data?.devices.find(d => d.deviceId === status.data?.selectedDeviceId)?.terminal} />
-    <div className="mt-4"><Notice>{t('mt5Outbound.safety')}</Notice></div>
+      terminal={status.data?.devices.find(d => d.deviceId === status.data?.selectedDeviceId)?.terminal}
+      compact={compact} />
+    {!compact && <div className="mt-4"><Notice>{t('mt5Outbound.safety')}</Notice></div>}
   </section>;
 }

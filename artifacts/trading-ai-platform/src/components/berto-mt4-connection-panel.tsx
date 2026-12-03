@@ -69,6 +69,7 @@ export function BertoMt4ConnectionStatus({
   formatDate,
   formatMoney,
   nativeOnly = false,
+  compact = false,
 }: {
   report?: BertoMt4Execution;
   now: number;
@@ -80,6 +81,7 @@ export function BertoMt4ConnectionStatus({
   formatDate: (value: string | null) => string;
   formatMoney: (value: number | null, currency: string | null) => string;
   nativeOnly?: boolean;
+  compact?: boolean;
 }) {
   const state = getBertoMt4ConnectionViewState(report, now, loading, !!error, t);
   const info = <p>{t("mt4conn.scope")}</p>;
@@ -104,13 +106,13 @@ export function BertoMt4ConnectionStatus({
     bot={nativeOnly ? "MT4 · AXI DEMO" : "BERTO 10 / 11 · MT4"}
     status={state.stateLabel}
     tone={state.tone}
-    description={error ? undefined : state.reasonText ?? t("mt4conn.scope")}
+    description={error ? undefined : state.reasonText ?? (compact ? undefined : t("mt4conn.scope"))}
     checkedAt={formatDate(state.observedAt)}
     infoTitle={t("mt4conn.title")}
     infoTestId="button-info-mt4-connection"
     info={info}
     action={button}
-    helper={<p>{t("mt4conn.scope")}</p>}
+    helper={compact ? undefined : <p>{t("mt4conn.scope")}</p>}
     testId="panel-mt4-connection-check"
     statusTestId="status-mt4-connection"
     descriptionTestId={state.reasonText ? "text-mt4-connection-reason" : undefined}
@@ -123,6 +125,12 @@ export function BertoMt4ConnectionStatus({
       const bridge = current ? d.bridge : "UNKNOWN";
       const account = current ? d.account : "NOT_CHECKED";
       const market = current && isBridgeEvidenceFresh(d.quoteAt, now, 10_000) ? d.market : "NOT_CHECKED";
+      if (compact) return <dl className="grid gap-2 text-xs sm:grid-cols-2" data-testid="mt4-source-diagnostics">
+        {metric(t("bridgeEvidence.account"), key("account", account))}
+        {metric(t("bridgeEvidence.accountAt"), formatDate(d.accountObservedAt))}
+        {metric(t("bridgeEvidence.market"), key("market", market))}
+        {metric(t("bridgeEvidence.candleAt"), formatDate(d.latestCandleAt))}
+      </dl>;
       return <dl className="grid gap-2 text-xs sm:grid-cols-2" data-testid="mt4-source-diagnostics">
         {metric(t("bridgeEvidence.mapping"), key("mapping", d.mapping))}
         {metric(t("bridgeEvidence.bridge"), key("bridge", bridge))}
@@ -135,7 +143,7 @@ export function BertoMt4ConnectionStatus({
         {metric(t("bridgeEvidence.source"), `mt4-terminal · US500 · ${d.brokerSymbol ?? "—"}`)}
       </dl>;
     })()}
-    <p className="text-xs text-muted-foreground">{t(nativeOnly ? "bridgeEvidence.nativeDistinction" : "bridgeEvidence.distinction")}</p>
+    {!compact && <p className="text-xs text-muted-foreground">{t(nativeOnly ? "bridgeEvidence.nativeDistinction" : "bridgeEvidence.distinction")}</p>}
     {!report && loading && <div className="skeleton h-16" aria-busy="true" />}
     {!loading && !report && !error && (
       <p className="rounded-md border border-dashed border-border bg-secondary/20 p-3 text-xs text-muted-foreground">
@@ -144,8 +152,8 @@ export function BertoMt4ConnectionStatus({
     )}
     {error && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs"
       role="alert" data-testid="text-mt4-connection-error">{t("mt4conn.error")}</p>}
-    {(report || loading) && <p className="text-xs font-semibold text-muted-foreground">{t('mt4conn.reportScope')}</p>}
-    {(report || loading) && <dl className="grid gap-2 text-xs sm:grid-cols-2">
+    {!compact && (report || loading) && <p className="text-xs font-semibold text-muted-foreground">{t('mt4conn.reportScope')}</p>}
+    {!compact && (report || loading) && <dl className="grid gap-2 text-xs sm:grid-cols-2">
       {metric(t("mt4conn.open"), ready && report ? report.openPositions : "—", "text-mt4-connection-open")}
       {metric(t("mt4conn.closed"), ready && report ? report.closedTrades : "—", "text-mt4-connection-closed")}
       {metric(t("lab.mt4.net"), ready && report ? formatMoney(report.netProfit, report.currency) : "—", "text-mt4-connection-net")}
@@ -154,7 +162,7 @@ export function BertoMt4ConnectionStatus({
   </BertoVerificationCard>;
 }
 
-export function BertoMt4ConnectionPanel({ nativeOnly = false }: { nativeOnly?: boolean } = {}) {
+export function BertoMt4ConnectionPanel({ nativeOnly = false, compact = false }: { nativeOnly?: boolean; compact?: boolean } = {}) {
   const { t, locale } = useI18n();
   const { user } = useUser();
   const queryClient = useQueryClient();
@@ -196,6 +204,7 @@ export function BertoMt4ConnectionPanel({ nativeOnly = false }: { nativeOnly?: b
 
   return <BertoMt4ConnectionStatus
     nativeOnly={nativeOnly}
+    compact={compact}
     report={query.data}
     now={now}
     loading={query.isLoading}

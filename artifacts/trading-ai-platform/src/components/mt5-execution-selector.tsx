@@ -125,10 +125,7 @@ function DeviceChoice({ device, selected, onSaved }: {
 
 function MasterSummary({ devices, selectedDeviceId }: { devices: Mt5OutboundDeviceStatus[]; selectedDeviceId: string | null }) {
   const { t, locale } = useI18n();
-  const { user } = useUser();
   const labelOf = useDeviceLabel();
-  const berto = useGetBertoDemoExecution({ query: {
-    queryKey: [...getGetBertoDemoExecutionQueryKey(), user?.id], enabled: !!user?.id, refetchInterval: 5000, retry: false } });
   const master = devices.find(d => d.deviceId === selectedDeviceId);
   const online = master ? isDeviceOnline(master) : false;
   let note = t('mt5Execution.noMaster'); let tone: 'amber' | 'positive' = 'amber';
@@ -136,24 +133,30 @@ function MasterSummary({ devices, selectedDeviceId }: { devices: Mt5OutboundDevi
   else if (master?.status === 'revoked') note = t('mt5Execution.masterRevoked');
   else if (master && !online) note = t('mt5Execution.masterOffline');
   else if (master) { note = t('mt5Execution.masterOnline'); tone = 'positive'; }
-  const s = berto.data;
-  const active = !!s?.enabled;
   const loc = locale === 'en' ? 'en-GB' : 'it-IT';
   return <div className={`rounded-md border-2 p-4 md:p-5 ${tone === 'positive' ? 'border-primary/50 bg-primary/5' : 'border-amber-500/40'}`} data-testid="mt5-master-summary">
     <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t('mt5Execution.masterTitle')}</p>
     <p className="break-words text-xl font-semibold" data-testid="mt5-master-name">{master ? labelOf(master) : '—'}</p>
     <p className="mt-1 text-sm text-muted-foreground">{note}</p>
     {master?.lastSeenAt && <p className="mt-1 text-[11px] text-muted-foreground">{t('mt5Outbound.lastSeen')}: {new Date(master.lastSeenAt).toLocaleString(loc)}</p>}
-    <div className="mt-3 border-t border-border pt-3 text-xs" data-testid="mt5-berto-state">
-      <span className="font-semibold">{t('mt5Execution.bertoStatus')}: </span>
-      {berto.isError || !s ? t('mt5Execution.bertoUnknown') : <>{t(active ? 'mt5Execution.bertoActive' : 'mt5Execution.bertoInactive')} <span className="mono text-[10px] text-muted-foreground">({s.phase})</span></>}
-      <InfoButton className="ml-2 align-middle" title={t('mt5Execution.bertoStatus')} testId="button-info-mt5-berto-note"><p>{t('mt5Execution.bertoNote')}</p></InfoButton>
-    </div>
   </div>;
 }
 
-export function Mt5ExecutionSelector({ devices, selectedDeviceId, onSaved }: {
-  devices: Mt5OutboundDeviceStatus[]; selectedDeviceId: string | null; onSaved: () => void;
+function BertoExecutionStatus() {
+  const { t } = useI18n();
+  const { user } = useUser();
+  const berto = useGetBertoDemoExecution({ query: {
+    queryKey: [...getGetBertoDemoExecutionQueryKey(), user?.id], enabled: !!user?.id, refetchInterval: 5000, retry: false } });
+  const active = !!berto.data?.enabled;
+  return <div className="mt-3 border-t border-border pt-3 text-xs" data-testid="mt5-berto-state">
+    <span className="font-semibold">{t('mt5Execution.bertoStatus')}: </span>
+    {berto.isError || !berto.data ? t('mt5Execution.bertoUnknown') : <>{t(active ? 'mt5Execution.bertoActive' : 'mt5Execution.bertoInactive')} <span className="mono text-[10px] text-muted-foreground">({berto.data.phase})</span></>}
+    <InfoButton className="ml-2 align-middle" title={t('mt5Execution.bertoStatus')} testId="button-info-mt5-berto-note"><p>{t('mt5Execution.bertoNote')}</p></InfoButton>
+  </div>;
+}
+
+export function Mt5ExecutionSelector({ devices, selectedDeviceId, onSaved, showBotStatus = true }: {
+  devices: Mt5OutboundDeviceStatus[]; selectedDeviceId: string | null; onSaved: () => void; showBotStatus?: boolean;
 }) {
   const { t } = useI18n();
   const { user } = useUser();
@@ -162,9 +165,10 @@ export function Mt5ExecutionSelector({ devices, selectedDeviceId, onSaved }: {
   const row = (d: Mt5OutboundDeviceStatus) => <DeviceChoice key={`${user?.id}:${d.deviceId}`} device={d}
     selected={selectedDeviceId === d.deviceId} onSaved={onSaved} />;
   return <div className="space-y-4" data-testid="mt5-execution-selector">
-    <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{t('mt5Execution.title')}</h3>
-      <InfoButton title={t('mt5Execution.title')} testId="button-info-mt5-selector"><p>{t('mt5Execution.description')}</p><p>{t('mt5Execution.safety')}</p></InfoButton></div>
+    <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{t(showBotStatus ? 'mt5Execution.title' : 'system.masterPc')}</h3>
+      {showBotStatus && <InfoButton title={t('mt5Execution.title')} testId="button-info-mt5-selector"><p>{t('mt5Execution.description')}</p><p>{t('mt5Execution.safety')}</p></InfoButton>}</div>
     <MasterSummary devices={devices} selectedDeviceId={selectedDeviceId} />
+    {showBotStatus && <BertoExecutionStatus />}
     {!selectedDeviceId && devices.length > 1 && <Notice tone="negative">{t('mt5Execution.choose')}</Notice>}
     {selected && row(selected)}
     {others.length > 0 && <p className="pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t('mt5Execution.otherPcs')}</p>}
