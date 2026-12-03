@@ -176,3 +176,17 @@ mtime_ms = 1794503472689
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/bc2d8b3b-5f58-44a4-8528-8963ad58c962/394e35fa-f17c-4b8e-a14a-c0a018a9fde6"
 storage_version_token = "1794553417521376"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "kOsbcTmT02O78SDP7vf6-"
+uri = "file://artifacts/trading-ai-platform/public/downloads/VectorAI-MT4-Bridge.zip"
+type = "unspecified"
+title = "Bridge MT4 1.0.3"
+description = "Pacchetto per la prima installazione sul PC di lavoro o per aggiornare un bridge MT4 già installato. Il bridge resta in sola lettura."
+logical_id = "499096af-3e60-4954-aa77-e3ec007c2631"
+content_hash = "sha256:7d5551c046fafa694436b48ff69e7919eeac4c6ddb2a9d37e82c273fe7455816"
+size = 22463
+mtime_ms = 1796329121270
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:967b2043-ffcc-4a73-8b8c-3db4c000efb7/499096af-3e60-4954-aa77-e3ec007c2631/969e22a0-a314-4902-918c-156a06e370b4"
+storage_version_token = "1796329217887102"
+content_type = "application/octet-stream"

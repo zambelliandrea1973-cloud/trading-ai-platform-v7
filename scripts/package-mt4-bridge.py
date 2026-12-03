@@ -14,7 +14,7 @@ if re.search(r"\bOrder(Send|Close|CloseBy|Modify|Delete)\s*\(", ea):
     raise SystemExit("Refusing to package: the MT4 EA contains a trading function.")
 target = root / "artifacts" / "trading-ai-platform" / "public" / "downloads" / "VectorAI-MT4-Bridge.zip"
 target.parent.mkdir(parents=True, exist_ok=True)
-release_root = "VectorAI-MT4-Bridge-1.0.2"
+release_root = "VectorAI-MT4-Bridge-1.0.3"
 with ZipFile(target, "w", compression=ZIP_DEFLATED) as archive:
     for filename in (*CODE_FILES, "LEGGIMI.txt"):
         contents = (source / filename).read_bytes()

@@ -1,12 +1,13 @@
 VECTOR / AI - Bridge MT4 (SOLA LETTURA)
 =======================================
-Release 1.0.2 - Expert Advisor 1.02
+Release 1.0.3 - Expert Advisor 1.03
 
-Aggiornamento
+Installazione o aggiornamento
 ----------
 1. Estrai tutto lo ZIP; esegui 01_AGGIORNA_MT4.cmd dalla cartella estratta.
-   Il programma individua il terminale MT4, crea e verifica un backup della
-   sorgente e dell'eventuale file compilato, poi sostituisce solo la sorgente.
+   Il programma individua l'unica cartella dati MT4. Se il bridge esiste,
+   crea e verifica un backup prima di sostituire la sorgente; se manca,
+   installa il bridge senza modificare altri file.
 2. MetaEditor si apre sul file aggiornato. Premi F7 per compilarlo.
 3. Avvia 02_AVVIA_BRIDGE_MT4.cmd dalla stessa cartella.
 
@@ -38,7 +39,7 @@ Cosa NON fa
 
 Contenuto della cartella
 ------------------------
-- 01_AGGIORNA_MT4.cmd       aggiorna l'EA con backup automatico verificato
+- 01_AGGIORNA_MT4.cmd       installa o aggiorna l'EA; backup verificato se presente
 - 02_AVVIA_BRIDGE_MT4.cmd   avvia il collegamento dopo la compilazione
 - VectorAI_MT4_Bridge.mq4   sorgente dell'Expert Advisor read-only
 - mt4_outbound_client.py, mt4_file_bridge.py, axi_server_time.py

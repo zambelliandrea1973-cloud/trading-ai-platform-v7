@@ -6,14 +6,14 @@
 //| nessun invio, modifica o chiusura di ordini.                     |
 //+------------------------------------------------------------------+
 #property copyright "VECTOR / AI"
-#property version   "1.02"
+#property version   "1.03"
 #property strict
 #property description "Bridge MT4 in sola lettura per VECTOR / AI. Nessun ordine."
 
 #define VAI_ROOT "VectorAI_MT4"
 #define VAI_REQ  "VectorAI_MT4\\req\\"
 #define VAI_RES  "VectorAI_MT4\\res\\"
-#define VAI_VERSION "mt4-ea-1.0.2"
+#define VAI_VERSION "mt4-ea-1.0.3"
 #define VAI_MAX_ROWS 6000
 #define VAI_MAX_WATCH 32
 

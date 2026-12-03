@@ -74,7 +74,8 @@ class ReadOnlyContractTest(unittest.TestCase):
         self.assertIn(r"\backups\MT4-EA-", installer)
         self.assertIn("fc /b", installer)
         self.assertLess(installer.index("fc /b"), installer.index('move /y "!TEMP_TARGET!"'))
-        self.assertIn("Trovate piu installazioni MT4", installer)
+        self.assertIn('if exist "%%~fT\\MQL4\\Experts"', installer)
+        self.assertIn("Prima installazione del bridge MT4", installer)
         self.assertNotIn("AutoTrading", installer)
 
 

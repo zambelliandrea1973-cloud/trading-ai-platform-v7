@@ -29,7 +29,7 @@ from mt4_file_bridge import FileExchange, Mt4ReadService, ReadError, default_com
 APPROVED_APP_URL = "https://trading-ai-platform-v-7.replit.app"
 APP_HOST = "trading-ai-platform-v-7.replit.app"
 CONFIG_RELATIVE_PATH = Path("VectorAI") / "MT4Bridge" / "config.json"
-RELEASE_VERSION = "1.0.2"
+RELEASE_VERSION = "1.0.3"
 PROTOCOL_VERSION = 2
 CAPABILITIES = ("outbound-lease-v2", "mt4-readonly-v1", "mt4-file-exchange-v1")
 CODE_FILES = ("mt4_outbound_client.py", "mt4_file_bridge.py", "axi_server_time.py",
