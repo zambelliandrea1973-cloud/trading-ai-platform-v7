@@ -1,0 +1,183 @@
+import datetime as dt
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+from axi_server_time import AmbiguousServerTime, server_epoch_to_utc, utc_to_server_epoch
+from mt4_file_bridge import FileExchange, Mt4ReadService, ReadError, quote_timestamp_ms
+from mt4_outbound_client import safe_command_path
+
+HERE = Path(__file__).resolve().parent
+UTC = dt.timezone.utc
+
+
+def server_epoch(year, month, day, hour, minute=0):
+    return int(dt.datetime(year, month, day, hour, minute, tzinfo=UTC).timestamp())
+
+
+class AxiServerTimeTest(unittest.TestCase):
+    def test_winter_is_gmt_plus_two(self):
+        self.assertEqual(server_epoch_to_utc(server_epoch(2026, 1, 15, 12)),
+                         dt.datetime(2026, 1, 15, 10, tzinfo=UTC))
+
+    def test_summer_is_gmt_plus_three(self):
+        self.assertEqual(server_epoch_to_utc(server_epoch(2026, 7, 15, 12)),
+                         dt.datetime(2026, 7, 15, 9, tzinfo=UTC))
+
+    def test_follows_us_not_european_dst(self):
+        # 2026-03-10: US already on DST (since 8 March), Europe not yet.
+        self.assertEqual(server_epoch_to_utc(server_epoch(2026, 3, 10, 12)),
+                         dt.datetime(2026, 3, 10, 9, tzinfo=UTC))
+
+    def test_round_trip(self):
+        for instant in (dt.datetime(2026, 12, 3, 14, 31, tzinfo=UTC), dt.datetime(2026, 6, 1, 0, 0, tzinfo=UTC)):
+            self.assertEqual(server_epoch_to_utc(utc_to_server_epoch(instant)), instant)
+
+    def test_fall_back_hour_is_refused(self):
+        # 2026-11-01 01:30 New York happens twice -> server 08:30.
+        with self.assertRaises(AmbiguousServerTime):
+            server_epoch_to_utc(server_epoch(2026, 11, 1, 8, 30))
+
+    def test_spring_forward_gap_is_refused(self):
+        # 2026-03-08 02:30 New York does not exist -> server 09:30.
+        with self.assertRaises(AmbiguousServerTime):
+            server_epoch_to_utc(server_epoch(2026, 3, 8, 9, 30))
+
+
+class ReadOnlyContractTest(unittest.TestCase):
+    def test_ea_has_no_trading_functions(self):
+        source = (HERE / "VectorAI_MT4_Bridge.mq4").read_text(encoding="utf-8")
+        for name in ("OrderSend", "OrderClose", "OrderModify", "OrderDelete", "OrderCloseBy"):
+            self.assertIsNone(re.search(rf"\b{name}\s*\(", source), name)
+
+    def test_python_has_no_order_commands(self):
+        for name in ("mt4_outbound_client.py", "mt4_file_bridge.py"):
+            source = (HERE / name).read_text(encoding="utf-8")
+            self.assertNotIn("op=order", source)
+            self.assertNotIn("berto/execute", source)
+
+    def test_command_paths_are_read_only(self):
+        self.assertEqual(safe_command_path("health"), ("health", {}))
+        self.assertEqual(safe_command_path("demo/order-context?accountId=1&normalizedSymbol=US500")[0],
+                         "demo/order-context")
+        for path in ("demo/orders", "berto/execute?intent=abc", "andrea10/execute?intent=abc",
+                     "/health", "health?x=1", "rates?accountId=1&accountId=2", "../health",
+                     "quote?accountId=1%2f"):
+            self.assertIsNone(safe_command_path(path), path)
+
+
+class FakeExchange:
+    def __init__(self, replies, status=None):
+        self.replies = replies
+        self.calls = []
+        self._status = status
+
+    def status(self):
+        return self._status
+
+    def request(self, operation, params, deadline):
+        self.calls.append((operation, params))
+        reply = self.replies[operation]
+        return reply(params) if callable(reply) else dict(reply)
+
+
+NOW_MS = int(dt.datetime(2026, 12, 3, 14, 0, 30, tzinfo=UTC).timestamp() * 1000)
+TICK_SERVER = server_epoch(2026, 12, 3, 16, 0) + 30  # 14:00:30 UTC in winter
+
+
+def service(replies, status=None):
+    base = {"symbols": {"ok": True, "symbols": ["US500", "US2000", "EURUSD"]}}
+    return Mt4ReadService(FakeExchange({**base, **replies}, status), "12345", {"US500": "US500"},
+                          wall_ms=lambda: NOW_MS, monotonic=lambda: 0.0)
+
+
+class ServiceTest(unittest.TestCase):
+    def test_quote_timestamp_never_exceeds_tick_second(self):
+        tick_ms = NOW_MS
+        self.assertEqual(quote_timestamp_ms({"tickServerTime": TICK_SERVER, "changedGmtMs": tick_ms + 400}), tick_ms + 400)
+        self.assertEqual(quote_timestamp_ms({"tickServerTime": TICK_SERVER, "changedGmtMs": tick_ms + 1400}), tick_ms + 999)
+        self.assertEqual(quote_timestamp_ms({"tickServerTime": TICK_SERVER, "changedGmtMs": tick_ms + 9000}), tick_ms)
+        self.assertEqual(quote_timestamp_ms({"tickServerTime": TICK_SERVER, "changedGmtMs": 0}), tick_ms)
+
+    def test_health_requires_demo_and_fresh_ea(self):
+        good = {"gmtMs": NOW_MS - 500, "connected": True, "demo": True, "login": "12345"}
+        self.assertEqual(service({}, good).handle("health", {})["status"], "healthy")
+        with self.assertRaises(ReadError) as caught:
+            service({}, {**good, "demo": False}).handle("health", {})
+        self.assertEqual((caught.exception.status, caught.exception.terminal_state), (403, "DEMO_UNVERIFIED"))
+        with self.assertRaises(ReadError):
+            service({}, {**good, "gmtMs": NOW_MS - 10_000}).handle("health", {})
+        with self.assertRaises(ReadError):
+            service({}, {**good, "login": "999"}).handle("health", {})
+
+    def test_account_reports_verified_demo_identity(self):
+        body = service({"account": {"ok": True, "login": "12345", "connected": True, "demo": True,
+                                    "currency": "EUR", "balance": 1000, "equity": 990, "margin": 10,
+                                    "freeMargin": 980, "gmtMs": NOW_MS}}).handle("account", {})["account"]
+        self.assertEqual((body["externalAccountId"], body["terminalType"], body["accountEnvironment"]),
+                         ("12345", "MT4", "DEMO"))
+        self.assertTrue(body["identityVerified"])
+
+    def test_rates_convert_server_time_and_filter_range(self):
+        bars = [[server_epoch(2026, 12, 3, 15, 58), 1, 2, 0.5, 1.5, 10],
+                [server_epoch(2026, 12, 3, 15, 59), 1.5, 2, 1, 1.8, 12]]
+        svc = service({"rates": {"ok": True, "symbol": "US500", "bars": bars}})
+        body = svc.handle("rates", {"accountId": ["12345"], "normalizedSymbol": ["US500"], "symbol": ["US500"],
+                                    "timeframe": ["M1"], "from": ["2026-12-03T13:59:00.000Z"],
+                                    "to": ["2026-12-03T14:00:00.000Z"]})
+        self.assertEqual([c["timestamp"] for c in body["candles"]], ["2026-12-03T13:59:00.000Z"])
+        self.assertEqual(body["provenance"], {"source": "mt4-terminal", "dataType": "native-rates"})
+        operation, params = svc.exchange.calls[-1]
+        self.assertEqual((operation, params["period"], params["from"]), ("rates", "1", str(server_epoch(2026, 12, 3, 15, 59))))
+
+    def test_wrong_account_and_unmapped_symbol_are_refused(self):
+        svc = service({})
+        with self.assertRaises(ReadError):
+            svc.handle("symbols", {"accountId": ["999"]})
+        with self.assertRaises(ReadError):
+            svc.handle("quote", {"accountId": ["12345"], "normalizedSymbol": ["US2000"], "brokerSymbol": ["US2000"]})
+
+    def test_paper_context_uses_account_currency_tick_value(self):
+        reply = {"ok": True, "symbol": "US500", "bid": 6000.0, "ask": 6000.5, "point": 0.1,
+                 "tickServerTime": TICK_SERVER, "changedGmtMs": NOW_MS, "gmtMs": NOW_MS,
+                 "tickValue": 0.1, "tickSize": 0.1, "marginRequired": 300, "minLot": 0.1,
+                 "lotStep": 0.1, "maxLot": 50, "accountCurrency": "EUR", "login": "12345",
+                 "demo": True, "connected": True}
+        body = service({"contract": reply}).handle(
+            "demo/order-context", {"accountId": ["12345"], "normalizedSymbol": ["US500"]})
+        self.assertEqual(body["contract"]["pointValuePerUnit"], 1.0)
+        self.assertEqual(body["quote"]["provenance"]["source"], "mt4-terminal")
+        self.assertEqual(body["quote"]["spreadPoints"], 5)
+
+    def test_unknown_endpoint_is_refused(self):
+        with self.assertRaises(ReadError) as caught:
+            service({}).handle("demo/orders", {})
+        self.assertEqual(caught.exception.status, 403)
+
+
+class FileExchangeTest(unittest.TestCase):
+    def test_round_trip_and_timeout_cleanup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clock = [0.0]
+
+            def sleep(seconds):
+                clock[0] += seconds
+                requests = list((Path(folder) / "VectorAI_MT4" / "req").glob("*.req"))
+                for request in requests:
+                    if "op=account" in request.read_text():
+                        (Path(folder) / "VectorAI_MT4" / "res" / (request.stem + ".json")).write_text(
+                            '{"ok":true,"login":"1"}', encoding="ascii")
+                        request.unlink()
+
+            exchange = FileExchange(Path(folder), clock=lambda: clock[0], sleep=sleep)
+            self.assertEqual(exchange.request("account", {}, 1.0)["login"], "1")
+            with self.assertRaises(ReadError):
+                exchange.request("symbols", {}, clock[0] + 0.1)
+            self.assertEqual(list((Path(folder) / "VectorAI_MT4" / "req").glob("*.req")), [])
+            with self.assertRaises(ReadError):
+                exchange.request("order", {}, clock[0] + 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

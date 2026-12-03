@@ -34,7 +34,8 @@ import { FIVE_BRAINS_PAPER_ID } from "./fiveBrains-paper-engine";
 import { selectFiveBrainsMarket, fiveBrainsMarket } from "./fiveBrains-markets";
 import { DEFAULT_BERTO_SETTINGS, type BertoSettings } from "./bertoGoldenSetup";
 import { getBertoSettings } from "./bertoSettingsStore";
-import { mt4BridgeAdapter } from "./broker/mt4-bridge-adapter";
+import type { mt4BridgeAdapter } from "./broker/mt4-bridge-adapter";
+import { getOwnerMt4Adapter } from "./broker/mt4-device";
 import { assignedPaperTerminal, recordedPaperTerminal, paperSourcePolicy } from "./bot-registry";
 import { transitionPaperSource } from "./paper-source-transition";
 const readNativeAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
@@ -124,9 +125,10 @@ async function readMt4PaperAccount(userId: string) {
   if (connections.length !== 1 || !connection || !accountId) {
     throw new Error("WAIT_MAPPING: collega un solo conto Axi MT4 DEMO al profilo.");
   }
-  const status = await mt4BridgeAdapter.getStatus();
+  const mt4 = await getOwnerMt4Adapter(userId);
+  const status = await mt4.getStatus();
   if (!status.connected) throw new Error("WAIT_DATA: bridge Axi MT4 non connesso.");
-  const account = await mt4BridgeAdapter.getAccountSnapshot();
+  const account = await mt4.getAccountSnapshot();
   if (account.externalAccountId !== accountId ||
     account.accountIdentityVerified !== true || account.accountEnvironment !== "DEMO" ||
     account.terminalType !== "MT4" || !account.currency || !account.observedAt ||
@@ -135,7 +137,7 @@ async function readMt4PaperAccount(userId: string) {
     Date.now() - Date.parse(account.observedAt) > 30_000) {
     throw new Error("WAIT_DATA: identità fresca del conto Axi MT4 DEMO non verificata.");
   }
-  return { connection, account, accountId };
+  return { connection, account, accountId, mt4 };
 }
 
 export const simulationMethod = (id: PaperId, mainSettings?: BertoSettings) => id === BERTO_MAIN_PAPER_ID ? {
@@ -303,8 +305,8 @@ async function requestPaperClose(userId: string, id: string) {
 
 async function controlMt4Paper(userId: string, id: PaperId, input: SimulationControl) {
   if (input.brokerSymbol) throw new Error("Il bot usa la mappatura nativa MT4; non selezionare simboli dal feed MT5.");
-  const { connection, account, accountId } = await readMt4PaperAccount(userId);
-  const mapping = await mt4BridgeAdapter.resolveBrokerSymbol(accountId, "US500", "M1");
+  const { connection, account, accountId, mt4 } = await readMt4PaperAccount(userId);
+  const mapping = await mt4.resolveBrokerSymbol(accountId, "US500", "M1");
   const deviceId = `${BERTO11_DEVICE}:${connection.id}`;
   await db.transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868499)`);
@@ -519,7 +521,7 @@ function assertBerto11H1Coverage(bars: GuideBar[], now: Date) {
 }
 
 async function readMt4PaperMarket(row: Portfolio, now: Date, closeRequested: boolean) {
-  const { connection, account, accountId } = await readMt4PaperAccount(row.userId);
+  const { connection, account, accountId, mt4: mt4BridgeAdapter } = await readMt4PaperAccount(row.userId);
   if (row.accountId !== accountId || row.currency !== account.currency ||
     row.deviceId !== `${BERTO11_DEVICE}:${connection.id}`) {
     throw new Error("WAIT_DATA: la connessione MT4 assegnata al bot è cambiata.");

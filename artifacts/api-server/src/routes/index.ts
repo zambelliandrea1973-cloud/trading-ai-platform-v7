@@ -7,6 +7,7 @@ import andrea9Router from "./andrea9";
 import andrea10Router from "./andrea10";
 import brokerRouter, { mt5HeartbeatRouter } from "./broker";
 import mt5OutboundRouter, { mt5OutboundMachineRouter } from "./mt5-outbound";
+import { mt4OutboundRouter, mt4OutboundMachineRouter } from "./mt4-outbound";
 import fundamentalsRouter from "./fundamentals";
 import decisionRouter from "./decision";
 import v72Router from "./v72";
@@ -31,9 +32,11 @@ router.use(mt5HeartbeatRouter);
 // Outbound clients authenticate with their own paired device credential.
 // These routes cannot dispatch orders or change the existing heartbeat policy.
 router.use(mt5OutboundMachineRouter);
+router.use(mt4OutboundMachineRouter);
 router.use(requireAuth);
 router.use(tradingAccountsRouter);
 router.use(mt5OutboundRouter);
+router.use(mt4OutboundRouter);
 router.use(tradingRouter);
 router.use(marketsRouter);
 router.use(andrea9Router);

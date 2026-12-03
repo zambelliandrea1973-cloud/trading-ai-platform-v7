@@ -1,0 +1,39 @@
+VECTOR / AI - Bridge MT4 (SOLA LETTURA)
+=======================================
+
+Cosa fa
+-------
+Legge dal tuo MetaTrader 4 Axi (solo conto DEMO): conto, prezzi, candele
+chiuse, posizioni e storico. Li invia all'app VECTOR / AI per le simulazioni
+PAPER (BERTO 10 e BERTO 11).
+
+Cosa NON fa
+-----------
+- Non apre, modifica o chiude ordini: il programma non contiene alcuna
+  funzione di trading.
+- Non apre porte sul PC: si collega solo verso l'app, in HTTPS.
+- Non tocca il bridge MT5, che resta separato.
+- Se in MT4 apri un conto reale o un conto diverso da quello abbinato,
+  si ferma e non invia dati.
+
+Contenuto della cartella
+------------------------
+- VectorAI_MT4_Bridge.mq4   Expert Advisor da mettere in MetaTrader 4
+- AVVIA_BRIDGE_MT4.cmd      avvia il collegamento con l'app
+- mt4_outbound_client.py, mt4_file_bridge.py, axi_server_time.py
+                            programma del collegamento (Python 3)
+
+Requisiti
+---------
+- Windows con Python 3 installato (python.org).
+- MetaTrader 4 Axi aperto e connesso al conto DEMO.
+- Orologio di Windows sincronizzato automaticamente.
+- Nel terminale MT4, scheda "Storico conto": tasto destro, "Tutta la storia",
+  se vuoi che lo storico sia completo.
+
+La configurazione e il token del PC vengono salvati in
+%LOCALAPPDATA%\VectorAI\MT4Bridge (token cifrato da Windows per il tuo utente).
+I simboli letti sono US500 e US2000, con il nome esatto mostrato da MT4.
+
+L'installazione guidata viene fatta un passo alla volta seguendo le
+istruzioni nell'app.

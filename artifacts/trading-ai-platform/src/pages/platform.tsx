@@ -7,6 +7,7 @@ import { Badge, MarketRow, Metric, Notice, OpportunityCard, PageButton, PageHead
 import { useI18n } from '@/lib/i18n';
 import { Mt5OutboundPanel } from '@/components/mt5-outbound-panel';
 import { BertoMt4ConnectionPanel } from '@/components/berto-mt4-connection-panel';
+import { Mt4OutboundPanel } from '@/components/mt4-outbound-panel';
 import { TradingAccountsPanel } from '@/components/trading-accounts-panel';
 import { FiveBrainsRecord } from '@/pages/recorded-bot-pages';
 import { useGetMt5OutboundDeviceStatus } from '@workspace/api-client-react';
@@ -416,6 +417,7 @@ export function SystemPage() {
       </div>
     </div>}
     <Mt5OutboundPanel />
+    <Mt4OutboundPanel />
     <BertoMt4ConnectionPanel />
     <FiveBrainsRecord />
     <div className="mb-5 panel p-5 md:p-6">

@@ -1,13 +1,14 @@
 import { and, eq } from "drizzle-orm";
 import { db, brokerConnectionsTable } from "@workspace/db";
 import type { BertoMt4Execution } from "@workspace/api-zod";
-import { mt4BridgeAdapter } from "./broker/mt4-bridge-adapter";
+import { getOwnerMt4Adapter } from "./broker/mt4-device";
 import { readBertoMt4Report, unavailableMt4Report } from "./berto-mt4-report";
 import { verifyMt4ReadSource } from "./mt4-read-diagnostics";
 import type { Mt4NativeStrategy } from "./berto-mt4-report";
 
 async function readOwnedReport(userId: string, strategy: Mt4NativeStrategy): Promise<BertoMt4Execution> {
   let connections: Array<{ externalAccountId: string | null }> = [];
+  const mt4BridgeAdapter = await getOwnerMt4Adapter(userId);
   const diagnostics = await verifyMt4ReadSource(async () => {
     connections = await db.select({ externalAccountId: brokerConnectionsTable.externalAccountId })
     .from(brokerConnectionsTable).where(and(

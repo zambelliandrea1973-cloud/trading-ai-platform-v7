@@ -59,6 +59,7 @@ export async function registerOwnedTradingAccount(userId: string, input: {
     if (!input.deviceId) throw new AccountConflictError("Select an owned, online MT5 PC.");
     const [device] = await db.select().from(devices).where(and(
       eq(devices.id, input.deviceId), eq(devices.clerkUserId, userId), eq(devices.status, "paired"),
+      eq(devices.terminalType, "MT5"),
     ));
     const age = Date.now() - (device?.lastSeenAt?.getTime() ?? 0);
     if (!device || age < -1000 || age > 30_000) throw new AccountConflictError("Owned MT5 PC is not online.");

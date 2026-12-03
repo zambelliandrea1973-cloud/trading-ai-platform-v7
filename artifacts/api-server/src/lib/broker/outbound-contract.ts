@@ -128,8 +128,11 @@ export function isWhitelistedReadPath(path: unknown): path is string {
   }
 }
 
+const MT4_READ_PATHS = new Set(["health", "account", "positions", "history", "quotes", "quote", "symbols", "rates"]);
+
+/** MT4 is read-only: plain terminal reads plus the PAPER contract context, never MT5 bot families. */
 export function isWhitelistedMt4ReadPath(path: unknown): path is string {
-  if (isWhitelistedReadPath(path)) return true;
+  if (isWhitelistedReadPath(path)) return MT4_READ_PATHS.has(path.split("?")[0]!);
   if (typeof path !== "string" || path.length > MAX_OUTBOUND_PATH_LENGTH ||
       !path.startsWith("demo/order-context?")) return false;
   const query = path.slice("demo/order-context?".length);

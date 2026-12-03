@@ -56,6 +56,8 @@ import type {
   HealthStatus,
   HistoricalAccountAssignment,
   MarketFeed,
+  Mt4AccountLinkResult,
+  Mt4OutboundDeviceStatusList,
   Mt5BridgeHeartbeat,
   Mt5DeviceNameInput,
   Mt5DeviceNameResult,
@@ -2711,6 +2713,599 @@ export const useSubmitMt5OutboundCommandResult = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getSubmitMt5OutboundCommandResultMutationOptions(options));
+    }
+
+export const getCreateMt4OutboundPairingUrl = () => {
+
+
+
+
+  return `/api/broker/mt4/outbound/pairing`
+}
+
+/**
+ * Separate from MT5 pairing; enrolling an MT4 PC never changes MT5 devices or selections.
+ * @summary Create a one-time pairing code for the read-only MT4 bridge
+ */
+export const createMt4OutboundPairing = async (mt5PairingInput?: Mt5PairingInput, options?: Parameters<typeof customFetch>[1]): Promise<Mt5OutboundPairing> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Mt5OutboundPairing>(getCreateMt4OutboundPairingUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mt5PairingInput)
+  }
+);}
+
+
+
+
+
+export const getCreateMt4OutboundPairingMutationKey = () => ['createMt4OutboundPairing'] as const;
+
+export const getCreateMt4OutboundPairingMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMt4OutboundPairing>>, TError,CreateMt4OutboundPairingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createMt4OutboundPairing>>, TError,CreateMt4OutboundPairingMutationVariables, TContext> => {
+
+const mutationKey = getCreateMt4OutboundPairingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createMt4OutboundPairing>>, CreateMt4OutboundPairingMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createMt4OutboundPairing(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateMt4OutboundPairingMutationResult = NonNullable<Awaited<ReturnType<typeof createMt4OutboundPairing>>>
+    export type CreateMt4OutboundPairingMutationBody = BodyType<Mt5PairingInput> | undefined
+    export type CreateMt4OutboundPairingMutationError = ErrorType<void>
+    export type CreateMt4OutboundPairingMutationVariables = {data?: BodyType<Mt5PairingInput>}
+
+    /**
+ * @summary Create a one-time pairing code for the read-only MT4 bridge
+ */
+export const useCreateMt4OutboundPairing = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMt4OutboundPairing>>, TError,CreateMt4OutboundPairingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createMt4OutboundPairing>>,
+        TError,
+        CreateMt4OutboundPairingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateMt4OutboundPairingMutationOptions(options));
+    }
+
+export const getGetMt4OutboundDeviceStatusUrl = () => {
+
+
+
+
+  return `/api/broker/mt4/outbound/device-status`
+}
+
+/**
+ * @summary List the owner's paired read-only MT4 PCs and the linked MT4 DEMO account
+ */
+export const getMt4OutboundDeviceStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<Mt4OutboundDeviceStatusList> => {
+
+  return customFetch<Mt4OutboundDeviceStatusList>(getGetMt4OutboundDeviceStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMt4OutboundDeviceStatusQueryKey = () => {
+    return [
+    `/api/broker/mt4/outbound/device-status`
+    ] as const;
+    }
+
+
+export const getGetMt4OutboundDeviceStatusQueryOptions = <TData = Awaited<ReturnType<typeof getMt4OutboundDeviceStatus>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMt4OutboundDeviceStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMt4OutboundDeviceStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMt4OutboundDeviceStatus>>> = ({ signal }) => getMt4OutboundDeviceStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMt4OutboundDeviceStatus>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetMt4OutboundDeviceStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getMt4OutboundDeviceStatus>>>
+export type GetMt4OutboundDeviceStatusQueryError = ErrorType<void>
+
+
+/**
+ * @summary List the owner's paired read-only MT4 PCs and the linked MT4 DEMO account
+ */
+
+export function useGetMt4OutboundDeviceStatus<TData = Awaited<ReturnType<typeof getMt4OutboundDeviceStatus>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMt4OutboundDeviceStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetMt4OutboundDeviceStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSelectMt4OutboundDeviceUrl = () => {
+
+
+
+
+  return `/api/broker/mt4/outbound/selected-device`
+}
+
+/**
+ * @summary Choose which paired PC provides MT4 reads for PAPER simulations
+ */
+export const selectMt4OutboundDevice = async (mt5ExecutionSelectionInput: Mt5ExecutionSelectionInput, options?: Parameters<typeof customFetch>[1]): Promise<Mt5ExecutionSelectionResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Mt5ExecutionSelectionResult>(getSelectMt4OutboundDeviceUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mt5ExecutionSelectionInput)
+  }
+);}
+
+
+
+
+
+export const getSelectMt4OutboundDeviceMutationKey = () => ['selectMt4OutboundDevice'] as const;
+
+export const getSelectMt4OutboundDeviceMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof selectMt4OutboundDevice>>, TError,SelectMt4OutboundDeviceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof selectMt4OutboundDevice>>, TError,SelectMt4OutboundDeviceMutationVariables, TContext> => {
+
+const mutationKey = getSelectMt4OutboundDeviceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof selectMt4OutboundDevice>>, SelectMt4OutboundDeviceMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  selectMt4OutboundDevice(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SelectMt4OutboundDeviceMutationResult = NonNullable<Awaited<ReturnType<typeof selectMt4OutboundDevice>>>
+    export type SelectMt4OutboundDeviceMutationBody = BodyType<Mt5ExecutionSelectionInput>
+    export type SelectMt4OutboundDeviceMutationError = ErrorType<void>
+    export type SelectMt4OutboundDeviceMutationVariables = {data: BodyType<Mt5ExecutionSelectionInput>}
+
+    /**
+ * @summary Choose which paired PC provides MT4 reads for PAPER simulations
+ */
+export const useSelectMt4OutboundDevice = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof selectMt4OutboundDevice>>, TError,SelectMt4OutboundDeviceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof selectMt4OutboundDevice>>,
+        TError,
+        SelectMt4OutboundDeviceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSelectMt4OutboundDeviceMutationOptions(options));
+    }
+
+export const getLinkMt4DemoAccountUrl = () => {
+
+
+
+
+  return `/api/broker/mt4/outbound/link-account`
+}
+
+/**
+ * Read-only identity check. Never replaces a different linked account and never enables orders.
+ * @summary Link the Axi MT4 DEMO account freshly reported by the owner's MT4 PC
+ */
+export const linkMt4DemoAccount = async ( options?: Parameters<typeof customFetch>[1]): Promise<Mt4AccountLinkResult> => {
+
+  return customFetch<Mt4AccountLinkResult>(getLinkMt4DemoAccountUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getLinkMt4DemoAccountMutationKey = () => ['linkMt4DemoAccount'] as const;
+
+export const getLinkMt4DemoAccountMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkMt4DemoAccount>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof linkMt4DemoAccount>>, TError,void, TContext> => {
+
+const mutationKey = getLinkMt4DemoAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof linkMt4DemoAccount>>, void> = () => {
+
+
+          return  linkMt4DemoAccount(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LinkMt4DemoAccountMutationResult = NonNullable<Awaited<ReturnType<typeof linkMt4DemoAccount>>>
+
+    export type LinkMt4DemoAccountMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Link the Axi MT4 DEMO account freshly reported by the owner's MT4 PC
+ */
+export const useLinkMt4DemoAccount = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkMt4DemoAccount>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof linkMt4DemoAccount>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getLinkMt4DemoAccountMutationOptions(options));
+    }
+
+export const getEnrollMt4OutboundDeviceUrl = () => {
+
+
+
+
+  return `/api/broker/mt4/outbound/enroll`
+}
+
+/**
+ * @summary Consume a one-time MT4 pairing code and enroll a read-only MT4 PC
+ */
+export const enrollMt4OutboundDevice = async (mt5OutboundEnrollInput: Mt5OutboundEnrollInput, options?: Parameters<typeof customFetch>[1]): Promise<Mt5OutboundEnrollResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Mt5OutboundEnrollResult>(getEnrollMt4OutboundDeviceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mt5OutboundEnrollInput)
+  }
+);}
+
+
+
+
+
+export const getEnrollMt4OutboundDeviceMutationKey = () => ['enrollMt4OutboundDevice'] as const;
+
+export const getEnrollMt4OutboundDeviceMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enrollMt4OutboundDevice>>, TError,EnrollMt4OutboundDeviceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof enrollMt4OutboundDevice>>, TError,EnrollMt4OutboundDeviceMutationVariables, TContext> => {
+
+const mutationKey = getEnrollMt4OutboundDeviceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof enrollMt4OutboundDevice>>, EnrollMt4OutboundDeviceMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  enrollMt4OutboundDevice(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EnrollMt4OutboundDeviceMutationResult = NonNullable<Awaited<ReturnType<typeof enrollMt4OutboundDevice>>>
+    export type EnrollMt4OutboundDeviceMutationBody = BodyType<Mt5OutboundEnrollInput>
+    export type EnrollMt4OutboundDeviceMutationError = ErrorType<void>
+    export type EnrollMt4OutboundDeviceMutationVariables = {data: BodyType<Mt5OutboundEnrollInput>}
+
+    /**
+ * @summary Consume a one-time MT4 pairing code and enroll a read-only MT4 PC
+ */
+export const useEnrollMt4OutboundDevice = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enrollMt4OutboundDevice>>, TError,EnrollMt4OutboundDeviceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof enrollMt4OutboundDevice>>,
+        TError,
+        EnrollMt4OutboundDeviceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEnrollMt4OutboundDeviceMutationOptions(options));
+    }
+
+export const getPollMt4OutboundCommandsUrl = () => {
+
+
+
+
+  return `/api/broker/mt4/outbound/poll`
+}
+
+/**
+ * @summary Claim one pending read-only MT4 command for the authenticated device
+ */
+export const pollMt4OutboundCommands = async (mt5OutboundDeviceInput: Mt5OutboundDeviceInput, options?: Parameters<typeof customFetch>[1]): Promise<Mt5OutboundPollResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Mt5OutboundPollResult>(getPollMt4OutboundCommandsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mt5OutboundDeviceInput)
+  }
+);}
+
+
+
+
+
+export const getPollMt4OutboundCommandsMutationKey = () => ['pollMt4OutboundCommands'] as const;
+
+export const getPollMt4OutboundCommandsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pollMt4OutboundCommands>>, TError,PollMt4OutboundCommandsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof pollMt4OutboundCommands>>, TError,PollMt4OutboundCommandsMutationVariables, TContext> => {
+
+const mutationKey = getPollMt4OutboundCommandsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pollMt4OutboundCommands>>, PollMt4OutboundCommandsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  pollMt4OutboundCommands(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PollMt4OutboundCommandsMutationResult = NonNullable<Awaited<ReturnType<typeof pollMt4OutboundCommands>>>
+    export type PollMt4OutboundCommandsMutationBody = BodyType<Mt5OutboundDeviceInput>
+    export type PollMt4OutboundCommandsMutationError = ErrorType<void>
+    export type PollMt4OutboundCommandsMutationVariables = {data: BodyType<Mt5OutboundDeviceInput>}
+
+    /**
+ * @summary Claim one pending read-only MT4 command for the authenticated device
+ */
+export const usePollMt4OutboundCommands = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pollMt4OutboundCommands>>, TError,PollMt4OutboundCommandsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof pollMt4OutboundCommands>>,
+        TError,
+        PollMt4OutboundCommandsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPollMt4OutboundCommandsMutationOptions(options));
+    }
+
+export const getSubmitMt4OutboundCommandResultUrl = () => {
+
+
+
+
+  return `/api/broker/mt4/outbound/result`
+}
+
+/**
+ * @summary Submit or replay a result for an MT4 command claimed by this device
+ */
+export const submitMt4OutboundCommandResult = async (mt5OutboundResultInput: Mt5OutboundResultInput, options?: Parameters<typeof customFetch>[1]): Promise<Mt5OutboundResultAck> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Mt5OutboundResultAck>(getSubmitMt4OutboundCommandResultUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mt5OutboundResultInput)
+  }
+);}
+
+
+
+
+
+export const getSubmitMt4OutboundCommandResultMutationKey = () => ['submitMt4OutboundCommandResult'] as const;
+
+export const getSubmitMt4OutboundCommandResultMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitMt4OutboundCommandResult>>, TError,SubmitMt4OutboundCommandResultMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitMt4OutboundCommandResult>>, TError,SubmitMt4OutboundCommandResultMutationVariables, TContext> => {
+
+const mutationKey = getSubmitMt4OutboundCommandResultMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitMt4OutboundCommandResult>>, SubmitMt4OutboundCommandResultMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  submitMt4OutboundCommandResult(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitMt4OutboundCommandResultMutationResult = NonNullable<Awaited<ReturnType<typeof submitMt4OutboundCommandResult>>>
+    export type SubmitMt4OutboundCommandResultMutationBody = BodyType<Mt5OutboundResultInput>
+    export type SubmitMt4OutboundCommandResultMutationError = ErrorType<void>
+    export type SubmitMt4OutboundCommandResultMutationVariables = {data: BodyType<Mt5OutboundResultInput>}
+
+    /**
+ * @summary Submit or replay a result for an MT4 command claimed by this device
+ */
+export const useSubmitMt4OutboundCommandResult = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitMt4OutboundCommandResult>>, TError,SubmitMt4OutboundCommandResultMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof submitMt4OutboundCommandResult>>,
+        TError,
+        SubmitMt4OutboundCommandResultMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSubmitMt4OutboundCommandResultMutationOptions(options));
     }
 
 export const getGetStrategyComparisonUrl = () => {

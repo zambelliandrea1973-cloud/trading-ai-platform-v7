@@ -181,6 +181,8 @@ export * from './marketCandle';
 export * from './marketFeed';
 export * from './marketFeedEnvironment';
 export * from './marketFeedSource';
+export * from './mt4AccountLinkResult';
+export * from './mt4OutboundDeviceStatusList';
 export * from './mt4ReadDiagnostics';
 export * from './mt4ReadDiagnosticsAccount';
 export * from './mt4ReadDiagnosticsBridge';

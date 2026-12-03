@@ -36,7 +36,7 @@ export const sharedMarketFeed = {
     // Authentication is enforced by the device-only route. A publisher is also
     // a live contact, independent of the native command polling worker.
     await db.update(devices).set({ lastSeenAt: new Date() })
-      .where(and(eq(devices.id, deviceId), eq(devices.status, "paired")));
+      .where(and(eq(devices.id, deviceId), eq(devices.status, "paired"), eq(devices.terminalType, "MT5")));
     const scope = await sourceScope(deviceId);
     const scopeAt = performance.now();
     const storage = await store.broadcast(scope, samples, new Date());

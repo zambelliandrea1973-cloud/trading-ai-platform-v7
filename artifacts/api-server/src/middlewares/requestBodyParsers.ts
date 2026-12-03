@@ -7,6 +7,7 @@ export function installRequestBodyParsers(app: Express): void {
   app.use([
     "/api/broker/mt5/outbound/result",
     "/api/broker/mt5/outbound/market-feed",
+    "/api/broker/mt4/outbound/result",
   ], express.json({ limit: "2mb" }));
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));

@@ -583,6 +583,129 @@ paths:
         "401": { description: Device authentication required or rejected }
         "409": { description: Claim identity or result content conflicts }
         "410": { description: Result collection lease expired }
+  /broker/mt4/outbound/pairing:
+    post:
+      operationId: createMt4OutboundPairing
+      tags: [broker]
+      summary: Create a one-time pairing code for the read-only MT4 bridge
+      description: Separate from MT5 pairing; enrolling an MT4 PC never changes MT5 devices or selections.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mt5PairingInput" }
+      responses:
+        "201":
+          description: Pairing code shown once to its owner
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5OutboundPairing" }
+        "401": { description: Authentication required }
+        "429": { description: A live pairing code already exists }
+  /broker/mt4/outbound/device-status:
+    get:
+      operationId: getMt4OutboundDeviceStatus
+      tags: [broker]
+      summary: List the owner's paired read-only MT4 PCs and the linked MT4 DEMO account
+      responses:
+        "200":
+          description: Owner-scoped MT4 device metadata; credentials are never returned
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt4OutboundDeviceStatusList" }
+        "401": { description: Authentication required }
+  /broker/mt4/outbound/selected-device:
+    put:
+      operationId: selectMt4OutboundDevice
+      tags: [broker]
+      summary: Choose which paired PC provides MT4 reads for PAPER simulations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mt5ExecutionSelectionInput" }
+      responses:
+        "200":
+          description: Selected MT4 read PC
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5ExecutionSelectionResult" }
+        "401": { description: Authentication required }
+        "404": { description: Owned MT4 device not found }
+  /broker/mt4/outbound/link-account:
+    post:
+      operationId: linkMt4DemoAccount
+      tags: [broker]
+      summary: Link the Axi MT4 DEMO account freshly reported by the owner's MT4 PC
+      description: Read-only identity check. Never replaces a different linked account and never enables orders.
+      responses:
+        "200":
+          description: Linked MT4 DEMO account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt4AccountLinkResult" }
+        "401": { description: Authentication required }
+        "409": { description: "No fresh DEMO identity, or a different account is already linked" }
+  /broker/mt4/outbound/enroll:
+    post:
+      operationId: enrollMt4OutboundDevice
+      tags: [broker]
+      summary: Consume a one-time MT4 pairing code and enroll a read-only MT4 PC
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mt5OutboundEnrollInput" }
+      responses:
+        "201":
+          description: Device token returned once; only its hash is stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5OutboundEnrollResult" }
+        "400": { description: Invalid request }
+        "401": { description: "Invalid, expired, or already-used pairing code" }
+  /broker/mt4/outbound/poll:
+    post:
+      operationId: pollMt4OutboundCommands
+      tags: [broker]
+      summary: Claim one pending read-only MT4 command for the authenticated device
+      security:
+        - Mt4OutboundDeviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mt5OutboundDeviceInput" }
+      responses:
+        "200":
+          description: Zero or one atomically claimed command
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5OutboundPollResult" }
+        "400": { description: Invalid request }
+        "401": { description: Device authentication required or rejected }
+  /broker/mt4/outbound/result:
+    post:
+      operationId: submitMt4OutboundCommandResult
+      tags: [broker]
+      summary: Submit or replay a result for an MT4 command claimed by this device
+      security:
+        - Mt4OutboundDeviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mt5OutboundResultInput" }
+      responses:
+        "200":
+          description: Result accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mt5OutboundResultAck" }
+        "400": { description: Invalid or oversized result }
+        "401": { description: Device authentication required or rejected }
+        "409": { description: Claim identity or result content conflicts }
+        "410": { description: Result collection lease expired }
   /strategy-comparison:
     get:
       operationId: getStrategyComparison
@@ -936,6 +1059,10 @@ components:
       type: apiKey
       in: header
       name: x-mt5-device-token
+    Mt4OutboundDeviceToken:
+      type: apiKey
+      in: header
+      name: x-mt4-device-token
     BrokerReadKey:
       type: apiKey
       in: header
@@ -2548,6 +2675,24 @@ components:
       required: [deviceId]
       properties:
         deviceId: { type: string, minLength: 1, maxLength: 64 }
+    Mt4OutboundDeviceStatusList:
+      type: object
+      additionalProperties: false
+      required: [selectedDeviceId, linkedAccountId, devices]
+      properties:
+        selectedDeviceId: { type: [string, "null"] }
+        linkedAccountId: { type: [string, "null"] }
+        devices:
+          type: array
+          items: { $ref: "#/components/schemas/Mt5OutboundDeviceStatus" }
+    Mt4AccountLinkResult:
+      type: object
+      additionalProperties: false
+      required: [accountId, deviceId, observedAt]
+      properties:
+        accountId: { type: string }
+        deviceId: { type: string }
+        observedAt: { type: string, format: date-time }
     Mt5ExecutionSelectionResult:
       type: object
       additionalProperties: false

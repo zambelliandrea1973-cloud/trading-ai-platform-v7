@@ -153,7 +153,9 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
     now: Date,
   ): Promise<OutboundDeviceRecord | undefined> {
     return db.transaction(async (tx) => {
-      const [mt5Pairing] = await tx
+      // Each enroll endpoint consumes only codes created for its own terminal family.
+      const wanted = device.terminalType ?? "MT5";
+      const [mt5Pairing] = wanted !== "MT5" ? [] : await tx
         .update(mt5OutboundPairingsTable)
         .set({ consumedAt: now })
         .where(
@@ -167,7 +169,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
           clerkUserId: mt5OutboundPairingsTable.clerkUserId,
           displayName: mt5OutboundPairingsTable.displayName,
         });
-      const [mt4Pairing] = mt5Pairing ? [] : await tx
+      const [mt4Pairing] = mt5Pairing || wanted !== "MT4" ? [] : await tx
         .update(mt4OutboundPairingsTable)
         .set({ consumedAt: now })
         .where(and(
@@ -192,7 +194,8 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
           eq(mt5OutboundDevicesTable.status, "paired"),
         ));
       if (previous.length === 1) {
-        await tx.insert(mt5ExecutionSelectionsTable).values({
+        // Keep the earlier sole PC selected within its own terminal family.
+        await tx.insert(pairing.terminalType === "MT4" ? mt4OutboundSelectionsTable : mt5ExecutionSelectionsTable).values({
           userId: pairing.clerkUserId, deviceId: previous[0]!.id, selectedAt: now,
         }).onConflictDoNothing();
       }
@@ -623,11 +626,10 @@ function readAccountIdentity(path: string, statusCode: number, body: unknown): s
 }
 
 function toDeviceRecord(device: typeof mt5OutboundDevicesTable.$inferSelect): OutboundDeviceRecord {
-    return {
+  return {
     deviceId: device.id,
     clerkUserId: device.clerkUserId,
-      terminalType: device.terminalType === "MT4" ? "MT4" : "MT5",
-      terminalType: device.terminalType === "MT4" ? "MT4" : "MT5",
+    terminalType: device.terminalType === "MT4" ? "MT4" : "MT5",
     tokenHash: device.tokenHash,
     status: device.status,
     pairedAt: device.pairedAt,

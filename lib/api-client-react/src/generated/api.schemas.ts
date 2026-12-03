@@ -2551,6 +2551,20 @@ export interface Mt5ExecutionSelectionInput {
   deviceId: string;
 }
 
+export interface Mt4OutboundDeviceStatusList {
+  /** @nullable */
+  selectedDeviceId: string | null;
+  /** @nullable */
+  linkedAccountId: string | null;
+  devices: Mt5OutboundDeviceStatus[];
+}
+
+export interface Mt4AccountLinkResult {
+  accountId: string;
+  deviceId: string;
+  observedAt: string;
+}
+
 export interface Mt5ExecutionSelectionResult {
   selectedDeviceId: string;
 }

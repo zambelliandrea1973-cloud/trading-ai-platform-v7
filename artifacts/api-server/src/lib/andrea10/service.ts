@@ -69,7 +69,7 @@ const swapProofSchema = z.object({ swapPerLotPerDay: z.number().finite().nonnega
 async function report(user: string) {
   const row = await readRow(user), state = stateOf(row);
   const [device] = !paperOnly && row?.deviceId ? await db.select().from(devices)
-    .where(and(eq(devices.id, row.deviceId), eq(devices.clerkUserId, user))).limit(1) : [];
+    .where(and(eq(devices.id, row.deviceId), eq(devices.clerkUserId, user), eq(devices.terminalType, "MT5"))).limit(1) : [];
   const contactAge = device?.lastSeenAt ? Date.now() - device.lastSeenAt.getTime() : Infinity;
   const nativeAccount = !paperOnly && row ? await readReportingAccount({
     userId: user, deviceId: device?.id, accountId: row.accountId,
@@ -137,7 +137,7 @@ async function control(user: string, input: {
     throw new Error("Specifica commissioni per lotto/lato e slippage per lato; non sono costi verificati automaticamente.");
   const [source] = await db.select({ deviceId: devices.id, accountId: devices.lastAccountId, lastSeen: devices.lastSeenAt })
     .from(selections).innerJoin(devices, eq(devices.id, selections.deviceId))
-    .where(and(eq(selections.userId, user), eq(devices.clerkUserId, user), eq(devices.status, "paired"))).limit(1);
+    .where(and(eq(selections.userId, user), eq(devices.clerkUserId, user), eq(devices.status, "paired"), eq(devices.terminalType, "MT5"))).limit(1);
   if (!source?.accountId || !source.lastSeen || Date.now() - source.lastSeen.getTime() > 30000)
     throw new Error("PC Axi selezionato non collegato; nessuna autorizzazione BERTO viene riutilizzata.");
   const sourceAccountId = source.accountId;
@@ -226,7 +226,7 @@ async function cycle(user: string) {
     await commit(row, lease, { ...state, phase: "OFF", reason: "ANDREA10 disattivato." }); return;
   }
   try {
-    const [device] = await db.select().from(devices).where(and(eq(devices.id, row.deviceId), eq(devices.clerkUserId, user))).limit(1);
+    const [device] = await db.select().from(devices).where(and(eq(devices.id, row.deviceId), eq(devices.clerkUserId, user), eq(devices.terminalType, "MT5"))).limit(1);
     if (!device || device.status !== "paired" || !device.lastSeenAt || Date.now() - device.lastSeenAt.getTime() > 30000 ||
       device.lastAccountId !== row.accountId) throw new Error("WAIT_DEVICE_RECONNECT");
     if (state.executionMode === "DEMO") {

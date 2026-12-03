@@ -43,6 +43,7 @@ export async function selectOwnerExecutionDevice(userId: string, deviceId: strin
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868450)`);
     const [target] = await tx.select().from(devices).where(and(
       eq(devices.id, deviceId), eq(devices.clerkUserId, userId), eq(devices.status, "paired"),
+      eq(devices.terminalType, "MT5"),
     ));
     if (!target) throw new Error("Dispositivo non disponibile per questo utente.");
     const allRuns = await tx.select().from(runs).where(eq(runs.userId, userId));

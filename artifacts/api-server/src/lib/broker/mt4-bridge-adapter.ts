@@ -31,6 +31,7 @@ import {
   requireUtcDate,
 } from "./metatrader-shared";
 import { bridgeAuditStore, type BridgeAuditStore } from "./audit-store";
+import { OutboundRequestError, type Mt5OutboundService } from "./outbound-store";
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 const DEFAULT_ACCOUNT_TTL_MS = 30_000;
@@ -44,6 +45,8 @@ export interface Mt4BridgeAdapterOptions {
   now?: () => Date;
   auditStore?: BridgeAuditStore;
   demoOrderAuthorizer?: DemoOrderAuthorizer;
+  /** Read-only polling transport for an owner's paired MT4 PC; replaces the inbound URL. */
+  outbound?: { deviceId: string; transport: Pick<Mt5OutboundService, "request">; timeoutMs?: number };
 }
 
 interface Mt4BridgeConfig {
@@ -71,6 +74,7 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
   private readonly now: () => Date;
   private readonly auditStore: BridgeAuditStore;
   private readonly demoOrderAuthorizer?: DemoOrderAuthorizer;
+  private readonly outbound?: Mt4BridgeAdapterOptions["outbound"];
   private heartbeatAt?: string;
   private bridgeVersion?: string;
   private health: BrokerStatus["health"] = "unknown";
@@ -82,6 +86,12 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
     this.now = options.now ?? (() => new Date());
     this.auditStore = options.auditStore ?? bridgeAuditStore;
     this.demoOrderAuthorizer = options.demoOrderAuthorizer;
+    if (options.outbound) {
+      // Outbound devices never receive orders: no DEMO authorizer is kept.
+      this.outbound = options.outbound;
+      this.demoOrderAuthorizer = undefined;
+      return;
+    }
     const rawUrl = env["MT4_BRIDGE_URL"];
     const apiKey = env["MT4_BRIDGE_API_KEY"];
     const allowedHosts = list(env["MT4_BRIDGE_ALLOWED_HOSTS"]);
@@ -115,7 +125,7 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
 
   async getStatus(): Promise<BrokerStatus> {
     if (this.configurationError) return this.status("blocked", this.configurationError);
-    if (!this.config) return this.status("disconnected", "Axi/MT4 bridge is not configured.");
+    if (!this.config && !this.outbound) return this.status("disconnected", "Axi/MT4 bridge is not configured.");
     try {
       const payload = requireRecord(await this.get("health"), "health");
       const beat = requireIsoDate(payload.heartbeatAt ?? payload.timestamp, "health.heartbeatAt");
@@ -131,7 +141,7 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
       this.health = payload.status;
       this.lastError = undefined;
       const age = this.now().getTime() - Date.parse(beat);
-      if (age < -5_000 || age > this.config.heartbeatTtlMs) {
+      if (age < -5_000 || age > this.heartbeatTtlMs) {
         this.health = "degraded";
         return this.status("disconnected", "Axi/MT4 bridge heartbeat is stale; PAPER only.");
       }
@@ -626,13 +636,31 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
     return filled;
   }
 
+  private get heartbeatTtlMs(): number {
+    return this.config?.heartbeatTtlMs ?? DEFAULT_HEARTBEAT_TTL_MS;
+  }
+
   private async get(path: string): Promise<unknown> {
     if (this.configurationError) throw new BrokerUnavailableError(this.configurationError);
+    if (this.outbound) {
+      try {
+        return await this.outbound.transport.request(
+          this.outbound.deviceId, path, this.outbound.timeoutMs ?? 10_000,
+        );
+      } catch (error) {
+        if (error instanceof OutboundRequestError && error.statusCode === 400) {
+          throw new BrokerProtocolError(error.message);
+        }
+        throw new BrokerUnavailableError(error instanceof OutboundRequestError
+          ? error.message : "Outbound MT4 bridge request failed.", error);
+      }
+    }
     if (!this.config) throw new BrokerUnavailableError("MT4 bridge is not configured.");
     return this.fetchJson(new URL(path, this.config.url), "GET");
   }
 
   private async postDemoOrder(body: Record<string, unknown>): Promise<unknown> {
+    if (this.outbound) throw new BrokerUnavailableError("MT4 outbound bridge is read-only.");
     if (this.configurationError) throw new BrokerUnavailableError(this.configurationError);
     if (!this.config) throw new BrokerUnavailableError("MT4 bridge is not configured.");
     return this.fetchJson(new URL("demo/orders", this.config.url), "POST", body);
@@ -677,8 +705,8 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
       status,
       connected:
         status === "connected" &&
-        Boolean(this.heartbeatAt && this.config &&
-          this.now().getTime() - Date.parse(this.heartbeatAt) <= this.config.heartbeatTtlMs),
+        Boolean(this.heartbeatAt && (this.config || this.outbound) &&
+          this.now().getTime() - Date.parse(this.heartbeatAt) <= this.heartbeatTtlMs),
       executionEnabled: false,
       bridgeRequired: true,
       capabilities: ["quotes", "account", "positions", "history"],

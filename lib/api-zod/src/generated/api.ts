@@ -1198,6 +1198,196 @@ export const SubmitMt5OutboundCommandResultResponse = zod.object({
 
 
 /**
+ * Separate from MT5 pairing; enrolling an MT4 PC never changes MT5 devices or selections.
+ * @summary Create a one-time pairing code for the read-only MT4 bridge
+ */
+export const createMt4OutboundPairingBodyDisplayNameMax = 60;
+
+
+
+export const CreateMt4OutboundPairingBody = zod.object({
+  "displayName": zod.string().min(1).max(createMt4OutboundPairingBodyDisplayNameMax).optional().describe('Recognizable name assigned atomically to the PC when it consumes this pairing code.')
+})
+
+export const CreateMt4OutboundPairingResponse = zod.object({
+  "pairingCode": zod.string(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary List the owner's paired read-only MT4 PCs and the linked MT4 DEMO account
+ */
+export const GetMt4OutboundDeviceStatusResponse = zod.object({
+  "selectedDeviceId": zod.string().nullable(),
+  "linkedAccountId": zod.string().nullable(),
+  "devices": zod.array(zod.object({
+  "deviceId": zod.string(),
+  "status": zod.enum(['paired', 'revoked']),
+  "pairedAt": zod.coerce.date(),
+  "lastSeenAt": zod.coerce.date().nullable(),
+  "lastAccountId": zod.string().nullable(),
+  "installation": zod.object({
+  "status": zod.enum(['CURRENT', 'COMPATIBLE', 'UPDATE_REQUIRED', 'UNKNOWN']),
+  "expectedRelease": zod.string(),
+  "expectedBuildId": zod.string(),
+  "installedRelease": zod.string().optional(),
+  "installedBuildId": zod.string().optional(),
+  "protocol": zod.number().optional(),
+  "checkedAt": zod.coerce.date().optional(),
+  "capabilities": zod.array(zod.string()),
+  "missingCapabilities": zod.array(zod.string())
+}).optional(),
+  "terminal": zod.object({
+  "status": zod.enum(['UNKNOWN', 'UNREACHABLE', 'DEMO_UNVERIFIED', 'DEMO_VERIFIED', 'READS_AVAILABLE']),
+  "checkedAt": zod.coerce.date().optional()
+}).optional(),
+  "displayName": zod.string().nullish()
+}))
+})
+
+
+/**
+ * @summary Choose which paired PC provides MT4 reads for PAPER simulations
+ */
+export const selectMt4OutboundDeviceBodyDeviceIdMax = 64;
+
+
+
+export const SelectMt4OutboundDeviceBody = zod.object({
+  "deviceId": zod.string().min(1).max(selectMt4OutboundDeviceBodyDeviceIdMax)
+})
+
+export const SelectMt4OutboundDeviceResponse = zod.object({
+  "selectedDeviceId": zod.string()
+})
+
+
+/**
+ * Read-only identity check. Never replaces a different linked account and never enables orders.
+ * @summary Link the Axi MT4 DEMO account freshly reported by the owner's MT4 PC
+ */
+export const LinkMt4DemoAccountResponse = zod.object({
+  "accountId": zod.string(),
+  "deviceId": zod.string(),
+  "observedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Consume a one-time MT4 pairing code and enroll a read-only MT4 PC
+ */
+export const enrollMt4OutboundDeviceBodyPairingCodeMin = 40;
+export const enrollMt4OutboundDeviceBodyPairingCodeMax = 64;
+
+
+
+export const EnrollMt4OutboundDeviceBody = zod.object({
+  "pairingCode": zod.string().min(enrollMt4OutboundDeviceBodyPairingCodeMin).max(enrollMt4OutboundDeviceBodyPairingCodeMax)
+})
+
+export const EnrollMt4OutboundDeviceResponse = zod.object({
+  "deviceId": zod.string(),
+  "token": zod.string()
+})
+
+
+/**
+ * @summary Claim one pending read-only MT4 command for the authenticated device
+ */
+export const pollMt4OutboundCommandsBodyDeviceIdMax = 64;
+
+export const pollMt4OutboundCommandsBodyClientIdentityBridgeReleaseMax = 14;
+
+
+export const pollMt4OutboundCommandsBodyClientIdentityBridgeReleaseRegExp = new RegExp('^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$');
+export const pollMt4OutboundCommandsBodyClientIdentityBridgeBuildIdMax = 71;
+
+
+export const pollMt4OutboundCommandsBodyClientIdentityBridgeBuildIdRegExp = new RegExp('^sha256:[a-f0-9]{64}$');
+export const pollMt4OutboundCommandsBodyClientIdentityBridgeProtocolMax = 999;
+
+export const pollMt4OutboundCommandsBodyClientIdentityBridgeCapabilitiesItemMax = 64;
+
+
+export const pollMt4OutboundCommandsBodyClientIdentityBridgeCapabilitiesItemRegExp = new RegExp('^[a-z0-9-]{1,64}$');
+export const pollMt4OutboundCommandsBodyClientIdentityBridgeCapabilitiesMax = 32;
+
+
+
+export const PollMt4OutboundCommandsBody = zod.object({
+  "deviceId": zod.string().min(1).max(pollMt4OutboundCommandsBodyDeviceIdMax),
+  "clientIdentity": zod.object({
+  "bridgeRelease": zod.string().max(pollMt4OutboundCommandsBodyClientIdentityBridgeReleaseMax).regex(pollMt4OutboundCommandsBodyClientIdentityBridgeReleaseRegExp),
+  "bridgeBuildId": zod.string().max(pollMt4OutboundCommandsBodyClientIdentityBridgeBuildIdMax).regex(pollMt4OutboundCommandsBodyClientIdentityBridgeBuildIdRegExp).nullable(),
+  "bridgeProtocol": zod.number().min(1).max(pollMt4OutboundCommandsBodyClientIdentityBridgeProtocolMax),
+  "bridgeCapabilities": zod.array(zod.string().max(pollMt4OutboundCommandsBodyClientIdentityBridgeCapabilitiesItemMax).regex(pollMt4OutboundCommandsBodyClientIdentityBridgeCapabilitiesItemRegExp)).max(pollMt4OutboundCommandsBodyClientIdentityBridgeCapabilitiesMax)
+}).optional()
+})
+
+export const pollMt4OutboundCommandsResponseCommandsItemPathMax = 1536;
+
+export const pollMt4OutboundCommandsResponseCommandsItemClaimTokenMin = 40;
+export const pollMt4OutboundCommandsResponseCommandsItemClaimTokenMax = 64;
+
+export const pollMt4OutboundCommandsResponseCommandsItemExecutionRemainingMsMin = 0;
+
+export const pollMt4OutboundCommandsResponseCommandsItemResultCollectionRemainingMsMin = 0;
+
+export const pollMt4OutboundCommandsResponseCommandsItemQueueMsMin = 0;
+
+export const pollMt4OutboundCommandsResponseCommandsItemClaimDatabaseMsMin = 0;
+
+export const pollMt4OutboundCommandsResponseCommandsMax = 1;
+
+
+
+export const PollMt4OutboundCommandsResponse = zod.object({
+  "commands": zod.array(zod.object({
+  "id": zod.string(),
+  "path": zod.string().max(pollMt4OutboundCommandsResponseCommandsItemPathMax),
+  "expiresAt": zod.coerce.date(),
+  "claimToken": zod.string().min(pollMt4OutboundCommandsResponseCommandsItemClaimTokenMin).max(pollMt4OutboundCommandsResponseCommandsItemClaimTokenMax),
+  "executionRemainingMs": zod.number().min(pollMt4OutboundCommandsResponseCommandsItemExecutionRemainingMsMin),
+  "resultCollectionUntil": zod.coerce.date(),
+  "resultCollectionRemainingMs": zod.number().min(pollMt4OutboundCommandsResponseCommandsItemResultCollectionRemainingMsMin),
+  "queueMs": zod.number().min(pollMt4OutboundCommandsResponseCommandsItemQueueMsMin),
+  "claimDatabaseMs": zod.number().min(pollMt4OutboundCommandsResponseCommandsItemClaimDatabaseMsMin)
+})).max(pollMt4OutboundCommandsResponseCommandsMax)
+})
+
+
+/**
+ * @summary Submit or replay a result for an MT4 command claimed by this device
+ */
+export const submitMt4OutboundCommandResultBodyDeviceIdMax = 64;
+
+export const submitMt4OutboundCommandResultBodyCommandIdMax = 64;
+
+export const submitMt4OutboundCommandResultBodyClaimTokenMin = 40;
+export const submitMt4OutboundCommandResultBodyClaimTokenMax = 64;
+
+export const submitMt4OutboundCommandResultBodyStatusCodeMin = 100;
+export const submitMt4OutboundCommandResultBodyStatusCodeMax = 599;
+
+
+
+export const SubmitMt4OutboundCommandResultBody = zod.object({
+  "deviceId": zod.string().min(1).max(submitMt4OutboundCommandResultBodyDeviceIdMax),
+  "commandId": zod.string().min(1).max(submitMt4OutboundCommandResultBodyCommandIdMax),
+  "claimToken": zod.string().min(submitMt4OutboundCommandResultBodyClaimTokenMin).max(submitMt4OutboundCommandResultBodyClaimTokenMax),
+  "statusCode": zod.number().min(submitMt4OutboundCommandResultBodyStatusCodeMin).max(submitMt4OutboundCommandResultBodyStatusCodeMax),
+  "body": zod.unknown()
+})
+
+export const SubmitMt4OutboundCommandResultResponse = zod.object({
+  "accepted": zod.literal(true),
+  "duplicate": zod.boolean(),
+  "late": zod.boolean()
+})
+
+
+/**
  * Returns only entitled strategies. Berto's measurement audit is present only when the current user has the Berto DEMO entitlement.
  * @summary Get the authenticated user's strategy comparison snapshot
  */
