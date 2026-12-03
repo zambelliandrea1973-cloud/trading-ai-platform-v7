@@ -36,6 +36,7 @@ export interface OutboundCommandResult {
 }
 
 export interface OutboundDeviceStatus {
+  terminalType?: "MT4" | "MT5";
   terminal?: Mt5OutboundTerminalStatus;
   installation?: import("./bridge-installation").BridgeInstallation;
   deviceId: string;
@@ -122,6 +123,24 @@ export function isWhitelistedReadPath(path: unknown): path is string {
   try {
     const parsed = new URL(path, "https://mt5-outbound.invalid/");
     return parsed.origin === "https://mt5-outbound.invalid" && parsed.pathname === `/${pathname}`;
+  } catch {
+    return false;
+  }
+}
+
+export function isWhitelistedMt4ReadPath(path: unknown): path is string {
+  if (isWhitelistedReadPath(path)) return true;
+  if (typeof path !== "string" || path.length > MAX_OUTBOUND_PATH_LENGTH ||
+      !path.startsWith("demo/order-context?")) return false;
+  const query = path.slice("demo/order-context?".length);
+  if (!query || query.length > MAX_OUTBOUND_QUERY_LENGTH) return false;
+  try {
+    const params = new URLSearchParams(query);
+    const keys = [...params.keys()].sort();
+    return keys.length === 2 && keys[0] === "accountId" && keys[1] === "normalizedSymbol" &&
+      params.getAll("accountId").length === 1 && params.getAll("normalizedSymbol").length === 1 &&
+      /^[A-Za-z0-9_-]{1,128}$/.test(params.get("accountId") ?? "") &&
+      /^[A-Za-z0-9_/-]{1,64}$/.test(params.get("normalizedSymbol") ?? "");
   } catch {
     return false;
   }

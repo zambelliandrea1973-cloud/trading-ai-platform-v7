@@ -17,9 +17,19 @@ export const mt5OutboundPairingsTable = pgTable("mt5_outbound_pairings", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const mt4OutboundPairingsTable = pgTable("mt4_outbound_pairings", {
+  clerkUserId: text("clerk_user_id").primaryKey(),
+  pairingCodeHash: text("pairing_code_hash").notNull().unique(),
+  displayName: text("display_name"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const mt5OutboundDevicesTable = pgTable("mt5_outbound_devices", {
   id: text("id").primaryKey(),
   clerkUserId: text("clerk_user_id").notNull(),
+  terminalType: text("terminal_type").notNull().default("MT5"),
   tokenHash: text("token_hash").notNull(),
   status: text("status").notNull().default("paired"),
   pairedAt: timestamp("paired_at", { withTimezone: true }).notNull().defaultNow(),
@@ -31,6 +41,13 @@ export const mt5OutboundDevicesTable = pgTable("mt5_outbound_devices", {
 });
 
 export const mt5ExecutionSelectionsTable = pgTable("mt5_execution_selections", {
+  userId: text("user_id").primaryKey(),
+  deviceId: text("device_id").notNull()
+    .references(() => mt5OutboundDevicesTable.id),
+  selectedAt: timestamp("selected_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const mt4OutboundSelectionsTable = pgTable("mt4_outbound_selections", {
   userId: text("user_id").primaryKey(),
   deviceId: text("device_id").notNull()
     .references(() => mt5OutboundDevicesTable.id),

@@ -3,6 +3,7 @@ import {
   COMMAND_TTL_MS,
   hashSecret,
   isWhitelistedReadPath,
+  isWhitelistedMt4ReadPath,
   MAX_COMMAND_WAIT_MS,
   newDeviceId,
   newSecret,
@@ -27,6 +28,7 @@ export interface OutboundPairingRecord {
 }
 
 export interface OutboundDeviceRecord extends OutboundDeviceStatus {
+  terminalType?: "MT4" | "MT5";
   clerkUserId: string;
   tokenHash: string;
 }
@@ -59,11 +61,12 @@ export interface Mt5OutboundStore {
     expiresAt: Date,
     now: Date,
     displayName?: string | null,
+    terminalType?: "MT4" | "MT5",
   ): Promise<boolean>;
-  listDevices(clerkUserId: string): Promise<OutboundDeviceStatus[]>;
+  listDevices(clerkUserId: string, terminalType?: "MT4" | "MT5"): Promise<OutboundDeviceStatus[]>;
   enrollDevice(
     pairingCodeHash: string,
-    device: { id: string; tokenHash: string; pairedAt: Date },
+    device: { id: string; tokenHash: string; pairedAt: Date; terminalType?: "MT4" | "MT5" },
     now: Date,
   ): Promise<OutboundDeviceRecord | undefined>;
   getDevice(deviceId: string): Promise<OutboundDeviceRecord | undefined>;
@@ -74,6 +77,7 @@ export interface Mt5OutboundStore {
     now: Date,
     callerDeadlineAt?: Date,
     readBudgetMs?: number,
+    terminalType?: "MT4" | "MT5",
   ): Promise<OutboundCommand>;
   claimNext(
     deviceId: string,
@@ -137,6 +141,7 @@ export class Mt5OutboundService {
     private readonly now: () => Date = () => new Date(),
     private readonly sleep: (ms: number) => Promise<void> = (ms) =>
       new Promise((resolve) => setTimeout(resolve, ms)),
+    private readonly terminalType: "MT4" | "MT5" = "MT5",
   ) {}
 
   async createPairing(clerkUserId: string, displayName?: string): Promise<OutboundPairing> {
@@ -154,6 +159,7 @@ export class Mt5OutboundService {
       expiresAt,
       this.now(),
       displayName?.trim() ?? null,
+      this.terminalType,
     );
     if (!created) {
       throw new OutboundRequestError("A live pairing code already exists.", 429);
@@ -162,7 +168,7 @@ export class Mt5OutboundService {
   }
 
   listDevices(clerkUserId: string): Promise<OutboundDeviceStatus[]> {
-    return this.store.listDevices(clerkUserId);
+    return this.store.listDevices(clerkUserId, this.terminalType);
   }
 
   async enroll(pairingCode: string): Promise<OutboundEnrolledDevice> {
@@ -171,6 +177,7 @@ export class Mt5OutboundService {
       id: newDeviceId(),
       tokenHash: hashSecret(token),
       pairedAt: this.now(),
+      terminalType: this.terminalType,
     };
     // Enrollment storage compares the submitted code hash; the supplied code
     // itself never crosses the persistence boundary.
@@ -200,6 +207,7 @@ export class Mt5OutboundService {
     if (
       !device ||
       device.status !== "paired" ||
+      (device.terminalType ?? "MT5") !== this.terminalType ||
       !secretMatches(presentedToken, device.tokenHash)
     ) {
       throw new OutboundRequestError("Device authentication rejected.", 401);
@@ -284,8 +292,12 @@ export class Mt5OutboundService {
     executionFamily: boolean | "ANDREA10" = false,
   ): Promise<unknown> {
     const bertoExecution = executionFamily !== false;
+    if (this.terminalType === "MT4" && executionFamily !== false) {
+      throw new OutboundRequestError("MT4 outbound bridge is read-only.", 403);
+    }
     if (!(executionFamily === "ANDREA10" ? isAndrea10CommandPath(path) :
-      bertoExecution ? isBertoCommandPath(path) : isWhitelistedReadPath(path))) {
+      bertoExecution ? isBertoCommandPath(path) :
+        this.terminalType === "MT4" ? isWhitelistedMt4ReadPath(path) : isWhitelistedReadPath(path))) {
       throw new OutboundRequestError("Outbound bridge path is not an allowed read endpoint.", 400);
     }
     const boundedTimeout = Math.min(
@@ -310,7 +322,7 @@ export class Mt5OutboundService {
               this.store,
               JSON.stringify([deviceId, path, budget]),
               this.now,
-              () => this.startRequest(deviceId, path, budget, false, attemptStarted),
+        () => this.startRequest(deviceId, path, budget, false, attemptStarted),
             );
           } catch (error) {
             const expired = error instanceof OutboundReadTimeoutError ||
@@ -357,6 +369,7 @@ export class Mt5OutboundService {
       createdAt,
       new Date(deadline),
       bertoExecution ? undefined : boundedTimeout,
+      this.terminalType,
     );
     const waiting = this.waitForResult(
       command, deviceId, path, deadline, bertoExecution, monotonicStarted, boundedTimeout,

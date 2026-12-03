@@ -8,6 +8,8 @@ import {
   mt5OutboundCommandsTable,
   mt5OutboundDevicesTable,
   mt5OutboundPairingsTable,
+  mt4OutboundPairingsTable,
+  mt4OutboundSelectionsTable,
   mt5ExecutionSelectionsTable,
   mt5ReadVerificationsTable,
 } from "@workspace/db";
@@ -70,7 +72,23 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
     expiresAt: Date,
     now: Date,
     displayName: string | null = null,
+    terminalType: "MT4" | "MT5" = "MT5",
   ): Promise<boolean> {
+    if (terminalType === "MT4") {
+      const [created] = await db
+        .insert(mt4OutboundPairingsTable)
+        .values({ clerkUserId, pairingCodeHash, expiresAt, displayName, createdAt: now })
+        .onConflictDoUpdate({
+          target: mt4OutboundPairingsTable.clerkUserId,
+          set: { pairingCodeHash, expiresAt, displayName, consumedAt: null, createdAt: now },
+          setWhere: or(
+            lte(mt4OutboundPairingsTable.expiresAt, now),
+            isNotNull(mt4OutboundPairingsTable.consumedAt),
+          ),
+        })
+        .returning({ clerkUserId: mt4OutboundPairingsTable.clerkUserId });
+      return Boolean(created);
+    }
     const [created] = await db
       .insert(mt5OutboundPairingsTable)
       .values({ clerkUserId, pairingCodeHash, expiresAt, displayName, createdAt: now })
@@ -86,10 +104,11 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
     return Boolean(created);
   }
 
-  async listDevices(clerkUserId: string) {
+  async listDevices(clerkUserId: string, terminalType: "MT4" | "MT5" = "MT5") {
     const devices = await db
       .select({
         deviceId: mt5OutboundDevicesTable.id,
+        terminalType: mt5OutboundDevicesTable.terminalType,
         status: mt5OutboundDevicesTable.status,
         pairedAt: mt5OutboundDevicesTable.pairedAt,
         displayName: mt5OutboundDevicesTable.displayName,
@@ -99,7 +118,8 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         identityReceivedAt: mt5OutboundDevicesTable.identityReceivedAt,
       })
       .from(mt5OutboundDevicesTable)
-      .where(eq(mt5OutboundDevicesTable.clerkUserId, clerkUserId))
+      .where(and(eq(mt5OutboundDevicesTable.clerkUserId, clerkUserId),
+        eq(mt5OutboundDevicesTable.terminalType, terminalType)))
       .orderBy(asc(mt5OutboundDevicesTable.pairedAt));
     // Scope devices to the authenticated owner BEFORE looking up health. No
     // machine token, account response or raw health body reaches the browser.
@@ -121,18 +141,19 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
       const identity = clientIdentity && typeof clientIdentity === "object"
         ? { ...clientIdentity, heartbeatAt: identityReceivedAt?.toISOString() }
         : health?.statusCode === 200 ? health.body : undefined;
-      return { ...device, installation: assessBridgeInstallation(identity),
+      return { ...device, terminalType: device.terminalType === "MT4" ? "MT4" as const : "MT5" as const,
+        installation: assessBridgeInstallation(identity),
         terminal: assessOutboundTerminal(health, verification?.report) };
     }));
   }
 
   async enrollDevice(
     pairingCodeHash: string,
-    device: { id: string; tokenHash: string; pairedAt: Date },
+    device: { id: string; tokenHash: string; pairedAt: Date; terminalType?: "MT4" | "MT5" },
     now: Date,
   ): Promise<OutboundDeviceRecord | undefined> {
     return db.transaction(async (tx) => {
-      const [pairing] = await tx
+      const [mt5Pairing] = await tx
         .update(mt5OutboundPairingsTable)
         .set({ consumedAt: now })
         .where(
@@ -146,12 +167,28 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
           clerkUserId: mt5OutboundPairingsTable.clerkUserId,
           displayName: mt5OutboundPairingsTable.displayName,
         });
+      const [mt4Pairing] = mt5Pairing ? [] : await tx
+        .update(mt4OutboundPairingsTable)
+        .set({ consumedAt: now })
+        .where(and(
+          eq(mt4OutboundPairingsTable.pairingCodeHash, pairingCodeHash),
+          isNull(mt4OutboundPairingsTable.consumedAt),
+          gt(mt4OutboundPairingsTable.expiresAt, now),
+        ))
+        .returning({
+          clerkUserId: mt4OutboundPairingsTable.clerkUserId,
+          displayName: mt4OutboundPairingsTable.displayName,
+        });
+      const pairing = mt5Pairing
+        ? { ...mt5Pairing, terminalType: "MT5" as const }
+        : mt4Pairing ? { ...mt4Pairing, terminalType: "MT4" as const } : undefined;
       if (!pairing) return undefined;
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${pairing.clerkUserId}), 868450)`);
       // Pairing another PC must not silently stop or switch the legacy sole PC.
       const previous = await tx.select({ id: mt5OutboundDevicesTable.id })
         .from(mt5OutboundDevicesTable).where(and(
           eq(mt5OutboundDevicesTable.clerkUserId, pairing.clerkUserId),
+          eq(mt5OutboundDevicesTable.terminalType, pairing.terminalType),
           eq(mt5OutboundDevicesTable.status, "paired"),
         ));
       if (previous.length === 1) {
@@ -164,6 +201,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         .values({
           id: device.id,
           clerkUserId: pairing.clerkUserId,
+          terminalType: pairing.terminalType,
           tokenHash: device.tokenHash,
           status: "paired",
           pairedAt: device.pairedAt,
@@ -171,6 +209,13 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
         })
         .returning();
       if (!created) return undefined;
+      if (pairing.terminalType === "MT4") {
+        await tx.insert(mt4OutboundSelectionsTable).values({
+          userId: pairing.clerkUserId,
+          deviceId: created.id,
+          selectedAt: now,
+        }).onConflictDoNothing();
+      }
       return toDeviceRecord(created);
     });
   }
@@ -190,6 +235,7 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
     now: Date,
     callerDeadlineAt: Date = expiresAt,
     readBudgetMs?: number,
+    terminalType: "MT4" | "MT5" = "MT5",
   ): Promise<OutboundCommand> {
     const started = performance.now();
     const expiredBeforeClaim: { id: string; deviceId: string }[] = [];
@@ -228,12 +274,13 @@ export class PostgresMt5OutboundStore implements Mt5OutboundStore {
             lte(mt5OutboundCommandsTable.expiresAt, now)),
         ),
       ));
-    const [device] = await tx
+      const [device] = await tx
       .select({ id: mt5OutboundDevicesTable.id })
       .from(mt5OutboundDevicesTable)
       .where(
         and(
           eq(mt5OutboundDevicesTable.id, deviceId),
+          eq(mt5OutboundDevicesTable.terminalType, terminalType),
           eq(mt5OutboundDevicesTable.status, "paired"),
         ),
       );
@@ -576,9 +623,11 @@ function readAccountIdentity(path: string, statusCode: number, body: unknown): s
 }
 
 function toDeviceRecord(device: typeof mt5OutboundDevicesTable.$inferSelect): OutboundDeviceRecord {
-  return {
+    return {
     deviceId: device.id,
     clerkUserId: device.clerkUserId,
+      terminalType: device.terminalType === "MT4" ? "MT4" : "MT5",
+      terminalType: device.terminalType === "MT4" ? "MT4" : "MT5",
     tokenHash: device.tokenHash,
     status: device.status,
     pairedAt: device.pairedAt,
