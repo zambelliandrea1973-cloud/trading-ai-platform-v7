@@ -4,6 +4,7 @@ import { Link } from 'wouter';
 import { FlaskConical, LockKeyhole, RefreshCw } from 'lucide-react';
 import { useGetMt5OutboundDeviceStatus } from '@workspace/api-client-react';
 import { BertoDemoExecutionPanel } from '@/components/berto-demo-execution-panel';
+import { BotOperationsPanel } from '@/components/bot-operations-panel';
 import { BertoSessionReviewPanel } from '@/components/berto-session-review-panel';
 import { BertoMt4ConnectionPanel } from '@/components/berto-mt4-connection-panel';
 import { BertoOperationalPanel } from '@/components/berto-operational-panel';
@@ -164,6 +165,14 @@ function NativeBotCommands() {
   </>;
 }
 
+function MasterOperations() {
+  const labelOf = useDeviceLabel();
+  const status = useMasterStatus();
+  const data = status.isError ? undefined : status.data;
+  const selected = data?.devices.find((d) => d.deviceId === (data.selectedDeviceId ?? null));
+  return <BotOperationsPanel channel="DEMO" deviceId={selected?.deviceId ?? null} deviceLabel={selected ? labelOf(selected) : undefined} />;
+}
+
 export function AxiDemoPage() {
   const { t } = useI18n();
   return <div className="content-wrap" data-testid="page-axi-demo">
@@ -192,7 +201,11 @@ export function AxiDemoPage() {
       </Step>
       <span id="axi-bots-title" className="sr-only">{t('axiConsole.botsTitle')}</span>
       <p className="mb-4 mt-2 text-xs text-muted-foreground">{t('axiConsole.botsLead')}</p>
-      <NativeBotCommands />
+      <MasterOperations />
+      <details className="mt-4 rounded-md border border-border p-3" data-testid="details-axi-advanced-bots">
+        <summary className="min-h-11 cursor-pointer content-center text-xs font-semibold text-foreground">{t('ops.advanced')}</summary>
+        <div className="mt-3"><NativeBotCommands /></div>
+      </details>
     </section>
 
     <details className="panel my-5 p-4 md:p-5" data-testid="details-axi-review">

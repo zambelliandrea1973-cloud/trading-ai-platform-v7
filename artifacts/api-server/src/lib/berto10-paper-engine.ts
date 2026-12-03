@@ -276,8 +276,8 @@ function advanceBertoPaperCore(input: {
     trades.push({ id: position.id, group: position.group, side: position.side, entry: position.entry, exit,
       volume: position.volume, netProfit, costs, riskAmount: position.riskAmount, openedAt: position.openedAt ?? at,
       closedAt: at, reason, pnlHistory: history,
-      ...(strategyNumber === 11 && b10 ? {
-        strategyVersion: "1.24",
+      ...((strategyNumber === 11 || m.berto11Source) && b10 ? {
+        strategyVersion: strategyNumber === 11 ? "1.24" : "1.20",
         strategyRule: b10.method,
         sourceEvidence: {
           terminal: "MT4" as const, environment: "DEMO" as const,
@@ -287,7 +287,7 @@ function advanceBertoPaperCore(input: {
           quoteAt: m.quoteAt ?? "",
           qqqProvider: m.berto11Source?.qqqProvider ?? "",
           qqqSessionDate: m.berto11Source?.qqqSessionDate ?? "",
-          ...(m.russell ? { russellBrokerSymbol: m.russell.brokerSymbol, russellQuoteAt: m.russell.quoteAt } : {}),
+          ...(strategyNumber === 11 && m.russell ? { russellBrokerSymbol: m.russell.brokerSymbol, russellQuoteAt: m.russell.quoteAt } : {}),
         },
       } : {}) });
     book.cash = ROUND(book.cash + netProfit);

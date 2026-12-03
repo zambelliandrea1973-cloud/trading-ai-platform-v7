@@ -27,6 +27,7 @@ import { SimulationRefreshStatus } from "@/components/simulation-refresh-status"
 import { Andrea9Panel, Andrea9ParametersEditor } from "@/components/andrea9-panel";
 import { Andrea10ComparisonCard } from "@/components/andrea10-comparison-card";
 import { Berto3DemoCard } from "@/components/berto3-demo-card";
+import { BotOperationsPanel } from "@/components/bot-operations-panel";
 import { BotDetailPanel } from "@/components/bot-detail-panel";
 import {
   buildAndrea10Detail,
@@ -273,7 +274,7 @@ export function BertoSimulationsPanel() {
       <p className="mt-1 text-[11px] text-muted-foreground">{tx("bsp.confirmBody")}</p>
       {warns(confirmTargets).map((w) => <p key={w} className="mt-1 text-[11px] text-primary">{w}</p>)}
       <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" disabled={ctl.isPending || confirmTargets.length === 0} onClick={() => send(confirm, confirm === "ALL" ? { action: "start", ...(commonCap != null ? { initialCapital: commonCap } : {}) } : { action: "start" })} className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-confirm">{ctl.isPending ? tx("bsp.working") : tx("bsp.confirm")}</button>
+        <button type="button" disabled={ctl.isPending || confirmTargets.length === 0} onClick={() => confirm !== "ALL" && send(confirm, { action: "start" })} className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-confirm">{ctl.isPending ? tx("bsp.working") : tx("bsp.confirm")}</button>
         <button type="button" onClick={() => setConfirm(null)} className={`${btn} border border-border text-foreground`} data-testid="button-sim-start-cancel">{tx("bsp.cancel")}</button>
       </div>
     </div>
@@ -294,6 +295,7 @@ export function BertoSimulationsPanel() {
         </div>
       )}
 
+      <div className="mt-4"><BotOperationsPanel channel="PAPER" /></div>
       {s && (
         <div className="mt-4 min-w-0 space-y-5">
           <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-secondary/25 p-3 text-xs" data-testid="status-sim-source">
@@ -332,7 +334,8 @@ export function BertoSimulationsPanel() {
                       <th scope="row" className="px-2 py-1.5 font-semibold text-foreground">
                         <span className="flex flex-wrap items-center gap-1.5">
                           <span className="whitespace-nowrap">{bot}</span>
-                          <Badge tone="neutral">{tx(`lab.channel.platform.${platform}`)}</Badge>
+                          {(() => { const n = /^BERTO (10|11)$/.exec(bot); const term = n ? sims.find((x) => x.number === Number(n[1]))?.terminal : undefined;
+                            return term ? <Badge tone="neutral">{`${term} · ${tx("ops.dataSource")}`}</Badge> : <Badge tone="neutral">{tx(`lab.channel.platform.${platform}`)}</Badge>; })()}
                         </span>
                       </th>
               <td className="px-2 py-1.5 text-muted-foreground">{tx(`lab.channel.execution.${execution}`)}</td>
@@ -385,7 +388,7 @@ export function BertoSimulationsPanel() {
               </InfoButton>
               <InfoButton title={tx("cmp.market")} testId="button-info-comparison-market"><p>{tx("cmp.marketInfo")}</p></InfoButton>
               <span className="ml-auto flex flex-wrap gap-2">
-                <button type="button" disabled={ctl.isPending || capMismatch || !sims.some(x => !x.enabled)} onClick={() => setConfirm("ALL")} className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-all">{tx("bsp.startAll")}</button>
+                <span className="self-center text-[11px] text-muted-foreground" data-testid="text-sim-start-per-bot">{tx("ops.startPerBot")}</span>
                 <button type="button" disabled={ctl.isPending || !sims.some((x) => x.enabled)} onClick={() => send("ALL", { action: "pause" })} className={`${btn} border border-border text-foreground`} data-testid="button-sim-pause-all">{tx("bsp.pauseAll")}</button>
               </span>
             </div>
@@ -450,7 +453,7 @@ export function BertoSimulationsPanel() {
                 <tbody>
                   {sims.map((x) => (
                     <tr key={x.strategyId} onClick={() => setSel(x.strategyId)} className={`cursor-pointer border-t border-border hover:bg-secondary/30 ${x === p ? "bg-primary/5" : ""}`} data-testid={`row-sim-compare-${x.number}`}>
-                      <td className="px-2 py-2"><span className="mono font-bold text-foreground">BERTO {x.number}</span> <span className="text-muted-foreground">{name(x.number) || x.label}</span><span className="mono block text-[10px] text-muted-foreground">{x.brokerSymbol ?? x.symbol}</span></td>
+                      <td className="px-2 py-2"><span className="mono font-bold text-foreground">BERTO {x.number}</span> <span className="text-muted-foreground">{name(x.number) || x.label}</span><span className="mono block text-[10px] text-muted-foreground">{x.brokerSymbol ?? x.symbol}{x.terminal ? ` · ${x.terminal}` : ""}{x.sourceStatus === "MIGRATION_REQUIRED" ? ` · ${tx("ops.sourceStatus.MIGRATION_REQUIRED")}` : ""}</span></td>
                       <td className="px-2 py-2"><Badge tone={bertoCardStatus(simStatusInput(x)).badgeTone}>{tradeState(x)}</Badge></td>
                       <td className="mono px-2 py-2">{riskTxt(x)}</td>
                       <td className="mono px-2 py-2">{x.closedTrades}</td>
@@ -491,7 +494,7 @@ export function BertoSimulationsPanel() {
                 parametersContent={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"
                   ? <Andrea9ParametersEditor /> : undefined} />
               {p && <SimulationDetail key={p.strategyId} p={p} tx={tx} f={f} pending={ctl.isPending}
-                defaultCapital={p.strategyId === "BERTO_VARIANT_11" ? 10_000 : s.capitalDefault}
+                defaultCapital={p.strategyId === "BERTO_VARIANT_10" || p.strategyId === "BERTO_VARIANT_11" ? 10_000 : s.capitalDefault}
                 onConfigure={configure} mode="configuration" />}
             </div>
           )}

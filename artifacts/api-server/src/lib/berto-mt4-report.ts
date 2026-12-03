@@ -2,7 +2,11 @@ import type { BertoMt4Execution } from "@workspace/api-zod";
 import type { AccountSnapshot, NormalizedHistoryEntry, NormalizedPosition } from "./broker/contract";
 
 // Matches the existing v1.20 EA; this reader has no execution capability.
-const MAGIC = 260947;
+export const MT4_BOT_MAGIC = {
+  BERTO_VARIANT_10_MT4: 260947,
+  BERTO_VARIANT_11_MT4: 260948,
+} as const;
+export type Mt4NativeStrategy = keyof typeof MT4_BOT_MAGIC;
 const TTL = 30_000;
 type Identity = { magic?: number; comment?: string };
 type Reader = {
@@ -14,14 +18,15 @@ export const unavailableMt4Report = (reason: BertoMt4Execution["reason"]): Berto
   status: "UNAVAILABLE", reason, observedAt: null, currency: null,
   openPositions: null, closedTrades: null, netProfit: null, trades: [],
 });
-const attributed = (row: Identity) =>
-  row.magic === MAGIC && /^(RS|RR) /.test(row.comment ?? "");
+const attributed = (row: Identity, strategy: Mt4NativeStrategy) =>
+  row.magic === MT4_BOT_MAGIC[strategy] && /^(RS|RR) /.test(row.comment ?? "");
 const identified = (row: Identity) =>
   Number.isSafeInteger(row.magic) && typeof row.comment === "string";
 
 /** Read only after the caller resolves exactly one owned MT4 DEMO connection. */
 export async function readBertoMt4Report(
   expectedAccount: string, reader: Reader, now: () => number = Date.now,
+  strategy: Mt4NativeStrategy = "BERTO_VARIANT_10_MT4",
 ): Promise<BertoMt4Execution> {
   const freshIdentity = (account: AccountSnapshot) => {
     const age = now() - Date.parse(account.observedAt ?? "");
@@ -41,7 +46,7 @@ export async function readBertoMt4Report(
     if ([...positions, ...history].some(row => !identified(row))) {
       return unavailableMt4Report("ATTRIBUTION_MISSING");
     }
-    const ownHistory = history.filter(row => attributed(row) && row.status === "closed");
+    const ownHistory = history.filter(row => attributed(row, strategy) && row.status === "closed");
     if (new Set(ownHistory.map(row => row.externalId)).size !== ownHistory.length ||
         ownHistory.some(row => !row.closedAt || !Number.isFinite(row.closePrice) ||
           (row.currency !== undefined && row.currency !== after.currency))) {
@@ -59,7 +64,7 @@ export async function readBertoMt4Report(
     return {
       status: "READY", reason: costsComplete ? "VERIFIED" : "COSTS_MISSING",
       observedAt: after.observedAt!, currency: after.currency,
-      openPositions: positions.filter(attributed).length, closedTrades: trades.length,
+      openPositions: positions.filter(row => attributed(row, strategy)).length, closedTrades: trades.length,
       netProfit: costsComplete ? trades.reduce((sum, row) => sum + row.netProfit!, 0) : null,
       trades: trades.slice(0, 100),
     };

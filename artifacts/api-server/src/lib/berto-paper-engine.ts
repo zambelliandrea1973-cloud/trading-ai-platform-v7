@@ -10,9 +10,9 @@ import { derivePreviousSession } from "./strategyDemoCycle";
 import { getNyseSession, resolveNyseSessions } from "./nyseCalendar";
 import { newBerto2ProfitProtection, protectBerto2Profit, type Berto2ProfitProtection } from "./berto2-profit-protection";
 import { advanceBerto10Paper, advanceBerto11Paper } from "./berto10-paper-engine";
+import { BERTO_PAPER_IDS } from "./bot-registry";
 
-export const PAPER_IDS = [BERTO_MAIN_PAPER_ID, "BERTO_VARIANT_2", "BERTO_DAX_0910", "BERTO_FADE_QQQ", "BERTO_GBPUSD_ASIA",
-  "BERTO_NASDAQ_ASIA", "BERTO_STRADDLE_QQQ", "BERTO_USDJPY_ASIA", "BERTO_VARIANT_10", "BERTO_VARIANT_11"] as const;
+export const PAPER_IDS = BERTO_PAPER_IDS;
 export type PaperId = typeof PAPER_IDS[number];
 export const paperId = (v: string): v is PaperId => (PAPER_IDS as readonly string[]).includes(v);
 const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
@@ -50,6 +50,11 @@ export type PaperBook = GuideBook & {
   berto10?: Record<string, unknown>;
   berto11?: Record<string, unknown>;
   bertoSettings?: BertoSettings;
+  sourceTransitions?: {
+    at: string; fromTerminal: "MT4" | "MT5"; toTerminal: "MT4" | "MT5";
+    previousAccountFingerprint: string; previousDeviceId: string;
+    previousBook: Record<string, unknown>;
+  }[];
 };
 export type PaperMarket = Omit<GuideInput, "id" | "book" | "balance" | "equity" | "hasExposure"> & {
   pointValue: number; minimumLot: number; maximumLot: number; lotStep: number;
@@ -85,6 +90,9 @@ export function advancePaper(input: {
   }
   if (id === "BERTO_VARIANT_11") {
     return advanceBerto11Paper({ ...input, id: "BERTO_VARIANT_11", book, now });
+  }
+  if (id !== BERTO_MAIN_PAPER_ID && id !== "BERTO_VARIANT_2" && !isGuideMethod(id)) {
+    throw new Error("Motore non implementato per il bot registrato; nessuna strategia sostitutiva.");
   }
   const spread = m.ask - m.bid, trades: PaperTrade[] = [];
   for (const p of book.positions) p.value = m.pointValue;

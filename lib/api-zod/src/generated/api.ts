@@ -8,6 +8,88 @@
 import * as zod from 'zod';
 
 
+export const GetBotOperationsResponse = zod.object({
+  "checkedAt": zod.string(),
+  "liveEnabled": zod.literal(false),
+  "bots": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "terminal": zod.enum(['MT4', 'MT5']),
+  "paperStrategyId": zod.string(),
+  "nativeStrategyId": zod.string().nullable(),
+  "nativeIntegration": zod.enum(['ENGINE', 'EXTERNAL', 'NONE']),
+  "channels": zod.array(zod.object({
+  "channel": zod.enum(['DEMO', 'PAPER']),
+  "pauseBehavior": zod.enum(['CLOSE_EXPOSURE', 'MANAGE_EXPOSURE', 'NONE']),
+  "phase": zod.enum(['NOT_STARTED', 'PAUSED', 'ACTIVE', 'WAITING', 'CLOSING', 'UNVERIFIED', 'EXTERNAL', 'UNAVAILABLE']),
+  "strategyPhase": zod.string().nullable(),
+  "enabled": zod.boolean().nullable(),
+  "reason": zod.string().nullable(),
+  "lastCycleAt": zod.string().nullable(),
+  "lastVerifiedAt": zod.string().nullable(),
+  "recordedTerminal": zod.union([zod.literal('MT4'),zod.literal('MT5'),zod.literal(null)]).nullable(),
+  "sourceStatus": zod.enum(['ALIGNED', 'NOT_STARTED', 'MIGRATION_REQUIRED', 'UNVERIFIED']),
+  "actions": zod.array(zod.enum(['start', 'pause', 'close', 'verify']))
+}))
+}))
+})
+
+
+export const ControlBotOperationParams = zod.object({
+  "botId": zod.coerce.string(),
+  "channel": zod.enum(['DEMO', 'PAPER'])
+})
+
+
+
+
+export const ControlBotOperationBody = zod.object({
+  "action": zod.enum(['start', 'pause', 'close', 'verify']),
+  "confirmDemo": zod.boolean().optional(),
+  "deviceId": zod.string().min(1).optional()
+})
+
+export const ControlBotOperationResponse = zod.object({
+  "botId": zod.string(),
+  "channel": zod.enum(['DEMO', 'PAPER']),
+  "action": zod.enum(['start', 'pause', 'close', 'verify']),
+  "accepted": zod.literal(true),
+  "verification": zod.object({
+  "diagnostics": zod.object({
+  "checkedAt": zod.string(),
+  "mapping": zod.enum(['LINKED', 'MISSING', 'AMBIGUOUS', 'UNAVAILABLE']),
+  "bridge": zod.enum(['CONNECTED', 'UNAVAILABLE', 'BLOCKED', 'UNKNOWN']),
+  "heartbeatAt": zod.string().nullable(),
+  "account": zod.enum(['VERIFIED', 'UNVERIFIED', 'NOT_CHECKED']),
+  "accountObservedAt": zod.string().nullable(),
+  "market": zod.enum(['VERIFIED', 'UNAVAILABLE', 'NOT_CHECKED']),
+  "quoteAt": zod.string().nullable(),
+  "latestCandleAt": zod.string().nullable(),
+  "brokerSymbol": zod.string().nullable(),
+  "source": zod.enum(['mt4-terminal'])
+}).optional(),
+  "status": zod.enum(['READY', 'UNAVAILABLE']),
+  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "observedAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "openPositions": zod.number().nullable(),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.'),
+  "trades": zod.array(zod.object({
+  "ticket": zod.string(),
+  "symbol": zod.string(),
+  "side": zod.enum(['buy', 'sell']),
+  "volume": zod.number(),
+  "openPrice": zod.number(),
+  "closePrice": zod.number(),
+  "openedAt": zod.string(),
+  "closedAt": zod.string(),
+  "netProfit": zod.number().nullable()
+}))
+}).optional()
+})
+
+
 export const ListTradingAccountsResponseItem = zod.object({
   "id": zod.string(),
   "displayName": zod.string(),
@@ -1841,6 +1923,7 @@ export const GetBertoSimulationsResponse = zod.object({
   "lastCycleAt": zod.string().nullable(),
   "runtime": zod.record(zod.string(), zod.unknown()),
   "trades": zod.array(zod.object({
+  "dataTerminal": zod.enum(['MT4', 'MT5', 'LEGACY_UNVERIFIED']).optional(),
   "id": zod.string(),
   "group": zod.string(),
   "symbol": zod.string().optional(),
@@ -2084,6 +2167,10 @@ export const GetBertoSimulationsResponse = zod.object({
   "strategyObservedAt": zod.string().nullable()
 }).optional(),
   "simulations": zod.array(zod.object({
+  "terminal": zod.enum(['MT4', 'MT5']).optional(),
+  "recordedTerminal": zod.union([zod.literal('MT4'),zod.literal('MT5'),zod.literal(null)]).nullish(),
+  "sourceStatus": zod.enum(['ALIGNED', 'NOT_STARTED', 'MIGRATION_REQUIRED']).optional(),
+  "sourceChangedAt": zod.string().nullish(),
   "dataHealth": zod.object({
   "lastVerifiedAt": zod.string().nullable(),
   "operationalPhase": zod.string().nullable(),
@@ -2134,6 +2221,7 @@ export const GetBertoSimulationsResponse = zod.object({
 })).optional()
 })),
   "trades": zod.array(zod.object({
+  "dataTerminal": zod.enum(['MT4', 'MT5', 'LEGACY_UNVERIFIED']).optional(),
   "id": zod.string(),
   "group": zod.string(),
   "symbol": zod.string().optional(),
@@ -2552,6 +2640,7 @@ export const ControlBertoSimulationResponse = zod.object({
   "lastCycleAt": zod.string().nullable(),
   "runtime": zod.record(zod.string(), zod.unknown()),
   "trades": zod.array(zod.object({
+  "dataTerminal": zod.enum(['MT4', 'MT5', 'LEGACY_UNVERIFIED']).optional(),
   "id": zod.string(),
   "group": zod.string(),
   "symbol": zod.string().optional(),
@@ -2795,6 +2884,10 @@ export const ControlBertoSimulationResponse = zod.object({
   "strategyObservedAt": zod.string().nullable()
 }).optional(),
   "simulations": zod.array(zod.object({
+  "terminal": zod.enum(['MT4', 'MT5']).optional(),
+  "recordedTerminal": zod.union([zod.literal('MT4'),zod.literal('MT5'),zod.literal(null)]).nullish(),
+  "sourceStatus": zod.enum(['ALIGNED', 'NOT_STARTED', 'MIGRATION_REQUIRED']).optional(),
+  "sourceChangedAt": zod.string().nullish(),
   "dataHealth": zod.object({
   "lastVerifiedAt": zod.string().nullable(),
   "operationalPhase": zod.string().nullable(),
@@ -2845,6 +2938,7 @@ export const ControlBertoSimulationResponse = zod.object({
 })).optional()
 })),
   "trades": zod.array(zod.object({
+  "dataTerminal": zod.enum(['MT4', 'MT5', 'LEGACY_UNVERIFIED']).optional(),
   "id": zod.string(),
   "group": zod.string(),
   "symbol": zod.string().optional(),

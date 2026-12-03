@@ -9,6 +9,12 @@ Tutti i bot, sia su Axi DEMO sia in simulazione interna, devono usare la stessa 
 
 **How to apply:** Condividere infrastruttura, stati, verifiche, autorizzazioni e convenzioni di interfaccia, senza uniformare le strategie di trading. Conservare separati esecuzione DEMO broker e simulazione interna, relativi ordini, capitali e storici. Non inventare assegnazioni MT4/MT5 mancanti né interpretare la richiesta come autorizzazione ad avviare bot o abilitare LIVE.
 
+DEMO e copia simulata di ogni bot devono ricevere i dati dallo stesso terminale previsto dalle sue direttive.
+
+**Why:** L’utente ha scelto esplicitamente «Stesso terminale (consigliato)» dopo la segnalazione di BERTO10 nativo MT4 ma PAPER su MT5.
+
+**How to apply:** Allineare BERTO10 PAPER a MT4 preservando e distinguendo lo storico precedente. Non convertire posizioni aperte o attribuire retroattivamente a MT4 risultati ottenuti sulla sorgente precedente.
+
 The user stated: “l'infrastruttura per il collegamento dei bot e cinque cervelli deve essere fatta in contemporanea”.
 
 **Why:** The user requires the common connection infrastructure to cover BERTO, Five Brains and future bots together, rather than a BERTO-only foundation extended later.

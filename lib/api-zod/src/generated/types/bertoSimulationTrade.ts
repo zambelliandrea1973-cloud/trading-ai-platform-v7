@@ -6,11 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { BertoSimulationPnlPoint } from './bertoSimulationPnlPoint';
+import type { BertoSimulationTradeDataTerminal } from './bertoSimulationTradeDataTerminal';
 import type { BertoSimulationTradeSide } from './bertoSimulationTradeSide';
 import type { BertoSimulationTradeSourceEvidence } from './bertoSimulationTradeSourceEvidence';
 import type { BertoSimulationTradeStrategyRule } from './bertoSimulationTradeStrategyRule';
 
 export interface BertoSimulationTrade {
+  dataTerminal?: BertoSimulationTradeDataTerminal;
   id: string;
   group: string;
   symbol?: string;

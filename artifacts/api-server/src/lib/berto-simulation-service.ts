@@ -35,6 +35,8 @@ import { selectFiveBrainsMarket, fiveBrainsMarket } from "./fiveBrains-markets";
 import { DEFAULT_BERTO_SETTINGS, type BertoSettings } from "./bertoGoldenSetup";
 import { getBertoSettings } from "./bertoSettingsStore";
 import { mt4BridgeAdapter } from "./broker/mt4-bridge-adapter";
+import { assignedPaperTerminal, recordedPaperTerminal, paperSourcePolicy } from "./bot-registry";
+import { transitionPaperSource } from "./paper-source-transition";
 const readNativeAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
 type DirectNativePositionRead = NonNullable<ReturnType<typeof projectBertoPositionsRead>>;
 const directNativePositionReads = new Map<string, {
@@ -109,9 +111,8 @@ const qqqSource = createConfiguredGuideQqqSource(async url => {
 });
 const BERTO11_ID = "BERTO_VARIANT_11" as const;
 const BERTO11_DEVICE = "MT4_READONLY_BRIDGE";
-const berto11Identity = (user: string) => identity(user, BERTO11_ID);
 
-async function readBerto11Account(userId: string) {
+async function readMt4PaperAccount(userId: string) {
   const connections = await db.select().from(brokerConnectionsTable).where(and(
     eq(brokerConnectionsTable.clerkUserId, userId),
     eq(brokerConnectionsTable.provider, "axi"),
@@ -129,7 +130,9 @@ async function readBerto11Account(userId: string) {
   if (account.externalAccountId !== accountId ||
     account.accountIdentityVerified !== true || account.accountEnvironment !== "DEMO" ||
     account.terminalType !== "MT4" || !account.currency || !account.observedAt ||
-    Math.abs(Date.now() - Date.parse(account.observedAt)) > 30_000) {
+    !Number.isFinite(Date.parse(account.observedAt)) ||
+    Date.now() - Date.parse(account.observedAt) < -1_000 ||
+    Date.now() - Date.parse(account.observedAt) > 30_000) {
     throw new Error("WAIT_DATA: identità fresca del conto Axi MT4 DEMO non verificata.");
   }
   return { connection, account, accountId };
@@ -229,11 +232,18 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
   const simulations: BertoSimulationPortfolio[] = PAPER_IDS.map(id => {
     const row = saved.find(r => r.strategyId === id), book = row?.state as PaperBook | undefined;
     const method = simulationMethod(id, book?.bertoSettings);
-    const ownTrades = ledger.filter(t => t.strategyId === id).map(t => t.evidence as BertoSimulationTrade);
+    const ownTrades = ledger.filter(t => t.strategyId === id).map(t => {
+      const evidence = t.evidence as BertoSimulationTrade;
+      // Never invent provenance for old rows or stamp them with today's terminal.
+      return { ...evidence, dataTerminal: evidence.dataTerminal ?? evidence.sourceEvidence?.terminal ?? "LEGACY_UNVERIFIED" as const };
+    });
     const activeGroups = new Set(book?.positions.map(p => p.group) ?? []);
     const completed = ownTrades.filter(t => !activeGroups.has(t.group));
     const stats = paperStatistics(completed);
     return { ...method, strategyId: id, enabled: row?.enabled ?? false, phase: row?.phase ?? "NOT_STARTED",
+      terminal: assignedPaperTerminal(id), recordedTerminal: row ? recordedPaperTerminal(row.deviceId) : null,
+      sourceStatus: !row ? "NOT_STARTED" : paperSourcePolicy(id, row.deviceId, book?.positions ?? []).aligned ? "ALIGNED" : "MIGRATION_REQUIRED",
+      sourceChangedAt: book?.sourceTransitions?.at(-1)?.at ?? null,
       reason: row?.reason ?? null, dataHealth: readBotDataHealth(book), brokerSymbol: row?.brokerSymbol ?? null,
       initialCapital: row?.initialCapital ?? null, currency: row?.currency ?? null,
       balance: book?.cash ?? null, equity: book?.equity ?? null,
@@ -291,28 +301,36 @@ async function requestPaperClose(userId: string, id: string) {
   });
 }
 
-async function controlBerto11(userId: string, input: SimulationControl) {
-  if (input.brokerSymbol) throw new Error("BERTO11 usa la mappatura nativa MT4; non selezionare simboli dal feed MT5.");
-  const { connection, account, accountId } = await readBerto11Account(userId);
+async function controlMt4Paper(userId: string, id: PaperId, input: SimulationControl) {
+  if (input.brokerSymbol) throw new Error("Il bot usa la mappatura nativa MT4; non selezionare simboli dal feed MT5.");
+  const { connection, account, accountId } = await readMt4PaperAccount(userId);
   const mapping = await mt4BridgeAdapter.resolveBrokerSymbol(accountId, "US500", "M1");
   const deviceId = `${BERTO11_DEVICE}:${connection.id}`;
   await db.transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}), 868499)`);
     const [old] = await tx.select().from(portfolios).where(and(
-      eq(portfolios.userId, userId), eq(portfolios.strategyId, BERTO11_ID),
+      eq(portfolios.userId, userId), eq(portfolios.strategyId, id),
     )).for("update");
-    const oldBook = old?.state as PaperBook | undefined;
+    if (Date.now() - Date.parse(account.observedAt!) > 30_000) {
+      throw new Error("WAIT_DATA: identità MT4 scaduta durante il controllo; ripeti la verifica.");
+    }
+    let oldBook = old?.state as PaperBook | undefined;
     if (input.action === "start" && typeof oldBook?.manualCloseRequestedAt === "string") {
-      throw new Error("Attendi la chiusura PAPER prima di riavviare BERTO11.");
+      throw new Error("Attendi la chiusura PAPER prima di riavviare il bot.");
     }
     if (input.action === "configure" && old && (old.enabled || oldBook?.positions.length)) {
-      throw new Error("Sospendi BERTO11 e attendi che le posizioni PAPER siano chiuse prima di cambiare i costi.");
+      throw new Error("Sospendi il bot e attendi che le posizioni PAPER siano chiuse prima di cambiare i costi.");
     }
-    if (old && (old.accountId !== accountId || old.deviceId !== deviceId || old.currency !== account.currency)) {
-      throw new Error("Il conto MT4 di BERTO11 è cambiato: nessuna migrazione automatica di conto o cronologia.");
+    const legacyCutover = old && !paperSourcePolicy(id, old.deviceId, oldBook?.positions ?? []).aligned;
+    if (legacyCutover && oldBook) {
+      oldBook = transitionPaperSource({ strategyId: id, deviceId: old.deviceId,
+        accountId: old.accountId, currency: old.currency, targetCurrency: account.currency,
+        enabled: old.enabled, action: input.action, book: oldBook, at: new Date().toISOString() });
+    } else if (old && (old.accountId !== accountId || old.deviceId !== deviceId || old.currency !== account.currency)) {
+      throw new Error("Il conto MT4 del bot è cambiato: nessuna migrazione automatica di conto o cronologia.");
     }
-    if (old?.brokerSymbol && old.brokerSymbol !== mapping.brokerSymbol) {
-      throw new Error("La mappatura MT4 di US500 è cambiata: nessuna riscrittura dello storico BERTO11.");
+    if (!legacyCutover && old?.brokerSymbol && old.brokerSymbol !== mapping.brokerSymbol) {
+      throw new Error("La mappatura MT4 di US500 è cambiata: nessuna riscrittura dello storico.");
     }
     if (old && input.initialCapital !== undefined && input.initialCapital !== old.initialCapital) {
       throw new Error("Il capitale iniziale salvato non può essere riscritto dopo l’avvio.");
@@ -327,8 +345,8 @@ async function controlBerto11(userId: string, input: SimulationControl) {
       initialCapital: capital, enabled,
       phase: enabled ? "WAIT_DATA" : "PAUSED",
       reason: enabled
-        ? "BERTO11 PAPER attende candele Axi MT4 DEMO verificate; non invia ordini."
-        : "BERTO11 PAPER in pausa; storico conservato.",
+        ? "PAPER attende candele Axi MT4 DEMO verificate; non invia ordini."
+        : "PAPER in pausa; storico conservato.",
       state,
       ...(input.commissionPerLot !== undefined ? { commissionPerLot: input.commissionPerLot } : {}),
       ...(input.slippagePoints !== undefined ? { slippagePoints: input.slippagePoints } : {}),
@@ -336,7 +354,7 @@ async function controlBerto11(userId: string, input: SimulationControl) {
     };
     if (old) await tx.update(portfolios).set(values).where(eq(portfolios.id, old.id));
     else await tx.insert(portfolios).values({
-      id: berto11Identity(userId), userId, strategyId: BERTO11_ID,
+      id: identity(userId, id), userId, strategyId: id,
       deviceId, accountId, initialCapital: capital, currency: account.currency,
       commissionPerLot: input.commissionPerLot ?? 0, slippagePoints: input.slippagePoints ?? 0,
       enabled, phase: values.phase, reason: values.reason, state,
@@ -355,8 +373,9 @@ export async function controlSimulation(userId: string, id: string, input: Simul
   }
   // Preserve BERTO bulk configuration/capital semantics. ALL pause also stops
   // new Five Brains entries; its independent capital is never rewritten.
-  const ids = id === "ALL" ? [...PAPER_IDS.filter(method => method !== BERTO11_ID),
-    ...(input.action === "pause" ? [BERTO11_ID, FIVE_BRAINS_PAPER_ID, "STATISTICAL_MEAN_REVERSION_V1"] : [])] : [id];
+  if (id === "ALL" && input.action === "start") throw new Error("Avvia un bot alla volta, confermando il suo terminale e canale.");
+  const ids = id === "ALL" ? [...PAPER_IDS,
+    ...(input.action === "pause" ? [FIVE_BRAINS_PAPER_ID, "STATISTICAL_MEAN_REVERSION_V1"] : [])] : [id];
   if (id === "ALL" && input.action === "configure") throw new Error("Configura un simbolo alla volta.");
   if (input.action === "pause") {
     for (const method of ids) {
@@ -375,8 +394,8 @@ export async function controlSimulation(userId: string, id: string, input: Simul
     wakePaperScheduler?.();
     return;
   }
-  if (id === BERTO11_ID) {
-    await controlBerto11(userId, input);
+  if (paperId(id) && assignedPaperTerminal(id) === "MT4") {
+    await controlMt4Paper(userId, id, input);
     wakePaperScheduler?.();
     return;
   }
@@ -499,11 +518,11 @@ function assertBerto11H1Coverage(bars: GuideBar[], now: Date) {
   }
 }
 
-async function readBerto11Market(row: Portfolio, now: Date, closeRequested: boolean) {
-  const { connection, account, accountId } = await readBerto11Account(row.userId);
+async function readMt4PaperMarket(row: Portfolio, now: Date, closeRequested: boolean) {
+  const { connection, account, accountId } = await readMt4PaperAccount(row.userId);
   if (row.accountId !== accountId || row.currency !== account.currency ||
     row.deviceId !== `${BERTO11_DEVICE}:${connection.id}`) {
-    throw new Error("WAIT_DATA: la connessione MT4 assegnata a BERTO11 è cambiata.");
+    throw new Error("WAIT_DATA: la connessione MT4 assegnata al bot è cambiata.");
   }
   const local = clock(now);
   const start = localUtc(local.date, "00:00");
@@ -561,13 +580,24 @@ async function readBerto11Market(row: Portfolio, now: Date, closeRequested: bool
       } else qqqReason = `WAIT_DATA: QQQ precedente non verificato da Yahoo Finance: ${answer.reason}`;
     } else qqqReason = `WAIT_DATA: calendario NYSE non disponibile: ${calendar.reason}`;
   }
+  const finalAccount = await readMt4PaperAccount(row.userId);
+  if (finalAccount.accountId !== accountId || finalAccount.connection.id !== connection.id ||
+    finalAccount.account.currency !== row.currency) {
+    throw new Error("WAIT_DATA: conto MT4 cambiato durante la lettura.");
+  }
+  const receivedAt = Date.now();
   const quoteTime = Date.parse(quote.timestamp);
+  if (!Number.isFinite(quoteTime) || receivedAt - quoteTime > AXI_MAX_QUOTE_AGE_MS ||
+    receivedAt - quoteTime < -1_000 ||
+    receivedAt - Date.parse(account.observedAt!) > 30_000) {
+    throw new Error("WAIT_QUOTE: identità o prezzo MT4 scaduti durante la lettura.");
+  }
   const closedThrough = new Date((Math.floor(quoteTime / 60_000) - 1) * 60_000).toISOString();
   const market: PaperMarket = {
     bid: quote.bid, ask: quote.ask, quoteAt: quote.timestamp, pointValue: us500Context.pointValue,
     pip: 1, minimumLot: us500Context.minimumLot, maximumLot: us500Context.maximumLot,
     lotStep: us500Context.lotStep, m1, h1, d1: [], m5: [], m15: [],
-    now, closedThrough, activatedAt: new Date((row.state as PaperBook).activeFrom ?? row.startedAt),
+    now: new Date(receivedAt), closedThrough, activatedAt: new Date((row.state as PaperBook).activeFrom ?? row.startedAt),
     qqqCandle: qqq,
     ...(russell ? { russell } : {}),
     berto11Source: {
@@ -575,16 +605,27 @@ async function readBerto11Market(row: Portfolio, now: Date, closeRequested: bool
       brokerSymbol: quote.brokerSymbol, qqqProvider, qqqSessionDate,
     },
   };
-  return { market, qqqReason };
+  return { market, qqqReason, accountObservedAt: account.observedAt! };
 }
 
-async function runBerto11Simulation(row: Portfolio, lease: string) {
+type Mt4PaperSample = Awaited<ReturnType<typeof readMt4PaperMarket>>;
+function assertMt4PaperSampleFresh(sample: Mt4PaperSample) {
+  const now = Date.now(), quote = Date.parse(sample.market.quoteAt ?? ""), account = Date.parse(sample.accountObservedAt);
+  if (!Number.isFinite(quote) || !Number.isFinite(account) || now - quote < -1_000 ||
+    now - quote > AXI_MAX_QUOTE_AGE_MS || now - account < -1_000 || now - account > 30_000) {
+    throw new Error("WAIT_QUOTE: campione MT4 scaduto; nessun ingresso o uscita su prezzi vecchi.");
+  }
+}
+async function runMt4PaperSimulation(row: Portfolio, lease: string, readSample?: () => Promise<Mt4PaperSample>) {
   const closeRequested = typeof (row.state as PaperBook).manualCloseRequestedAt === "string";
   if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP") && !closeRequested) {
     throw new Error("Permesso BERTO richiesto.");
   }
-  const now = new Date();
-  const { market, qqqReason } = await readBerto11Market(row, now, closeRequested);
+  const sample = await (readSample ? readSample() : readMt4PaperMarket(row, new Date(), closeRequested));
+  assertMt4PaperSampleFresh(sample);
+  const { qqqReason } = sample;
+  const market = { ...sample.market, now: new Date(),
+    activatedAt: new Date((row.state as PaperBook).activeFrom ?? row.startedAt) };
   const savedBerto11 = (row.state as PaperBook).berto11 as {
     qqqProvider?: string; qqqSessionDate?: string;
   } | undefined;
@@ -592,24 +633,25 @@ async function runBerto11Simulation(row: Portfolio, lease: string) {
     market.berto11Source = { ...market.berto11Source,
       qqqProvider: savedBerto11.qqqProvider, qqqSessionDate: savedBerto11.qqqSessionDate ?? "" };
   }
-  const advanced = advancePaper({ id: BERTO11_ID, owner: row.userId,
+  const advanced = advancePaper({ id: row.strategyId as PaperId, owner: row.userId,
     enabled: row.enabled && !qqqReason, book: row.state as PaperBook, market,
     commission: row.commissionPerLot, slippage: row.slippagePoints, manualClose: closeRequested });
   await db.transaction(async tx => {
     const [current] = await tx.select().from(portfolios).where(and(eq(portfolios.id, row.id),
       eq(portfolios.leaseOwner, lease), sql`${portfolios.leaseUntil} > now()`)).for("update");
     if (!current) return;
+    assertMt4PaperSampleFresh(sample);
     const currentBook = current.state as PaperBook;
     const currentCloseRequested = typeof currentBook.manualCloseRequestedAt === "string";
     const committed = currentCloseRequested
-      ? advancePaper({ id: BERTO11_ID, owner: row.userId, enabled: false, book: currentBook,
+      ? advancePaper({ id: row.strategyId as PaperId, owner: row.userId, enabled: false, book: currentBook,
           market: { ...market, now: new Date() }, commission: current.commissionPerLot,
           slippage: current.slippagePoints, manualClose: true })
       : advanced;
     const ready = committed.ready && !qqqReason;
-    const phase = ready ? "MONITORING" : "WAIT_DATA";
-    const reason = !ready && qqqReason ? qqqReason : committed.message;
-    const state = { ...committed.book, dataHealth: ready
+    const phase = committed.waitPhase ?? (ready ? "MONITORING" : "WAIT_DATA");
+    const reason = !ready && !committed.waitPhase && qqqReason ? qqqReason : committed.message;
+    const state = { ...committed.book, dataHealth: ready || committed.waitPhase
       ? verifiedBotData(currentBook, market.quoteAt!, phase)
       : failedBotData({ dataHealth: readBotDataHealth(currentBook) }, reason) };
     const updated = await tx.update(portfolios).set({ state, lastCycleAt: new Date(),
@@ -620,15 +662,20 @@ async function runBerto11Simulation(row: Portfolio, lease: string) {
       .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease))).returning();
     if (!updated.length) return;
     for (const trade of committed.trades) {
-      await tx.insert(trades).values({ id: trade.id, userId: row.userId, strategyId: BERTO11_ID,
-        closedAt: new Date(trade.closedAt), evidence: trade }).onConflictDoNothing();
+      await tx.insert(trades).values({ id: trade.id, userId: row.userId, strategyId: row.strategyId,
+        closedAt: new Date(trade.closedAt), evidence: { ...trade, dataTerminal: "MT4" } }).onConflictDoNothing();
     }
   });
 }
 
-export async function runSimulation(row: Portfolio, lease: string, readMarket?: () => Promise<unknown>) {
+export async function runSimulation(row: Portfolio, lease: string, readMarket?: () => Promise<unknown>,
+  readMt4?: () => Promise<Mt4PaperSample>) {
   if (!paperId(row.strategyId)) throw new Error("Metodo sconosciuto.");
-  if (row.strategyId === BERTO11_ID) return runBerto11Simulation(row, lease);
+  const sourcePolicy = paperSourcePolicy(row.strategyId, row.deviceId, (row.state as PaperBook).positions);
+  if (sourcePolicy.aligned && sourcePolicy.actual === "MT4") return runMt4PaperSimulation(row, lease, readMt4);
+  if (!sourcePolicy.aligned && !sourcePolicy.manageLegacyExposure) {
+    throw new Error("WAIT_MAPPING: sorgente precedente conservata; sospendi il bot e riavvialo per il passaggio a MT4 a posizioni chiuse.");
+  }
   const device = await mt5OutboundStore.getDevice(row.deviceId);
   if (!device || device.clerkUserId !== row.userId || device.status !== "paired") throw new Error("Bridge non più associato.");
   const closeRequested = typeof (row.state as PaperBook).manualCloseRequestedAt === "string";
@@ -670,7 +717,7 @@ export async function runSimulation(row: Portfolio, lease: string, readMarket?: 
     qqqCandle: qqq, qqq, usa };
   // Recheck freshness after the potentially slow provider request.
   validatePaperSnapshot(snapshot, row.accountId, row.currency, market.now);
-  const advanced = advancePaper({ id: row.strategyId, owner: row.userId, enabled: row.enabled,
+  const advanced = advancePaper({ id: row.strategyId, owner: row.userId, enabled: row.enabled && sourcePolicy.allowEntries,
     book: row.state as PaperBook, market, commission: row.commissionPerLot, slippage: row.slippagePoints,
     manualClose: closeRequested });
   await db.transaction(async tx => {
@@ -703,7 +750,8 @@ export async function runSimulation(row: Portfolio, lease: string, readMarket?: 
       .where(and(eq(portfolios.id, row.id), eq(portfolios.leaseOwner, lease))).returning();
     if (!updated.length) return;
     for (const trade of committed.trades) await tx.insert(trades).values({ id: trade.id, userId: row.userId,
-      strategyId: row.strategyId, closedAt: new Date(trade.closedAt), evidence: trade }).onConflictDoNothing();
+      strategyId: row.strategyId, closedAt: new Date(trade.closedAt),
+      evidence: { ...trade, dataTerminal: sourcePolicy.actual } }).onConflictDoNothing();
   });
 }
 export function startSimulationScheduler() {
@@ -747,7 +795,7 @@ export function startSimulationScheduler() {
       nextEnrollment = active.length ? Date.now() + 60_000 : nextEnrollment;
       const owners = new Set<string>();
       for (const row of active) {
-        if (row.strategyId === BERTO11_ID) continue;
+        if (paperId(row.strategyId) && assignedPaperTerminal(row.strategyId) === "MT4") continue;
         if (!paperId(row.strategyId) || owners.has(row.userId)) continue;
         owners.add(row.userId);
         if (!await hasStrategyEntitlement(row.userId, "BERTO_GOLDEN_SETUP")) continue;
@@ -809,6 +857,19 @@ export function startSimulationScheduler() {
           return state.runtime?.symbol === symbol || state.runtime?.symbol === undefined && symbol === "US500";
         }).map(c => c.brokerSymbol).filter((v): v is string => !!v))];
         const marketReads = new Map<string, Promise<unknown>>();
+        // Cycle-local, owner/account/contract-isolated acquisition for both MT4
+        // bots. Consumers retain original clocks and cannot mutate siblings.
+        const mt4Reads = new Map<string, Promise<Mt4PaperSample>>();
+        const readMt4 = (row: Portfolio) => {
+          const close = typeof (row.state as PaperBook).manualCloseRequestedAt === "string";
+          const key = JSON.stringify([row.userId, row.deviceId, row.accountId, row.currency, row.brokerSymbol, close]);
+          let pending = mt4Reads.get(key);
+          if (!pending) {
+            pending = readMt4PaperMarket(row, new Date(), close);
+            mt4Reads.set(key, pending);
+          }
+          return pending.then(value => structuredClone(value));
+        };
         const readMarket = (c: Portfolio, fiveBrainsSymbol?: string) => {
           const isFiveBrains = c.strategyId === FIVE_BRAINS_PAPER_ID;
           const symbol = isFiveBrains ? fiveBrainsSymbol ??
@@ -845,7 +906,7 @@ export function startSimulationScheduler() {
               throw new Error("Permesso simulazioni BERTO richiesto.");
             }
             await runSharedFiveBrains(row, lease, symbol => readMarket(row, symbol));
-          } else await runSimulation(row, lease, () => readMarket(row));
+          } else await runSimulation(row, lease, () => readMarket(row), () => readMt4(row));
         }
         catch (error) {
           const message = error instanceof Error ? error.message : "Dati non disponibili.";

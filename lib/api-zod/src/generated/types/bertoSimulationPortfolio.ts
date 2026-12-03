@@ -5,11 +5,20 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BertoSimulationPortfolioRecordedTerminal } from './bertoSimulationPortfolioRecordedTerminal';
+import type { BertoSimulationPortfolioSourceStatus } from './bertoSimulationPortfolioSourceStatus';
+import type { BertoSimulationPortfolioTerminal } from './bertoSimulationPortfolioTerminal';
 import type { BertoSimulationPosition } from './bertoSimulationPosition';
 import type { BertoSimulationTrade } from './bertoSimulationTrade';
 import type { BotDataHealth } from './botDataHealth';
 
 export interface BertoSimulationPortfolio {
+  terminal?: BertoSimulationPortfolioTerminal;
+  /** @nullable */
+  recordedTerminal?: BertoSimulationPortfolioRecordedTerminal;
+  sourceStatus?: BertoSimulationPortfolioSourceStatus;
+  /** @nullable */
+  sourceChangedAt?: string | null;
   dataHealth?: BotDataHealth;
   strategyId: string;
   number: number;

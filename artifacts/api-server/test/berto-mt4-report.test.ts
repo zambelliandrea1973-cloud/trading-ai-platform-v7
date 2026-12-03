@@ -23,6 +23,17 @@ function reader(history = [trade], snapshot = account) {
     getHistory: async () => history,
   };
 }
+test("BERTO11 uses its own magic; neither MT4 bot inherits the other's trades", async () => {
+  const history = [trade, { ...trade, externalId: "berto11", magic: 260948, profit: 30 }];
+  const ten = await readBertoMt4Report("owned-demo", reader(history), () => NOW);
+  const eleven = await readBertoMt4Report("owned-demo", reader(history), () => NOW, "BERTO_VARIANT_11_MT4");
+  assert.equal(ten.closedTrades, 1);
+  assert.equal(eleven.closedTrades, 1);
+  assert.equal(ten.trades[0].ticket, "ticket");
+  assert.equal(eleven.trades[0].ticket, "berto11");
+  assert.equal(ten.netProfit, 7);
+  assert.equal(eleven.netProfit, 27);
+});
 test("attributes only the existing EA, includes signed costs and survives API serialization", async () => {
   const report = await readBertoMt4Report("owned-demo", reader([
     trade, { ...trade, externalId: "manual", magic: 0, comment: "" },

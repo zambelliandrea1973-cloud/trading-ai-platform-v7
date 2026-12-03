@@ -756,6 +756,300 @@ export interface BertoSimulationControlInput {
   slippagePoints?: number;
 }
 
+export type BotOperationTerminal = typeof BotOperationTerminal[keyof typeof BotOperationTerminal];
+
+
+export const BotOperationTerminal = {
+  MT4: 'MT4',
+  MT5: 'MT5',
+} as const;
+
+export type BotOperationNativeIntegration = typeof BotOperationNativeIntegration[keyof typeof BotOperationNativeIntegration];
+
+
+export const BotOperationNativeIntegration = {
+  ENGINE: 'ENGINE',
+  EXTERNAL: 'EXTERNAL',
+  NONE: 'NONE',
+} as const;
+
+export type BotOperationChannelChannel = typeof BotOperationChannelChannel[keyof typeof BotOperationChannelChannel];
+
+
+export const BotOperationChannelChannel = {
+  DEMO: 'DEMO',
+  PAPER: 'PAPER',
+} as const;
+
+export type BotOperationChannelPauseBehavior = typeof BotOperationChannelPauseBehavior[keyof typeof BotOperationChannelPauseBehavior];
+
+
+export const BotOperationChannelPauseBehavior = {
+  CLOSE_EXPOSURE: 'CLOSE_EXPOSURE',
+  MANAGE_EXPOSURE: 'MANAGE_EXPOSURE',
+  NONE: 'NONE',
+} as const;
+
+export type BotOperationChannelPhase = typeof BotOperationChannelPhase[keyof typeof BotOperationChannelPhase];
+
+
+export const BotOperationChannelPhase = {
+  NOT_STARTED: 'NOT_STARTED',
+  PAUSED: 'PAUSED',
+  ACTIVE: 'ACTIVE',
+  WAITING: 'WAITING',
+  CLOSING: 'CLOSING',
+  UNVERIFIED: 'UNVERIFIED',
+  EXTERNAL: 'EXTERNAL',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+/**
+ * @nullable
+ */
+export type BotOperationChannelRecordedTerminal = typeof BotOperationChannelRecordedTerminal[keyof typeof BotOperationChannelRecordedTerminal] | null;
+
+
+export const BotOperationChannelRecordedTerminal = {
+  MT4: 'MT4',
+  MT5: 'MT5',
+} as const;
+
+export type BotOperationChannelSourceStatus = typeof BotOperationChannelSourceStatus[keyof typeof BotOperationChannelSourceStatus];
+
+
+export const BotOperationChannelSourceStatus = {
+  ALIGNED: 'ALIGNED',
+  NOT_STARTED: 'NOT_STARTED',
+  MIGRATION_REQUIRED: 'MIGRATION_REQUIRED',
+  UNVERIFIED: 'UNVERIFIED',
+} as const;
+
+export type BotOperationChannelActionsItem = typeof BotOperationChannelActionsItem[keyof typeof BotOperationChannelActionsItem];
+
+
+export const BotOperationChannelActionsItem = {
+  start: 'start',
+  pause: 'pause',
+  close: 'close',
+  verify: 'verify',
+} as const;
+
+export interface BotOperationChannel {
+  channel: BotOperationChannelChannel;
+  pauseBehavior: BotOperationChannelPauseBehavior;
+  phase: BotOperationChannelPhase;
+  /** @nullable */
+  strategyPhase: string | null;
+  /** @nullable */
+  enabled: boolean | null;
+  /** @nullable */
+  reason: string | null;
+  /** @nullable */
+  lastCycleAt: string | null;
+  /** @nullable */
+  lastVerifiedAt: string | null;
+  /** @nullable */
+  recordedTerminal: BotOperationChannelRecordedTerminal;
+  sourceStatus: BotOperationChannelSourceStatus;
+  actions: BotOperationChannelActionsItem[];
+}
+
+export interface BotOperation {
+  id: string;
+  name: string;
+  terminal: BotOperationTerminal;
+  paperStrategyId: string;
+  /** @nullable */
+  nativeStrategyId: string | null;
+  nativeIntegration: BotOperationNativeIntegration;
+  channels: BotOperationChannel[];
+}
+
+export interface BotOperations {
+  checkedAt: string;
+  liveEnabled: false;
+  bots: BotOperation[];
+}
+
+export type BotOperationInputAction = typeof BotOperationInputAction[keyof typeof BotOperationInputAction];
+
+
+export const BotOperationInputAction = {
+  start: 'start',
+  pause: 'pause',
+  close: 'close',
+  verify: 'verify',
+} as const;
+
+export interface BotOperationInput {
+  action: BotOperationInputAction;
+  confirmDemo?: boolean;
+  /** @minLength 1 */
+  deviceId?: string;
+}
+
+export type BotOperationReceiptChannel = typeof BotOperationReceiptChannel[keyof typeof BotOperationReceiptChannel];
+
+
+export const BotOperationReceiptChannel = {
+  DEMO: 'DEMO',
+  PAPER: 'PAPER',
+} as const;
+
+export type BotOperationReceiptAction = typeof BotOperationReceiptAction[keyof typeof BotOperationReceiptAction];
+
+
+export const BotOperationReceiptAction = {
+  start: 'start',
+  pause: 'pause',
+  close: 'close',
+  verify: 'verify',
+} as const;
+
+export type Mt4ReadDiagnosticsMapping = typeof Mt4ReadDiagnosticsMapping[keyof typeof Mt4ReadDiagnosticsMapping];
+
+
+export const Mt4ReadDiagnosticsMapping = {
+  LINKED: 'LINKED',
+  MISSING: 'MISSING',
+  AMBIGUOUS: 'AMBIGUOUS',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+export type Mt4ReadDiagnosticsBridge = typeof Mt4ReadDiagnosticsBridge[keyof typeof Mt4ReadDiagnosticsBridge];
+
+
+export const Mt4ReadDiagnosticsBridge = {
+  CONNECTED: 'CONNECTED',
+  UNAVAILABLE: 'UNAVAILABLE',
+  BLOCKED: 'BLOCKED',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+export type Mt4ReadDiagnosticsAccount = typeof Mt4ReadDiagnosticsAccount[keyof typeof Mt4ReadDiagnosticsAccount];
+
+
+export const Mt4ReadDiagnosticsAccount = {
+  VERIFIED: 'VERIFIED',
+  UNVERIFIED: 'UNVERIFIED',
+  NOT_CHECKED: 'NOT_CHECKED',
+} as const;
+
+export type Mt4ReadDiagnosticsMarket = typeof Mt4ReadDiagnosticsMarket[keyof typeof Mt4ReadDiagnosticsMarket];
+
+
+export const Mt4ReadDiagnosticsMarket = {
+  VERIFIED: 'VERIFIED',
+  UNAVAILABLE: 'UNAVAILABLE',
+  NOT_CHECKED: 'NOT_CHECKED',
+} as const;
+
+export type Mt4ReadDiagnosticsSource = typeof Mt4ReadDiagnosticsSource[keyof typeof Mt4ReadDiagnosticsSource];
+
+
+export const Mt4ReadDiagnosticsSource = {
+  'mt4-terminal': 'mt4-terminal',
+} as const;
+
+export interface Mt4ReadDiagnostics {
+  checkedAt: string;
+  mapping: Mt4ReadDiagnosticsMapping;
+  bridge: Mt4ReadDiagnosticsBridge;
+  /** @nullable */
+  heartbeatAt: string | null;
+  account: Mt4ReadDiagnosticsAccount;
+  /** @nullable */
+  accountObservedAt: string | null;
+  market: Mt4ReadDiagnosticsMarket;
+  /** @nullable */
+  quoteAt: string | null;
+  /** @nullable */
+  latestCandleAt: string | null;
+  /** @nullable */
+  brokerSymbol: string | null;
+  source: Mt4ReadDiagnosticsSource;
+}
+
+export type BertoMt4ExecutionStatus = typeof BertoMt4ExecutionStatus[keyof typeof BertoMt4ExecutionStatus];
+
+
+export const BertoMt4ExecutionStatus = {
+  READY: 'READY',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+export type BertoMt4ExecutionReason = typeof BertoMt4ExecutionReason[keyof typeof BertoMt4ExecutionReason];
+
+
+export const BertoMt4ExecutionReason = {
+  VERIFIED: 'VERIFIED',
+  ACCOUNT_NOT_LINKED: 'ACCOUNT_NOT_LINKED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  BRIDGE_UNAVAILABLE: 'BRIDGE_UNAVAILABLE',
+  IDENTITY_UNVERIFIED: 'IDENTITY_UNVERIFIED',
+  ATTRIBUTION_MISSING: 'ATTRIBUTION_MISSING',
+  COSTS_MISSING: 'COSTS_MISSING',
+} as const;
+
+export type BertoMt4TradeSide = typeof BertoMt4TradeSide[keyof typeof BertoMt4TradeSide];
+
+
+export const BertoMt4TradeSide = {
+  buy: 'buy',
+  sell: 'sell',
+} as const;
+
+export interface BertoMt4Trade {
+  ticket: string;
+  symbol: string;
+  side: BertoMt4TradeSide;
+  volume: number;
+  openPrice: number;
+  closePrice: number;
+  openedAt: string;
+  closedAt: string;
+  /** @nullable */
+  netProfit: number | null;
+}
+
+export interface BertoMt4Execution {
+  diagnostics?: Mt4ReadDiagnostics;
+  status: BertoMt4ExecutionStatus;
+  reason: BertoMt4ExecutionReason;
+  /** @nullable */
+  observedAt: string | null;
+  /** @nullable */
+  currency: string | null;
+  /** @nullable */
+  openPositions: number | null;
+  /** @nullable */
+  closedTrades: number | null;
+  /**
+     * Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.
+     * @nullable
+     */
+  netProfit: number | null;
+  trades: BertoMt4Trade[];
+}
+
+export interface BotOperationReceipt {
+  botId: string;
+  channel: BotOperationReceiptChannel;
+  action: BotOperationReceiptAction;
+  accepted: true;
+  verification?: BertoMt4Execution;
+}
+
+export type BertoSimulationTradeDataTerminal = typeof BertoSimulationTradeDataTerminal[keyof typeof BertoSimulationTradeDataTerminal];
+
+
+export const BertoSimulationTradeDataTerminal = {
+  MT4: 'MT4',
+  MT5: 'MT5',
+  LEGACY_UNVERIFIED: 'LEGACY_UNVERIFIED',
+} as const;
+
 export type BertoSimulationTradeSide = typeof BertoSimulationTradeSide[keyof typeof BertoSimulationTradeSide];
 
 
@@ -808,6 +1102,7 @@ export interface BertoSimulationPnlPoint {
 }
 
 export interface BertoSimulationTrade {
+  dataTerminal?: BertoSimulationTradeDataTerminal;
   id: string;
   group: string;
   symbol?: string;
@@ -855,7 +1150,41 @@ export interface BertoSimulationPosition {
   pnlHistory?: BertoSimulationPnlPoint[];
 }
 
+export type BertoSimulationPortfolioTerminal = typeof BertoSimulationPortfolioTerminal[keyof typeof BertoSimulationPortfolioTerminal];
+
+
+export const BertoSimulationPortfolioTerminal = {
+  MT4: 'MT4',
+  MT5: 'MT5',
+} as const;
+
+/**
+ * @nullable
+ */
+export type BertoSimulationPortfolioRecordedTerminal = typeof BertoSimulationPortfolioRecordedTerminal[keyof typeof BertoSimulationPortfolioRecordedTerminal] | null;
+
+
+export const BertoSimulationPortfolioRecordedTerminal = {
+  MT4: 'MT4',
+  MT5: 'MT5',
+} as const;
+
+export type BertoSimulationPortfolioSourceStatus = typeof BertoSimulationPortfolioSourceStatus[keyof typeof BertoSimulationPortfolioSourceStatus];
+
+
+export const BertoSimulationPortfolioSourceStatus = {
+  ALIGNED: 'ALIGNED',
+  NOT_STARTED: 'NOT_STARTED',
+  MIGRATION_REQUIRED: 'MIGRATION_REQUIRED',
+} as const;
+
 export interface BertoSimulationPortfolio {
+  terminal?: BertoSimulationPortfolioTerminal;
+  /** @nullable */
+  recordedTerminal?: BertoSimulationPortfolioRecordedTerminal;
+  sourceStatus?: BertoSimulationPortfolioSourceStatus;
+  /** @nullable */
+  sourceChangedAt?: string | null;
   dataHealth?: BotDataHealth;
   strategyId: string;
   number: number;
@@ -1146,132 +1475,6 @@ export interface Andrea9Report {
   warnings: string[];
   research: Andrea9ResearchReport;
   events: Andrea9ReportEventsItem[];
-}
-
-export type BertoMt4ExecutionStatus = typeof BertoMt4ExecutionStatus[keyof typeof BertoMt4ExecutionStatus];
-
-
-export const BertoMt4ExecutionStatus = {
-  READY: 'READY',
-  UNAVAILABLE: 'UNAVAILABLE',
-} as const;
-
-export type BertoMt4ExecutionReason = typeof BertoMt4ExecutionReason[keyof typeof BertoMt4ExecutionReason];
-
-
-export const BertoMt4ExecutionReason = {
-  VERIFIED: 'VERIFIED',
-  ACCOUNT_NOT_LINKED: 'ACCOUNT_NOT_LINKED',
-  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
-  BRIDGE_UNAVAILABLE: 'BRIDGE_UNAVAILABLE',
-  IDENTITY_UNVERIFIED: 'IDENTITY_UNVERIFIED',
-  ATTRIBUTION_MISSING: 'ATTRIBUTION_MISSING',
-  COSTS_MISSING: 'COSTS_MISSING',
-} as const;
-
-export type Mt4ReadDiagnosticsMapping = typeof Mt4ReadDiagnosticsMapping[keyof typeof Mt4ReadDiagnosticsMapping];
-
-
-export const Mt4ReadDiagnosticsMapping = {
-  LINKED: 'LINKED',
-  MISSING: 'MISSING',
-  AMBIGUOUS: 'AMBIGUOUS',
-  UNAVAILABLE: 'UNAVAILABLE',
-} as const;
-
-export type Mt4ReadDiagnosticsBridge = typeof Mt4ReadDiagnosticsBridge[keyof typeof Mt4ReadDiagnosticsBridge];
-
-
-export const Mt4ReadDiagnosticsBridge = {
-  CONNECTED: 'CONNECTED',
-  UNAVAILABLE: 'UNAVAILABLE',
-  BLOCKED: 'BLOCKED',
-  UNKNOWN: 'UNKNOWN',
-} as const;
-
-export type Mt4ReadDiagnosticsAccount = typeof Mt4ReadDiagnosticsAccount[keyof typeof Mt4ReadDiagnosticsAccount];
-
-
-export const Mt4ReadDiagnosticsAccount = {
-  VERIFIED: 'VERIFIED',
-  UNVERIFIED: 'UNVERIFIED',
-  NOT_CHECKED: 'NOT_CHECKED',
-} as const;
-
-export type Mt4ReadDiagnosticsMarket = typeof Mt4ReadDiagnosticsMarket[keyof typeof Mt4ReadDiagnosticsMarket];
-
-
-export const Mt4ReadDiagnosticsMarket = {
-  VERIFIED: 'VERIFIED',
-  UNAVAILABLE: 'UNAVAILABLE',
-  NOT_CHECKED: 'NOT_CHECKED',
-} as const;
-
-export type Mt4ReadDiagnosticsSource = typeof Mt4ReadDiagnosticsSource[keyof typeof Mt4ReadDiagnosticsSource];
-
-
-export const Mt4ReadDiagnosticsSource = {
-  'mt4-terminal': 'mt4-terminal',
-} as const;
-
-export interface Mt4ReadDiagnostics {
-  checkedAt: string;
-  mapping: Mt4ReadDiagnosticsMapping;
-  bridge: Mt4ReadDiagnosticsBridge;
-  /** @nullable */
-  heartbeatAt: string | null;
-  account: Mt4ReadDiagnosticsAccount;
-  /** @nullable */
-  accountObservedAt: string | null;
-  market: Mt4ReadDiagnosticsMarket;
-  /** @nullable */
-  quoteAt: string | null;
-  /** @nullable */
-  latestCandleAt: string | null;
-  /** @nullable */
-  brokerSymbol: string | null;
-  source: Mt4ReadDiagnosticsSource;
-}
-
-export type BertoMt4TradeSide = typeof BertoMt4TradeSide[keyof typeof BertoMt4TradeSide];
-
-
-export const BertoMt4TradeSide = {
-  buy: 'buy',
-  sell: 'sell',
-} as const;
-
-export interface BertoMt4Trade {
-  ticket: string;
-  symbol: string;
-  side: BertoMt4TradeSide;
-  volume: number;
-  openPrice: number;
-  closePrice: number;
-  openedAt: string;
-  closedAt: string;
-  /** @nullable */
-  netProfit: number | null;
-}
-
-export interface BertoMt4Execution {
-  diagnostics?: Mt4ReadDiagnostics;
-  status: BertoMt4ExecutionStatus;
-  reason: BertoMt4ExecutionReason;
-  /** @nullable */
-  observedAt: string | null;
-  /** @nullable */
-  currency: string | null;
-  /** @nullable */
-  openPositions: number | null;
-  /** @nullable */
-  closedTrades: number | null;
-  /**
-     * Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.
-     * @nullable
-     */
-  netProfit: number | null;
-  trades: BertoMt4Trade[];
 }
 
 export type BertoSimulationComparisonExecutionMode = typeof BertoSimulationComparisonExecutionMode[keyof typeof BertoSimulationComparisonExecutionMode];

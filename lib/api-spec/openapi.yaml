@@ -17,6 +17,44 @@ tags:
   - name: comparison
     description: Strategy comparison snapshots and entitlement-scoped measurement audit
 paths:
+  /bot-operations:
+    get:
+      operationId: getBotOperations
+      responses:
+        "200":
+          description: Registered bots and independent owner-scoped channels; no activation on reads.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BotOperations" }
+        "401":
+          description: Authentication required.
+        "503":
+          description: Recorded state unavailable.
+  /bot-operations/{botId}/{channel}:
+    post:
+      operationId: controlBotOperation
+      parameters:
+        - { name: botId, in: path, required: true, schema: { type: string } }
+        - { name: channel, in: path, required: true, schema: { type: string, enum: [DEMO, PAPER] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BotOperationInput" }
+      responses:
+        "200":
+          description: Command applied; not proof of a fill or healthy data.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BotOperationReceipt" }
+        "400":
+          description: Invalid bot, channel or command.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Entitlement required.
+        "409":
+          description: Safely refused; no automatic retry.
   /trading-accounts:
     get:
       operationId: listTradingAccounts
@@ -1122,10 +1160,67 @@ components:
         brokerSymbol: { type: string, minLength: 1, maxLength: 64 }
         commissionPerLot: { type: number, minimum: 0, maximum: 10000 }
         slippagePoints: { type: number, minimum: 0, maximum: 100 }
+    BotOperations:
+      type: object
+      required: [checkedAt, liveEnabled, bots]
+      properties:
+        checkedAt: { type: string }
+        liveEnabled: { type: boolean, enum: [false] }
+        bots:
+          type: array
+          items: { $ref: "#/components/schemas/BotOperation" }
+    BotOperation:
+      type: object
+      required: [id, name, terminal, paperStrategyId, nativeStrategyId, nativeIntegration, channels]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        terminal: { type: string, enum: [MT4, MT5] }
+        paperStrategyId: { type: string }
+        nativeStrategyId: { type: [string, "null"] }
+        nativeIntegration: { type: string, enum: [ENGINE, EXTERNAL, NONE] }
+        channels:
+          type: array
+          items: { $ref: "#/components/schemas/BotOperationChannel" }
+    BotOperationChannel:
+      type: object
+      required: [channel, phase, strategyPhase, enabled, reason, lastCycleAt, lastVerifiedAt, recordedTerminal, sourceStatus, actions, pauseBehavior]
+      properties:
+        channel: { type: string, enum: [DEMO, PAPER] }
+        pauseBehavior: { type: string, enum: [CLOSE_EXPOSURE, MANAGE_EXPOSURE, NONE] }
+        phase: { type: string, enum: [NOT_STARTED, PAUSED, ACTIVE, WAITING, CLOSING, UNVERIFIED, EXTERNAL, UNAVAILABLE] }
+        strategyPhase: { type: [string, "null"] }
+        enabled: { type: [boolean, "null"] }
+        reason: { type: [string, "null"] }
+        lastCycleAt: { type: [string, "null"] }
+        lastVerifiedAt: { type: [string, "null"] }
+        recordedTerminal: { type: [string, "null"], enum: [MT4, MT5, null] }
+        sourceStatus: { type: string, enum: [ALIGNED, NOT_STARTED, MIGRATION_REQUIRED, UNVERIFIED] }
+        actions:
+          type: array
+          items: { type: string, enum: [start, pause, close, verify] }
+    BotOperationInput:
+      type: object
+      required: [action]
+      additionalProperties: false
+      properties:
+        action: { type: string, enum: [start, pause, close, verify] }
+        confirmDemo: { type: boolean }
+        deviceId: { type: string, minLength: 1 }
+    BotOperationReceipt:
+      type: object
+      required: [botId, channel, action, accepted]
+      properties:
+        botId: { type: string }
+        channel: { type: string, enum: [DEMO, PAPER] }
+        action: { type: string, enum: [start, pause, close, verify] }
+        accepted: { type: boolean, enum: [true] }
+        verification: { $ref: "#/components/schemas/BertoMt4Execution" }
     BertoSimulationTrade:
       type: object
       required: [id, group, side, entry, exit, volume, netProfit, costs, riskAmount, openedAt, closedAt, reason]
       properties:
+        dataTerminal: { type: string, enum: [MT4, MT5, LEGACY_UNVERIFIED] }
         id: { type: string }
         group: { type: string }
         symbol: { type: string }
@@ -1188,6 +1283,10 @@ components:
       type: object
       required: [strategyId, number, label, symbol, riskPercent, riskBasis, rules, enabled, phase, reason, brokerSymbol, initialCapital, currency, balance, equity, netProfit, netReturnPct, maxDrawdownPct, closedTrades, winRate, profitFactor, averageR, totalCosts, startedAt, lastCycleAt, commissionPerLot, slippagePoints, positions, trades]
       properties:
+        terminal: { type: string, enum: [MT4, MT5] }
+        recordedTerminal: { type: [string, "null"], enum: [MT4, MT5, null] }
+        sourceStatus: { type: string, enum: [ALIGNED, NOT_STARTED, MIGRATION_REQUIRED] }
+        sourceChangedAt: { type: [string, "null"] }
         dataHealth: { $ref: "#/components/schemas/BotDataHealth" }
         strategyId: { type: string }
         number: { type: number }

@@ -19,6 +19,7 @@ import strategyOperationalRouter from "./strategy-operational";
 import bertoDemoRouter from "./berto-demo";
 import bertoVariantsRouter from "./berto-variants";
 import bertoSimulationsRouter from "./berto-simulations";
+import botOperationsRouter from "./bot-operations";
 import { requireAuth } from "../middlewares/require-auth";
 
 const router: IRouter = Router();
@@ -49,6 +50,7 @@ router.use(strategyOperationalRouter);
 router.use(bertoDemoRouter);
 router.use(bertoVariantsRouter);
 router.use(bertoSimulationsRouter);
+router.use(botOperationsRouter);
 router.use(brokerRouter);
 
 export default router;

@@ -49,11 +49,18 @@ export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigur
           </InfoButton>
         </div>
         <dl className="min-w-0 space-y-1 rounded-md border border-border bg-background/35 p-3 text-[11px]">
-          {([[tx("bsp.symbol"), p.brokerSymbol ?? p.symbol], [tx("bsp.capital"), f.money(p.initialCapital, cur)], [tx("bsp.balance"), f.money(p.balance, cur)], [tx("bsp.equity"), f.money(p.equity, cur)], [tx("bsp.win"), f.num(p.winRate, "%")], [tx("bsp.avgR"), f.num(p.averageR, "R")], [tx("bsp.costs"), f.money(p.totalCosts, cur)], [tx("bsp.commission"), f.num(p.commissionPerLot)], [tx("bsp.slippage"), f.num(p.slippagePoints)], [tx("bsp.period"), `${f.date(p.startedAt)} · ${tx("bsp.paperPeriod")}`], [tx("bsp.lastCycle"), f.date(p.lastCycleAt)]] as [string, string][]).map(([k, v]) => (
+          {([[tx("bsp.symbol"), p.brokerSymbol ?? p.symbol], [tx("bsp.capital"), f.money(p.initialCapital, cur)], [tx("bsp.balance"), f.money(p.balance, cur)], [tx("bsp.equity"), f.money(p.equity, cur)], [tx("bsp.win"), f.num(p.winRate, "%")], [tx("bsp.avgR"), f.num(p.averageR, "R")], [tx("bsp.costs"), f.money(p.totalCosts, cur)], [tx("bsp.commission"), f.num(p.commissionPerLot)], [tx("bsp.slippage"), f.num(p.slippagePoints)], [tx("bsp.period"), `${f.date(p.startedAt)} · ${tx("bsp.paperPeriod")}`], [tx("bsp.lastCycle"), f.date(p.lastCycleAt)], [tx("ops.source"), `${p.terminal ?? tx("bsp.na")} · ${tx(`ops.sourceStatus.${p.sourceStatus ?? "UNVERIFIED"}`)}`]] as [string, string][]).map(([k, v]) => (
             <div key={k} className="flex min-w-0 justify-between gap-3"><dt className="shrink-0 text-muted-foreground">{k}</dt><dd className="mono min-w-0 break-words text-right text-foreground">{v}</dd></div>
           ))}
         </dl>
       </div>}
+
+      <div className="min-w-0 rounded-md border border-border bg-background/35 p-3 text-[11px]" data-testid={`status-sim-source-${p.number}`}>
+        <span className="text-muted-foreground">{tx("ops.source")}: </span>
+        <span className="mono text-foreground">{p.terminal ?? tx("bsp.na")} · {tx(`ops.sourceStatus.${p.sourceStatus ?? "UNVERIFIED"}`)}</span>
+        {p.sourceChangedAt && <p className="mt-1 text-muted-foreground">{tx("ops.sourceChangedAt")}: {f.date(p.sourceChangedAt)}</p>}
+        {p.sourceStatus === "MIGRATION_REQUIRED" && <p className="mt-1 text-destructive">{tx("ops.assigned")}: <b className="mono">{p.terminal ?? tx("bsp.na")}</b> · {tx("ops.recorded")}: <b className="mono">{p.recordedTerminal ?? tx("bsp.na")}</b>. {tx("ops.mismatchFix")}</p>}
+      </div>
 
       <div className="min-w-0 rounded-md border border-primary/30 bg-primary/5 p-3 text-xs" data-testid={`form-sim-config-${p.number}`}>
         <div className="flex items-center gap-2"><h4 className="eyebrow">{tx("bsp.config")}</h4><InfoButton title={tx("bsp.config")} testId={`button-info-sim-config-${p.number}`}><p>{tx("bsp.configInfo")}</p></InfoButton></div>
@@ -107,6 +114,7 @@ export function SimulationDetail({ p, tx, f, pending, defaultCapital, onConfigur
                   <td className="mono px-2 py-1.5">{f.num(tr.entry)} → {f.num(tr.exit)}</td>
                   <td className={`mono px-2 py-1.5 text-right ${tr.netProfit >= 0 ? "text-positive" : "text-destructive"}`}>{f.money(tr.netProfit, cur)}</td>
                   <td className="px-2 py-1.5 text-muted-foreground">
+                    <span className="mono mr-1 text-[10px]" data-testid={`text-sim-trade-terminal-${tr.id}`}>[{!tr.dataTerminal || tr.dataTerminal === "LEGACY_UNVERIFIED" ? tx("ops.legacyUnverified") : tr.dataTerminal}]</span>
                     {tr.strategyVersion ? `v${tr.strategyVersion} · ${tr.strategyRule ?? "—"} · ` : ""}{tr.reason}
                     {tr.sourceEvidence && <span className="block text-[10px]">
                       {tr.sourceEvidence.terminal} {tr.sourceEvidence.environment} · {tr.sourceEvidence.marketSymbol} ·

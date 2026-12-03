@@ -33,7 +33,7 @@ test("Breakout distinguishes US opening, first M1 and actual missing data withou
   }
 });
 test("BERTO 1 PAPER is a distinct, fail-closed channel that requires its settings snapshot", () => {
-  assert.equal(PAPER_IDS.length, 9);
+  assert.equal(PAPER_IDS.length, 10);
   assert.ok(PAPER_IDS.includes("BERTO_GOLDEN_SETUP_PAPER"));
   const emptyBook = initialPaperBook(5000);
   const noSettings = advancePaper({ id: "BERTO_GOLDEN_SETUP_PAPER", owner: "fixture", enabled: false,
@@ -97,7 +97,7 @@ function advance(m: Partial<PaperMarket>, ps: PaperPosition[], enabled = false) 
   return advancePaper({ id: "BERTO_GBPUSD_ASIA", owner: "fixture", enabled, book, market: market(m), commission: 0, slippage: 0 });
 }
 test("numbered methods retain distinct guide risks and stop rules", () => {
-  assert.equal(PAPER_IDS.length, 9);
+  assert.equal(PAPER_IDS.length, 10);
   assert.ok(PAPER_IDS.includes("BERTO_VARIANT_10"));
   assert.deepEqual(Object.values(GUIDE_METHODS).map(m => m.risk), [.5, 3, .5, .04, .21, .15]);
   assert.equal(GUIDE_METHODS.BERTO_USDJPY_ASIA.number, 8);

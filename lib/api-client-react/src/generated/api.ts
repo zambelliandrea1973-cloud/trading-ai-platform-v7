@@ -37,6 +37,9 @@ import type {
   BertoSimulationControlInput,
   BertoVariantControlInput,
   BertoVariantsStatus,
+  BotOperationInput,
+  BotOperationReceipt,
+  BotOperations,
   BridgeProtocolFailureResponse,
   BridgeUnavailableResponse,
   BrokerReadForbiddenResponse,
@@ -109,6 +112,162 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetBotOperationsUrl = () => {
+
+
+
+
+  return `/api/bot-operations`
+}
+
+export const getBotOperations = async ( options?: Parameters<typeof customFetch>[1]): Promise<BotOperations> => {
+
+  return customFetch<BotOperations>(getGetBotOperationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBotOperationsQueryKey = () => {
+    return [
+    `/api/bot-operations`
+    ] as const;
+    }
+
+
+export const getGetBotOperationsQueryOptions = <TData = Awaited<ReturnType<typeof getBotOperations>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBotOperations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBotOperationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBotOperations>>> = ({ signal }) => getBotOperations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBotOperations>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBotOperationsQueryResult = NonNullable<Awaited<ReturnType<typeof getBotOperations>>>
+export type GetBotOperationsQueryError = ErrorType<void>
+
+
+
+export function useGetBotOperations<TData = Awaited<ReturnType<typeof getBotOperations>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBotOperations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBotOperationsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getControlBotOperationUrl = (botId: string,
+    channel: 'DEMO' | 'PAPER',) => {
+
+
+
+
+  return `/api/bot-operations/${botId}/${channel}`
+}
+
+export const controlBotOperation = async (botId: string,
+    channel: 'DEMO' | 'PAPER',
+    botOperationInput: BotOperationInput, options?: Parameters<typeof customFetch>[1]): Promise<BotOperationReceipt> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BotOperationReceipt>(getControlBotOperationUrl(botId,channel),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(botOperationInput)
+  }
+);}
+
+
+
+
+
+export const getControlBotOperationMutationKey = () => ['controlBotOperation'] as const;
+
+export const getControlBotOperationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBotOperation>>, TError,ControlBotOperationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof controlBotOperation>>, TError,ControlBotOperationMutationVariables, TContext> => {
+
+const mutationKey = getControlBotOperationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof controlBotOperation>>, ControlBotOperationMutationVariables> = (props) => {
+          const {botId,channel,data} = props ?? {};
+
+          return  controlBotOperation(botId,channel,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ControlBotOperationMutationResult = NonNullable<Awaited<ReturnType<typeof controlBotOperation>>>
+    export type ControlBotOperationMutationBody = BodyType<BotOperationInput>
+    export type ControlBotOperationMutationError = ErrorType<void>
+    export type ControlBotOperationMutationVariables = {botId: string;channel: 'DEMO' | 'PAPER';data: BodyType<BotOperationInput>}
+
+    export const useControlBotOperation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof controlBotOperation>>, TError,ControlBotOperationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof controlBotOperation>>,
+        TError,
+        ControlBotOperationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getControlBotOperationMutationOptions(options));
+    }
 
 export const getListTradingAccountsUrl = () => {
 
