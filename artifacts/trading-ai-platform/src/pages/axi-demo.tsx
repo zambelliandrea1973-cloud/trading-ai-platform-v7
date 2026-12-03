@@ -1,7 +1,7 @@
 import { useUser } from '@clerk/react';
 import { useState } from 'react';
 import { Link } from 'wouter';
-import { FlaskConical, LockKeyhole, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FlaskConical, LockKeyhole, RefreshCw } from 'lucide-react';
 import { useGetMt5OutboundDeviceStatus } from '@workspace/api-client-react';
 import { BertoDemoExecutionPanel } from '@/components/berto-demo-execution-panel';
 import { BotOperationsPanel } from '@/components/bot-operations-panel';
@@ -39,6 +39,9 @@ function MasterAndVerification() {
   const labelOf = useDeviceLabel();
   const now = useObservationClock();
   const status = useMasterStatus();
+  const [presenceFeedback, setPresenceFeedback] = useState<
+    { kind: 'checking' } | { kind: 'success' | 'warning'; checkedAt: number; lastSeenAt?: string | null; pcName?: string } | { kind: 'error' }
+  >();
   const failed = status.isError;
   const data = failed ? undefined : status.data;
   const list = data?.devices ?? [];
@@ -48,6 +51,24 @@ function MasterAndVerification() {
   const seenMs = selected?.lastSeenAt ? Date.parse(selected.lastSeenAt) : NaN;
   const loc = locale === 'en' ? 'en-GB' : 'it-IT';
   const ago = Number.isFinite(seenMs) ? Math.max(0, Math.round((now - seenMs) / 1000)) : null;
+  const verifyPresence = async () => {
+    setPresenceFeedback({ kind: 'checking' });
+    try {
+      const result = await status.refetch();
+      if (result.isError) throw result.error;
+      const freshList = result.data?.devices ?? [];
+      const freshSelected = freshList.find((device) => device.deviceId === result.data?.selectedDeviceId);
+      const freshOnline = !!freshSelected && isDeviceOnline(freshSelected, Date.now());
+      setPresenceFeedback({
+        kind: freshOnline ? 'success' : 'warning',
+        checkedAt: Date.now(),
+        lastSeenAt: freshSelected?.lastSeenAt,
+        pcName: freshSelected?.displayName?.trim() || undefined,
+      });
+    } catch {
+      setPresenceFeedback({ kind: 'error' });
+    }
+  };
 
   let label = t('axiConsole.masterLoading'); let tone: Tone = 'neutral';
   if (failed) { label = t('axiConsole.masterError'); tone = 'negative'; }
@@ -97,13 +118,41 @@ function MasterAndVerification() {
       </Step>
       <span id="axi-verify-title" className="sr-only">{t('axiConsole.verifyTitle')}</span>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" disabled={status.isFetching} aria-busy={status.isFetching} onClick={() => void status.refetch()}
+        <button type="button" disabled={status.isFetching} aria-busy={status.isFetching} onClick={() => void verifyPresence()}
           className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-4 text-xs font-semibold text-foreground disabled:opacity-40" data-testid="button-axi-check-connection">
           <RefreshCw size={13} className={status.isFetching ? 'animate-spin' : ''} aria-hidden="true" />
-          {t('axiConsole.checkPresence')}
+          {presenceFeedback?.kind === 'checking' || status.isFetching ? t('axiConsole.presenceChecking') : t('axiConsole.checkPresence')}
         </button>
         <span className="text-[11px] text-muted-foreground">{t('axiConsole.checkPresenceHint')}</span>
       </div>
+      {presenceFeedback && presenceFeedback.kind !== 'checking' && <div
+        className={`mt-3 flex items-start gap-2 rounded-md border p-3 text-xs ${
+          presenceFeedback.kind === 'success' ? 'border-emerald-500/40 bg-emerald-500/10 text-foreground'
+            : presenceFeedback.kind === 'warning' ? 'border-amber-500/40 bg-amber-500/10 text-foreground'
+              : 'border-destructive/40 bg-destructive/10 text-foreground'
+        }`}
+        role={presenceFeedback.kind === 'error' ? 'alert' : 'status'}
+        aria-live="polite"
+        data-testid="status-axi-presence-feedback"
+      >
+        {presenceFeedback.kind === 'success' ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-500" aria-hidden="true" />
+          : presenceFeedback.kind === 'warning' ? <AlertCircle size={16} className="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
+            : <AlertCircle size={16} className="mt-0.5 shrink-0 text-destructive" aria-hidden="true" />}
+        <div>
+          <p className="font-semibold">
+            {presenceFeedback.kind === 'success' ? t('axiConsole.presenceVerified')
+              : presenceFeedback.kind === 'warning' ? t('axiConsole.presenceNotVerified')
+                : t('axiConsole.presenceFailed')}
+          </p>
+          {presenceFeedback.kind !== 'error' && <p className="mt-1 text-muted-foreground">
+            {presenceFeedback.pcName ? `${presenceFeedback.pcName} · ` : ''}
+            {presenceFeedback.lastSeenAt
+              ? `${t('axiConsole.lastSeen')}: ${new Intl.DateTimeFormat(loc, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(presenceFeedback.lastSeenAt))}`
+              : `${t('axiConsole.presenceCheckedAt')} ${new Intl.DateTimeFormat(loc, { timeStyle: 'medium' }).format(new Date(presenceFeedback.checkedAt))}`}
+          </p>}
+          <p className="mt-1 text-muted-foreground">{t('axiConsole.checkPresenceHint')}</p>
+        </div>
+      </div>}
       <div className="mt-3 grid min-w-0 items-start gap-4 xl:grid-cols-2" data-testid="axi-unified-terminal-checks">
         <div className="min-w-0" data-testid="axi-terminal-mt5">
           <p className="mono text-xs font-semibold text-foreground">AXI DEMO · MT5</p>

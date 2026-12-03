@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useUser } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ScanSearch } from "lucide-react";
+import { CheckCircle2, ScanSearch } from "lucide-react";
 import { getGetBertoDemoExecutionQueryKey, useGetBertoDemoExecution, useReviewBertoDemoSession } from "@workspace/api-client-react";
 import type { BertoDemoReview, BertoDemoStatus } from "@workspace/api-client-react";
 import { Badge } from "@/components/common";
@@ -120,7 +120,14 @@ export function BertoSessionReviewPanel() {
   </button> : undefined;
   const helper = user?.id ? <div className="flex flex-wrap items-center gap-2">
     <InfoButton title={t("bsr.whyT")} testId="button-info-bsr-why"><p>{t("bsr.why1")}</p><p>{t("bsr.why2")}</p><p>{t("bsr.why3")}</p></InfoButton>
-    {saved && !msg && <span className="text-[11px]" aria-live="polite" data-testid="text-bsr-saved">{t("bsr.saved")}</span>}
+    {saved && !msg && <div className="flex w-full items-start gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-foreground"
+      role="status" aria-live="polite" data-testid="text-bsr-saved">
+      <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-500" aria-hidden="true" />
+      <div>
+        <p className="font-semibold">{t("bsr.savedMessage")}</p>
+        {r?.reviewedAt && <p className="mt-1 text-muted-foreground">{t("bsr.completedAt")} {fmt(r.reviewedAt)}</p>}
+      </div>
+    </div>}
   </div> : undefined;
   const diagInfo = <><p>{t("bsr.diag1")}</p><p>{t("bsr.diag2")}</p><p>{t("bsr.diag3")}</p></>;
 
