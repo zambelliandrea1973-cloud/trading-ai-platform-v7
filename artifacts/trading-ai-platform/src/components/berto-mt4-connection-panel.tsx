@@ -63,6 +63,7 @@ export function BertoMt4ConnectionStatus({
   now,
   loading,
   checking,
+  checkSucceeded = false,
   error,
   onCheck,
   t,
@@ -75,6 +76,7 @@ export function BertoMt4ConnectionStatus({
   now: number;
   loading: boolean;
   checking: boolean;
+  checkSucceeded?: boolean;
   error?: boolean;
   onCheck: () => void;
   t: Translate;
@@ -159,6 +161,9 @@ export function BertoMt4ConnectionStatus({
       {metric(t("lab.mt4.net"), ready && report ? formatMoney(report.netProfit, report.currency) : "—", "text-mt4-connection-net")}
       {metric(t("mt4conn.platform"), "Axi DEMO · MT4")}
     </dl>}
+    {checkSucceeded && !checking && !error && <p role="status" className="rounded-md border border-primary/30 bg-primary/5 p-3 text-xs text-foreground" data-testid="text-mt4-check-complete">
+      {t("mt4conn.checkComplete")}
+    </p>}
   </BertoVerificationCard>;
 }
 
@@ -209,6 +214,7 @@ export function BertoMt4ConnectionPanel({ nativeOnly = false, compact = false }:
     now={now}
     loading={query.isLoading}
     checking={check.isPending}
+    checkSucceeded={check.isSuccess}
     error={query.isError || check.isError}
     onCheck={runCheck}
     t={t}
