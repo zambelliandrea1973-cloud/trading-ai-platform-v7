@@ -108,7 +108,7 @@ export function Andrea9Panel({ selected = false, onSelect, marketSessions = [], 
     ? r.diagnostics.positionForecast as Record<string, unknown> : null;
   const forecastNumber = (key: string) => typeof forecast?.[key] === "number" && Number.isFinite(forecast[key])
     ? forecast[key] as number : null;
-  const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
+  const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:border-border disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100";
   return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${look.className} ${selected ? "ring-1 ring-foreground/40" : ""}`}
     data-session-state={cardStatus.state} {...look.data} data-selected={selected || undefined} data-testid="card-compare-andrea9" data-panel-testid="panel-andrea9">
     <button type="button" onClick={onSelect} aria-pressed={selected}

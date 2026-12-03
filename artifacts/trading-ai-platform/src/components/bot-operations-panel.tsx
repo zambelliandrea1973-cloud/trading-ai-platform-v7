@@ -7,7 +7,7 @@ import { Badge, Notice } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useObservationClock } from "@/hooks/use-observation-clock";
 import { useI18n } from "@/lib/i18n";
-import { currentBotOperation } from "@/lib/bot-operation-evidence";
+import { botToggleIsDisabled, currentBotOperation } from "@/lib/bot-operation-evidence";
 
 type Channel = "DEMO" | "PAPER";
 type Tone = "positive" | "amber" | "negative" | "neutral" | "teal";
@@ -83,7 +83,7 @@ function BotOperationsInner({ channel, ownerId, deviceId, deviceLabel }: { chann
     run(bot, action);
   };
 
-  const btn = "min-h-10 rounded-md px-3 text-xs font-semibold disabled:opacity-40";
+  const btn = "min-h-10 rounded-md px-3 text-xs font-semibold disabled:border-border disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100";
 
   return <div className="min-w-0 space-y-3" data-testid={`panel-bot-operations-${channel.toLowerCase()}`}>
     <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-secondary/25 p-3 text-[11px]">
@@ -140,7 +140,9 @@ function BotOperationsInner({ channel, ownerId, deviceId, deviceLabel }: { chann
           {blindVerifyHidden && <p className="mt-2 text-[11px] text-muted-foreground">{tx("ops.verifyNeedsDevice")}</p>}
 
           {actions.length > 0 && <div className="mt-3 flex flex-wrap gap-2">
-            {actions.map((a) => <button key={a} type="button" disabled={ctl.isPending || (!fresh && !["pause", "close"].includes(a))} onClick={() => click(bot, a)}
+            {actions.map((a) => <button key={a} type="button" disabled={ctl.isPending || pending?.bot.id === bot.id ||
+              (a === "start" || a === "pause" ? botToggleIsDisabled(a, c?.enabled) : false) ||
+              (!fresh && !["pause", "close"].includes(a))} onClick={() => click(bot, a)}
               className={`${btn} ${a === "start" ? "bg-primary text-primary-foreground" : a === "close" ? "border border-destructive/60 text-destructive" : "border border-border text-foreground"}`}
               data-testid={`button-ops-${a}-${slug}`}>{tx(`ops.action.${a}`)}{a === "verify" && bot.terminal === "MT5" && deviceLabel ? ` · ${deviceLabel}` : ""}</button>)}
           </div>}

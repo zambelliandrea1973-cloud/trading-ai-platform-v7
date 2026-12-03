@@ -258,7 +258,7 @@ export function BertoSimulationsPanel() {
     hasOpen: s.native.orders.some((order) => order.status.toUpperCase() === "OPEN"),
     marketStatus: s.marketSessions.find((session) => session.number === 1)?.status,
   } : null;
-  const btn = "rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-40";
+  const btn = "rounded-md px-3 py-1.5 text-xs font-semibold disabled:border-border disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100";
 
   return (
     <section className="my-5 panel min-w-0 max-w-full overflow-hidden break-words p-4 md:p-6" aria-labelledby="bsp-title" data-testid="panel-berto-simulations">
@@ -274,6 +274,13 @@ export function BertoSimulationsPanel() {
           <button type="button" onClick={() => void q.refetch()} className={`${btn} mt-2 border border-border text-foreground`} data-testid="button-sims-retry">{tx("bsp.retry")}</button>
         </div>
       )}
+
+      {s && <div className="mt-4 flex flex-wrap gap-2" data-testid="sim-bulk-controls">
+        <button type="button" disabled={ctl.isPending || q.isError || !sims.some(startable)} onClick={() => send("ALL", { action: "start" })}
+          className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-all">{tx("bsp.startAll")}</button>
+        <button type="button" disabled={ctl.isPending || q.isError || !sims.some((x) => x.enabled)} onClick={() => send("ALL", { action: "pause" })}
+          className={`${btn} border border-border text-foreground`} data-testid="button-sim-pause-all">{tx("bsp.pauseAll")}</button>
+      </div>}
 
       <div className="mt-4"><BotOperationsPanel channel="PAPER" /></div>
       {s && (
@@ -367,10 +374,6 @@ export function BertoSimulationsPanel() {
                 </div>
               </InfoButton>
               <InfoButton title={tx("cmp.market")} testId="button-info-comparison-market"><p>{tx("cmp.marketInfo")}</p></InfoButton>
-              <span className="ml-auto flex flex-wrap gap-2">
-                <button type="button" disabled={ctl.isPending || !sims.some((x) => !x.enabled)} onClick={() => send("ALL", { action: "start" })} className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-all">{tx("bsp.startAll")}</button>
-                <button type="button" disabled={ctl.isPending || !sims.some((x) => x.enabled)} onClick={() => send("ALL", { action: "pause" })} className={`${btn} border border-border text-foreground`} data-testid="button-sim-pause-all">{tx("bsp.pauseAll")}</button>
-              </span>
             </div>
             <SimulationRefreshStatus
               label={tx("cmp.lastRefresh")}

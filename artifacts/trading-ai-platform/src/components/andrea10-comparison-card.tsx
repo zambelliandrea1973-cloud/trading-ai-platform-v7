@@ -169,7 +169,7 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
     linkTone(demoStateInput, { readFailed: demo.isError }));
   const markStale = (k: string) => rv[k]?.stale ? { at: rv[k]!.at, value: rv[k]!.value } : undefined;
   const costs = readAndrea10Costs(commission, slippage);
-  const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
+  const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:border-border disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100";
   const marketById = new Map(marketSessions.map((market) => [market.marketId, market]));
   const marketLine = (symbol: string, marketId: BertoMarketSession["marketId"]) => {
     const market = marketById.get(marketId);
@@ -329,11 +329,10 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
       </section>
     </div>
     <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
-      {enabled
-        ? <button type="button" disabled={ctl.isPending || !r} onClick={() => { setPending("OFF"); setAck(false); setMsg(null); }}
-            className={`${btn} border border-destructive/50 text-destructive`} data-testid="button-andrea10-lab-pause">{t("bsp.pause")}</button>
-        : <button type="button" disabled={ctl.isPending || !r || !costs.valid} onClick={startPaper}
-            className={`${btn} bg-primary text-primary-foreground`} data-testid="button-andrea10-lab-start">{t("bsp.start")}</button>}
+      <button type="button" disabled={ctl.isPending || !!pending || !r || enabled || !costs.valid} onClick={startPaper}
+        className={`${btn} bg-primary text-primary-foreground`} data-testid="button-andrea10-lab-start">{t("bsp.start")}</button>
+      <button type="button" disabled={ctl.isPending || !!pending || !r || !enabled} onClick={() => { setPending("OFF"); setAck(false); setMsg(null); }}
+        className={`${btn} border border-destructive/50 text-destructive`} data-testid="button-andrea10-lab-pause">{t("bsp.pause")}</button>
       <button type="button" onClick={onSelect} aria-pressed={selected}
         className={`${btn} border border-border text-foreground`} data-testid="button-andrea10-detail">{t("cmp.detail")}</button>
     </div>

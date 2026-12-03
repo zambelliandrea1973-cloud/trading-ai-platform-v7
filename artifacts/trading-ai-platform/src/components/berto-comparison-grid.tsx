@@ -148,7 +148,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
       status={state} checkedAt={market?.checkedAt} tx={tx} f={f} testId={`status-market-${testId}`} />;
   };
   const name = (n: number) => tx(`bsp.name.${n}`, "");
-  const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-40";
+  const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:border-border disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100";
   const paperPhase = (phase?: string) => {
     if (phase === "POSITION_OPEN") return tx("bsp.fiveBrainsPaperOpen");
     if (phase === "WAIT_SIGNAL") return tx("bsp.fiveBrainsPaperWaitSignal");
@@ -390,12 +390,11 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
                 title={tx("bsp.closeDialogTitle")} description={tx("bsp.closePaperBody")}
                 confirmLabel={tx("bsp.confirmClose")} cancelLabel={tx("bsp.cancel")}
                 onConfirm={() => onClose(mainPaper.strategyId)} />}
-              {mainPaper.enabled
-                ? <button type="button" disabled={pending} onClick={() => onPause(mainPaper.strategyId)}
-                    className={`${btn} border border-destructive/50 text-destructive`} data-testid="button-compare-pause-berto-1-paper">{tx("bsp.pause")}</button>
-                : <button type="button" disabled={pending || !startable(mainPaper)}
-                    onClick={() => onStart(mainPaper.strategyId)}
-                    className={`${btn} bg-primary text-primary-foreground`} data-testid="button-compare-start-berto-1-paper">{tx("bsp.start")}</button>}
+              <button type="button" disabled={pending || mainPaper.enabled || !startable(mainPaper)}
+                onClick={() => onStart(mainPaper.strategyId)}
+                className={`${btn} bg-primary text-primary-foreground`} data-testid="button-compare-start-berto-1-paper">{tx("bsp.start")}</button>
+              <button type="button" disabled={pending || !mainPaper.enabled} onClick={() => onPause(mainPaper.strategyId)}
+                className={`${btn} border border-destructive/50 text-destructive`} data-testid="button-compare-pause-berto-1-paper">{tx("bsp.pause")}</button>
               <button type="button" onClick={() => onSelect(mainPaper.strategyId)}
                 className={`${btn} border border-border text-foreground`} data-testid="button-compare-detail-berto-1-paper">{tx("cmp.detail")}</button>
             </div>
@@ -541,11 +540,10 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
             title={tx("bsp.closeDialogTitle")} description={tx("bsp.closePaperBody")}
             confirmLabel={tx("bsp.confirmClose")} cancelLabel={tx("bsp.cancel")}
             onConfirm={() => onClose("FIVE_BRAINS_PAPER")} />}
-          {fbPaper?.enabled
-            ? <button type="button" disabled={pending} onClick={() => onPause("FIVE_BRAINS_PAPER")}
-                className={`${btn} border border-destructive/50 text-destructive`} data-testid="button-compare-five-brains-control">{tx("bsp.pause")}</button>
-            : <button type="button" disabled={pending || fbPaper?.phase === "CLOSING"} onClick={() => onStart("FIVE_BRAINS_PAPER")}
-                className={`${btn} bg-primary text-primary-foreground`} data-testid="button-compare-five-brains-control">{tx("bsp.start")}</button>}
+          <button type="button" disabled={pending || !fbPaper || fbPaper.enabled || fbPaper.phase === "CLOSING"} onClick={() => onStart("FIVE_BRAINS_PAPER")}
+            className={`${btn} bg-primary text-primary-foreground`} data-testid="button-compare-five-brains-start">{tx("bsp.start")}</button>
+          <button type="button" disabled={pending || !fbPaper?.enabled} onClick={() => onPause("FIVE_BRAINS_PAPER")}
+            className={`${btn} border border-destructive/50 text-destructive`} data-testid="button-compare-five-brains-control">{tx("bsp.pause")}</button>
           <button type="button" onClick={() => onSelect("FIVE_BRAINS_PAPER")}
             className={`${btn} border border-border text-foreground`} data-testid="button-compare-detail-five-brains">{tx("cmp.detail")}</button>
         </div>
@@ -627,9 +625,8 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
                 title={tx("bsp.closeDialogTitle")} description={tx("bsp.closePaperBody")}
                 confirmLabel={tx("bsp.confirmClose")} cancelLabel={tx("bsp.cancel")}
                 onConfirm={() => onClose(x.strategyId)} />}
-              {x.enabled
-                ? <button type="button" disabled={pending} onClick={() => onPause(x.strategyId)} className={`${btn} border border-destructive/50 text-destructive`} data-testid={`button-compare-pause-${x.number}`}>{tx("bsp.pause")}</button>
-                : <button type="button" disabled={pending || !startable(x)} onClick={() => onStart(x.strategyId)} className={`${btn} bg-primary text-primary-foreground`} data-testid={`button-compare-start-${x.number}`}>{tx("bsp.start")}</button>}
+              <button type="button" disabled={pending || x.enabled || !startable(x)} onClick={() => onStart(x.strategyId)} className={`${btn} bg-primary text-primary-foreground`} data-testid={`button-compare-start-${x.number}`}>{tx("bsp.start")}</button>
+              <button type="button" disabled={pending || !x.enabled} onClick={() => onPause(x.strategyId)} className={`${btn} border border-destructive/50 text-destructive`} data-testid={`button-compare-pause-${x.number}`}>{tx("bsp.pause")}</button>
               <button type="button" onClick={() => onSelect(x.strategyId)} className={`${btn} border border-border text-foreground`} data-testid={`button-compare-detail-${x.number}`}>{tx("cmp.detail")}</button>
             </div>
           </li>
