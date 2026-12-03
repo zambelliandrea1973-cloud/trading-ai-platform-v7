@@ -53,3 +53,4 @@
 - [ANDREA10 integration](andrea10-integration-policy.md) — independent bot, shared Axi feed, default OFF; DEMO activation, main merge and publishing each require approval; LIVE disabled.
 - [Bot channel labels](bot-channel-labels.md) — keep BERTO 10 on MT4 and BERTO 1 on MT5; show verified DEMO activity distinctly from PAPER.
 - [PAPER start controls](paper-start-controls.md) — start a PAPER simulation directly; reserve explicit confirmations for broker DEMO and position closure.
+- [MT4 local protocol validation](mt4-local-protocol-validation.md) — verify Windows wire bytes separately from heartbeats and actual terminal acceptance; read-only checks do not require AutoTrading.

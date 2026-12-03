@@ -1,5 +1,16 @@
 VECTOR / AI - Bridge MT4 (SOLA LETTURA)
 =======================================
+Release 1.0.1 - Expert Advisor 1.01
+
+Correzioni
+----------
+Le richieste sono scritte con terminatori CRLF esatti anche su Windows,
+senza la doppia conversione CRCRLF. L'EA accetta anche le richieste del
+client precedente. Il ciclo di lettura lavora sia su timer sia sui tick.
+Gli errori di lettura dei simboli non sono piu nascosti da un avviso generico.
+Non occorre abilitare AutoTrading per la lettura.
+La compilazione e il funzionamento nel terminale Windows devono essere
+verificati dopo l'aggiornamento; i test Python non sostituiscono tale prova.
 
 Cosa fa
 -------

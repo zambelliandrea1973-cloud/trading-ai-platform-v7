@@ -78,7 +78,9 @@ class FileExchange:
         final = request_dir / f"{identifier}.req"
         response = response_dir / f"{identifier}.json"
         try:
-            temporary.write_text("\r\n".join(lines) + "\r\n", encoding="ascii")
+            # Write wire bytes, not text: on Windows write_text translates LF,
+            # turning an already-CRLF string into CRCRLF.
+            temporary.write_bytes(("\r\n".join(lines) + "\r\n").encode("ascii"))
             os.replace(temporary, final)
         except OSError:
             raise ReadError(503, "Richiesta MT4 non scrivibile.") from None

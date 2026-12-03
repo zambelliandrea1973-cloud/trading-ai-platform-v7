@@ -2,6 +2,12 @@
 rem VECTOR / AI - bridge MT4 in SOLA LETTURA. Nessun ordine, nessuna porta in ingresso.
 setlocal
 set "SCRIPT_DIR=%~dp0"
+if not exist "%SCRIPT_DIR%mt4_outbound_client.py" (
+  echo Pacchetto incompleto o avviato dentro lo ZIP.
+  echo Usa Estrai tutto e avvia questo file dalla cartella estratta.
+  pause
+  exit /b 1
+)
 if not defined LOCALAPPDATA (
   echo Cartella LOCALAPPDATA di Windows non disponibile.
   pause

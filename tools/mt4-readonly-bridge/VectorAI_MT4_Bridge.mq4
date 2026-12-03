@@ -6,14 +6,14 @@
 //| nessun invio, modifica o chiusura di ordini.                     |
 //+------------------------------------------------------------------+
 #property copyright "VECTOR / AI"
-#property version   "1.00"
+#property version   "1.01"
 #property strict
 #property description "Bridge MT4 in sola lettura per VECTOR / AI. Nessun ordine."
 
 #define VAI_ROOT "VectorAI_MT4"
 #define VAI_REQ  "VectorAI_MT4\\req\\"
 #define VAI_RES  "VectorAI_MT4\\res\\"
-#define VAI_VERSION "mt4-ea-1.0.0"
+#define VAI_VERSION "mt4-ea-1.0.1"
 #define VAI_MAX_ROWS 6000
 #define VAI_MAX_WATCH 32
 
@@ -197,6 +197,9 @@ bool ReadRequest(string name)
    while(!FileIsEnding(handle) && g_pairs < 16)
      {
       string line = FileReadString(handle);
+      // Accept both canonical CRLF and legacy Windows CRCRLF requests.
+      StringTrimLeft(line);
+      StringTrimRight(line);
       int split = StringFind(line, "=");
       if(split <= 0) continue;
       g_keys[g_pairs] = StringSubstr(line, 0, split);

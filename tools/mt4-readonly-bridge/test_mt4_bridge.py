@@ -1,4 +1,5 @@
 import datetime as dt
+import io
 import json
 import re
 import tempfile
@@ -223,6 +224,30 @@ class ServiceTest(unittest.TestCase):
 
 
 class FileExchangeTest(unittest.TestCase):
+    def test_requests_have_exact_crlf_even_with_windows_text_translation(self):
+        # Demonstrate the previous writer's Windows-only wire corruption.
+        output = io.BytesIO()
+        writer = io.TextIOWrapper(output, encoding="ascii", newline="\r\n")
+        writer.write("op=symbols\r\n")
+        writer.flush()
+        self.assertEqual(output.getvalue(), b"op=symbols\r\r\n")
+        with tempfile.TemporaryDirectory() as folder:
+            clock = [0.0]
+            captured = []
+
+            def sleep(seconds):
+                clock[0] += seconds
+                for request in (Path(folder) / "VectorAI_MT4" / "req").glob("*.req"):
+                    captured.append(request.read_bytes())
+                    response = Path(folder) / "VectorAI_MT4" / "res" / (request.stem + ".json")
+                    response.write_bytes(b'{"ok":true,"symbols":["US500"]}')
+                    request.unlink()
+
+            exchange = FileExchange(Path(folder), clock=lambda: clock[0], sleep=sleep)
+            with patch.object(Path, "write_text", side_effect=AssertionError("No text-mode wire writes")):
+                self.assertEqual(exchange.request("symbols", {}, 1.0)["symbols"], ["US500"])
+            self.assertEqual(captured, [b"op=symbols\r\n"])
+
     def test_round_trip_and_timeout_cleanup(self):
         with tempfile.TemporaryDirectory() as folder:
             clock = [0.0]

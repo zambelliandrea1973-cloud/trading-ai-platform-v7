@@ -29,7 +29,7 @@ from mt4_file_bridge import FileExchange, Mt4ReadService, ReadError, default_com
 APPROVED_APP_URL = "https://trading-ai-platform-v-7.replit.app"
 APP_HOST = "trading-ai-platform-v-7.replit.app"
 CONFIG_RELATIVE_PATH = Path("VectorAI") / "MT4Bridge" / "config.json"
-RELEASE_VERSION = "1.0.0"
+RELEASE_VERSION = "1.0.1"
 PROTOCOL_VERSION = 2
 CAPABILITIES = ("outbound-lease-v2", "mt4-readonly-v1", "mt4-file-exchange-v1")
 CODE_FILES = ("mt4_outbound_client.py", "mt4_file_bridge.py", "axi_server_time.py",
@@ -372,7 +372,7 @@ def resolve_broker_symbols(exchange: FileExchange) -> dict[str, str]:
     try:
         inventory = exchange.request("symbols", {}, time.monotonic() + 8.0).get("symbols")
     except ReadError as error:
-        raise SafeClientError("Non riesco a leggere i simboli MT4; controlla che l'EA sia attivo.") from error
+        raise SafeClientError(f"Lettura simboli MT4 non riuscita: {error}") from error
     if not isinstance(inventory, list):
         raise SafeClientError("L'elenco dei simboli MT4 non è valido.")
     available = {name for name in inventory if isinstance(name, str)}
