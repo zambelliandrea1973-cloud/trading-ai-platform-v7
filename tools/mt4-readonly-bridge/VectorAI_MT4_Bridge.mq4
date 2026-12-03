@@ -25,6 +25,7 @@ int      g_watchCount = 0;
 datetime g_lastGmtSecond = 0;
 uint     g_tickAtSecond = 0;
 long     g_lastStatusMs = 0;
+uint     g_lastServiceTick = 0;
 
 //--- PC clock in UTC with millisecond interpolation (TimeGMT has 1 s resolution).
 long NowGmtMs()
@@ -59,10 +60,12 @@ void OnDeinit(const int reason)
    EventKillTimer();
   }
 
-void OnTick() {}
-
-void OnTimer()
+void ServiceCycle()
   {
+   uint tick = GetTickCount();
+   if(g_lastServiceTick != 0 && (uint)(tick - g_lastServiceTick) < 100)
+      return;
+   g_lastServiceTick = tick;
    long now = NowGmtMs();
    RefreshRates();
    UpdateWatchedQuotes(now);
@@ -72,6 +75,16 @@ void OnTimer()
       g_lastStatusMs = now;
      }
    ProcessRequests(4);
+  }
+
+void OnTick()
+  {
+   ServiceCycle();
+  }
+
+void OnTimer()
+  {
+   ServiceCycle();
   }
 
 //+------------------------------------------------------------------+
