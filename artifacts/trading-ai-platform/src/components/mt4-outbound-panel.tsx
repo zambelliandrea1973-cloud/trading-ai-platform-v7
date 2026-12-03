@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useUser } from '@clerk/react';
-import { useCreateMt4OutboundPairing, useGetMt4OutboundDeviceStatus, useLinkMt4DemoAccount, type Mt5OutboundPairing } from '@workspace/api-client-react';
+import { useCreateMt4OutboundPairing, useGetMt4OutboundDeviceStatus, useLinkMt4DemoAccount, useSelectMt4OutboundDevice, type Mt5OutboundPairing } from '@workspace/api-client-react';
 import { Copy, Download, KeyRound, Link2, RefreshCw } from 'lucide-react';
 import { Badge, Notice, SectionLabel } from '@/components/common';
 import { useI18n } from '@/lib/i18n';
@@ -18,7 +18,9 @@ export function Mt4OutboundPanel() {
   });
   const pairing = useCreateMt4OutboundPairing();
   const link = useLinkMt4DemoAccount();
+  const selectDevice = useSelectMt4OutboundDevice();
   const [code, setCode] = useState<Mt5OutboundPairing | null>(null);
+  const [deviceName, setDeviceName] = useState('PC MT4');
   const [createdAt, setCreatedAt] = useState(0);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
@@ -37,9 +39,11 @@ export function Mt4OutboundPanel() {
 
   async function createPairing() {
     setError(''); setCopied(false);
+    const name = deviceName.trim();
+    if (!name || name.length > 60) { setError(t('mt4Outbound.nameInvalid')); return; }
     const requester = user?.id;
     try {
-      const result = await pairing.mutateAsync({ data: { displayName: 'PC MT4' } });
+      const result = await pairing.mutateAsync({ data: { displayName: name } });
       if (requester === owner.current) { setCreatedAt(Date.now()); setCode(result); }
     } catch {
       setError(t('mt4Outbound.pairingError'));
@@ -58,6 +62,18 @@ export function Mt4OutboundPanel() {
       setError(typeof data?.error === 'string' ? data.error : t('mt4Outbound.statusError'));
     }
   }
+  async function chooseDevice(deviceId: string) {
+    setError(''); setLinkMessage('');
+    try {
+      await selectDevice.mutateAsync({ data: { deviceId } });
+      await status.refetch();
+    } catch (failure) {
+      const data = (failure as { data?: { error?: unknown } })?.data;
+      setError(typeof data?.error === 'string' ? data.error : t('mt4Outbound.selectError'));
+    } finally {
+      selectDevice.reset();
+    }
+  }
   async function copyCode() {
     if (!code) return;
     try { await navigator.clipboard.writeText(code.pairingCode); setCopied(true); } catch { /* the field stays selectable */ }
@@ -69,6 +85,11 @@ export function Mt4OutboundPanel() {
   return <section className="mb-5 panel p-5 md:p-6" data-testid="mt4-outbound-panel">
     <SectionLabel aside={<Badge tone="amber">{t('mt4Outbound.readOnly')}</Badge>}>{t('mt4Outbound.title')}</SectionLabel>
     <p className="mb-4 text-sm leading-relaxed text-muted-foreground">{t('mt4Outbound.description')}</p>
+    <label htmlFor="mt4-device-name" className="mb-3 block max-w-md text-xs font-medium text-muted-foreground">
+      {t('mt4Outbound.deviceName')}
+      <input id="mt4-device-name" value={deviceName} maxLength={60} onChange={event => setDeviceName(event.target.value)}
+        className="mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground" />
+    </label>
     <div className="flex flex-wrap gap-3">
       <a href={downloadPath} download className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-semibold text-foreground" data-testid="download-mt4-bridge"><Download size={14} />{t('mt4Outbound.download')}</a>
       <button type="button" onClick={createPairing} disabled={pairing.isPending || !!code || !user?.id || status.isLoading || status.isError}
@@ -93,7 +114,15 @@ export function Mt4OutboundPanel() {
           <p className="text-xs font-semibold">{device.displayName?.trim() || 'PC MT4'}</p>
           <p className="mt-1 text-[11px] text-muted-foreground">{t('mt4Outbound.lastSeen')}: {device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : '—'}</p>
         </div>
-        <Badge tone={online(device.lastSeenAt) ? 'positive' : 'amber'}>{t(online(device.lastSeenAt) ? 'mt4Outbound.online' : 'mt4Outbound.offline')}</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={online(device.lastSeenAt) ? 'positive' : 'amber'}>{t(online(device.lastSeenAt) ? 'mt4Outbound.online' : 'mt4Outbound.offline')}</Badge>
+          {status.data?.selectedDeviceId === device.deviceId
+            ? <Badge tone="positive">{t('mt4Outbound.selected')}</Badge>
+            : <button type="button" onClick={() => void chooseDevice(device.deviceId)}
+                disabled={selectDevice.isPending || !online(device.lastSeenAt)}
+                className="rounded-md border border-primary/40 px-3 py-1.5 text-xs font-semibold text-foreground disabled:opacity-50"
+                data-testid="select-mt4-device">{t('mt4Outbound.select')}</button>}
+        </div>
       </div>)}
     </div>
     {status.data && <div className="mt-4 rounded-md border border-border p-3">

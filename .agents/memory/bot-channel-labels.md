@@ -44,3 +44,9 @@ MT4 and MT5 commands and checks belong together on the same DEMO Axi page.
 **Why:** The user corrected the earlier description that treated BERTO 11 as PAPER-only.
 
 **How to apply:** Include BERTO 11 alongside BERTO 10 under MT4 native DEMO controls, while preserving its separate internal simulation. The stated terminal does not prove installed/connected status or authorize execution. Never substitute BERTO 10 attribution or PAPER results for BERTO 11 native evidence.
+
+The new paired Windows MT4 bridge is read-only for account data and PAPER simulations. It must remain separate from BERTO 10's existing native MT4 DEMO execution path.
+
+**Why:** The user reiterated that BERTO 10 should work on MT4 while requesting the new bridge for read-only data and internal simulation.
+
+**How to apply:** Selecting or linking the read-only bridge may provide data for reports and PAPER, but must not enable, disable, or replace the existing MT4 EA execution path.

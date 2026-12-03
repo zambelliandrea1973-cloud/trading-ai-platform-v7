@@ -7,6 +7,7 @@ import {
   type BrokerOrderRequest,
   type BrokerStatus,
   type DemoBrokerOrderRequest,
+  type DemoOrderAuthorizer,
   type M1CandleRequest,
   type NativeCandleRequest,
   type NormalizedAccountScopedQuote,
@@ -18,6 +19,8 @@ import {
   type VerifiedBrokerSymbol,
 } from "./contract";
 import {
+  assertFreshDemoOrderAuthorization,
+  assertFreshDemoOrderContext,
   normalizeAccountScopedQuote,
   normalizeTerminalAccount,
   requireFiniteNumber,
@@ -41,6 +44,7 @@ export interface Mt4BridgeAdapterOptions {
   fetchImpl?: FetchLike;
   now?: () => Date;
   auditStore?: BridgeAuditStore;
+  demoOrderAuthorizer?: DemoOrderAuthorizer;
   /** Read-only polling transport for an owner's paired MT4 PC; replaces the inbound URL. */
   outbound?: { deviceId: string; transport: Pick<Mt5OutboundService, "request">; timeoutMs?: number };
 }
@@ -57,7 +61,8 @@ interface Mt4BridgeConfig {
 /**
  * Independent MT4 transport. It has its own endpoint, credentials, terminal
  * proof and provenance checks; it never delegates to or aliases the MT5
- * adapter. MT4 is read-only: this adapter cannot send, modify, or close orders.
+ * adapter. Its outbound paired-PC transport is read-only; existing server-
+ * authorized DEMO execution remains a separate, explicitly gated path.
  */
 export class Mt4BridgeAdapter implements BrokerAdapter {
   readonly provider = "axi" as const;
@@ -69,6 +74,7 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
   private readonly fetchImpl: FetchLike;
   private readonly now: () => Date;
   private readonly auditStore: BridgeAuditStore;
+  private readonly demoOrderAuthorizer?: DemoOrderAuthorizer;
   private readonly outbound?: Mt4BridgeAdapterOptions["outbound"];
   private heartbeatAt?: string;
   private bridgeVersion?: string;
@@ -80,8 +86,11 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.now = options.now ?? (() => new Date());
     this.auditStore = options.auditStore ?? bridgeAuditStore;
+    this.demoOrderAuthorizer = options.demoOrderAuthorizer;
     if (options.outbound) {
+      // Paired outbound MT4 devices can only serve read requests.
       this.outbound = options.outbound;
+      this.demoOrderAuthorizer = undefined;
       return;
     }
     const rawUrl = env["MT4_BRIDGE_URL"];
@@ -477,14 +486,147 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
 
   async submitOrder(_request: BrokerOrderRequest): Promise<never> {
     throw new BrokerUnavailableError(
-      "MT4 is read-only; broker order submission is disabled.",
+      "Generic broker order submission is disabled. Only the separately gated DEMO transport is available.",
     );
   }
 
-  async submitDemoOrder(_request: DemoBrokerOrderRequest): Promise<never> {
-    throw new BrokerUnavailableError(
-      "MT4 is read-only; broker DEMO order submission is disabled.",
+  async submitDemoOrder(request: DemoBrokerOrderRequest): Promise<{
+    externalId: string;
+    positionId: string;
+    accountId: string;
+    symbol: string;
+    side: "buy" | "sell";
+    volume: number;
+    fillPrice: number;
+    filledAt: string;
+    stopLoss: number;
+    terminalType: "MT4";
+    brokerConfirmed: true;
+    serverStopLossConfirmed: true;
+  }> {
+    if (this.outbound) throw new BrokerUnavailableError("MT4 outbound bridge is read-only.");
+    if (!this.demoOrderAuthorizer) {
+      throw new BrokerUnavailableError("MT4 DEMO execution is closed: no server-side settings authorizer is configured.");
+    }
+    if (request.requestedMode !== "DEMO" || request.expectedTerminalType !== "MT4") {
+      throw new BrokerProtocolError("MT4 adapter refuses LIVE, unspecified, or other-terminal orders.");
+    }
+    for (const [name, value] of Object.entries({
+      userId: request.userId,
+      tradingAccountId: request.tradingAccountId,
+      brokerConnectionId: request.brokerConnectionId,
+      expectedAccountId: request.expectedAccountId,
+      clientProposalId: request.clientProposalId,
+      symbol: request.symbol,
+    })) requireString(value, `order.${name}`);
+    const account = await this.getAccountSnapshot();
+    const query = new URLSearchParams({
+      accountId: request.expectedAccountId,
+      normalizedSymbol: request.symbol,
+    });
+    const context = await this.get(`demo/order-context?${query}`);
+    const verified = assertFreshDemoOrderContext(
+      context,
+      request,
+      account,
+      this.venue,
+      this.now(),
+      this.config?.accountTtlMs,
     );
+    const authorization = await this.demoOrderAuthorizer(request, account, verified);
+    if (!authorization || authorization.authorized !== true) {
+      throw new BrokerProtocolError("Server-side DEMO order authorization was not granted.");
+    }
+    assertFreshDemoOrderAuthorization(verified, request, authorization, this.now());
+    const body = {
+      accountId: verified.accountId,
+      terminalType: "MT4" as const,
+      normalizedSymbol: request.symbol,
+      brokerSymbol: verified.brokerSymbol,
+      side: request.side,
+      volume: request.volume,
+      expectedPrice: request.expectedPrice,
+      quoteAt: verified.quoteAt,
+      authorizationId: authorization.authorizationId,
+      settingsHash: authorization.settingsHash,
+      authorizedAt: authorization.authorizedAt,
+      expiresAt: authorization.expiresAt,
+      maxPriceDeviation: authorization.maxPriceDeviation,
+      stopLoss: request.stopLoss,
+      takeProfit: request.takeProfit,
+      clientProposalId: request.clientProposalId,
+    };
+    const acknowledgement = requireRecord(await this.postDemoOrder(body), "demo order acknowledgement");
+    if (
+      acknowledgement.accountEnvironment !== "DEMO" ||
+      acknowledgement.terminalType !== "MT4" ||
+      requireString(acknowledgement.accountId, "ack.accountId") !== verified.accountId ||
+      requireString(acknowledgement.authorizationId, "ack.authorizationId") !== authorization.authorizationId ||
+      requireString(acknowledgement.settingsHash, "ack.settingsHash") !== authorization.settingsHash ||
+      requireString(acknowledgement.status, "ack.status") !== "filled" ||
+      requireString(acknowledgement.clientProposalId, "ack.clientProposalId") !== request.clientProposalId ||
+      requireString(acknowledgement.normalizedSymbol, "ack.normalizedSymbol") !== request.symbol ||
+      requireString(acknowledgement.brokerSymbol, "ack.brokerSymbol") !== verified.brokerSymbol ||
+      requireString(acknowledgement.side, "ack.side") !== request.side
+    ) {
+      throw new BrokerProtocolError("MT4 DEMO acknowledgement does not prove the authorized DEMO fill.");
+    }
+    const externalId = requireString(
+      acknowledgement.externalId ?? acknowledgement.ticket ?? acknowledgement.dealId,
+      "ack.externalId",
+    );
+    const positionId = requireString(acknowledgement.positionId, "ack.positionId");
+    const stopAck = requireRecord(acknowledgement.serverStopLoss, "ack.serverStopLoss");
+    const stopLoss = requireFiniteNumber(stopAck.price, "ack.serverStopLoss.price");
+    if (stopAck.confirmed !== true || request.stopLoss === undefined || stopLoss !== request.stopLoss) {
+      await this.auditStore.append({
+        event: "demo.order.stop_loss_unconfirmed",
+        actor: "system",
+        at: this.now().toISOString(),
+        detail: `MT4 broker did not acknowledge server-side stop for ${externalId}.`,
+      });
+      throw new BrokerProtocolError("MT4 broker did not confirm the exact server-side stop-loss.");
+    }
+    const fillPrice = requirePositiveNumber(acknowledgement.fillPrice, "ack.fillPrice");
+    const volume = requireFiniteNumber(acknowledgement.volume, "ack.volume");
+    if (
+      volume !== request.volume ||
+      Math.abs(fillPrice - request.expectedPrice) > authorization.maxPriceDeviation ||
+      (request.side === "buy" && fillPrice <= request.stopLoss!) ||
+      (request.side === "sell" && fillPrice >= request.stopLoss!)
+    ) {
+      await this.auditStore.append({
+        event: "demo.order.fill_mismatch",
+        actor: "system",
+        at: this.now().toISOString(),
+        detail: `MT4 fill acknowledgement did not conform to authorized entry ${externalId}.`,
+      });
+      throw new BrokerProtocolError(
+        "MT4 fill acknowledgement price/size does not conform to the authorized DEMO order.",
+      );
+    }
+    const filled = {
+      externalId,
+      positionId,
+      accountId: verified.accountId,
+      symbol: request.symbol,
+      side: request.side,
+      volume,
+      fillPrice,
+      filledAt: requireIsoDate(acknowledgement.filledAt, "ack.filledAt"),
+      stopLoss,
+      terminalType: "MT4" as const,
+      brokerConfirmed: true as const,
+      serverStopLossConfirmed: true as const,
+    };
+    const event: BrokerAuditEvent = {
+      event: "demo.order.filled",
+      actor: "bridge",
+      at: this.now().toISOString(),
+      detail: `Broker-confirmed MT4 DEMO fill ${externalId}; server stop-loss acknowledged.`,
+    };
+    await this.auditStore.append(event);
+    return filled;
   }
 
   private get heartbeatTtlMs(): number {
@@ -507,20 +649,30 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
       }
     }
     if (!this.config) throw new BrokerUnavailableError("MT4 bridge is not configured.");
-    return this.fetchJson(new URL(path, this.config.url));
+    return this.fetchJson(new URL(path, this.config.url), "GET");
   }
 
-  private async fetchJson(url: URL): Promise<unknown> {
+  private async postDemoOrder(body: Record<string, unknown>): Promise<unknown> {
+    if (this.outbound) throw new BrokerUnavailableError("MT4 outbound bridge is read-only.");
+    if (this.configurationError) throw new BrokerUnavailableError(this.configurationError);
+    if (!this.config) throw new BrokerUnavailableError("MT4 bridge is not configured.");
+    return this.fetchJson(new URL("demo/orders", this.config.url), "POST", body);
+  }
+
+  private async fetchJson(url: URL, method: "GET" | "POST", body?: unknown): Promise<unknown> {
     if (!this.config || !hostAllowed(url.hostname, this.config.allowedHosts)) {
       throw new BrokerUnavailableError("MT4 bridge request blocked by network allowlist.");
     }
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
+        method,
         headers: {
           accept: "application/json",
           "x-mt4-bridge-key": this.config.apiKey,
+          ...(method === "POST" ? { "content-type": "application/json" } : {}),
         },
+        ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
         redirect: "error",
         signal: AbortSignal.timeout(this.config.timeoutMs),
       });

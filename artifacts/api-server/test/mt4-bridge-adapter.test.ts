@@ -5,7 +5,7 @@ import {
   type BridgeAuditRepository,
   type BrokerDataStatusSnapshot,
 } from "../src/lib/broker/audit-store";
-import type { BrokerAuditEvent } from "../src/lib/broker/contract";
+import type { BrokerAuditEvent, DemoOrderAuthorizer } from "../src/lib/broker/contract";
 import { Mt4BridgeAdapter } from "../src/lib/broker/mt4-bridge-adapter";
 
 const NOW = new Date("2026-11-24T12:00:00.000Z");
@@ -50,12 +50,13 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function adapter(fetchImpl: typeof fetch) {
+function adapter(fetchImpl: typeof fetch, authorizer?: DemoOrderAuthorizer) {
   return new Mt4BridgeAdapter({
     env: ENV,
     fetchImpl,
     now: () => NOW,
     auditStore: new BridgeAuditStore(new MemoryRepository()),
+    ...(authorizer ? { demoOrderAuthorizer: authorizer } : {}),
   });
 }
 
@@ -245,7 +246,7 @@ test("MT4 PAPER market context verifies DEMO provenance and stays read-only", as
   assert.deepEqual(calls, ["GET:/account", "GET:/account", "GET:/symbols", "GET:/demo/order-context"]);
 });
 
-test("MT4 order submission is refused for both inbound and outbound transports", async () => {
+test("MT4 outbound bridge refuses orders without disabling the separate DEMO authorizer path", async () => {
   let fetchCount = 0;
   let outboundCount = 0;
   const legacy = adapter(async () => {
@@ -279,9 +280,9 @@ test("MT4 order submission is refused for both inbound and outbound transports",
     expectedAccountId: ACCOUNT_ID,
     expectedTerminalType: "MT4" as const,
   };
-  await assert.rejects(legacy.submitDemoOrder(request), /MT4 is read-only/);
-  await assert.rejects(outbound.submitDemoOrder(request), /MT4 is read-only/);
-  await assert.rejects(legacy.submitOrder(request), /MT4 is read-only/);
+  await assert.rejects(legacy.submitDemoOrder(request), /no server-side settings authorizer/);
+  await assert.rejects(outbound.submitDemoOrder(request), /MT4 outbound bridge is read-only/);
+  await assert.rejects(legacy.submitOrder(request), /Generic broker order submission is disabled/);
   assert.equal(fetchCount, 0);
   assert.equal(outboundCount, 0);
 });

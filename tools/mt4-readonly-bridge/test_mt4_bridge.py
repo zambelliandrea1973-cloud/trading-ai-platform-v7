@@ -1,12 +1,14 @@
 import datetime as dt
+import json
 import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from axi_server_time import AmbiguousServerTime, server_epoch_to_utc, utc_to_server_epoch
 from mt4_file_bridge import FileExchange, Mt4ReadService, ReadError, quote_timestamp_ms
-from mt4_outbound_client import safe_command_path
+from mt4_outbound_client import OutboundClient, resolve_broker_symbols, safe_command_path
 
 HERE = Path(__file__).resolve().parent
 UTC = dt.timezone.utc
@@ -65,6 +67,62 @@ class ReadOnlyContractTest(unittest.TestCase):
                      "/health", "health?x=1", "rates?accountId=1&accountId=2", "../health",
                      "quote?accountId=1%2f"):
             self.assertIsNone(safe_command_path(path), path)
+
+
+class OutboundClientTest(unittest.TestCase):
+    class Transport:
+        def __init__(self, command):
+            self.command = command
+            self.calls = []
+
+        def request(self, url, payload, headers=None):
+            self.calls.append((url, payload, headers))
+            if url.endswith("/poll"):
+                return 200, json.dumps({"commands": [self.command]}).encode()
+            return 200, b'{"accepted":true}'
+
+    @staticmethod
+    def command(path):
+        return {"id": "command-1", "claimToken": "A" * 43, "path": path,
+                "executionRemainingMs": 5000, "resultCollectionRemainingMs": 5000}
+
+    def test_poll_executes_only_read_path_and_authenticates_result(self):
+        transport = self.Transport(self.command("health"))
+        client = OutboundClient("device-1", "private-token", service({}), transport)
+
+        self.assertEqual(client.poll_once(), 1)
+        self.assertEqual(transport.calls[0][2], {"x-mt4-device-token": "private-token"})
+        result = transport.calls[1]
+        self.assertTrue(result[0].endswith("/result"))
+        self.assertEqual(result[2], {"x-mt4-device-token": "private-token"})
+        self.assertEqual(result[1]["statusCode"], 200)
+        self.assertEqual(result[1]["body"]["status"], "healthy")
+
+    def test_unsafe_command_returns_403_without_calling_reader(self):
+        class Reader:
+            def __init__(self):
+                self.calls = 0
+
+            def handle(self, *_args, **_kwargs):
+                self.calls += 1
+                raise AssertionError("Unsafe endpoint must not reach the MT4 reader.")
+
+        reader = Reader()
+        transport = self.Transport(self.command("demo/orders"))
+        client = OutboundClient("device-1", "private-token", reader, transport)
+
+        self.assertEqual(client.poll_once(), 1)
+        self.assertEqual(reader.calls, 0)
+        self.assertEqual(transport.calls[1][1]["statusCode"], 403)
+
+    def test_broker_symbol_resolution_requires_an_exact_inventory_match(self):
+        class Inventory:
+            def request(self, _operation, _params, _deadline):
+                return {"symbols": ["US500", "US2000.fs"]}
+
+        with patch("builtins.input", return_value="US2000.fs"):
+            self.assertEqual(resolve_broker_symbols(Inventory()), {
+                "US500": "US500", "US2000": "US2000.fs"})
 
 
 class FakeExchange:
