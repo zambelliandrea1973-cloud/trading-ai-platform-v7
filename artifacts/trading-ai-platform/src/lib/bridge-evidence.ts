@@ -21,3 +21,32 @@ export function nativeReadEvidence(
     candles: current && !!report?.candlesVerified && report?.clockAligned === true,
   };
 }
+
+export function mt4NativeReadEvidence(
+  diagnostics: {
+    checkedAt: string;
+    bridge: string;
+    account: string;
+    market: string;
+    quoteAt: string | null;
+    latestCandleAt: string | null;
+  } | null | undefined,
+  now: number,
+) {
+  const current = !!diagnostics && isBridgeEvidenceFresh(diagnostics.checkedAt, now, 30_000);
+  const quoteCurrent = current && isBridgeEvidenceFresh(diagnostics?.quoteAt, now, 10_000);
+  const account = current ? diagnostics?.account ?? "NOT_CHECKED" : "NOT_CHECKED";
+  const market = !current ? "NOT_CHECKED"
+    : diagnostics?.market === "VERIFIED" && !quoteCurrent ? "NOT_CHECKED"
+      : diagnostics?.market ?? "NOT_CHECKED";
+  const candles = market === "VERIFIED" && isBridgeEvidenceFresh(diagnostics?.latestCandleAt, now, 120_000);
+
+  return {
+    current,
+    quoteCurrent,
+    bridge: current ? diagnostics?.bridge ?? "UNKNOWN" : "UNKNOWN",
+    account,
+    market,
+    candles,
+  };
+}

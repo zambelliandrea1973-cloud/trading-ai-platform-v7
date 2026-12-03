@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isBridgeEvidenceFresh, nativeReadEvidence } from "./bridge-evidence";
+import { isBridgeEvidenceFresh, mt4NativeReadEvidence, nativeReadEvidence } from "./bridge-evidence";
 
 const NOW = Date.parse("2026-12-03T10:00:00Z");
 const report = { deviceId: "work", checkedAt: new Date(NOW).toISOString(),
@@ -23,4 +23,23 @@ test("quotes expire after ten seconds independently of historical candle verific
   assert.equal(isBridgeEvidenceFresh(report.checkedAt, NOW + 10_001, 10_000), false);
   assert.equal(isBridgeEvidenceFresh("invalid", NOW, 10_000), false);
   assert.equal(isBridgeEvidenceFresh(null, NOW, 10_000), false);
+});
+
+test("MT4 account and candle evidence expire on their own source clocks", () => {
+  const diagnostics = {
+    checkedAt: new Date(NOW).toISOString(), bridge: "CONNECTED", account: "VERIFIED",
+    market: "VERIFIED", quoteAt: new Date(NOW).toISOString(), latestCandleAt: new Date(NOW - 60_000).toISOString(),
+  };
+  assert.deepEqual(mt4NativeReadEvidence(diagnostics, NOW), {
+    current: true, quoteCurrent: true, bridge: "CONNECTED", account: "VERIFIED", market: "VERIFIED", candles: true,
+  });
+  const oldQuote = mt4NativeReadEvidence(diagnostics, NOW + 10_001);
+  assert.equal(oldQuote.account, "VERIFIED");
+  assert.equal(oldQuote.market, "NOT_CHECKED");
+  assert.equal(oldQuote.candles, false);
+  const oldCheck = mt4NativeReadEvidence(diagnostics, NOW + 30_001);
+  assert.equal(oldCheck.current, false);
+  assert.equal(oldCheck.account, "NOT_CHECKED");
+  assert.equal(oldCheck.bridge, "UNKNOWN");
+  assert.equal(mt4NativeReadEvidence({ ...diagnostics, latestCandleAt: new Date(NOW - 120_001).toISOString() }, NOW).candles, false);
 });
