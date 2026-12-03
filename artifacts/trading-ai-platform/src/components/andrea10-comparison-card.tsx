@@ -20,12 +20,12 @@ import { botCardAppearance, financialTone, linkTone } from "./bot-card-appearanc
 import { useMetricRetentionGroup } from "@/hooks/use-metric-retention";
 import { isSourceCurrent, metricValue, retentionScope } from "@/lib/metric-retention";
 import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus } from "./berto-card-status";
-import { ANDREA10_INITIAL_COSTS, buildAndrea10Control, readAndrea10Costs } from "@/lib/andrea10-control";
+import { ANDREA10_INITIAL_COSTS, buildAndrea10Control, buildAndrea10PaperControl, readAndrea10Costs } from "@/lib/andrea10-control";
 import { ComparisonMarketLine } from "./comparison-market-line";
 import { OpenPositionMarket } from "./open-position-market";
 import { andrea10AccountSamples, andrea10PaperCapital } from "@/lib/andrea10-reporting-view";
 
-type Pending = "SIMULATION" | "OFF";
+type Pending = "OFF";
 
 export function apiErrorReason(e: unknown): string | undefined {
   const err = e as { data?: { error?: unknown; message?: unknown }; message?: unknown } | null;
@@ -34,7 +34,7 @@ export function apiErrorReason(e: unknown): string | undefined {
 }
 
 /** LAB card: ANDREA10 PAPER channel only. Independent of the DEMO channel on /andrea10.
- * Never sends a command on mount or on read; commands only after explicit confirmation. */
+ * PAPER starts are direct; the separate broker DEMO controls remain explicitly confirmed. */
 export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessions = [] }: {
   onSelect: () => void;
   selected?: boolean;
@@ -185,10 +185,22 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
     try { data = buildAndrea10Control(pending, ack, false, commission, slippage); }
     catch { setMsg({ ok: false, text: t("a10.costsRequired") }); return; }
     setMsg(null);
+    sendControl(data);
+  };
+
+  const sendControl = (data: Andrea10Control) => {
     ctl.mutate({ data }, {
       onSuccess: (next) => { qc.setQueryData(simKey, next); setPending(null); setMsg({ ok: true, text: t("a10.success") }); },
       onError: (e) => { setMsg({ ok: false, text: apiErrorReason(e) ?? t("a10.mutError") }); },
     });
+  };
+
+  const startPaper = () => {
+    let data: Andrea10Control;
+    try { data = buildAndrea10PaperControl(commission, slippage); }
+    catch { setMsg({ ok: false, text: t("a10.costsRequired") }); return; }
+    setMsg(null);
+    sendControl(data);
   };
 
   return <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${look.className} ${selected ? "ring-1 ring-foreground/40" : ""}`}
@@ -278,6 +290,19 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
         <span className={`inline-block h-1.5 w-1.5 rounded-full ${paperStatus.dot}`} />
         <span>{paperStatusLabel}</span>
       </p>
+      {!enabled && <div className="mt-2 grid grid-cols-2 gap-2 rounded border border-border/70 p-2" data-testid="andrea10-paper-costs">
+        <label className="text-[10px]"><span className="eyebrow">{t("a10.commission")}</span>
+          <input type="number" inputMode="decimal" min={0} max={100} step="any" value={commission}
+            onChange={e => setCommission(e.target.value)}
+            className="mt-1 w-full rounded border border-input bg-background px-2 py-1.5 mono text-xs text-foreground"
+            data-testid="input-andrea10-lab-commission" /></label>
+        <label className="text-[10px]"><span className="eyebrow">{t("a10.slippage")}</span>
+          <input type="number" inputMode="decimal" min={0} max={100} step="any" value={slippage}
+            onChange={e => setSlippage(e.target.value)}
+            className="mt-1 w-full rounded border border-input bg-background px-2 py-1.5 mono text-xs text-foreground"
+            data-testid="input-andrea10-lab-slippage" /></label>
+        <p className="col-span-2 text-[10px] text-muted-foreground">{t("a10.initialCosts")}</p>
+      </div>}
       <OpenPositionMarket testId="position-market-andrea10-paper" positions={r
         ? r.trades.filter(trade => trade.status.toUpperCase() === "OPEN") : null} />
       <BotDataHealth input={stateInput} tx={tx} f={f} scope={a10Scope} receivedAt={sim.dataUpdatedAt} />
@@ -307,7 +332,7 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
       {enabled
         ? <button type="button" disabled={ctl.isPending || !r} onClick={() => { setPending("OFF"); setAck(false); setMsg(null); }}
             className={`${btn} border border-destructive/50 text-destructive`} data-testid="button-andrea10-lab-pause">{t("bsp.pause")}</button>
-        : <button type="button" disabled={ctl.isPending || !r} onClick={() => { setPending("SIMULATION"); setAck(false); setMsg(null); }}
+        : <button type="button" disabled={ctl.isPending || !r || !costs.valid} onClick={startPaper}
             className={`${btn} bg-primary text-primary-foreground`} data-testid="button-andrea10-lab-start">{t("bsp.start")}</button>}
       <button type="button" onClick={onSelect} aria-pressed={selected}
         className={`${btn} border border-border text-foreground`} data-testid="button-andrea10-detail">{t("cmp.detail")}</button>
@@ -315,17 +340,8 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
 
     {pending && <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4" role="dialog" aria-modal="true" aria-labelledby="a10-lab-confirm-title">
       <div className="panel w-full max-w-md p-5 fade-up">
-        <h2 id="a10-lab-confirm-title" className="display text-lg font-bold text-foreground">{pending === "OFF" ? t("a10.lab.confirmPause") : t("a10.lab.confirmStart")}</h2>
-        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{pending === "OFF" ? t("a10.lab.offHelp") : t("a10.lab.startHelp")}</p>
-        {pending === "SIMULATION" && <div className="mt-3 grid grid-cols-2 gap-2">
-          <label className="text-xs"><span className="eyebrow">{t("a10.commission")}</span>
-            <input type="number" inputMode="decimal" min={0} max={100} step="any" value={commission} onChange={e => setCommission(e.target.value)}
-              className="mt-1 w-full rounded border border-input bg-background px-2 py-1.5 mono text-sm text-foreground" data-testid="input-andrea10-lab-commission" /></label>
-          <label className="text-xs"><span className="eyebrow">{t("a10.slippage")}</span>
-            <input type="number" inputMode="decimal" min={0} max={100} step="any" value={slippage} onChange={e => setSlippage(e.target.value)}
-              className="mt-1 w-full rounded border border-input bg-background px-2 py-1.5 mono text-sm text-foreground" data-testid="input-andrea10-lab-slippage" /></label>
-          <p className="col-span-2 text-[11px] text-primary">{costs.valid ? t("a10.initialCosts") : t("a10.costsInvalid")}</p>
-        </div>}
+        <h2 id="a10-lab-confirm-title" className="display text-lg font-bold text-foreground">{t("a10.lab.confirmPause")}</h2>
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t("a10.lab.offHelp")}</p>
         <label className="mt-4 flex items-start gap-2 text-xs text-foreground">
           <input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} className="mt-0.5 accent-[hsl(var(--primary))]" data-testid="checkbox-andrea10-lab-ack" />
           {t("a10.confirmCheck")}
@@ -333,7 +349,7 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
         {msg && !msg.ok && <p className="mt-3 rounded border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive" role="alert">{msg.text}</p>}
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={() => setPending(null)} className="rounded border border-border px-3 py-1.5 text-xs font-semibold text-foreground" data-testid="button-andrea10-lab-cancel">{t("a10.cancel")}</button>
-          <button type="button" onClick={submit} disabled={!ack || ctl.isPending || (pending === "SIMULATION" && !costs.valid)}
+          <button type="button" onClick={submit} disabled={!ack || ctl.isPending}
             className="rounded bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-40" data-testid="button-andrea10-lab-confirm">
             {ctl.isPending ? t("a10.sending") : t("a10.confirm")}</button>
         </div>

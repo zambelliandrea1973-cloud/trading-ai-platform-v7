@@ -38,6 +38,7 @@ import type { mt4BridgeAdapter } from "./broker/mt4-bridge-adapter";
 import { getOwnerMt4Adapter } from "./broker/mt4-device";
 import { assignedPaperTerminal, recordedPaperTerminal, paperSourcePolicy } from "./bot-registry";
 import { transitionPaperSource } from "./paper-source-transition";
+import { startPaperMethods } from "./berto-paper-bulk-start";
 const readNativeAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
 type DirectNativePositionRead = NonNullable<ReturnType<typeof projectBertoPositionsRead>>;
 const directNativePositionReads = new Map<string, {
@@ -373,9 +374,21 @@ export async function controlSimulation(userId: string, id: string, input: Simul
     wakePaperScheduler?.();
     return;
   }
-  // Preserve BERTO bulk configuration/capital semantics. ALL pause also stops
-  // new Five Brains entries; its independent capital is never rewritten.
-  if (id === "ALL" && input.action === "start") throw new Error("Avvia un bot alla volta, confermando il suo terminale e canale.");
+  // Start each BERTO PAPER copy through its own assigned read-only source.
+  // This intentionally does not include native DEMO, Andrea9/10 or Five Brains.
+  if (id === "ALL" && input.action === "start") {
+    const existing = await db.select({ strategyId: portfolios.strategyId })
+      .from(portfolios).where(and(eq(portfolios.userId, userId), eq(portfolios.enabled, true)));
+    const running = new Set(existing.map(row => row.strategyId));
+    const methodsToStart = PAPER_IDS.filter(method => !running.has(method));
+    const result = await startPaperMethods(methodsToStart, method => controlSimulation(userId, method, input));
+    if (result.failures.length) {
+      const failures = result.failures.map(({ method, reason }) => `${method}: ${reason}`).join(" · ");
+      throw new Error(`Avvio collettivo parziale: ${result.started}/${result.attempted} simulazioni avviate. ${failures}`);
+    }
+    return;
+  }
+  // ALL pause also stops new Five Brains entries; its independent capital is never rewritten.
   const ids = id === "ALL" ? [...PAPER_IDS,
     ...(input.action === "pause" ? [FIVE_BRAINS_PAPER_ID, "STATISTICAL_MEAN_REVERSION_V1"] : [])] : [id];
   if (id === "ALL" && input.action === "configure") throw new Error("Configura un simbolo alla volta.");

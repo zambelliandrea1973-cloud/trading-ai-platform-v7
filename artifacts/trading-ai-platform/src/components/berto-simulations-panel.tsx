@@ -115,7 +115,6 @@ export function BertoSimulationsPanel() {
   const ctl = useControlBertoSimulation();
   const nativeCtl = useControlBertoDemoExecution();
   const [sel, setSel] = useState<string>();
-  const [confirm, setConfirm] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
   const andrea10SimulationQuery = useGetAndrea10Simulation({ query: {
     queryKey: [...getGetAndrea10SimulationQueryKey(), user?.id],
@@ -179,9 +178,12 @@ export function BertoSimulationsPanel() {
       onSuccess: (r: BertoSimulationComparison) => {
         qc.setQueryData(queryKey, r);
         void qc.invalidateQueries({ queryKey });
-        setMsg({ ok: true, text: tx("bsp.updated") }); setConfirm(null);
+        setMsg({ ok: true, text: tx("bsp.updated") });
       },
-      onError: (e) => { setMsg({ ok: false, text: `${tx("bsp.errPrefix")}: ${errText(e)}` }); setConfirm(null); },
+      onError: (e) => {
+        setMsg({ ok: false, text: `${tx("bsp.errPrefix")}: ${errText(e)}` });
+        void qc.invalidateQueries({ queryKey });
+      },
     });
   };
   const closeBot = (strategyId: string) => {
@@ -203,17 +205,9 @@ export function BertoSimulationsPanel() {
   const configure = (c: ConfigInput) => p && send(p.strategyId, { action: "configure", ...c });
   const startable = (x: BertoSimulationPortfolio) => !x.enabled && x.phase !== "CLOSING" &&
     !(needsSymbol(x) && !x.brokerSymbol);
-  const confirmTargets = confirm === "ALL" ? sims : sims.filter((x) => x.strategyId === confirm);
-  const warns = (xs: BertoSimulationPortfolio[]) => [
-    xs.some((x) => /USDJPY/i.test(x.strategyId + x.symbol)) && tx("bsp.warnUsdjpy"),
-    xs.some((x) => /FADE/i.test(x.strategyId)) && tx("bsp.warnFade"),
-    xs.some((x) => /STRADDLE/i.test(x.strategyId)) && tx("bsp.warnStraddle"),
-  ].filter(Boolean) as string[];
-
   const nm = s?.nativeMetrics;
   const savedCaps = [...new Set(sims.map((x) => x.initialCapital).filter((v): v is number => v != null))];
   const capMismatch = savedCaps.length > 1;
-  const commonCap = savedCaps[0] ?? s?.capitalDefault;
   const riskTxt = (x: BertoSimulationPortfolio) => `${x.riskPercent}% ${x.riskBasis === "LEVEL_GROUP" ? tx("bsp.groupRisk") : tx("bsp.tradeRisk")}`;
   const openPnl = (x: BertoSimulationPortfolio) => x.equity != null && x.balance != null ? x.equity - x.balance : null;
   const totalPnl = (x: BertoSimulationPortfolio) => x.equity != null && x.initialCapital != null ? x.equity - x.initialCapital : null;
@@ -265,20 +259,6 @@ export function BertoSimulationsPanel() {
     marketStatus: s.marketSessions.find((session) => session.number === 1)?.status,
   } : null;
   const btn = "rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-40";
-
-  const confirmBox = s && confirm && (
-    <div role="alertdialog" aria-labelledby="bsp-confirm" className="rounded-md border border-primary/50 bg-background p-3" data-testid="dialog-sim-start">
-      <p id="bsp-confirm" className="text-xs font-bold text-foreground">{tx("bsp.confirmTitle")}</p>
-      <p className="mt-1 text-[11px] text-foreground">{confirm === "ALL" ? `${tx("bsp.confirmAll")}: ` : ""}{confirmTargets.map((x) => `BERTO ${x.number} ${name(x.number)} (${riskTxt(x)})`).join(", ")}</p>
-      {confirm === "ALL" && <p className="mono mt-1 text-[11px] text-foreground">{tx("bsp.capitalAll")}: {f.money(commonCap ?? null, s.currency)}</p>}
-      <p className="mt-1 text-[11px] text-muted-foreground">{tx("bsp.confirmBody")}</p>
-      {warns(confirmTargets).map((w) => <p key={w} className="mt-1 text-[11px] text-primary">{w}</p>)}
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" disabled={ctl.isPending || confirmTargets.length === 0} onClick={() => confirm !== "ALL" && send(confirm, { action: "start" })} className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-confirm">{ctl.isPending ? tx("bsp.working") : tx("bsp.confirm")}</button>
-        <button type="button" onClick={() => setConfirm(null)} className={`${btn} border border-border text-foreground`} data-testid="button-sim-start-cancel">{tx("bsp.cancel")}</button>
-      </div>
-    </div>
-  );
 
   return (
     <section className="my-5 panel min-w-0 max-w-full overflow-hidden break-words p-4 md:p-6" aria-labelledby="bsp-title" data-testid="panel-berto-simulations">
@@ -388,7 +368,7 @@ export function BertoSimulationsPanel() {
               </InfoButton>
               <InfoButton title={tx("cmp.market")} testId="button-info-comparison-market"><p>{tx("cmp.marketInfo")}</p></InfoButton>
               <span className="ml-auto flex flex-wrap gap-2">
-                <span className="self-center text-[11px] text-muted-foreground" data-testid="text-sim-start-per-bot">{tx("ops.startPerBot")}</span>
+                <button type="button" disabled={ctl.isPending || !sims.some((x) => !x.enabled)} onClick={() => send("ALL", { action: "start" })} className={`${btn} bg-primary text-primary-foreground`} data-testid="button-sim-start-all">{tx("bsp.startAll")}</button>
                 <button type="button" disabled={ctl.isPending || !sims.some((x) => x.enabled)} onClick={() => send("ALL", { action: "pause" })} className={`${btn} border border-border text-foreground`} data-testid="button-sim-pause-all">{tx("bsp.pauseAll")}</button>
               </span>
             </div>
@@ -400,7 +380,6 @@ export function BertoSimulationsPanel() {
               note={tx("cmp.pollNote")}
             />
             {capMismatch && <Notice><span>{tx("bsp.capitalMismatch")}</span></Notice>}
-            {confirmBox}
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
             <BertoComparisonGrid ownerId={user?.id ?? null} readFailed={q.isError} receivedAt={q.dataUpdatedAt} s={s} sims={sims} mainPaper={mainPaper} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
               pending={ctl.isPending || nativeCtl.isPending} now={now} startable={startable}
@@ -411,7 +390,7 @@ export function BertoSimulationsPanel() {
                   marketSessions={s.marketSessions}
                   onSelect={() => selectBot("STATISTICAL_MEAN_REVERSION_V1")} /></>}
               onSelect={selectBot}
-              onStart={(id) => id === "FIVE_BRAINS_PAPER" ? send(id, { action: "start" }) : setConfirm(id)}
+              onStart={(id) => send(id, { action: "start" })}
               onPause={(id) => send(id, { action: "pause" })} onClose={closeBot} />
             <p className="text-[10px] text-muted-foreground">{tx("cmp.footnote")}</p>
           </div>

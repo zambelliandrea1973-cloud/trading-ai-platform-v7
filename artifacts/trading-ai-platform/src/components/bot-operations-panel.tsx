@@ -31,7 +31,7 @@ function phaseTone(c: BotOperationChannel, fresh: boolean): Tone {
   }
 }
 
-/** Shared DEMO/PAPER operations panel. Reads only; commands fire on explicit confirmed clicks. */
+/** Shared DEMO/PAPER operations panel. Broker actions stay confirmed; PAPER start is a direct command. */
 export function BotOperationsPanel({ channel, deviceId, deviceLabel }: { channel: Channel; deviceId?: string | null; deviceLabel?: string }) {
   const { user } = useUser();
   return <BotOperationsInner key={`${user?.id ?? "anon"}:${channel}`} channel={channel} ownerId={user?.id ?? null} deviceId={deviceId ?? null} deviceLabel={deviceLabel} />;
@@ -77,7 +77,7 @@ function BotOperationsInner({ channel, ownerId, deviceId, deviceLabel }: { chann
   };
 
   const click = (bot: BotOperation, action: BotOperationInputAction) => {
-    if (action === "start" || action === "close" || (channel === "DEMO" && action === "pause")) {
+    if (action === "close" || (channel === "DEMO" && (action === "start" || action === "pause"))) {
       setPending({ bot, action }); setDemoAck(false); setMsg(null); return;
     }
     run(bot, action);

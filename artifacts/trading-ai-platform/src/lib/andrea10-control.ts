@@ -29,3 +29,10 @@ export function buildAndrea10Control(mode: Andrea10Control["mode"], acknowledged
   if (!costs.valid) throw new Error("EXPLICIT_COST_MODEL_REQUIRED");
   return { mode, commissionPerLot: costs.commission, slippagePoints: costs.slippage, ...(mode === "DEMO" ? { confirmDemo: true } : {}) };
 }
+
+/** Internal PAPER starts are not broker orders and use the visible cost model. */
+export function buildAndrea10PaperControl(commission: string, slippage: string): Andrea10Control {
+  const costs = readAndrea10Costs(commission, slippage);
+  if (!costs.valid) throw new Error("EXPLICIT_COST_MODEL_REQUIRED");
+  return { mode: "SIMULATION", commissionPerLot: costs.commission, slippagePoints: costs.slippage };
+}
