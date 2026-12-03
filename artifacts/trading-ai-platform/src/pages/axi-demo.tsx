@@ -156,7 +156,7 @@ function MasterAndVerification() {
       <div className="mt-3 grid min-w-0 items-start gap-4 xl:grid-cols-2" data-testid="axi-unified-terminal-checks">
         <div className="min-w-0" data-testid="axi-terminal-mt5">
           <p className="mono text-xs font-semibold text-foreground">AXI DEMO · MT5</p>
-          <Mt5ReadVerification key={selected?.deviceId ?? 'unselected'} selectedDeviceId={failed ? null : selected?.deviceId} terminal={failed ? undefined : selected?.terminal} />
+          <Mt5ReadVerification key={selected?.deviceId ?? 'unselected'} selectedDeviceId={failed ? null : selected?.deviceId} terminal={failed ? undefined : selected?.terminal} compact />
         </div>
         <div id="axi-mt4-verification" className="min-w-0 scroll-mt-6" data-testid="axi-terminal-mt4">
           <p className="mono text-xs font-semibold text-foreground">AXI DEMO · MT4</p>

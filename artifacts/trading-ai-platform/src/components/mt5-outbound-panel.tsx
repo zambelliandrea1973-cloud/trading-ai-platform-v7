@@ -9,7 +9,10 @@ import { Mt5ExecutionSelector } from './mt5-execution-selector';
 
 const downloadPath = `${import.meta.env.BASE_URL}downloads/VectorAI-MT5-Bridge.zip`;
 
-export function Mt5OutboundPanel({ compact = false }: { compact?: boolean } = {}) {
+export function Mt5OutboundPanel({
+  compact = false,
+  showReadVerification = true,
+}: { compact?: boolean; showReadVerification?: boolean } = {}) {
   const { t } = useI18n();
   const { user } = useUser();
   const currentOwner = useRef(user?.id);
@@ -146,10 +149,10 @@ export function Mt5OutboundPanel({ compact = false }: { compact?: boolean } = {}
       })}
       </div>
     </details>}
-    <Mt5ReadVerification key={status.data?.selectedDeviceId ?? 'unselected'}
+    {showReadVerification && <Mt5ReadVerification key={status.data?.selectedDeviceId ?? 'unselected'}
       selectedDeviceId={status.isError ? null : status.data?.selectedDeviceId}
       terminal={status.data?.devices.find(d => d.deviceId === status.data?.selectedDeviceId)?.terminal}
-      compact={compact} />
+      compact={compact} />}
     {!compact && <div className="mt-4"><Notice>{t('mt5Outbound.safety')}</Notice></div>}
   </section>;
 }

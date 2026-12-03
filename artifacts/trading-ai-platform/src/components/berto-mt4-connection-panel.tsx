@@ -10,9 +10,10 @@ import {
   type BertoMt4Execution,
 } from "@workspace/api-client-react";
 import { useI18n } from "@/lib/i18n";
-import { Badge, Notice } from "@/components/common";
+import { Notice } from "@/components/common";
 import { BertoVerificationCard } from "./berto-verification-card";
 import { isBridgeEvidenceFresh, mt4NativeReadEvidence } from "@/lib/bridge-evidence";
+import { NativeReadVerificationCard } from "./native-read-verification-card";
 
 type Translate = (key: string) => string;
 
@@ -108,52 +109,55 @@ export function BertoMt4ConnectionStatus({
     const evidence = mt4NativeReadEvidence(diagnostics, now);
     const marketStatus = evidence.market === "VERIFIED" && !evidence.candles
       ? "NOT_CHECKED" : evidence.market;
+    const checkedAt = diagnostics?.checkedAt ?? state.observedAt;
+    const statusLabel = (value: string, group: "account" | "market") => value === "VERIFIED"
+      ? t("mt5Read.passed")
+      : value === "NOT_CHECKED"
+        ? t("mt5Read.notVerified")
+        : t(`bridgeEvidence.${group}.${value}`);
     const statusTone = (value: string) => value === "VERIFIED" ? "positive"
       : value === "UNAVAILABLE" ? "negative" : "amber";
-    const checkedAt = diagnostics?.checkedAt ?? state.observedAt;
-    const statusRow = (label: string, value: string, group: "account" | "market", testId: string) => <div className="flex items-center justify-between gap-3 text-xs" data-testid={testId}>
-      <span>{label}</span><Badge tone={statusTone(value)}>{value === "VERIFIED" ? t("mt5Read.passed") : value === "NOT_CHECKED" ? t("mt5Read.notVerified") : t(`bridgeEvidence.${group}.${value}`)}</Badge>
-    </div>;
-    return <div className="mt-4 rounded-md border border-border p-4" data-testid="mt4-read-verification">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-foreground">{t("mt4conn.nativeTitle")}</p>
-        <button type="button" onClick={onCheck} disabled={checking || loading}
-          aria-busy={checking} data-testid="button-mt4-connection-check"
-          className="inline-flex items-center gap-2 rounded-md border border-primary/40 px-3 py-2 text-xs font-semibold text-primary disabled:opacity-50">
-          <RefreshCw size={14} className={checking ? "animate-spin" : ""} aria-hidden="true" />
-          {t(checking ? "mt4Read.running" : "mt4Read.run")}
-        </button>
-      </div>
-      {loading && <p className="mt-3 text-xs text-muted-foreground">{t("mt5Read.loading")}</p>}
-      {error && <p role="alert" className="mt-3 text-xs text-destructive">{t("mt4conn.error")}</p>}
-      {!loading && !error && !report && <p className="mt-3 text-xs text-muted-foreground">{t("mt4Read.empty")}</p>}
-      {report && !error && <div className="mt-4 space-y-3" data-testid="mt4-native-read-report">
-        <div className="space-y-3">
-          {statusRow(t("mt4Read.account"), evidence.account, "account", "mt4-account-status")}
-          {statusRow(t("mt4Read.candles"), marketStatus, "market", "mt4-candles-status")}
-        </div>
-        <p className="text-xs text-muted-foreground">{t("bridgeEvidence.candleAt")}: {formatDate(diagnostics?.latestCandleAt ?? null)}</p>
-        <p className="text-xs text-muted-foreground">{t("mt5Read.checkedAt")}: {formatDate(checkedAt)}</p>
-        {!evidence.current && diagnostics && <p role="status" className="text-xs text-amber-400">{t("bridgeEvidence.expired")}</p>}
-        {checkSucceeded && !checking && (!diagnostics || evidence.current) && <p role="status" className="rounded-md border border-primary/30 bg-primary/5 p-3 text-xs text-foreground" data-testid="text-mt4-check-complete">{t("mt4conn.checkComplete")}</p>}
-        {state.reasonText && !diagnostics && <p className="text-xs text-muted-foreground">{state.reasonText}</p>}
-        <details className="rounded-md border border-border p-3" data-testid="mt4-read-details">
-          <summary className="cursor-pointer text-xs font-semibold">{t("mt5Read.details")}</summary>
-          <div className="mt-3 space-y-3">
-            {diagnostics && <>
-              <p className="text-xs text-muted-foreground">{t("bridgeEvidence.mapping")}: {t(`bridgeEvidence.mapping.${diagnostics.mapping}`)}</p>
-              <p className="text-xs text-muted-foreground">{t("bridgeEvidence.bridge")}: {t(`bridgeEvidence.bridge.${evidence.bridge}`)}</p>
-              <p className="text-xs text-muted-foreground">{t("bridgeEvidence.heartbeat")}: {formatDate(diagnostics.heartbeatAt)}</p>
-              <p className="text-xs text-muted-foreground">{t("bridgeEvidence.accountAt")}: {formatDate(diagnostics.accountObservedAt)}</p>
-              <p className="text-xs text-muted-foreground">{t("bridgeEvidence.quoteAt")}: {formatDate(diagnostics.quoteAt)}</p>
-              <p className="text-xs text-muted-foreground">{t("bridgeEvidence.source")}: {diagnostics.source} · US500 · {diagnostics.brokerSymbol ?? "—"}</p>
-            </>}
-            <Notice>{t("mt4conn.scope")}</Notice>
-          </div>
-        </details>
-      </div>}
-      {checkSucceeded && !checking && !error && !report && <p role="status" className="mt-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-xs text-foreground" data-testid="text-mt4-check-complete">{t("mt4conn.checkComplete")}</p>}
-    </div>;
+    return <NativeReadVerificationCard
+      testId="mt4-read-verification"
+      buttonTestId="button-mt4-connection-check"
+      detailsTestId="mt4-read-details"
+      title={t("mt4conn.nativeTitle")}
+      actionLabel={t("mt4Read.run")}
+      actionPendingLabel={t("mt4Read.running")}
+      actionPending={checking}
+      actionDisabled={checking || loading}
+      onVerify={onCheck}
+      loading={loading}
+      loadingMessage={t("mt5Read.loading")}
+      error={!!error}
+      errorMessage={t("mt4conn.error")}
+      resultAvailable={!!report && !error}
+      emptyMessage={t("mt4Read.empty")}
+      statuses={[
+        { label: t("mt4Read.account"), value: statusLabel(evidence.account, "account"), tone: statusTone(evidence.account), testId: "mt4-account-status" },
+        { label: t("mt4Read.candles"), value: statusLabel(marketStatus, "market"), tone: statusTone(marketStatus), testId: "mt4-candles-status" },
+      ]}
+      latestLabel={t("mt5Read.latestRome")}
+      latestValue={formatDate(evidence.candles ? diagnostics?.latestCandleAt ?? null : null)}
+      checkedLabel={t("mt5Read.checkedAt")}
+      checkedValue={formatDate(checkedAt)}
+      expiredMessage={diagnostics && !evidence.current ? t("bridgeEvidence.expired") : !diagnostics ? state.reasonText : undefined}
+      completionMessage={checkSucceeded && !checking && (!diagnostics || evidence.current) ? t("mt4conn.checkComplete") : undefined}
+      completionTestId="text-mt4-check-complete"
+      detailsLabel={t("mt5Read.details")}
+      details={<>
+        {diagnostics && <>
+          <p className="text-xs text-muted-foreground">{t("bridgeEvidence.mapping")}: {t(`bridgeEvidence.mapping.${diagnostics.mapping}`)}</p>
+          <p className="text-xs text-muted-foreground">{t("bridgeEvidence.bridge")}: {t(`bridgeEvidence.bridge.${evidence.bridge}`)}</p>
+          <p className="text-xs text-muted-foreground">{t("bridgeEvidence.heartbeat")}: {formatDate(diagnostics.heartbeatAt)}</p>
+          <p className="text-xs text-muted-foreground">{t("bridgeEvidence.accountAt")}: {formatDate(diagnostics.accountObservedAt)}</p>
+          <p className="text-xs text-muted-foreground">{t("bridgeEvidence.quoteAt")}: {formatDate(diagnostics.quoteAt)}</p>
+          <p className="text-xs text-muted-foreground">{t("bridgeEvidence.candleAt")}: {formatDate(diagnostics.latestCandleAt)}</p>
+          <p className="text-xs text-muted-foreground">{t("bridgeEvidence.source")}: {diagnostics.source} · US500 · {diagnostics.brokerSymbol ?? "—"}</p>
+        </>}
+        <Notice>{t("mt4conn.scope")}</Notice>
+      </>}
+    />;
   }
 
   return <BertoVerificationCard
@@ -233,17 +237,26 @@ export function BertoMt4ConnectionPanel({ nativeOnly = false, compact = false }:
   const owner = useRef(user?.id);
   owner.current = user?.id;
   const [now, setNow] = useState(Date.now());
+  const [checkCompleted, setCheckCompleted] = useState(false);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => { check.reset(); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    check.reset();
+    setCheckCompleted(false);
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!checkCompleted) return;
+    const timer = window.setTimeout(() => setCheckCompleted(false), 5_000);
+    return () => window.clearTimeout(timer);
+  }, [checkCompleted]);
 
   const formatDate = (value: string | null) => {
     if (!value || !Number.isFinite(Date.parse(value))) return "—";
     return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "it-IT",
-      { dateStyle: "medium", timeStyle: "medium" }).format(new Date(value));
+      { dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Rome" }).format(new Date(value));
   };
   const formatMoney = (value: number | null, currency: string | null) => {
     if (value === null || !Number.isFinite(value)) return "—";
@@ -254,9 +267,13 @@ export function BertoMt4ConnectionPanel({ nativeOnly = false, compact = false }:
   const runCheck = () => {
     if (!user?.id || check.isPending) return;
     const requestedBy = user.id;
+    setCheckCompleted(false);
     check.mutate(undefined, {
       onSuccess: report => {
-        if (owner.current === requestedBy) queryClient.setQueryData(key, report);
+        if (owner.current === requestedBy) {
+          queryClient.setQueryData(key, report);
+          setCheckCompleted(true);
+        }
       },
     });
   };
@@ -268,7 +285,7 @@ export function BertoMt4ConnectionPanel({ nativeOnly = false, compact = false }:
     now={now}
     loading={query.isLoading}
     checking={check.isPending}
-    checkSucceeded={check.isSuccess}
+    checkSucceeded={checkCompleted}
     error={query.isError || check.isError}
     onCheck={runCheck}
     t={t}
