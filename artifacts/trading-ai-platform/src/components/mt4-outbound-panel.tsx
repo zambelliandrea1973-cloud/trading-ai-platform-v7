@@ -5,7 +5,7 @@ import { Copy, Download, KeyRound, Link2, RefreshCw } from 'lucide-react';
 import { Badge, Notice, SectionLabel } from '@/components/common';
 import { useI18n } from '@/lib/i18n';
 
-const downloadPath = `${import.meta.env.BASE_URL}downloads/VectorAI-MT4-Bridge.zip`;
+const downloadPath = `${import.meta.env.BASE_URL}downloads/VectorAI-MT4-Bridge.zip?release=1.0.2`;
 
 /** Read-only MT4 bridge: pairing, PC contact and DEMO account link. No order controls exist here. */
 export function Mt4OutboundPanel() {

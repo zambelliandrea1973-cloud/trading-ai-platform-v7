@@ -29,11 +29,12 @@ from mt4_file_bridge import FileExchange, Mt4ReadService, ReadError, default_com
 APPROVED_APP_URL = "https://trading-ai-platform-v-7.replit.app"
 APP_HOST = "trading-ai-platform-v-7.replit.app"
 CONFIG_RELATIVE_PATH = Path("VectorAI") / "MT4Bridge" / "config.json"
-RELEASE_VERSION = "1.0.1"
+RELEASE_VERSION = "1.0.2"
 PROTOCOL_VERSION = 2
 CAPABILITIES = ("outbound-lease-v2", "mt4-readonly-v1", "mt4-file-exchange-v1")
 CODE_FILES = ("mt4_outbound_client.py", "mt4_file_bridge.py", "axi_server_time.py",
-              "VectorAI_MT4_Bridge.mq4", "AVVIA_BRIDGE_MT4.cmd")
+              "VectorAI_MT4_Bridge.mq4", "01_AGGIORNA_MT4.cmd",
+              "02_AVVIA_BRIDGE_MT4.cmd", "AVVIA_BRIDGE_MT4.cmd")
 DEFAULT_SYMBOLS = {"US500": "US500", "US2000": "US2000"}
 POLL_INTERVAL_SECONDS = 0.75
 MAX_BACKOFF_SECONDS = 30.0

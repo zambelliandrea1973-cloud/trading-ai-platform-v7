@@ -1,6 +1,18 @@
 VECTOR / AI - Bridge MT4 (SOLA LETTURA)
 =======================================
-Release 1.0.1 - Expert Advisor 1.01
+Release 1.0.2 - Expert Advisor 1.02
+
+Aggiornamento
+----------
+1. Estrai tutto lo ZIP; esegui 01_AGGIORNA_MT4.cmd dalla cartella estratta.
+   Il programma individua il terminale MT4, crea e verifica un backup della
+   sorgente e dell'eventuale file compilato, poi sostituisce solo la sorgente.
+2. MetaEditor si apre sul file aggiornato. Premi F7 per compilarlo.
+3. Avvia 02_AVVIA_BRIDGE_MT4.cmd dalla stessa cartella.
+
+Il backup viene conservato in %LOCALAPPDATA%\VectorAI\MT4Bridge\backups.
+La configurazione e l'eventuale codice di abbinamento non vengono toccati.
+Non abilitare AutoTrading: il bridge legge soltanto e non invia ordini.
 
 Correzioni
 ----------
@@ -8,9 +20,6 @@ Le richieste sono scritte con terminatori CRLF esatti anche su Windows,
 senza la doppia conversione CRCRLF. L'EA accetta anche le richieste del
 client precedente. Il ciclo di lettura lavora sia su timer sia sui tick.
 Gli errori di lettura dei simboli non sono piu nascosti da un avviso generico.
-Non occorre abilitare AutoTrading per la lettura.
-La compilazione e il funzionamento nel terminale Windows devono essere
-verificati dopo l'aggiornamento; i test Python non sostituiscono tale prova.
 
 Cosa fa
 -------
@@ -29,8 +38,9 @@ Cosa NON fa
 
 Contenuto della cartella
 ------------------------
-- VectorAI_MT4_Bridge.mq4   Expert Advisor da mettere in MetaTrader 4
-- AVVIA_BRIDGE_MT4.cmd      avvia il collegamento con l'app
+- 01_AGGIORNA_MT4.cmd       aggiorna l'EA con backup automatico verificato
+- 02_AVVIA_BRIDGE_MT4.cmd   avvia il collegamento dopo la compilazione
+- VectorAI_MT4_Bridge.mq4   sorgente dell'Expert Advisor read-only
 - mt4_outbound_client.py, mt4_file_bridge.py, axi_server_time.py
                             programma del collegamento (Python 3)
 

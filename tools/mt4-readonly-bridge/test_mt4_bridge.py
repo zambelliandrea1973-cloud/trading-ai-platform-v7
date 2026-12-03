@@ -69,6 +69,14 @@ class ReadOnlyContractTest(unittest.TestCase):
                      "quote?accountId=1%2f"):
             self.assertIsNone(safe_command_path(path), path)
 
+    def test_update_installer_verifies_backup_before_replacement(self):
+        installer = (HERE / "01_AGGIORNA_MT4.cmd").read_text(encoding="utf-8")
+        self.assertIn(r"\backups\MT4-EA-", installer)
+        self.assertIn("fc /b", installer)
+        self.assertLess(installer.index("fc /b"), installer.index('move /y "!TEMP_TARGET!"'))
+        self.assertIn("Trovate piu installazioni MT4", installer)
+        self.assertNotIn("AutoTrading", installer)
+
 
 class OutboundClientTest(unittest.TestCase):
     class Transport:

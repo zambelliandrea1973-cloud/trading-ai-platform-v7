@@ -14,10 +14,11 @@ if re.search(r"\bOrder(Send|Close|CloseBy|Modify|Delete)\s*\(", ea):
     raise SystemExit("Refusing to package: the MT4 EA contains a trading function.")
 target = root / "artifacts" / "trading-ai-platform" / "public" / "downloads" / "VectorAI-MT4-Bridge.zip"
 target.parent.mkdir(parents=True, exist_ok=True)
+release_root = "VectorAI-MT4-Bridge-1.0.2"
 with ZipFile(target, "w", compression=ZIP_DEFLATED) as archive:
     for filename in (*CODE_FILES, "LEGGIMI.txt"):
         contents = (source / filename).read_bytes()
         if filename.endswith((".cmd", ".txt", ".mq4")):
             contents = contents.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
-        archive.writestr(f"VectorAI-MT4-Bridge/{filename}", contents)
+        archive.writestr(f"{release_root}/{filename}", contents)
 print(f"MT4 read-only bridge package built: {target.relative_to(root)}")
