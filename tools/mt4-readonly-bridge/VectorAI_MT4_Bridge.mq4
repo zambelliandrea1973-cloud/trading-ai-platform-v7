@@ -351,7 +351,11 @@ string OpOrders(bool history)
    int pool = history ? MODE_HISTORY : MODE_TRADES;
    int total = history ? OrdersHistoryTotal() : OrdersTotal();
    string json = "{\"ok\":true,\"login\":" + Q(IntegerToString(AccountNumber())) +
-                 ",\"currency\":" + Q(AccountCurrency()) + ",\"orders\":[";
+                 ",\"server\":" + Q(AccountServer()) +
+                 ",\"company\":" + Q(AccountCompany()) +
+                 ",\"currency\":" + Q(AccountCurrency()) +
+                 ",\"connected\":" + B(IsConnected()) +
+                 ",\"demo\":" + B(IsDemo()) + ",\"orders\":[";
    bool first = true;
    int rows = 0;
    for(int i = 0; i < total && rows < VAI_MAX_ROWS; i++)

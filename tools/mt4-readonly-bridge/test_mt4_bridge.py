@@ -88,6 +88,9 @@ TICK_SERVER = server_epoch(2026, 12, 3, 16, 0) + 30  # 14:00:30 UTC in winter
 
 def service(replies, status=None):
     base = {"symbols": {"ok": True, "symbols": ["US500", "US2000", "EURUSD"]}}
+    if status is None:
+        status = {"gmtMs": NOW_MS - 500, "connected": True, "demo": True, "login": "12345",
+                  "server": "Axi-US50-Demo", "company": "Axi"}
     return Mt4ReadService(FakeExchange({**base, **replies}, status), "12345", {"US500": "US500"},
                           wall_ms=lambda: NOW_MS, monotonic=lambda: 0.0)
 
@@ -101,7 +104,8 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(quote_timestamp_ms({"tickServerTime": TICK_SERVER, "changedGmtMs": 0}), tick_ms)
 
     def test_health_requires_demo_and_fresh_ea(self):
-        good = {"gmtMs": NOW_MS - 500, "connected": True, "demo": True, "login": "12345"}
+        good = {"gmtMs": NOW_MS - 500, "connected": True, "demo": True, "login": "12345",
+                "server": "Axi-US50-Demo", "company": "Axi"}
         self.assertEqual(service({}, good).handle("health", {})["status"], "healthy")
         with self.assertRaises(ReadError) as caught:
             service({}, {**good, "demo": False}).handle("health", {})
@@ -110,9 +114,13 @@ class ServiceTest(unittest.TestCase):
             service({}, {**good, "gmtMs": NOW_MS - 10_000}).handle("health", {})
         with self.assertRaises(ReadError):
             service({}, {**good, "login": "999"}).handle("health", {})
+        with self.assertRaises(ReadError) as caught:
+            service({}, {**good, "server": "OtherBroker-Demo", "company": "Other Broker"}).handle("health", {})
+        self.assertEqual((caught.exception.status, caught.exception.terminal_state), (403, "DEMO_UNVERIFIED"))
 
     def test_account_reports_verified_demo_identity(self):
         body = service({"account": {"ok": True, "login": "12345", "connected": True, "demo": True,
+                                    "server": "Axi-US50-Demo", "company": "Axi",
                                     "currency": "EUR", "balance": 1000, "equity": 990, "margin": 10,
                                     "freeMargin": 980, "gmtMs": NOW_MS}}).handle("account", {})["account"]
         self.assertEqual((body["externalAccountId"], body["terminalType"], body["accountEnvironment"]),
@@ -143,7 +151,7 @@ class ServiceTest(unittest.TestCase):
                  "tickServerTime": TICK_SERVER, "changedGmtMs": NOW_MS, "gmtMs": NOW_MS,
                  "tickValue": 0.1, "tickSize": 0.1, "marginRequired": 300, "minLot": 0.1,
                  "lotStep": 0.1, "maxLot": 50, "accountCurrency": "EUR", "login": "12345",
-                 "demo": True, "connected": True}
+                 "demo": True, "connected": True, "server": "Axi-US50-Demo", "company": "Axi"}
         body = service({"contract": reply}).handle(
             "demo/order-context", {"accountId": ["12345"], "normalizedSymbol": ["US500"]})
         self.assertEqual(body["contract"]["pointValuePerUnit"], 1.0)

@@ -178,6 +178,9 @@ class Mt4ReadService:
             raise ReadError(403, "Il conto aperto in MT4 non è DEMO: lettura rifiutata.", "DEMO_UNVERIFIED")
         if reply.get("login") != self.account_id:
             raise ReadError(409, "In MT4 è aperto un conto diverso da quello abbinato.", "DEMO_UNVERIFIED")
+        broker = " ".join(str(reply.get(key, "")) for key in ("server", "company")).casefold()
+        if "axi" not in broker:
+            raise ReadError(403, "Il terminale aperto non è riconosciuto come conto Axi.", "DEMO_UNVERIFIED")
 
     def _require_account(self, query: dict[str, list[str]]) -> None:
         if query.get("accountId", [None])[0] != self.account_id:
@@ -262,6 +265,7 @@ class Mt4ReadService:
         return {"account": {
             "externalAccountId": self.account_id, "terminalType": "MT4",
             "accountEnvironment": "DEMO", "identityVerified": True, "connected": True,
+            "brokerServer": reply.get("server"), "brokerCompany": reply.get("company"),
             "balance": _number(reply.get("balance"), "balance"),
             "equity": _number(reply.get("equity"), "equity"),
             "margin": _number(reply.get("margin"), "margin"),
@@ -271,6 +275,7 @@ class Mt4ReadService:
 
     def _symbols(self, query, deadline) -> dict[str, Any]:
         self._require_account(query)
+        self._health({}, deadline)
         available = self._broker_symbols(deadline)
         rows = [
             {"symbol": normalized, "brokerSymbol": broker, "accountId": self.account_id,
@@ -281,6 +286,7 @@ class Mt4ReadService:
 
     def _quote(self, query, deadline) -> dict[str, Any]:
         self._require_account(query)
+        self._health({}, deadline)
         normalized = query.get("normalizedSymbol", [""])[0]
         broker = self._mapped(normalized, deadline, query.get("brokerSymbol", [None])[0])
         return {"accountId": self.account_id, "normalizedSymbol": normalized, "brokerSymbol": broker,
@@ -288,6 +294,7 @@ class Mt4ReadService:
                 "quote": self._quote_body(normalized, broker, deadline)}
 
     def _quotes(self, query, deadline) -> dict[str, Any]:
+        self._health({}, deadline)
         wanted = [s for s in query.get("symbols", [""])[0].split(",") if s] or sorted(self.symbols)
         rows = []
         for normalized in wanted[:16]:
@@ -301,6 +308,7 @@ class Mt4ReadService:
 
     def _rates(self, query, deadline) -> dict[str, Any]:
         self._require_account(query)
+        self._health({}, deadline)
         normalized = query.get("normalizedSymbol", [""])[0]
         broker = self._mapped(normalized, deadline, query.get("symbol", [None])[0])
         timeframe = query.get("timeframe", [""])[0]
@@ -349,7 +357,8 @@ class Mt4ReadService:
                 if key in query:
                     params[key] = str(utc_to_server_epoch(_parse_utc(query[key][0], key)))
         reply = self._call("history" if history else "positions", params, deadline)
-        if reply.get("login") != self.account_id or not isinstance(reply.get("orders"), list):
+        self._verified_account(reply)
+        if not isinstance(reply.get("orders"), list):
             raise ReadError(409, "Posizioni MT4 lette da un conto diverso da quello abbinato.")
         rows = []
         for order in reply["orders"]:

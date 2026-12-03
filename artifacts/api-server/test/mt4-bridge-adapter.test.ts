@@ -50,20 +50,12 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function adapter(fetchImpl: typeof fetch, authorizer?: () => Promise<{
-  authorized: true;
-  authorizationId: string;
-  settingsHash: string;
-  maxPriceDeviation: number;
-  authorizedAt: string;
-  expiresAt: string;
-}>) {
+function adapter(fetchImpl: typeof fetch) {
   return new Mt4BridgeAdapter({
     env: ENV,
     fetchImpl,
     now: () => NOW,
     auditStore: new BridgeAuditStore(new MemoryRepository()),
-    ...(authorizer ? { demoOrderAuthorizer: authorizer as never } : {}),
   });
 }
 
@@ -253,101 +245,43 @@ test("MT4 PAPER market context verifies DEMO provenance and stays read-only", as
   assert.deepEqual(calls, ["GET:/account", "GET:/account", "GET:/symbols", "GET:/demo/order-context"]);
 });
 
-test("MT4 DEMO order path requires broker context, fresh quote, settings approval and server SL ack", async () => {
-  let postCount = 0;
-  const fetchImpl: typeof fetch = async (input, init) => {
-    const url = new URL(String(input));
-    if (url.pathname === "/account") return json(account());
-    if (url.pathname === "/demo/order-context") {
-      return json({
-        accountId: ACCOUNT_ID,
-        terminalType: "MT4",
-        accountEnvironment: "DEMO",
-        identityVerified: true,
-        observedAt: NOW.toISOString(),
-        normalizedSymbol: "US500",
-        brokerSymbol: BROKER_SYMBOL,
-        quote: {
-          accountId: ACCOUNT_ID,
-          brokerSymbol: BROKER_SYMBOL,
-          bid: 6_000,
-          ask: 6_000.5,
-          timestamp: NOW.toISOString(),
-          provenance: { source: "mt4-terminal", dataType: "executable-quote" },
+test("MT4 order submission is refused for both inbound and outbound transports", async () => {
+  let fetchCount = 0;
+  let outboundCount = 0;
+  const legacy = adapter(async () => {
+    fetchCount++;
+    throw new Error("MT4 must not contact an order endpoint.");
+  });
+  const outbound = new Mt4BridgeAdapter({
+    outbound: {
+      deviceId: "mt4-read-only-device",
+      transport: {
+        async request() {
+          outboundCount++;
+          throw new Error("MT4 outbound must not receive an order request.");
         },
-        contract: {
-          pointValuePerUnit: 1,
-          currency: "USD",
-          marginRequiredPerLot: 100,
-          minimumLot: 0.01,
-          lotStep: 0.01,
-          maximumLot: 100,
-        },
-      });
-    }
-    if (url.pathname === "/demo/orders") {
-      postCount++;
-      assert.equal(init?.method, "POST");
-      const body = JSON.parse(String(init?.body));
-      assert.equal(body.terminalType, "MT4");
-      assert.equal(body.accountId, ACCOUNT_ID);
-      return json({
-        accountId: ACCOUNT_ID,
-        accountEnvironment: "DEMO",
-        terminalType: "MT4",
-        authorizationId: "server-review-1",
-        settingsHash: "settings-current",
-        clientProposalId: "proposal-1",
-        normalizedSymbol: "US500",
-        brokerSymbol: BROKER_SYMBOL,
-        side: "buy",
-        status: "filled",
-        externalId: "order-1",
-        positionId: "position-1",
-        volume: 0.1,
-        fillPrice: 6_000.5,
-        filledAt: NOW.toISOString(),
-        serverStopLoss: { confirmed: true, price: 5_987.5 },
-      });
-    }
-    throw new Error(`Unexpected mocked path: ${url.pathname}`);
-  };
-  const instance = adapter(fetchImpl, async () => ({
-    authorized: true,
-    authorizationId: "server-review-1",
-    settingsHash: "settings-current",
-    maxPriceDeviation: 1,
-    authorizedAt: NOW.toISOString(),
-    expiresAt: "2026-11-24T12:00:30.000Z",
-  }));
-  const receipt = await instance.submitDemoOrder({
+      },
+    },
+    auditStore: new BridgeAuditStore(new MemoryRepository()),
+    now: () => NOW,
+  });
+  const request = {
     userId: "user-1",
     tradingAccountId: "trading-1",
     brokerConnectionId: "connection-1",
     symbol: "US500",
-    side: "buy",
+    side: "buy" as const,
     volume: 0.1,
     stopLoss: 5_987.5,
     expectedPrice: 6_000.5,
     clientProposalId: "proposal-1",
-    requestedMode: "DEMO",
+    requestedMode: "DEMO" as const,
     expectedAccountId: ACCOUNT_ID,
-    expectedTerminalType: "MT4",
-  });
-  assert.equal(receipt.brokerConfirmed, true);
-  assert.equal(receipt.serverStopLossConfirmed, true);
-  assert.equal(receipt.positionId, "position-1");
-  assert.equal(postCount, 1);
-  await assert.rejects(
-    instance.submitOrder({
-      userId: "user-1",
-      tradingAccountId: "trading-1",
-      brokerConnectionId: "connection-1",
-      symbol: "US500",
-      side: "buy",
-      volume: 0.1,
-      clientProposalId: "generic",
-    }),
-    /disabled/,
-  );
+    expectedTerminalType: "MT4" as const,
+  };
+  await assert.rejects(legacy.submitDemoOrder(request), /MT4 is read-only/);
+  await assert.rejects(outbound.submitDemoOrder(request), /MT4 is read-only/);
+  await assert.rejects(legacy.submitOrder(request), /MT4 is read-only/);
+  assert.equal(fetchCount, 0);
+  assert.equal(outboundCount, 0);
 });

@@ -368,6 +368,32 @@ def wait_for_ea(exchange: FileExchange, seconds: float = 60.0) -> dict[str, Any]
         "che in alto a destra compaia lo smile.")
 
 
+def resolve_broker_symbols(exchange: FileExchange) -> dict[str, str]:
+    try:
+        inventory = exchange.request("symbols", {}, time.monotonic() + 8.0).get("symbols")
+    except ReadError as error:
+        raise SafeClientError("Non riesco a leggere i simboli MT4; controlla che l'EA sia attivo.") from error
+    if not isinstance(inventory, list):
+        raise SafeClientError("L'elenco dei simboli MT4 non è valido.")
+    available = {name for name in inventory if isinstance(name, str)}
+    if not available:
+        raise SafeClientError("L'elenco dei simboli MT4 è vuoto.")
+    resolved: dict[str, str] = {}
+    for normalized, default in DEFAULT_SYMBOLS.items():
+        if default in available:
+            resolved[normalized] = default
+            continue
+        print(f"\nIl simbolo standard {default} non compare nel tuo MT4.")
+        print(f"Seleziona dall'elenco il simbolo broker esatto da usare per {normalized}:")
+        for name in sorted(available):
+            print(f"  {name}")
+        selected = input(f"Nome esatto MT4 per {normalized}: ").strip()
+        if selected not in available:
+            raise SafeClientError(f"Il simbolo {selected!r} non è presente nell'inventario MT4.")
+        resolved[normalized] = selected
+    return resolved
+
+
 def first_run(path: Path, transport: HttpsTransport) -> dict[str, Any]:
     exchange = FileExchange(default_common_files())
     print("Controllo che MetaTrader 4 e l'Expert Advisor VectorAI siano attivi...", flush=True)
@@ -376,17 +402,21 @@ def first_run(path: Path, transport: HttpsTransport) -> dict[str, Any]:
         raise SafeClientError("MT4 non è connesso al server Axi. Accedi al conto DEMO e riprova.")
     if status.get("demo") is not True:
         raise SafeClientError("Il conto aperto in MT4 non è DEMO. Il bridge accetta solo conti DEMO.")
+    broker = " ".join(str(status.get(key, "")) for key in ("server", "company")).casefold()
+    if "axi" not in broker:
+        raise SafeClientError("Il terminale aperto non è riconosciuto come conto Axi; abbinamento rifiutato.")
     login = status.get("login")
     if not isinstance(login, str) or not re.fullmatch(r"\d{1,20}", login):
         raise SafeClientError("Numero di conto MT4 non leggibile.")
     print(f"Conto DEMO trovato: {login} ({status.get('server', '')}).", flush=True)
+    symbols = resolve_broker_symbols(exchange)
     code = input("Incolla il codice di abbinamento MT4 mostrato nell'app e premi Invio: ").strip()
     if not code:
         raise SafeClientError("Nessun codice inserito.")
     device_id, token = enroll(code, transport)
     config = {"app_url": APPROVED_APP_URL, "device_id": device_id,
               "device_token_dpapi": dpapi_protect(token), "account_id": login,
-              "symbols": dict(DEFAULT_SYMBOLS)}
+              "symbols": symbols}
     save_config(path, config)
     print("Abbinamento completato. Il bridge MT4 resta in sola lettura.", flush=True)
     return config
