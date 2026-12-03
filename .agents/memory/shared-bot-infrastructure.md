@@ -3,6 +3,12 @@ name: Shared bot infrastructure
 description: User requirements for common connectivity and individual strategy activation, with a preference for a free VPS.
 ---
 
+Tutti i bot, sia su Axi DEMO sia in simulazione interna, devono usare la stessa logica operativa, gli stessi percorsi e la stessa grafica dell’interfaccia. Anche i bot successivi devono adottare questo modello. Le differenze di terminale e sorgente dati dipendono dalle regole e direttive iniziali del singolo bot.
+
+**Why:** L’utente ha richiesto esplicitamente l’allineamento di tutti i bot attuali e futuri, non aggiustamenti separati per ciascuno.
+
+**How to apply:** Condividere infrastruttura, stati, verifiche, autorizzazioni e convenzioni di interfaccia, senza uniformare le strategie di trading. Conservare separati esecuzione DEMO broker e simulazione interna, relativi ordini, capitali e storici. Non inventare assegnazioni MT4/MT5 mancanti né interpretare la richiesta come autorizzazione ad avviare bot o abilitare LIVE.
+
 The user stated: “l'infrastruttura per il collegamento dei bot e cinque cervelli deve essere fatta in contemporanea”.
 
 **Why:** The user requires the common connection infrastructure to cover BERTO, Five Brains and future bots together, rather than a BERTO-only foundation extended later.
