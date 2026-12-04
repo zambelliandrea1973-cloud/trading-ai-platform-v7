@@ -385,13 +385,8 @@ export function SystemPage() {
   const formatTimestamp = (value?: string) => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value)) : t('broker.noHeartbeat');
   return <div className="content-wrap">
     <PageHeader eyebrow={t('system.eyebrow')} title={t('system.title')} subtitle={t('system.subtitle')} action={<button onClick={() => { query.refetch(); brokerQuery.refetch(); }} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-primary" data-testid="button-refresh-system"><RefreshCw size={14} />{t('system.runChecks')}</button>} />
-    <SectionLabel>{t('system.bridgeSources')}</SectionLabel>
-    <div className="mb-5 grid items-start gap-4 xl:grid-cols-2" data-testid="system-bridge-panels">
-      <Mt5OutboundPanel compact showReadVerification={false} />
-      <Mt4OutboundPanel compact />
-    </div>
     <SectionLabel>{t('system.nativeReadChecks')}</SectionLabel>
-    <div className="mb-5 grid items-start gap-4 xl:grid-cols-2" data-testid="system-terminal-read-verifications">
+    <div className="mb-5 grid items-stretch gap-4 md:grid-cols-2 [&>div]:mt-0" data-testid="system-terminal-read-verifications">
       <Mt5ReadVerification
         key={deviceQuery.data?.selectedDeviceId ?? 'unselected'}
         selectedDeviceId={deviceQuery.isError ? null : deviceQuery.data?.selectedDeviceId}
@@ -399,6 +394,11 @@ export function SystemPage() {
         compact
       />
       <BertoMt4ConnectionPanel nativeOnly compact />
+    </div>
+    <SectionLabel>{t('system.bridgeSources')}</SectionLabel>
+    <div className="mb-5 grid items-start gap-4 md:grid-cols-2" data-testid="system-bridge-panels">
+      <Mt5OutboundPanel compact showReadVerification={false} />
+      <Mt4OutboundPanel compact />
     </div>
     <details className="panel p-5 md:p-6" data-testid="system-technical-details">
       <summary className="cursor-pointer text-sm font-bold text-foreground">{t('system.technicalDetails')}</summary>

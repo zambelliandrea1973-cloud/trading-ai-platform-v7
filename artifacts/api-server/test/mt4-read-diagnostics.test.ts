@@ -242,3 +242,38 @@ test("a later source identity failure cannot expose an earlier successful ledger
   assert.equal(report.diagnostics?.account, "UNVERIFIED");
   assert.equal(report.openPositions, null);
 });
+
+test("a quote failure is distinguished from successfully read native candles", async () => {
+  const d = await verifyMt4ReadSource(mapping, reader({
+    getVerifiedQuote: async (_account, _symbol, purpose) => {
+      assert.equal(purpose, "READ_VERIFICATION");
+      throw new Error("private terminal payload");
+    },
+  }), () => NOW);
+  assert.equal(d.failureCode, "QUOTE_READ_FAILED");
+  assert.equal(d.latestCandleAt, at(-60_000));
+  assert.equal(d.market, "UNAVAILABLE");
+  assert.equal(d.quoteAt, null);
+  const body = GetBertoMt4ConnectionResponse.parse({
+    status: "UNAVAILABLE", reason: "BRIDGE_UNAVAILABLE", observedAt: null, currency: null,
+    openPositions: null, closedTrades: null, netProfit: null, trades: [], diagnostics: d,
+  });
+  assert.equal(body.diagnostics?.failureCode, "QUOTE_READ_FAILED");
+  assert.equal(JSON.stringify(body).includes("private terminal payload"), false);
+});
+
+test("candle read failures and stale candles retain distinct closed diagnostic codes", async () => {
+  const failed = await verifyMt4ReadSource(mapping, reader({
+    getNativeCandles: async () => { throw new Error("secret candle response"); },
+  }), () => NOW);
+  assert.equal(failed.failureCode, "CANDLES_READ_FAILED");
+  assert.equal(failed.latestCandleAt, null);
+  const base = reader();
+  const old = await base.getNativeCandles({ accountId: "private-account", symbol: "US500", timeframe: "M1", count: 20 });
+  const stale = await verifyMt4ReadSource(mapping, reader({
+    getNativeCandles: async () => [{ ...old[0], timestamp: at(-180_000) }],
+    getVerifiedQuote: async () => { assert.fail("Do not read a quote to bless stale candles"); },
+  }), () => NOW);
+  assert.equal(stale.failureCode, "CANDLES_STALE");
+  assert.equal(stale.market, "UNAVAILABLE");
+});

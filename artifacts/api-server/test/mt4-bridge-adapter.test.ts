@@ -214,6 +214,35 @@ test("MT4 account-scoped executable quote retains exact broker symbol and termin
   assert.deepEqual(calls, ["/account", "/account", "/symbols", "/quote"]);
 });
 
+test("MT4 source verification uses ten seconds without relaxing strategy quote freshness", async () => {
+  for (const age of [3_000, 10_000, 10_001]) {
+    const fetchImpl: typeof fetch = async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/account") return json(account());
+      if (path === "/symbols") return json({
+        accountId: ACCOUNT_ID,
+        symbols: [{ symbol: "US500", brokerSymbol: BROKER_SYMBOL, timeframes: ["M1"] }],
+      });
+      assert.equal(path, "/quote");
+      return json({
+        accountId: ACCOUNT_ID, normalizedSymbol: "US500", brokerSymbol: BROKER_SYMBOL, terminalType: "MT4",
+        quote: {
+          accountId: ACCOUNT_ID, brokerSymbol: BROKER_SYMBOL, bid: 6000, ask: 6001,
+          timestamp: new Date(NOW.getTime() - age).toISOString(),
+          provenance: { source: "mt4-terminal", dataType: "executable-quote" },
+        },
+      });
+    };
+    await assert.rejects(adapter(fetchImpl).getVerifiedQuote(ACCOUNT_ID, "US500"), /stale/);
+    if (age <= 10_000) {
+      const quote = await adapter(fetchImpl).getVerifiedQuote(ACCOUNT_ID, "US500", "READ_VERIFICATION");
+      assert.equal(quote.timestamp, new Date(NOW.getTime() - age).toISOString());
+    } else {
+      await assert.rejects(adapter(fetchImpl).getVerifiedQuote(ACCOUNT_ID, "US500", "READ_VERIFICATION"), /stale/);
+    }
+  }
+});
+
 test("MT4 PAPER market context verifies DEMO provenance and stays read-only", async () => {
   const calls: string[] = [];
   const fetchImpl: typeof fetch = async (input, init) => {

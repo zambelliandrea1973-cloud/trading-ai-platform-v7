@@ -56,6 +56,7 @@ export const ControlBotOperationResponse = zod.object({
   "accepted": zod.literal(true),
   "verification": zod.object({
   "diagnostics": zod.object({
+  "failureCode": zod.enum(['MAPPING_UNAVAILABLE', 'MAPPING_MISSING', 'MAPPING_AMBIGUOUS', 'BRIDGE_UNAVAILABLE', 'ACCOUNT_UNVERIFIED', 'CANDLES_READ_FAILED', 'QUOTE_READ_FAILED', 'ACCOUNT_RECHECK_FAILED', 'ACCOUNT_CHANGED', 'CANDLES_MISSING', 'CANDLES_STALE', 'QUOTE_STALE', 'SOURCE_MISMATCH', 'SOURCE_EXPIRED']).optional().describe('Closed diagnostic code only; never includes a bridge payload or private identifiers.'),
   "checkedAt": zod.string(),
   "mapping": zod.enum(['LINKED', 'MISSING', 'AMBIGUOUS', 'UNAVAILABLE']),
   "bridge": zod.enum(['CONNECTED', 'UNAVAILABLE', 'BLOCKED', 'UNKNOWN']),
@@ -2044,6 +2045,7 @@ export const getBertoSimulationsResponseSimulationsItemPositionsItemRiskAmountMi
 export const GetBertoSimulationsResponse = zod.object({
   "mt4Execution": zod.object({
   "diagnostics": zod.object({
+  "failureCode": zod.enum(['MAPPING_UNAVAILABLE', 'MAPPING_MISSING', 'MAPPING_AMBIGUOUS', 'BRIDGE_UNAVAILABLE', 'ACCOUNT_UNVERIFIED', 'CANDLES_READ_FAILED', 'QUOTE_READ_FAILED', 'ACCOUNT_RECHECK_FAILED', 'ACCOUNT_CHANGED', 'CANDLES_MISSING', 'CANDLES_STALE', 'QUOTE_STALE', 'SOURCE_MISMATCH', 'SOURCE_EXPIRED']).optional().describe('Closed diagnostic code only; never includes a bridge payload or private identifiers.'),
   "checkedAt": zod.string(),
   "mapping": zod.enum(['LINKED', 'MISSING', 'AMBIGUOUS', 'UNAVAILABLE']),
   "bridge": zod.enum(['CONNECTED', 'UNAVAILABLE', 'BLOCKED', 'UNKNOWN']),
@@ -2761,6 +2763,7 @@ export const controlBertoSimulationResponseSimulationsItemPositionsItemRiskAmoun
 export const ControlBertoSimulationResponse = zod.object({
   "mt4Execution": zod.object({
   "diagnostics": zod.object({
+  "failureCode": zod.enum(['MAPPING_UNAVAILABLE', 'MAPPING_MISSING', 'MAPPING_AMBIGUOUS', 'BRIDGE_UNAVAILABLE', 'ACCOUNT_UNVERIFIED', 'CANDLES_READ_FAILED', 'QUOTE_READ_FAILED', 'ACCOUNT_RECHECK_FAILED', 'ACCOUNT_CHANGED', 'CANDLES_MISSING', 'CANDLES_STALE', 'QUOTE_STALE', 'SOURCE_MISMATCH', 'SOURCE_EXPIRED']).optional().describe('Closed diagnostic code only; never includes a bridge payload or private identifiers.'),
   "checkedAt": zod.string(),
   "mapping": zod.enum(['LINKED', 'MISSING', 'AMBIGUOUS', 'UNAVAILABLE']),
   "bridge": zod.enum(['CONNECTED', 'UNAVAILABLE', 'BLOCKED', 'UNKNOWN']),
@@ -3898,6 +3901,7 @@ export const ReviewBertoDemoSessionResponse = zod.object({
  */
 export const GetBertoMt4ConnectionResponse = zod.object({
   "diagnostics": zod.object({
+  "failureCode": zod.enum(['MAPPING_UNAVAILABLE', 'MAPPING_MISSING', 'MAPPING_AMBIGUOUS', 'BRIDGE_UNAVAILABLE', 'ACCOUNT_UNVERIFIED', 'CANDLES_READ_FAILED', 'QUOTE_READ_FAILED', 'ACCOUNT_RECHECK_FAILED', 'ACCOUNT_CHANGED', 'CANDLES_MISSING', 'CANDLES_STALE', 'QUOTE_STALE', 'SOURCE_MISMATCH', 'SOURCE_EXPIRED']).optional().describe('Closed diagnostic code only; never includes a bridge payload or private identifiers.'),
   "checkedAt": zod.string(),
   "mapping": zod.enum(['LINKED', 'MISSING', 'AMBIGUOUS', 'UNAVAILABLE']),
   "bridge": zod.enum(['CONNECTED', 'UNAVAILABLE', 'BLOCKED', 'UNKNOWN']),
@@ -3936,6 +3940,7 @@ export const GetBertoMt4ConnectionResponse = zod.object({
  */
 export const CheckBertoMt4ConnectionResponse = zod.object({
   "diagnostics": zod.object({
+  "failureCode": zod.enum(['MAPPING_UNAVAILABLE', 'MAPPING_MISSING', 'MAPPING_AMBIGUOUS', 'BRIDGE_UNAVAILABLE', 'ACCOUNT_UNVERIFIED', 'CANDLES_READ_FAILED', 'QUOTE_READ_FAILED', 'ACCOUNT_RECHECK_FAILED', 'ACCOUNT_CHANGED', 'CANDLES_MISSING', 'CANDLES_STALE', 'QUOTE_STALE', 'SOURCE_MISMATCH', 'SOURCE_EXPIRED']).optional().describe('Closed diagnostic code only; never includes a bridge payload or private identifiers.'),
   "checkedAt": zod.string(),
   "mapping": zod.enum(['LINKED', 'MISSING', 'AMBIGUOUS', 'UNAVAILABLE']),
   "bridge": zod.enum(['CONNECTED', 'UNAVAILABLE', 'BLOCKED', 'UNKNOWN']),

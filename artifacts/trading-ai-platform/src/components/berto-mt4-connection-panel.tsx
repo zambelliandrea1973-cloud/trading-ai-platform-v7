@@ -142,11 +142,14 @@ export function BertoMt4ConnectionStatus({
       checkedLabel={t("mt5Read.checkedAt")}
       checkedValue={formatDate(checkedAt)}
       expiredMessage={diagnostics && !evidence.current ? t("bridgeEvidence.expired") : !diagnostics ? state.reasonText : undefined}
-      completionMessage={checkSucceeded && !checking && (!diagnostics || evidence.current) ? t("mt4conn.checkComplete") : undefined}
+      completionMessage={diagnostics?.failureCode && evidence.current
+        ? t(`mt4Failure.${diagnostics.failureCode}`)
+        : checkSucceeded && !checking && (!diagnostics || evidence.current) ? t("mt4conn.checkComplete") : undefined}
       completionTestId="text-mt4-check-complete"
       detailsLabel={t("mt5Read.details")}
       details={<>
         {diagnostics && <>
+          {diagnostics.failureCode && <p className="text-xs text-amber" data-testid="mt4-read-failure">{t(`mt4Failure.${diagnostics.failureCode}`)}</p>}
           <p className="text-xs text-muted-foreground">{t("bridgeEvidence.mapping")}: {t(`bridgeEvidence.mapping.${diagnostics.mapping}`)}</p>
           <p className="text-xs text-muted-foreground">{t("bridgeEvidence.bridge")}: {t(`bridgeEvidence.bridge.${evidence.bridge}`)}</p>
           <p className="text-xs text-muted-foreground">{t("bridgeEvidence.heartbeat")}: {formatDate(diagnostics.heartbeatAt)}</p>
@@ -230,10 +233,10 @@ export function BertoMt4ConnectionPanel({ nativeOnly = false, compact = false }:
   const { user } = useUser();
   const queryClient = useQueryClient();
   const key = [...getGetBertoMt4ConnectionQueryKey(), user?.id];
-  const query = useGetBertoMt4Connection({
-    query: { queryKey: key, enabled: !!user?.id, refetchInterval: 30_000, staleTime: 0, retry: false },
-  });
   const check = useCheckBertoMt4Connection();
+  const query = useGetBertoMt4Connection({
+    query: { queryKey: key, enabled: !!user?.id, refetchInterval: check.isPending ? false : 30_000, staleTime: 0, retry: false },
+  });
   const owner = useRef(user?.id);
   owner.current = user?.id;
   const [now, setNow] = useState(Date.now());
@@ -269,7 +272,9 @@ export function BertoMt4ConnectionPanel({ nativeOnly = false, compact = false }:
     const requestedBy = user.id;
     setCheckCompleted(false);
     check.mutate(undefined, {
-      onSuccess: report => {
+      onSuccess: async report => {
+        // A slower background GET must not overwrite the explicit check result.
+        await queryClient.cancelQueries({ queryKey: key });
         if (owner.current === requestedBy) {
           queryClient.setQueryData(key, report);
           setCheckCompleted(true);

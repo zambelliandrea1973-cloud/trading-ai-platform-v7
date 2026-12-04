@@ -179,6 +179,7 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
   async getVerifiedQuote(
     accountId: string,
     symbol: string,
+    purpose?: "READ_VERIFICATION",
   ): Promise<NormalizedAccountScopedQuote> {
     const account = await this.getAccountSnapshot();
     if (
@@ -203,6 +204,9 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
       mapping.brokerSymbol,
       this.venue,
       this.now(),
+      // Source diagnostics use their explicit ten-second read policy.
+      // All strategy/order callers retain the stricter default unchanged.
+      purpose === "READ_VERIFICATION" ? 10_000 : undefined,
     );
   }
 

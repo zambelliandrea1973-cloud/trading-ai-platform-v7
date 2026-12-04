@@ -9,6 +9,12 @@ MT4 va collegato al PC lavoro, come MT5.
 
 **How to apply:** Guidare l'associazione MT4 sul PC lavoro, mantenendo separato e intatto il collegamento MT5 esistente.
 
+I comandi equivalenti MT4 e MT5 devono essere immediatamente confrontabili, nella stessa posizione: «non devo andare in giro a cercare gli stessi comandi».
+
+**Why:** L'utente ha ribadito che la simmetria include la posizione dei pulsanti, non solo lo stile delle schede.
+
+**How to apply:** Mostrare entrambe le verifiche prima degli elenchi variabili dei PC. Non lasciare che la lunghezza di un elenco sposti un controllo equivalente fuori vista.
+
 Tutti i bot, sia su Axi DEMO sia in simulazione interna, devono usare la stessa logica operativa, gli stessi percorsi e la stessa grafica dell’interfaccia. Anche i bot successivi devono adottare questo modello. Le differenze di terminale e sorgente dati dipendono dalle regole e direttive iniziali del singolo bot.
 
 **Why:** L’utente ha richiesto esplicitamente l’allineamento di tutti i bot attuali e futuri, non aggiustamenti separati per ciascuno.

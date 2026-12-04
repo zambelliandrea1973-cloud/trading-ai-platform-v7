@@ -7,11 +7,14 @@
  */
 import type { Mt4ReadDiagnosticsAccount } from './mt4ReadDiagnosticsAccount';
 import type { Mt4ReadDiagnosticsBridge } from './mt4ReadDiagnosticsBridge';
+import type { Mt4ReadDiagnosticsFailureCode } from './mt4ReadDiagnosticsFailureCode';
 import type { Mt4ReadDiagnosticsMapping } from './mt4ReadDiagnosticsMapping';
 import type { Mt4ReadDiagnosticsMarket } from './mt4ReadDiagnosticsMarket';
 import type { Mt4ReadDiagnosticsSource } from './mt4ReadDiagnosticsSource';
 
 export interface Mt4ReadDiagnostics {
+  /** Closed diagnostic code only; never includes a bridge payload or private identifiers. */
+  failureCode?: Mt4ReadDiagnosticsFailureCode;
   checkedAt: string;
   mapping: Mt4ReadDiagnosticsMapping;
   bridge: Mt4ReadDiagnosticsBridge;

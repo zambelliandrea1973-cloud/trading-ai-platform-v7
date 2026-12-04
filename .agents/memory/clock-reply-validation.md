@@ -15,6 +15,12 @@ Finalize a verification's completion clock on every outcome, including early fai
 
 **How to apply:** Keep completion time separate from heartbeat, account and quote observation times. Revalidate original evidence at completion; do not renew its timestamps or relax freshness limits to conceal latency.
 
+Apply a read-verification freshness policy through the full normalization path, without changing strategy/order defaults.
+
+**Why:** A source check declared ten-second quote validity while its nested normalizer silently enforced two seconds; all provider failures looked identical to a candle-read failure.
+
+**How to apply:** Pass an explicit read-only verification purpose, retain stricter execution rules, and expose only closed, sanitized failure-stage codes so quote errors are not mislabeled as missing candles.
+
 Do not replace a failed outbound health check with a generic clock error while discarding its cause. Preserve timeout causes through the BERTO recovery path so only the existing bounded quick retries apply; a genuinely future-dated heartbeat remains a hard block.
 
 **Why:** A timeout was being mislabeled as an unverifiable clock and bypassed the existing short recovery path, while the same generic message also obscured real clock-protocol failures.

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getBertoMt4ConnectionViewState } from "./berto-mt4-connection-panel";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BertoMt4ConnectionStatus, getBertoMt4ConnectionViewState } from "./berto-mt4-connection-panel";
 import type { BertoMt4Execution } from "@workspace/api-client-react";
 
 const NOW = Date.parse("2026-11-16T12:00:00Z");
@@ -46,4 +48,26 @@ test("missing MT4 costs do not imply that the independent bridge is offline", ()
   assert.equal(state.verified, true);
   assert.equal(state.stateLabel, "mt4conn.connected");
   assert.equal(state.reasonText, "lab.mt4.COSTS_MISSING");
+});
+
+test("the current MT4 failure stage is visible without opening technical details", () => {
+  (globalThis as { React?: typeof React }).React = React;
+  const html = renderToStaticMarkup(React.createElement(BertoMt4ConnectionStatus, {
+    report: {
+      ...base, status: "UNAVAILABLE", reason: "BRIDGE_UNAVAILABLE",
+      diagnostics: {
+        checkedAt: new Date(NOW).toISOString(), mapping: "LINKED", bridge: "CONNECTED",
+        heartbeatAt: new Date(NOW).toISOString(), account: "VERIFIED",
+        accountObservedAt: new Date(NOW).toISOString(), market: "UNAVAILABLE",
+        quoteAt: null, latestCandleAt: new Date(NOW - 60_000).toISOString(),
+        brokerSymbol: "US500", source: "mt4-terminal", failureCode: "QUOTE_READ_FAILED",
+      },
+    },
+    now: NOW, loading: false, checking: false, onCheck: () => {},
+    t: translate, formatDate: value => value ?? "—", formatMoney: () => "—",
+    nativeOnly: true, compact: true,
+  }));
+  const visibleFailure = html.indexOf("mt4Failure.QUOTE_READ_FAILED");
+  assert.ok(visibleFailure >= 0 && visibleFailure < html.indexOf("<details"));
+  assert.match(html, /data-testid="button-mt4-connection-check"/);
 });

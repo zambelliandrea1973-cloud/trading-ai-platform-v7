@@ -907,6 +907,29 @@ export const BotOperationReceiptAction = {
   verify: 'verify',
 } as const;
 
+/**
+ * Closed diagnostic code only; never includes a bridge payload or private identifiers.
+ */
+export type Mt4ReadDiagnosticsFailureCode = typeof Mt4ReadDiagnosticsFailureCode[keyof typeof Mt4ReadDiagnosticsFailureCode];
+
+
+export const Mt4ReadDiagnosticsFailureCode = {
+  MAPPING_UNAVAILABLE: 'MAPPING_UNAVAILABLE',
+  MAPPING_MISSING: 'MAPPING_MISSING',
+  MAPPING_AMBIGUOUS: 'MAPPING_AMBIGUOUS',
+  BRIDGE_UNAVAILABLE: 'BRIDGE_UNAVAILABLE',
+  ACCOUNT_UNVERIFIED: 'ACCOUNT_UNVERIFIED',
+  CANDLES_READ_FAILED: 'CANDLES_READ_FAILED',
+  QUOTE_READ_FAILED: 'QUOTE_READ_FAILED',
+  ACCOUNT_RECHECK_FAILED: 'ACCOUNT_RECHECK_FAILED',
+  ACCOUNT_CHANGED: 'ACCOUNT_CHANGED',
+  CANDLES_MISSING: 'CANDLES_MISSING',
+  CANDLES_STALE: 'CANDLES_STALE',
+  QUOTE_STALE: 'QUOTE_STALE',
+  SOURCE_MISMATCH: 'SOURCE_MISMATCH',
+  SOURCE_EXPIRED: 'SOURCE_EXPIRED',
+} as const;
+
 export type Mt4ReadDiagnosticsMapping = typeof Mt4ReadDiagnosticsMapping[keyof typeof Mt4ReadDiagnosticsMapping];
 
 
@@ -953,6 +976,8 @@ export const Mt4ReadDiagnosticsSource = {
 } as const;
 
 export interface Mt4ReadDiagnostics {
+  /** Closed diagnostic code only; never includes a bridge payload or private identifiers. */
+  failureCode?: Mt4ReadDiagnosticsFailureCode;
   checkedAt: string;
   mapping: Mt4ReadDiagnosticsMapping;
   bridge: Mt4ReadDiagnosticsBridge;

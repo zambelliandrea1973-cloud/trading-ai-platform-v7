@@ -186,6 +186,7 @@ export * from './mt4OutboundDeviceStatusList';
 export * from './mt4ReadDiagnostics';
 export * from './mt4ReadDiagnosticsAccount';
 export * from './mt4ReadDiagnosticsBridge';
+export * from './mt4ReadDiagnosticsFailureCode';
 export * from './mt4ReadDiagnosticsMapping';
 export * from './mt4ReadDiagnosticsMarket';
 export * from './mt4ReadDiagnosticsSource';
