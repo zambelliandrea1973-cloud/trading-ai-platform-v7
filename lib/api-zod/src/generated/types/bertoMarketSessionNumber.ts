@@ -19,4 +19,5 @@ export const BertoMarketSessionNumber = {
   NUMBER_7: 7,
   NUMBER_8: 8,
   NUMBER_10: 10,
+  NUMBER_11: 11,
 } as const;

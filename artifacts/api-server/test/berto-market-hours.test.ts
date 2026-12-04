@@ -12,9 +12,9 @@ test("all numbered BERTO methods receive the market they reference, including BE
   const sessions = getBertoMarketSessions(new Date("2026-10-26T13:30:00Z"));
   assert.deepEqual(sessions.map(({ number, marketId }) => [number, marketId]), [
     [1, "US500"], [2, "US500"], [3, "DAX_XETRA"], [4, "QQQ"],
-    [5, "GBPUSD_FX"], [6, "NASDAQ"], [7, "QQQ"], [8, "USDJPY_FX"], [10, "US500"],
+    [5, "GBPUSD_FX"], [6, "NASDAQ"], [7, "QQQ"], [8, "USDJPY_FX"], [10, "US500"], [11, "US500"],
   ]);
-  assert.equal(sessions.length, 9);
+  assert.equal(sessions.length, 10);
   assert.ok(sessions.every((item) => item.checkedAt === "2026-10-26T13:30:00.000Z"));
 });
 
@@ -30,11 +30,32 @@ test("BERTO 10 uses US500 Axi hours, independently of US cash opening and feed r
   assert.equal(status(10, "2026-11-07T10:00:00Z"), "CLOSED");
 });
 
-test("the published comparison response contract preserves BERTO 10 market identity", () => {
+test("the published comparison response contract preserves both MT4 PAPER market identities", () => {
   const sessions = getBertoMarketSessions(new Date("2026-11-09T10:54:00Z"));
   const parsed = GetBertoSimulationsResponse.shape.marketSessions.parse(sessions);
   assert.equal(parsed.find(item => item.number === 10)?.marketId, "US500");
   assert.equal(parsed.find(item => item.number === 10)?.status, "OPEN");
+  assert.equal(parsed.find(item => item.number === 11)?.marketId, "US500");
+  assert.equal(parsed.find(item => item.number === 11)?.status, "OPEN");
+});
+
+test("BERTO 10 and 11 agree on the Axi CFD, not the cash session or strategy readiness", () => {
+  for (const at of [
+    "2026-12-04T13:14:00Z", // Reported discrepancy: before US cash opens.
+    "2026-12-04T14:30:00Z", // Cash open.
+    "2026-12-04T21:14:00Z", "2026-12-04T21:15:00Z",
+    "2026-12-04T21:30:00Z", "2026-12-04T21:59:00Z",
+    "2026-12-05T13:14:00Z", // Weekend.
+    "2026-03-16T07:00:00Z", // US/EU DST mismatch.
+    "2026-10-26T08:00:00Z", // EU/US DST mismatch.
+  ]) {
+    const expected = getAxiTradingStatus("US500", new Date(at));
+    assert.equal(status(10, at), expected, at);
+    assert.equal(status(11, at), expected, at);
+  }
+  assert.equal(status(11, "2026-12-04T13:14:00Z"), "OPEN");
+  // BERTO 1's separate cash-session calendar is intentionally unchanged.
+  assert.equal(status(1, "2026-12-04T13:14:00Z"), "CLOSED");
 });
 
 test("US cash sessions observe opening, closing, holidays, and supported calendar years", () => {

@@ -197,6 +197,7 @@ test("comparison cards explain method windows separately from market hours", asy
     "cmp.marketStatus.CLOSED": "Chiuso",
     "cmp.marketStatus.UNKNOWN": "Non verificato",
     "cmp.marketAsOf": "calcolato alle",
+    "cmp.axiCfdCalendar": "Orari CFD Axi",
     "cmp.waitSessionOpen": "In attesa apertura sessione",
     "cmp.stateActiveAxiData": "Attivo, in attesa dati Axi DEMO",
     "cmp.stateActiveSignal": "Attivo, in attesa del segnale per ingresso",
@@ -251,8 +252,8 @@ test("comparison cards explain method windows separately from market hours", asy
     },
     mt4Execution: { status: "READY", reason: "VERIFIED", observedAt: at, currency: "EUR",
       openPositions: 1, closedTrades: 3, netProfit: 987.65, trades: [] },
-    marketSessions: Array.from({ length: 8 }, (_, i) => ({
-      number: i + 1, marketId: "US500", status: [2, 6].includes(i + 1) ? "CLOSED" : "OPEN", checkedAt: at,
+    marketSessions: [1, 2, 3, 4, 5, 6, 7, 8, 10, 11].map(number => ({
+      number, marketId: "US500", status: [2, 6].includes(number) ? "CLOSED" : "OPEN", checkedAt: at,
     })),
   };
   const render = (extraCards = null) => parseHTML(renderToStaticMarkup(React.createElement(I18nProvider, null,
@@ -289,6 +290,14 @@ test("comparison cards explain method windows separately from market hours", asy
   assert.match(berto10Demo.textContent, /BERTO 10.*Axi DEMO · MT4.*NATIVO DEMO/);
   assert.ok(doc.querySelector('[data-testid="card-compare-berto-11"]'));
   assert.match(doc.querySelector('[data-testid="status-market-11"]').textContent, /US500/);
+  s.marketSessions.find(session => session.number === 1).status = "CLOSED";
+  const beforeCashOpen = render();
+  for (const id of ["10", "11", "berto-10-mt4"]) {
+    assert.match(beforeCashOpen.querySelector(`[data-testid="status-market-${id}"]`).textContent,
+      /US500.*Aperto.*Orari CFD Axi/);
+  }
+  assert.match(beforeCashOpen.querySelector('[data-testid="status-market-1"]').textContent, /Chiuso/);
+  s.marketSessions.find(session => session.number === 1).status = "OPEN";
   assert.match(berto10Demo.textContent, /987\.65 EUR/);
   assert.doesNotMatch(berto10Paper.textContent, /987\.65 EUR/);
   assert.match(berto10Paper.querySelector('[data-testid="text-compare-trades-10"]').parentElement.textContent, /Gruppi chiusi\s*2/);

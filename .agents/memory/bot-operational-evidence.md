@@ -8,3 +8,9 @@ Keep the last verified operational phase and recorded exposure separate from fee
 **Why:** The user reported bots alternating between scheduled waits, monitoring, and technical data waits. Reusing one status for both concepts obscures actual exposure and makes scheduled inactivity look like a fault.
 
 **How to apply:** Use actual verified quote clocks for freshness, never backfill them from cycle or mark timestamps. Preserve the ten-second price limit. Show first failure detection as time since detection, not proof of uninterrupted outage. Missing historical evidence remains unavailable. Scheduled waits require no new entry reads; exposure and unresolved orders still require monitoring.
+
+An unresolved submission is possible exposure, not a verified open position.
+
+**Why:** The owner found ANDREA10 displaying a position with no data when its retained intent was uncertain and native reads did not confirm any strategy position.
+
+**How to apply:** Keep uncertain intents visible for reconciliation without counting them as confirmed positions. An empty native snapshot alone must not manufacture a closure, erase the intent, or authorize resending it.

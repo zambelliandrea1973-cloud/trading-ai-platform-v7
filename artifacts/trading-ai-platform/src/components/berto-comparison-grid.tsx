@@ -145,7 +145,8 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
     const market = marketSessions.get(number);
     const state = market?.status ?? "UNKNOWN";
     return <ComparisonMarketLine symbol={market ? MARKET_SYMBOLS[market.marketId] : tx("cmp.marketName.unknown")}
-      status={state} checkedAt={market?.checkedAt} tx={tx} f={f} testId={`status-market-${testId}`} />;
+      status={state} checkedAt={market?.checkedAt} tx={tx} f={f} testId={`status-market-${testId}`}
+      calendarLabel={number === 10 || number === 11 ? tx("cmp.axiCfdCalendar") : undefined} />;
   };
   const name = (n: number) => tx(`bsp.name.${n}`, "");
   const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:border-border disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100";
@@ -415,7 +416,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
       <li className="comparison-card flex min-w-0 flex-col rounded-lg border border-border p-2.5 sm:p-3"
         data-testid="card-compare-berto-10-mt4">
         <BertoMt4Report report={s.mt4Execution} now={now}
-          readFailed={readFailed} tx={tx} f={f} markets={marketLine(1, "berto-10-mt4")} />
+          readFailed={readFailed} tx={tx} f={f} markets={marketLine(10, "berto-10-mt4")} />
       </li>
       {extraCards}
       <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${fbLook.className} ${fiveBrainsSelected ? "ring-1 ring-foreground/40" : ""}`}
@@ -562,7 +563,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
           : x.positions.every((position) => typeof position.riskAmount === "number" && Number.isFinite(position.riskAmount))
             ? x.positions.reduce((sum, position) => sum + (position.riskAmount ?? 0), 0) : null;
         const stale = x.enabled && (!x.lastCycleAt || now - new Date(x.lastCycleAt).getTime() > BERTO_STATUS_STALE_MS);
-        const marketNumber = x.number === 11 ? 1 : x.number;
+        const marketNumber = x.number;
         const market = marketSessions.get(marketNumber);
         const stateInput = { phase: x.phase, enabled: x.enabled, stale, hasOpen, hasPending, marketStatus: market?.status, dataHealth: x.dataHealth, now };
         const showStale = stale && !isBertoScheduledWait(stateInput);

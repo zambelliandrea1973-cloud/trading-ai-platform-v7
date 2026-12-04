@@ -2449,7 +2449,7 @@ export const GetBertoSimulationsResponse = zod.object({
 }))
 })),
   "marketSessions": zod.array(zod.object({
-  "number": zod.union([zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4),zod.literal(5),zod.literal(6),zod.literal(7),zod.literal(8),zod.literal(10)]),
+  "number": zod.union([zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4),zod.literal(5),zod.literal(6),zod.literal(7),zod.literal(8),zod.literal(10),zod.literal(11)]),
   "marketId": zod.enum(['US500', 'QQQ', 'DAX_XETRA', 'NASDAQ', 'GBPUSD_FX', 'USDJPY_FX']),
   "status": zod.enum(['OPEN', 'CLOSED', 'UNKNOWN']),
   "timeZone": zod.string(),
@@ -3167,7 +3167,7 @@ export const ControlBertoSimulationResponse = zod.object({
 }))
 })),
   "marketSessions": zod.array(zod.object({
-  "number": zod.union([zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4),zod.literal(5),zod.literal(6),zod.literal(7),zod.literal(8),zod.literal(10)]),
+  "number": zod.union([zod.literal(1),zod.literal(2),zod.literal(3),zod.literal(4),zod.literal(5),zod.literal(6),zod.literal(7),zod.literal(8),zod.literal(10),zod.literal(11)]),
   "marketId": zod.enum(['US500', 'QQQ', 'DAX_XETRA', 'NASDAQ', 'GBPUSD_FX', 'USDJPY_FX']),
   "status": zod.enum(['OPEN', 'CLOSED', 'UNKNOWN']),
   "timeZone": zod.string(),

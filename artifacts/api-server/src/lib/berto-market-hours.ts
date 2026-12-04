@@ -15,6 +15,7 @@ const MARKET_BY_BERTO = [
   { number: 7, marketId: "QQQ", timeZone: "America/New_York" },
   { number: 8, marketId: "USDJPY_FX", timeZone: "America/New_York" },
   { number: 10, marketId: "US500", timeZone: "America/New_York" },
+  { number: 11, marketId: "US500", timeZone: "America/New_York" },
 ] as const;
 
 type MarketStatus = BertoMarketSession["status"];
@@ -129,9 +130,11 @@ export function getBertoMarketSessions(at: Date = new Date()): BertoMarketSessio
   const checkedAt = at.toISOString();
   return MARKET_BY_BERTO.map((market) => ({
     ...market,
-    // BERTO 10 operates on the Axi US500 CFD during its morning windows too.
+    // BERTO 10/11 share the Axi US500 CFD calendar, including morning hours.
+    // Strategy entry windows remain independent of this display calendar.
     // This is an ordinary-hours calendar, not proof of native H1/quote health.
-    status: market.number === 10 ? getAxiTradingStatus("US500", at) : getMarketStatus(market.marketId, at),
+    status: market.number === 10 || market.number === 11
+      ? getAxiTradingStatus("US500", at) : getMarketStatus(market.marketId, at),
     checkedAt,
   }));
 }
