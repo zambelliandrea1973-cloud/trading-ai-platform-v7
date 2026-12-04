@@ -3,6 +3,12 @@ name: Shared bot infrastructure
 description: User requirements for common connectivity and individual strategy activation, with a preference for a free VPS.
 ---
 
+MT4 va collegato al PC lavoro, come MT5.
+
+**Why:** L'utente ha richiesto esplicitamente di usare il PC lavoro anche per MT4.
+
+**How to apply:** Guidare l'associazione MT4 sul PC lavoro, mantenendo separato e intatto il collegamento MT5 esistente.
+
 Tutti i bot, sia su Axi DEMO sia in simulazione interna, devono usare la stessa logica operativa, gli stessi percorsi e la stessa grafica dell’interfaccia. Anche i bot successivi devono adottare questo modello. Le differenze di terminale e sorgente dati dipendono dalle regole e direttive iniziali del singolo bot.
 
 **Why:** L’utente ha richiesto esplicitamente l’allineamento di tutti i bot attuali e futuri, non aggiustamenti separati per ciascuno.
