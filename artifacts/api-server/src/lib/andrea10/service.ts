@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, andrea10RunsTable, andrea10TradesTable, andrea10PaperRunsTable, andrea10PaperTradesTable, andrea10EventsTable as events,
-  mt5ExecutionSelectionsTable as selections, mt5OutboundDevicesTable as devices } from "@workspace/db";
+  mt5ExecutionSelectionsTable as selections, mt5OutboundDevicesTable as devices,
+  mt5OutboundCommandsTable as commands } from "@workspace/db";
 import { sharedMarketFeed } from "../shared-market-feed-service";
 import { resolveSharedSymbol } from "../berto-shared-feed";
 import { StrategyModeManager } from "../strategyModeManager";
@@ -17,6 +18,7 @@ import { auditEvent } from "./audit";
 import { createBertoAccountReader } from "../berto-native-account";
 import { createDeviceAdapter } from "../broker/execution-device";
 import { loadBerto11LearningEvidence } from "../berto11-learning";
+import { projectAndrea10Demo } from "./reporting";
 
 // Read-only, account-bound reporting. Never borrow BERTO strategy results or authorizations.
 const readReportingAccount = createBertoAccountReader(deviceId => createDeviceAdapter(deviceId).getAccountSnapshot());
@@ -71,9 +73,14 @@ async function report(user: string) {
   const [device] = !paperOnly && row?.deviceId ? await db.select().from(devices)
     .where(and(eq(devices.id, row.deviceId), eq(devices.clerkUserId, user), eq(devices.terminalType, "MT5"))).limit(1) : [];
   const contactAge = device?.lastSeenAt ? Date.now() - device.lastSeenAt.getTime() : Infinity;
+  const [selected] = !paperOnly ? await db.select().from(selections)
+    .where(eq(selections.userId, user)).limit(1) : [];
+  const bound = !!device && !!row && selected?.deviceId === row.deviceId &&
+    device.lastAccountId === row.accountId && device.status === "paired" &&
+    contactAge >= -1000 && contactAge <= 30000;
   const nativeAccount = !paperOnly && row ? await readReportingAccount({
     userId: user, deviceId: device?.id, accountId: row.accountId,
-    online: device?.status === "paired" && contactAge >= -1000 && contactAge <= 30000,
+    online: bound,
   }) : null;
   const markFresh = !state.position || (state.position.lastQuoteAt <= Date.now() + 1000 &&
     Date.now() - state.position.lastQuoteAt <= 10000 && state.phase === "POSITION_OPEN");
@@ -89,6 +96,14 @@ async function report(user: string) {
     eq(trades.mode, state.executionMode ?? "SIMULATION")));
   // Do not pool simulated and broker results, or figures from another account.
   const mode = modeOf(row);
+  // Read already collected evidence; GET must never run execution/reconciliation.
+  const [nativeCommand] = !paperOnly && bound && row ? await db.select().from(commands)
+    .where(and(eq(commands.deviceId, row.deviceId), eq(commands.path, "andrea10/state")))
+    .orderBy(desc(commands.createdAt)).limit(1) : [];
+  const nativeDemo = !paperOnly && row ? projectAndrea10Demo({
+    userId: user, accountId: row.accountId, bound, trades: records, command: nativeCommand ?? null,
+    currency: nativeAccount?.status === "READY" ? nativeAccount.currency : null,
+  }) : null;
   return { botId: BOT_ID, mode, phase: state.phase ?? "OFF", reason: state.reason ?? "",
     liveEnabled: false as const, demoAllowed: !paperOnly && ANDREA10_DEMO_EXPERIMENT_APPROVED, blockers: [...DEMO_BLOCKERS],
     signals: state.signals ?? [], trades: records.map(r => {
@@ -103,6 +118,7 @@ async function report(user: string) {
     berto11Learning: paperOnly ? state.berto11Learning ?? null : null,
     nativeAccountScope: !paperOnly && row ? digest([user, row.deviceId, row.accountId]) : null,
     nativeAccount,
+    nativeDemo,
     balance: paperOnly ? state.cash ?? null : null,
     openProfit: paperOnly && markFresh ? state.position ? state.openProfit ?? null : state.cash != null ? 0 : null : null,
     equity: paperOnly && markFresh && state.cash != null && (!state.position || state.openProfit != null)

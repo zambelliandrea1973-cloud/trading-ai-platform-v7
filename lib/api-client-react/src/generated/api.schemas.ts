@@ -136,6 +136,35 @@ export interface Andrea10Trade {
   netProfit?: number | null;
 }
 
+export type Andrea10NativeDemoStatus = typeof Andrea10NativeDemoStatus[keyof typeof Andrea10NativeDemoStatus];
+
+
+export const Andrea10NativeDemoStatus = {
+  READY: 'READY',
+  STALE: 'STALE',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+export interface Andrea10NativeDemo {
+  status: Andrea10NativeDemoStatus;
+  reason: string;
+  /** @nullable */
+  observedAt: string | null;
+  /** @nullable */
+  expiresAt: string | null;
+  /** @nullable */
+  currency: string | null;
+  /** @nullable */
+  openPositions: number | null;
+  submitting: number;
+  uncertain: number;
+  confirmedTradeIds: string[];
+  /** @nullable */
+  openProfit: number | null;
+  /** @nullable */
+  stopRisk: number | null;
+}
+
 export type Andrea10ReportBotId = typeof Andrea10ReportBotId[keyof typeof Andrea10ReportBotId];
 
 
@@ -240,6 +269,7 @@ export interface Andrea10Report {
   marketObservedAt?: string | null;
   /** @nullable */
   nativeAccountScope?: string | null;
+  nativeDemo?: Andrea10NativeDemo | null;
   nativeAccount?: BertoNativeAccountMetrics | null;
   berto11Learning?: Andrea10ReportBerto11Learning;
 }

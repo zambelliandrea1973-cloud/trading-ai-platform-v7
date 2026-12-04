@@ -14,3 +14,13 @@ An unresolved submission is possible exposure, not a verified open position.
 **Why:** The owner found ANDREA10 displaying a position with no data when its retained intent was uncertain and native reads did not confirm any strategy position.
 
 **How to apply:** Keep uncertain intents visible for reconciliation without counting them as confirmed positions. An empty native snapshot alone must not manufacture a closure, erase the intent, or authorize resending it.
+
+Read-only reporting must project existing broker evidence, not run the execution
+reconciliation routine to refresh the dashboard.
+
+**Why:** Reconciliation may legitimately update native protections. Calling it
+from a report would turn viewing data into a broker-side change, outside the
+owner's read-only reporting request.
+
+**How to apply:** Keep reporting freshness and missing-data handling separate
+from the execution lifecycle; stale evidence becomes explicitly unavailable.

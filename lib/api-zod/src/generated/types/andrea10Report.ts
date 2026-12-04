@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { Andrea10NativeDemo } from './andrea10NativeDemo';
 import type { Andrea10ReportBerto11Learning } from './andrea10ReportBerto11Learning';
 import type { Andrea10ReportBotId } from './andrea10ReportBotId';
 import type { Andrea10ReportMode } from './andrea10ReportMode';
@@ -45,6 +46,7 @@ export interface Andrea10Report {
   marketObservedAt?: string | null;
   /** @nullable */
   nativeAccountScope?: string | null;
+  nativeDemo?: Andrea10NativeDemo | null;
   nativeAccount?: BertoNativeAccountMetrics | null;
   berto11Learning?: Andrea10ReportBerto11Learning;
 }

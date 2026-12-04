@@ -7,6 +7,11 @@ import { Link } from 'wouter';
 import { useI18n } from '@/lib/i18n';
 import { apiErrorReason } from '@/components/andrea10-comparison-card';
 import { ANDREA10_INITIAL_COSTS, buildAndrea10Control, readAndrea10Costs } from '@/lib/andrea10-control';
+import { useObservationClock } from '@/hooks/use-observation-clock';
+import { andrea10DemoView } from '@/lib/andrea10-reporting-view';
+import { isSourceCurrent } from '@/lib/metric-retention';
+import { Andrea10DemoEvidence } from '@/components/andrea10-demo-evidence';
+import { InfoButton } from '@/components/info-button';
 
 type Mode = Andrea10Control['mode'];
 type TFn = ReturnType<typeof useI18n>['t'];
@@ -49,6 +54,7 @@ export function Andrea10Page({ embedded = false }: { embedded?: boolean } = {}) 
   const { t, locale } = useI18n();
   const { user } = useUser();
   const qc = useQueryClient();
+  const now = useObservationClock();
   const queryKey = [...getGetAndrea10QueryKey(), user?.id];
   const query = useGetAndrea10({ query: { queryKey, enabled: !!user?.id, refetchInterval: 10_000 } });
   const control = useControlAndrea10({
@@ -63,6 +69,7 @@ export function Andrea10Page({ embedded = false }: { embedded?: boolean } = {}) 
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const report = query.data;
+  const demoView = andrea10DemoView(report, now, query.isError);
 
   if (query.isLoading) return <div className={embedded ? "space-y-4" : "content-wrap"}><Skeleton /></div>;
   if (!report) {
@@ -99,7 +106,7 @@ export function Andrea10Page({ embedded = false }: { embedded?: boolean } = {}) 
   };
 
   return <div className={embedded ? "space-y-4" : "content-wrap space-y-5"}>
-    {!embedded && <Header report={report} t={t} locale={locale} refreshError={query.isError} fetching={query.isFetching} />}
+    {!embedded && <Header report={report} t={t} locale={locale} now={now} refreshError={query.isError} fetching={query.isFetching} />}
     {!embedded && <section className="panel flex flex-wrap items-center justify-between gap-3 p-4 text-xs fade-up" data-testid="text-a10-parallel">
       <p className="max-w-3xl leading-relaxed text-muted-foreground">{t('a10.parallel')}</p>
       <Link href="/laboratory" className="rounded border border-accent/40 px-3 py-1.5 font-semibold text-accent no-underline" data-testid="link-a10-lab">{t('a10.toLab')}</Link>
@@ -107,10 +114,13 @@ export function Andrea10Page({ embedded = false }: { embedded?: boolean } = {}) 
     {query.isError
       ? <section className="panel border-primary/40 p-4 text-xs text-primary" role="alert" data-testid="text-a10-stats-hidden">{t('a10.statsHidden')}</section>
       : !embedded && <Stats report={report} t={t} />}
+    <DemoStats report={report} t={t} locale={locale} now={now} readFailed={query.isError} />
     {embedded && <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="axi-andrea10-state">
       <span className="mono font-semibold">ANDREA10 · MT5</span>
       <span className={`rounded border px-2 py-0.5 ${modeTone(report.mode)}`}>{t(`a10.mode.${report.mode}`)}</span>
-      <span className="break-words text-muted-foreground">{report.reason}</span>
+      <span className="break-words text-muted-foreground">{
+        demoView.labelKey ? t(demoView.labelKey)
+          : demoView.current ? demoView.reason : t("a10.demo.notCurrent")}</span>
       <Link href="/andrea10" className="ml-auto min-h-9 rounded border border-border px-3 py-2 font-semibold no-underline">{t('bde.details')}</Link>
     </div>}
     <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
@@ -124,7 +134,7 @@ export function Andrea10Page({ embedded = false }: { embedded?: boolean } = {}) 
       <Blockers report={report} t={t} />
     </div>
     {!embedded && <Scanner report={report} t={t} locale={locale} />}
-    {!embedded && <Trades report={report} t={t} locale={locale} />}
+    {!embedded && <Trades report={report} t={t} locale={locale} now={now} readFailed={query.isError} />}
 
     {pending && <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4" role="dialog" aria-modal="true" aria-labelledby="a10-confirm-title">
       <div className="panel w-full max-w-md p-5 fade-up">
@@ -156,7 +166,14 @@ export function Andrea10Page({ embedded = false }: { embedded?: boolean } = {}) 
   </div>;
 }
 
-function Header({ report, t, locale, refreshError, fetching }: { report: Andrea10Report; t: TFn; locale: string; refreshError: boolean; fetching: boolean }) {
+export function Header({ report, t, locale, refreshError, fetching, now }: {
+  report: Andrea10Report; t: TFn; locale: string; refreshError: boolean; fetching: boolean; now: number;
+}) {
+  const native = andrea10DemoView(report, now, refreshError);
+  const phase = native.labelKey ? t(native.labelKey)
+    : (native.openPositions ?? 0) > 0 ? t("cmp.stateActivePosition") : report.phase;
+  const reason = refreshError ? t("a10.refreshError")
+    : native.reason ?? (native.current || report.mode === "OFF" ? report.reason : t("a10.demo.notCurrent"));
   const last = fmtTime(report.lastCycleAt, locale);
   return <section className="panel overflow-hidden fade-up">
     <div className="flex flex-wrap items-start justify-between gap-4 p-5">
@@ -172,14 +189,43 @@ function Header({ report, t, locale, refreshError, fetching }: { report: Andrea1
       </div>
     </div>
     <dl className="grid border-t border-border text-xs sm:grid-cols-3">
-      <div className="border-b border-border p-4 sm:border-b-0 sm:border-r"><dt className="eyebrow">{t('a10.phase')}</dt><dd className="mt-1 mono text-foreground" data-testid="text-a10-phase">{report.phase}</dd></div>
-      <div className="border-b border-border p-4 sm:border-b-0 sm:border-r"><dt className="eyebrow">{t('a10.reason')}</dt><dd className="mt-1 text-foreground" data-testid="text-a10-reason">{report.reason}</dd></div>
+      <div className="border-b border-border p-4 sm:border-b-0 sm:border-r"><dt className="eyebrow">{t('a10.phase')}</dt><dd className="mt-1 mono text-foreground" data-testid="text-a10-phase">{phase}</dd></div>
+      <div className="border-b border-border p-4 sm:border-b-0 sm:border-r"><dt className="eyebrow">{t('a10.reason')}</dt><dd className="mt-1 text-foreground" data-testid="text-a10-reason">{reason}</dd></div>
       <div className="p-4"><dt className="eyebrow">{t('a10.lastCycle')}</dt><dd className="mt-1 mono text-foreground" data-testid="text-a10-lastcycle">{last ?? <span className="text-muted-foreground">{t('a10.never')}</span>}</dd></div>
     </dl>
     <div className="flex flex-wrap items-center gap-3 border-t border-border bg-background/30 px-4 py-2 mono text-[10px] text-muted-foreground">
       <span className="flex items-center gap-1.5"><span className={`h-1.5 w-1.5 rounded-full ${fetching ? 'bg-primary' : 'bg-accent'}`} />{t('a10.poll')}</span>
       {refreshError && <span className="text-primary" role="status">{t('a10.refreshError')}</span>}
     </div>
+  </section>;
+}
+
+export function DemoStats({ report, t, locale, now, readFailed = false }: {
+  report: Andrea10Report; t: TFn; locale: string; now: number; readFailed?: boolean;
+}) {
+  const view = andrea10DemoView(report, now, readFailed);
+  const a = report.nativeAccount;
+  const accountCurrent = !readFailed && a?.status === "READY" &&
+    isSourceCurrent(a.observedAt, now, { maxAgeMs: 30_000 });
+  const money = (v: number | null | undefined, currency?: string | null) =>
+    v == null ? <Na t={t} /> : `${fmtNum(v)}${currency ? ` ${currency}` : ""}`;
+  return <section className="panel p-4" data-testid="andrea10-demo-summary">
+    <h2 className="eyebrow">ANDREA10 · DEMO AXI · MT5</h2>
+    <Andrea10DemoEvidence report={report} now={now} readFailed={readFailed} tx={t}
+      date={at => fmtTime(at, locale) ?? t("a10.never")} />
+    <div className="mt-3 grid gap-3 sm:grid-cols-3">
+      <Metric label={t("a10.demo.confirmed")} value={view.openPositions ?? <Na t={t} />} testId="text-a10-native-open" />
+      <Metric label={t("cmp.openPnl")} value={money(view.openProfit, view.currency)} testId="text-a10-native-profit" />
+      <Metric label={t("cmp.riskAtStop")} value={money(view.stopRisk, view.currency)} testId="text-a10-native-risk" />
+    </div>
+    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <Metric label={t("cmp.accountBalance")} value={money(accountCurrent ? a.balance : null, a?.currency)} testId="text-a10-account-balance" />
+      <Metric label={t("cmp.accountEquity")} value={money(accountCurrent ? a.equity : null, a?.currency)} testId="text-a10-account-equity" />
+    </div>
+    <InfoButton title={t("cmp.axiReadOnly")} testId="button-a10-detail-account-info">
+      <p>{t("a10.accountInfo")}</p>
+      <p>{t("capital.asOf")}: {fmtTime(a?.observedAt, locale) ?? t("a10.never")}</p>
+    </InfoButton>
   </section>;
 }
 
@@ -289,7 +335,10 @@ function Scanner({ report, t, locale }: { report: Andrea10Report; t: TFn; locale
   </section>;
 }
 
-function Trades({ report, t, locale }: { report: Andrea10Report; t: TFn; locale: string }) {
+function Trades({ report, t, locale, now, readFailed }: {
+  report: Andrea10Report; t: TFn; locale: string; now: number; readFailed: boolean;
+}) {
+  const view = andrea10DemoView(report, now, readFailed);
   return <section className="panel overflow-hidden fade-up delay-3">
     <h2 className="flex items-center justify-between border-b border-border px-4 py-3 eyebrow">{t('a10.history')}<span className="mono">{report.trades.length}</span></h2>
     {report.trades.length === 0 ? <p className="p-4 text-xs text-muted-foreground">{t('a10.noTrades')}</p> :
@@ -302,7 +351,13 @@ function Trades({ report, t, locale }: { report: Andrea10Report; t: TFn; locale:
             <td className={td}>{fmtTime(tr.closedAt, locale) ?? <Na t={t} />}</td>
             <td className={td}><span className={`rounded border px-1.5 py-0.5 text-[10px] ${modeTone(tr.mode)}`}>{tr.mode}</span></td>
             <td className={`${td} font-medium text-foreground`}>{tr.symbol}</td>
-            <td className={td}>{tr.side}</td><td className={td}>{tr.status}</td>
+            <td className={td}>{tr.side}</td><td className={td} title={tr.status}>{
+              tr.mode !== "DEMO" ? tr.status :
+                view.positions?.some(p => p.id === tr.id) ? t("a10.demo.confirmedOpen") :
+                tr.status === "UNCERTAIN" ? t("a10.demo.uncertain") :
+                tr.status === "SUBMITTING" ? t("a10.demo.submitting") :
+                tr.status === "OPEN" && !view.positions?.some(p => p.id === tr.id)
+                  ? t("a10.demo.recordedOpen") : tr.status}</td>
             <td className={td}>{fmtNum(tr.entry, 5)}</td><td className={td}>{fmtNum(tr.stop, 5)}</td><td className={td}>{fmtNum(tr.target, 5)}</td><td className={td}>{fmtNum(tr.volume, 2)}</td>
             <td className={`${td} ${n === null || n === undefined ? '' : n > 0 ? 'text-positive' : n < 0 ? 'text-negative' : ''}`}>{n === null || n === undefined ? <Na t={t} /> : fmtNum(n)}</td>
           </tr>;

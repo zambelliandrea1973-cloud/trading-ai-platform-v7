@@ -14,7 +14,7 @@ const empty = { botId: "ANDREA10", mode: "OFF", phase: "OFF", reason: "OFF",
   liveEnabled: false, demoAllowed: true, blockers: [], signals: [], trades: [], closedTrades: 0,
   netProfit: null, winRate: null, lastCycleAt: null, strategy: "H1_BREAKOUT_20_1R_V1", validation: "NOT_VALIDATED",
   initialCapital: null, balance: null, openProfit: null, equity: null, stopRisk: null, marketObservedAt: null,
-  nativeAccount: null, nativeAccountScope: null, berto11Learning: null };
+  nativeAccount: null, nativeAccountScope: null, nativeDemo: null, berto11Learning: null };
 test("HTTP response contract preserves separate PAPER capital and verified DEMO account evidence", () => {
   const paper = GetAndrea10Response.parse({ ...empty, initialCapital: 5000, balance: 5000,
     nativeAccount: null, nativeAccountScope: null });

@@ -205,6 +205,19 @@ export const GetAndrea10SimulationResponse = zod.object({
   "stopRisk": zod.number().nullish(),
   "marketObservedAt": zod.string().nullish(),
   "nativeAccountScope": zod.string().nullish(),
+  "nativeDemo": zod.union([zod.object({
+  "status": zod.enum(['READY', 'STALE', 'UNAVAILABLE']),
+  "reason": zod.string(),
+  "observedAt": zod.string().nullable(),
+  "expiresAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "openPositions": zod.int().nullable(),
+  "submitting": zod.int(),
+  "uncertain": zod.int(),
+  "confirmedTradeIds": zod.array(zod.string()),
+  "openProfit": zod.number().nullable(),
+  "stopRisk": zod.number().nullable()
+}),zod.null()]).optional(),
   "nativeAccount": zod.union([zod.object({
   "status": zod.enum(['READY', 'UNAVAILABLE']),
   "reason": zod.string().nullable(),
@@ -291,6 +304,19 @@ export const ControlAndrea10SimulationResponse = zod.object({
   "stopRisk": zod.number().nullish(),
   "marketObservedAt": zod.string().nullish(),
   "nativeAccountScope": zod.string().nullish(),
+  "nativeDemo": zod.union([zod.object({
+  "status": zod.enum(['READY', 'STALE', 'UNAVAILABLE']),
+  "reason": zod.string(),
+  "observedAt": zod.string().nullable(),
+  "expiresAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "openPositions": zod.int().nullable(),
+  "submitting": zod.int(),
+  "uncertain": zod.int(),
+  "confirmedTradeIds": zod.array(zod.string()),
+  "openProfit": zod.number().nullable(),
+  "stopRisk": zod.number().nullable()
+}),zod.null()]).optional(),
   "nativeAccount": zod.union([zod.object({
   "status": zod.enum(['READY', 'UNAVAILABLE']),
   "reason": zod.string().nullable(),
@@ -362,6 +388,19 @@ export const GetAndrea10Response = zod.object({
   "stopRisk": zod.number().nullish(),
   "marketObservedAt": zod.string().nullish(),
   "nativeAccountScope": zod.string().nullish(),
+  "nativeDemo": zod.union([zod.object({
+  "status": zod.enum(['READY', 'STALE', 'UNAVAILABLE']),
+  "reason": zod.string(),
+  "observedAt": zod.string().nullable(),
+  "expiresAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "openPositions": zod.int().nullable(),
+  "submitting": zod.int(),
+  "uncertain": zod.int(),
+  "confirmedTradeIds": zod.array(zod.string()),
+  "openProfit": zod.number().nullable(),
+  "stopRisk": zod.number().nullable()
+}),zod.null()]).optional(),
   "nativeAccount": zod.union([zod.object({
   "status": zod.enum(['READY', 'UNAVAILABLE']),
   "reason": zod.string().nullable(),
@@ -445,6 +484,19 @@ export const ControlAndrea10Response = zod.object({
   "stopRisk": zod.number().nullish(),
   "marketObservedAt": zod.string().nullish(),
   "nativeAccountScope": zod.string().nullish(),
+  "nativeDemo": zod.union([zod.object({
+  "status": zod.enum(['READY', 'STALE', 'UNAVAILABLE']),
+  "reason": zod.string(),
+  "observedAt": zod.string().nullable(),
+  "expiresAt": zod.string().nullable(),
+  "currency": zod.string().nullable(),
+  "openPositions": zod.int().nullable(),
+  "submitting": zod.int(),
+  "uncertain": zod.int(),
+  "confirmedTradeIds": zod.array(zod.string()),
+  "openProfit": zod.number().nullable(),
+  "stopRisk": zod.number().nullable()
+}),zod.null()]).optional(),
   "nativeAccount": zod.union([zod.object({
   "status": zod.enum(['READY', 'UNAVAILABLE']),
   "reason": zod.string().nullable(),

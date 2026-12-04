@@ -1146,6 +1146,23 @@ components:
         target: { type: number }
         volume: { type: number }
         netProfit: { type: [number, "null"] }
+    Andrea10NativeDemo:
+      type: object
+      required: [status, reason, observedAt, expiresAt, currency, openPositions, submitting, uncertain, confirmedTradeIds, openProfit, stopRisk]
+      properties:
+        status: { type: string, enum: [READY, STALE, UNAVAILABLE] }
+        reason: { type: string }
+        observedAt: { type: [string, "null"] }
+        expiresAt: { type: [string, "null"] }
+        currency: { type: [string, "null"] }
+        openPositions: { type: [integer, "null"] }
+        submitting: { type: integer }
+        uncertain: { type: integer }
+        confirmedTradeIds:
+          type: array
+          items: { type: string }
+        openProfit: { type: [number, "null"] }
+        stopRisk: { type: [number, "null"] }
     Andrea10Report:
       type: object
       required: [botId, mode, phase, reason, liveEnabled, demoAllowed, blockers, signals, trades, closedTrades, netProfit, winRate, lastCycleAt, strategy, validation]
@@ -1178,6 +1195,10 @@ components:
         stopRisk: { type: [number, "null"] }
         marketObservedAt: { type: [string, "null"] }
         nativeAccountScope: { type: [string, "null"] }
+        nativeDemo:
+          anyOf:
+            - { $ref: "#/components/schemas/Andrea10NativeDemo" }
+            - { type: "null" }
         nativeAccount:
           anyOf:
             - { $ref: "#/components/schemas/BertoNativeAccountMetrics" }

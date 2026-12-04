@@ -38,6 +38,8 @@ export * from './andrea9ResearchWalkForward';
 export * from './andrea9ResearchWalkForwardStatus';
 export * from './andrea10Control';
 export * from './andrea10ControlMode';
+export * from './andrea10NativeDemo';
+export * from './andrea10NativeDemoStatus';
 export * from './andrea10Report';
 export * from './andrea10ReportBerto11Learning';
 export * from './andrea10ReportBerto11LearningPhase';

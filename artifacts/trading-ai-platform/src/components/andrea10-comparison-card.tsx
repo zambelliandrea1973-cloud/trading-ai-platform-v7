@@ -23,7 +23,8 @@ import { aggregateMarketStatus, BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoC
 import { ANDREA10_INITIAL_COSTS, buildAndrea10Control, buildAndrea10PaperControl, readAndrea10Costs } from "@/lib/andrea10-control";
 import { ComparisonMarketLine } from "./comparison-market-line";
 import { OpenPositionMarket } from "./open-position-market";
-import { andrea10AccountSamples, andrea10PaperCapital } from "@/lib/andrea10-reporting-view";
+import { andrea10AccountSamples, andrea10PaperCapital, andrea10DemoView } from "@/lib/andrea10-reporting-view";
+import { Andrea10DemoEvidence } from "./andrea10-demo-evidence";
 
 type Pending = "OFF";
 
@@ -64,7 +65,8 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
   const language = locale === "en" ? "en-GB" : "it-IT";
   const date = (v: string | null) => v ? new Date(v).toLocaleString(language, { timeZone: "Europe/Rome" }) : tx("a10.never");
   const f = {
-    money: (v: number | null) => v == null ? t("a10.unavailable") : v.toLocaleString(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    money: (v: number | null, currency?: string | null) => v == null ? t("a10.unavailable")
+      : `${v.toLocaleString(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${currency ? ` ${currency}` : ""}`,
     num: (v: number | null, suffix = "") => v == null ? t("a10.unavailable") : `${v.toLocaleString(language, { maximumFractionDigits: 2 })}${suffix ? ` ${suffix}` : ""}`,
     date,
   };
@@ -79,12 +81,12 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
     dataHealth: { lastVerifiedAt: r?.marketObservedAt ?? null, operationalPhase: phase,
       issueSince: null, cause: sim.isError ? t("a10.lab.readError") : null } };
   const paperStatus = bertoCardStatus(stateInput);
-  const demoOpenTrades = demoReport?.trades.filter(trade => trade.mode === "DEMO" &&
-    ["OPEN", "SUBMITTING", "UNCERTAIN"].includes(trade.status.toUpperCase())) ?? null;
-  const demoOpenCount = demoOpenTrades?.length ?? null;
+  const demoView = andrea10DemoView(demoReport, now, demo.isError);
+  const demoOpenCount = demoView.openPositions;
   const demoClosedCount = demoReport?.closedTrades ?? null;
-  const demoNotStarted = demoReport?.mode === "OFF" && demoClosedCount === 0 && (demoOpenCount ?? 0) === 0;
-  const demoObservedAt = demoReport?.marketObservedAt ?? demoReport?.lastCycleAt ?? null;
+  const demoNotStarted = demoReport?.mode === "OFF" && demoClosedCount === 0 &&
+    demoOpenCount === 0 && demoView.submitting === 0 && demoView.uncertain === 0;
+  const demoObservedAt = demoView.current ? demoView.observedAt : null;
   const demoEnabled = demoReport?.mode === "DEMO";
   const demoPhase = demoReport?.phase === "WAIT_SIGNAL" || demoReport?.phase === "WAIT_NEXT_SIGNAL"
     ? "MONITORING" : demoReport?.phase ?? "NOT_STARTED";
@@ -96,30 +98,17 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
     phase: demoPhase, enabled: demoEnabled, stale: demoEnabled &&
       (!demoObservedAt || now - Date.parse(demoObservedAt) > BERTO_STATUS_STALE_MS),
     hasOpen: (demoOpenCount ?? 0) > 0,
-    hasPending: !!demoReport?.trades.some(trade => ["PENDING", "SUBMITTING", "UNCERTAIN"]
-      .includes(trade.status.toUpperCase())),
+    hasPending: demoView.submitting > 0 || demoView.uncertain > 0,
     marketStatus: demoMarketStatus, now,
     dataHealth: { lastVerifiedAt: demoObservedAt, operationalPhase: demoPhase, issueSince: null,
       cause: demo.isError ? apiErrorReason(demo.error) ?? t("a10.lab.readError") : null },
   };
   const demoStatus = bertoCardStatus(demoStateInput);
-  const demoOpenIds = demoOpenTrades ? demoOpenTrades.map(trade => trade.id).sort().join("+") || "flat" : null;
-  const demoLastScope = useRef<string | null>(null);
-  const liveDemoScope = demoReport ? retentionScope(user?.id, "ANDREA10", "DEMO", ["DEMO"]) : null;
-  if (liveDemoScope) demoLastScope.current = liveDemoScope;
-  if (demoLastScope.current && user?.id && !demoLastScope.current.startsWith(`${user.id}|`)) demoLastScope.current = null;
-  const demoScope = liveDemoScope ?? (demo.isError ? demoLastScope.current : null);
-  const demoRetained = useMetricRetentionGroup(user?.id, {
-    a10demo: { scope: demoScope, receivedAt: demo.dataUpdatedAt, samples: !demoReport ? null : {
-      openCount: { value: demoOpenCount, at: demoReport.marketObservedAt ?? demoReport.lastCycleAt, epoch: demoOpenIds },
-    } },
-  }).a10demo ?? {};
-  const demoPositionCount = metricValue(demoRetained, "openCount");
-  const demoCountStale = demoRetained.openCount?.stale
-    ? { at: demoRetained.openCount.at, value: demoRetained.openCount.value } : undefined;
+  const demoScope = demoReport?.nativeAccountScope
+    ? retentionScope(user?.id, "ANDREA10", "DEMO", [demoReport.nativeAccountScope]) : null;
   const statusLabel = !demoReport
     ? (demo.isError ? apiErrorReason(demo.error) ?? t("a10.lab.readError") : t("a10.loading"))
-    : tx(bertoCardLabelKey(demoStateInput));
+    : tx(demoView.labelKey ?? bertoCardLabelKey(demoStateInput));
   const paperStatusLabel = !r
     ? (sim.isError ? t("a10.lab.readError") : t("a10.loading"))
     : tx(bertoCardLabelKey(stateInput));
@@ -253,15 +242,16 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
             <Link href="/andrea10" className="text-[10px] font-semibold text-accent no-underline" data-testid="link-andrea10-comparison-controls">{t("a10.lab.toDemo")}</Link>
           </span>
         </div>
-        <OpenPositionMarket testId="position-market-andrea10-demo" positions={demoOpenTrades
-          ? demoOpenTrades.some(trade => ["SUBMITTING", "UNCERTAIN"].includes(trade.status.toUpperCase())) ? null
-            : demoOpenTrades.filter(trade => trade.status.toUpperCase() === "OPEN") : null} />
+        <OpenPositionMarket testId="position-market-andrea10-demo" positions={demoView.positions} />
+        <Andrea10DemoEvidence report={demo.data} now={now} readFailed={demo.isError} tx={tx} date={date} />
         <BotDataHealth input={demoStateInput} tx={tx} f={f} scope={demoScope}
           receivedAt={demo.dataUpdatedAt} />
-        <BotCapitalMetrics openPositions={demoPositionCount} capital={null} currency={null} mode="DEMO"
-          tx={tx} f={f} testId="capital-andrea10-demo" retainScope={demoScope}
-          readFailed={demo.isError} countStale={demoCountStale} receivedAt={demo.dataUpdatedAt} />
-        <ComparisonStandardMetrics totalPnl={null} totalPct={null} openPnl={null} riskAtStop={null}
+        <BotCapitalMetrics openPositions={demoOpenCount} capital={null} currency={null} mode="DEMO"
+          tx={tx} f={f} testId="capital-andrea10-demo"
+          readFailed={demo.isError} receivedAt={demo.dataUpdatedAt} />
+        <ComparisonStandardMetrics totalPnl={demoView.current && demoOpenCount === 0 &&
+            !demoView.uncertain && !demoView.submitting ? demoReport?.netProfit ?? null : null}
+          totalPct={null} openPnl={demoView.openProfit} riskAtStop={demoView.stopRisk}
           equity={metricValue(accountView, "equity")} capital={metricValue(accountView, "balance")}
           equityLabel={tx("cmp.accountEquity")} capitalLabel={tx("cmp.accountBalance")} currency={currency}
           stale={staleFields(accountView, { equity: "equity", capital: "balance" })}
@@ -273,7 +263,7 @@ export function Andrea10ComparisonCard({ onSelect, selected = false, marketSessi
           <p>{t("a10.accountInfo")}</p>
           <p>{tx("capital.asOf")}: {date(account?.observedAt ?? accountView.balance?.at ?? null)}</p>
         </InfoButton>
-        <BotRiskDisclosure riskAtStop={null} capital={null} tx={tx} f={f}
+        <BotRiskDisclosure riskAtStop={demoView.stopRisk} capital={null} tx={tx} f={f}
           testId="risk-controls-andrea10-demo">
           <p className="text-[10px] text-muted-foreground">{t("a10.riskCap")}</p>
         </BotRiskDisclosure>

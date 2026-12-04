@@ -7,7 +7,8 @@ export const nativeStateSchema = z.object({
   accountId: z.string(), environment: z.literal("DEMO"), observedAt: z.string(),
   positions: z.array(z.object({ ticket: z.union([z.string(), finite]), identifier: z.union([z.string(), finite]),
     symbol: z.string(), type: finite, volume: z.number().positive(), price_open: z.number().positive(),
-    sl: z.number().positive(), tp: z.number().positive(), profit: finite, comment: z.string() })),
+    sl: z.number().positive(), tp: z.number().positive(), profit: finite, comment: z.string(),
+    riskAtStop: finite.nonnegative().nullable().optional() })),
   orders: z.array(z.object({ ticket: z.union([z.string(), finite]), symbol: z.string(), comment: z.string() })),
   deals: z.array(dealSchema),
 });
