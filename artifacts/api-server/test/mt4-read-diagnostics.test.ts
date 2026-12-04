@@ -39,6 +39,9 @@ test("valid MT4 proof survives HTTP response schema without exposing account or 
   const body = GetBertoMt4ConnectionResponse.parse({
     status: "UNAVAILABLE", reason: "ATTRIBUTION_MISSING", observedAt: null, currency: null,
     openPositions: null, closedTrades: null, netProfit: null, trades: [], diagnostics: d,
+    historyComplete: false,
+    monthly: { complete: false, closedTrades: null, netProfit: null },
+    yearly: { complete: false, closedTrades: null, netProfit: null },
   });
   assert.deepEqual(body.diagnostics, d);
   assert.equal(JSON.stringify(body).includes("private-account"), false);
@@ -194,7 +197,10 @@ test("ledger latency precedes the final feed check and cannot age its quote afte
     getStatus: async () => ({ connected: true, status: "connected", lastHeartbeatAt: new Date(clock).toISOString() } as Awaited<ReturnType<Reader["getStatus"]>>),
     getAccountSnapshot: async () => ({ ...await base.getAccountSnapshot(), observedAt: new Date(clock).toISOString() }),
     getPositions: async () => { order.push("positions"); return []; },
-    getHistory: async () => { order.push("history"); clock += 25_000; return []; },
+    getHistoryWithCoverage: async (from?: string, to?: string) => {
+      if (!from) { order.push("history"); clock += 25_000; }
+      return { entries: [], complete: true, total: 0 };
+    },
     getNativeCandles: async () => {
       order.push("candles");
       return base.getNativeCandles({ accountId: "private-account", symbol: "US500", timeframe: "M1", count: 20 });
@@ -219,7 +225,7 @@ test("missing ownership or blocked transport never triggers ledger reads", async
         getAccountSnapshot: async () => { assert.fail("Unqualified account read"); },
       }),
       getPositions: async () => { assert.fail("Unqualified positions read"); },
-      getHistory: async () => { assert.fail("Unqualified history read"); },
+      getHistoryWithCoverage: async () => { assert.fail("Unqualified history read"); },
     }, () => NOW);
     assert.equal(report.status, "UNAVAILABLE");
   }
@@ -235,7 +241,7 @@ test("a later source identity failure cannot expose an earlier successful ledger
       externalAccountId: ++accounts > 2 ? "different-account" : "private-account",
     }),
     getPositions: async () => [],
-    getHistory: async () => [],
+    getHistoryWithCoverage: async () => ({ entries: [], complete: true, total: 0 }),
   }, () => NOW);
   assert.equal(report.status, "UNAVAILABLE");
   assert.equal(report.reason, "IDENTITY_UNVERIFIED");
@@ -257,6 +263,9 @@ test("a quote failure is distinguished from successfully read native candles", a
   const body = GetBertoMt4ConnectionResponse.parse({
     status: "UNAVAILABLE", reason: "BRIDGE_UNAVAILABLE", observedAt: null, currency: null,
     openPositions: null, closedTrades: null, netProfit: null, trades: [], diagnostics: d,
+    historyComplete: false,
+    monthly: { complete: false, closedTrades: null, netProfit: null },
+    yearly: { complete: false, closedTrades: null, netProfit: null },
   });
   assert.equal(body.diagnostics?.failureCode, "QUOTE_READ_FAILED");
   assert.equal(JSON.stringify(body).includes("private terminal payload"), false);

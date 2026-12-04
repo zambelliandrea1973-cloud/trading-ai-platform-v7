@@ -70,12 +70,23 @@ export const ControlBotOperationResponse = zod.object({
   "source": zod.enum(['mt4-terminal'])
 }).optional(),
   "status": zod.enum(['READY', 'UNAVAILABLE']),
-  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "reason": zod.enum(['VERIFIED', 'HISTORY_INCOMPLETE', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
   "observedAt": zod.string().nullable(),
   "currency": zod.string().nullable(),
   "openPositions": zod.number().nullable(),
   "closedTrades": zod.number().nullable(),
-  "netProfit": zod.number().nullable().describe('Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.'),
+  "netProfit": zod.number().nullable().describe('Net profit for attributed closed trades only when complete account history is proven, including signed commission and swap.'),
+  "historyComplete": zod.boolean().describe('Whether the terminal proved that the full account history was returned without truncation.'),
+  "monthly": zod.object({
+  "complete": zod.boolean().describe('Whether the terminal proved complete coverage of this Europe/Rome calendar period.'),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net P&L for attributed BERTO 10 trades in this period, or null when coverage or trade costs are incomplete.')
+}),
+  "yearly": zod.object({
+  "complete": zod.boolean().describe('Whether the terminal proved complete coverage of this Europe/Rome calendar period.'),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net P&L for attributed BERTO 10 trades in this period, or null when coverage or trade costs are incomplete.')
+}),
   "trades": zod.array(zod.object({
   "ticket": zod.string(),
   "symbol": zod.string(),
@@ -2111,12 +2122,23 @@ export const GetBertoSimulationsResponse = zod.object({
   "source": zod.enum(['mt4-terminal'])
 }).optional(),
   "status": zod.enum(['READY', 'UNAVAILABLE']),
-  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "reason": zod.enum(['VERIFIED', 'HISTORY_INCOMPLETE', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
   "observedAt": zod.string().nullable(),
   "currency": zod.string().nullable(),
   "openPositions": zod.number().nullable(),
   "closedTrades": zod.number().nullable(),
-  "netProfit": zod.number().nullable().describe('Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.'),
+  "netProfit": zod.number().nullable().describe('Net profit for attributed closed trades only when complete account history is proven, including signed commission and swap.'),
+  "historyComplete": zod.boolean().describe('Whether the terminal proved that the full account history was returned without truncation.'),
+  "monthly": zod.object({
+  "complete": zod.boolean().describe('Whether the terminal proved complete coverage of this Europe/Rome calendar period.'),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net P&L for attributed BERTO 10 trades in this period, or null when coverage or trade costs are incomplete.')
+}),
+  "yearly": zod.object({
+  "complete": zod.boolean().describe('Whether the terminal proved complete coverage of this Europe/Rome calendar period.'),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net P&L for attributed BERTO 10 trades in this period, or null when coverage or trade costs are incomplete.')
+}),
   "trades": zod.array(zod.object({
   "ticket": zod.string(),
   "symbol": zod.string(),
@@ -2829,12 +2851,23 @@ export const ControlBertoSimulationResponse = zod.object({
   "source": zod.enum(['mt4-terminal'])
 }).optional(),
   "status": zod.enum(['READY', 'UNAVAILABLE']),
-  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "reason": zod.enum(['VERIFIED', 'HISTORY_INCOMPLETE', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
   "observedAt": zod.string().nullable(),
   "currency": zod.string().nullable(),
   "openPositions": zod.number().nullable(),
   "closedTrades": zod.number().nullable(),
-  "netProfit": zod.number().nullable().describe('Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.'),
+  "netProfit": zod.number().nullable().describe('Net profit for attributed closed trades only when complete account history is proven, including signed commission and swap.'),
+  "historyComplete": zod.boolean().describe('Whether the terminal proved that the full account history was returned without truncation.'),
+  "monthly": zod.object({
+  "complete": zod.boolean().describe('Whether the terminal proved complete coverage of this Europe/Rome calendar period.'),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net P&L for attributed BERTO 10 trades in this period, or null when coverage or trade costs are incomplete.')
+}),
+  "yearly": zod.object({
+  "complete": zod.boolean().describe('Whether the terminal proved complete coverage of this Europe/Rome calendar period.'),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net P&L for attributed BERTO 10 trades in this period, or null when coverage or trade costs are incomplete.')
+}),
   "trades": zod.array(zod.object({
   "ticket": zod.string(),
   "symbol": zod.string(),
@@ -3967,12 +4000,23 @@ export const GetBertoMt4ConnectionResponse = zod.object({
   "source": zod.enum(['mt4-terminal'])
 }).optional(),
   "status": zod.enum(['READY', 'UNAVAILABLE']),
-  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "reason": zod.enum(['VERIFIED', 'HISTORY_INCOMPLETE', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
   "observedAt": zod.string().nullable(),
   "currency": zod.string().nullable(),
   "openPositions": zod.number().nullable(),
   "closedTrades": zod.number().nullable(),
-  "netProfit": zod.number().nullable().describe('Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.'),
+  "netProfit": zod.number().nullable().describe('Net profit for attributed closed trades only when complete account history is proven, including signed commission and swap.'),
+  "historyComplete": zod.boolean().describe('Whether the terminal proved that the full account history was returned without truncation.'),
+  "monthly": zod.object({
+  "complete": zod.boolean().describe('Whether the terminal proved complete coverage of this Europe/Rome calendar period.'),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net P&L for attributed BERTO 10 trades in this period, or null when coverage or trade costs are incomplete.')
+}),
+  "yearly": zod.object({
+  "complete": zod.boolean().describe('Whether the terminal proved complete coverage of this Europe/Rome calendar period.'),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net P&L for attributed BERTO 10 trades in this period, or null when coverage or trade costs are incomplete.')
+}),
   "trades": zod.array(zod.object({
   "ticket": zod.string(),
   "symbol": zod.string(),
@@ -4006,12 +4050,23 @@ export const CheckBertoMt4ConnectionResponse = zod.object({
   "source": zod.enum(['mt4-terminal'])
 }).optional(),
   "status": zod.enum(['READY', 'UNAVAILABLE']),
-  "reason": zod.enum(['VERIFIED', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
+  "reason": zod.enum(['VERIFIED', 'HISTORY_INCOMPLETE', 'ACCOUNT_NOT_LINKED', 'SERVICE_UNAVAILABLE', 'BRIDGE_UNAVAILABLE', 'IDENTITY_UNVERIFIED', 'ATTRIBUTION_MISSING', 'COSTS_MISSING']),
   "observedAt": zod.string().nullable(),
   "currency": zod.string().nullable(),
   "openPositions": zod.number().nullable(),
   "closedTrades": zod.number().nullable(),
-  "netProfit": zod.number().nullable().describe('Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.'),
+  "netProfit": zod.number().nullable().describe('Net profit for attributed closed trades only when complete account history is proven, including signed commission and swap.'),
+  "historyComplete": zod.boolean().describe('Whether the terminal proved that the full account history was returned without truncation.'),
+  "monthly": zod.object({
+  "complete": zod.boolean().describe('Whether the terminal proved complete coverage of this Europe/Rome calendar period.'),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net P&L for attributed BERTO 10 trades in this period, or null when coverage or trade costs are incomplete.')
+}),
+  "yearly": zod.object({
+  "complete": zod.boolean().describe('Whether the terminal proved complete coverage of this Europe/Rome calendar period.'),
+  "closedTrades": zod.number().nullable(),
+  "netProfit": zod.number().nullable().describe('Net P&L for attributed BERTO 10 trades in this period, or null when coverage or trade costs are incomplete.')
+}),
   "trades": zod.array(zod.object({
   "ticket": zod.string(),
   "symbol": zod.string(),

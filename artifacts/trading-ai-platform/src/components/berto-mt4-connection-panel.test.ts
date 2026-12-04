@@ -10,6 +10,9 @@ const translate = (key: string) => key;
 const base: BertoMt4Execution = {
   status: "READY", reason: "VERIFIED", observedAt: new Date(NOW).toISOString(),
   currency: "EUR", openPositions: 2, closedTrades: 4, netProfit: 10, trades: [],
+  historyComplete: true,
+  monthly: { complete: true, closedTrades: 2, netProfit: 5 },
+  yearly: { complete: true, closedTrades: 4, netProfit: 10 },
 };
 
 test("fresh MT4 data is independently verified and remains read-only", () => {

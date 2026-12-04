@@ -67,6 +67,9 @@ test("the summary keeps all 18 bot channels separate and labels each DEMO termin
     mt4Execution: {
       status: "UNAVAILABLE", reason: "BRIDGE_UNAVAILABLE", observedAt: null,
       currency: null, openPositions: null, closedTrades: null, netProfit: null, trades: [],
+      historyComplete: false,
+      monthly: { complete: false, closedTrades: null, netProfit: null },
+      yearly: { complete: false, closedTrades: null, netProfit: null },
     },
     simulations: [],
     fiveBrains: null,
@@ -208,6 +211,9 @@ function comparisonFixture() {
         ticket: "mt4-1", symbol: "US500", side: "sell", volume: 1,
         openPrice: 100, closePrice: 110, openedAt: OLD, closedAt: AT, netProfit: -102,
       }],
+      historyComplete: true,
+      monthly: { complete: true, closedTrades: 1, netProfit: -102 },
+      yearly: { complete: true, closedTrades: 1, netProfit: -102 },
     },
     simulations: Array.from({ length: 10 }, (_, index) => ({
       strategyId: `BERTO_VARIANT_${index + 1}`, number: index + 1, symbol: "US500",
@@ -290,8 +296,27 @@ test("BERTO native MT5 and MT4 never borrow PAPER or account results", () => {
   assert.equal(mt4.closedTrades, 1);
   assert.equal(mt4.openPnl, null);
   assert.equal(mt4.totalPnl, null, "the last 100 returned trades are not a lifetime total");
-  assert.equal(mt4.monthPnl, null);
-  assert.equal(mt4.historyNote, "mt4Limited");
+  assert.equal(mt4.monthPnl, -102);
+  assert.equal(mt4.yearPnl, -102);
+  assert.equal(mt4.historyNote, "mt4Aggregates");
+});
+
+test("MT4 keeps each period unavailable unless its own coverage is complete", () => {
+  const comparison = comparisonFixture();
+  comparison.mt4Execution.monthly = { complete: false, closedTrades: null, netProfit: null };
+  comparison.mt4Execution.yearly = { complete: true, closedTrades: 1, netProfit: -102 };
+  const row = buildBotPerformanceRows({ comparison, now: NOW })
+    .find(item => item.key === "BERTO-10-AXI-MT4");
+  assert.equal(row?.monthPnl, null);
+  assert.equal(row?.yearPnl, -102);
+  assert.equal(row?.historyNote, "mt4Aggregates");
+
+  comparison.mt4Execution.yearly.complete = false;
+  const unavailable = buildBotPerformanceRows({ comparison, now: NOW })
+    .find(item => item.key === "BERTO-10-AXI-MT4");
+  assert.equal(unavailable?.monthPnl, null);
+  assert.equal(unavailable?.yearPnl, null);
+  assert.equal(unavailable?.historyNote, "mt4Limited");
 });
 
 test("ANDREA9, both ANDREA10 channels and Five Brains use their own API records", () => {

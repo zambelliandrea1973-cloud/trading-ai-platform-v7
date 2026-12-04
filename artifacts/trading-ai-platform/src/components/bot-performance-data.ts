@@ -27,7 +27,7 @@ export type BotPerformanceRow = {
   monthReturnPct?: number | null;
   yearReturnPct?: number | null;
   historyComplete: boolean;
-  historyNote: "incomplete" | "mt4Limited" | "unavailable" | null;
+  historyNote: "incomplete" | "mt4Limited" | "mt4Aggregates" | "unavailable" | null;
   historyRecords: BotClosedRecord[];
   curve: BotDetailPoint[];
   initialCapital: number | null;
@@ -295,7 +295,13 @@ export function buildBotPerformanceRows({
           openPnl: null,
           currency: mt4.status === "READY" ? mt4.currency : null,
           ...summarizeClosedRecords([], null, now, true),
-          historyNote: "mt4Limited",
+          monthPnl: mt4.status === "READY" && mt4.monthly.complete ? mt4.monthly.netProfit : null,
+          yearPnl: mt4.status === "READY" && mt4.yearly.complete ? mt4.yearly.netProfit : null,
+          historyNote: mt4.status === "READY" &&
+            ((mt4.monthly.complete && mt4.monthly.netProfit != null) ||
+              (mt4.yearly.complete && mt4.yearly.netProfit != null))
+            ? "mt4Aggregates"
+            : "mt4Limited",
           initialCapital: null,
           equity: null,
           totalPnl: null,

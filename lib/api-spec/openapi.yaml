@@ -1628,21 +1628,37 @@ components:
                 additionalProperties: true
     BertoMt4Execution:
       type: object
-      required: [status, reason, observedAt, currency, openPositions, closedTrades, netProfit, trades]
+      required: [status, reason, observedAt, currency, openPositions, closedTrades, netProfit, trades, historyComplete, monthly, yearly]
       properties:
         diagnostics: { $ref: "#/components/schemas/Mt4ReadDiagnostics" }
         status: { type: string, enum: [READY, UNAVAILABLE] }
-        reason: { type: string, enum: [VERIFIED, ACCOUNT_NOT_LINKED, SERVICE_UNAVAILABLE, BRIDGE_UNAVAILABLE, IDENTITY_UNVERIFIED, ATTRIBUTION_MISSING, COSTS_MISSING] }
+        reason: { type: string, enum: [VERIFIED, HISTORY_INCOMPLETE, ACCOUNT_NOT_LINKED, SERVICE_UNAVAILABLE, BRIDGE_UNAVAILABLE, IDENTITY_UNVERIFIED, ATTRIBUTION_MISSING, COSTS_MISSING] }
         observedAt: { type: [string, "null"] }
         currency: { type: [string, "null"] }
         openPositions: { type: [number, "null"] }
         closedTrades: { type: [number, "null"] }
         netProfit:
           type: [number, "null"]
-          description: Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.
+          description: Net profit for attributed closed trades only when complete account history is proven, including signed commission and swap.
+        historyComplete:
+          type: boolean
+          description: Whether the terminal proved that the full account history was returned without truncation.
+        monthly: { $ref: "#/components/schemas/BertoMt4PeriodSummary" }
+        yearly: { $ref: "#/components/schemas/BertoMt4PeriodSummary" }
         trades:
           type: array
           items: { $ref: "#/components/schemas/BertoMt4Trade" }
+    BertoMt4PeriodSummary:
+      type: object
+      required: [complete, closedTrades, netProfit]
+      properties:
+        complete:
+          type: boolean
+          description: Whether the terminal proved complete coverage of this Europe/Rome calendar period.
+        closedTrades: { type: [number, "null"] }
+        netProfit:
+          type: [number, "null"]
+          description: Net P&L for attributed BERTO 10 trades in this period, or null when coverage or trade costs are incomplete.
     Mt4ReadDiagnostics:
       type: object
       required: [checkedAt, mapping, bridge, heartbeatAt, account, accountObservedAt, market, quoteAt, latestCandleAt, brokerSymbol, source]

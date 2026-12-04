@@ -1039,6 +1039,7 @@ export type BertoMt4ExecutionReason = typeof BertoMt4ExecutionReason[keyof typeo
 
 export const BertoMt4ExecutionReason = {
   VERIFIED: 'VERIFIED',
+  HISTORY_INCOMPLETE: 'HISTORY_INCOMPLETE',
   ACCOUNT_NOT_LINKED: 'ACCOUNT_NOT_LINKED',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
   BRIDGE_UNAVAILABLE: 'BRIDGE_UNAVAILABLE',
@@ -1046,6 +1047,18 @@ export const BertoMt4ExecutionReason = {
   ATTRIBUTION_MISSING: 'ATTRIBUTION_MISSING',
   COSTS_MISSING: 'COSTS_MISSING',
 } as const;
+
+export interface BertoMt4PeriodSummary {
+  /** Whether the terminal proved complete coverage of this Europe/Rome calendar period. */
+  complete: boolean;
+  /** @nullable */
+  closedTrades: number | null;
+  /**
+     * Net P&L for attributed BERTO 10 trades in this period, or null when coverage or trade costs are incomplete.
+     * @nullable
+     */
+  netProfit: number | null;
+}
 
 export type BertoMt4TradeSide = typeof BertoMt4TradeSide[keyof typeof BertoMt4TradeSide];
 
@@ -1081,10 +1094,14 @@ export interface BertoMt4Execution {
   /** @nullable */
   closedTrades: number | null;
   /**
-     * Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.
+     * Net profit for attributed closed trades only when complete account history is proven, including signed commission and swap.
      * @nullable
      */
   netProfit: number | null;
+  /** Whether the terminal proved that the full account history was returned without truncation. */
+  historyComplete: boolean;
+  monthly: BertoMt4PeriodSummary;
+  yearly: BertoMt4PeriodSummary;
   trades: BertoMt4Trade[];
 }
 

@@ -1,6 +1,6 @@
 VECTOR / AI - Bridge MT4 (SOLA LETTURA)
 =======================================
-Release 1.0.3 - Expert Advisor 1.03
+Release 1.0.4 - Expert Advisor 1.04
 
 Installazione o aggiornamento
 ----------
@@ -52,6 +52,10 @@ Requisiti
 - Orologio di Windows sincronizzato automaticamente.
 - Nel terminale MT4, scheda "Storico conto": tasto destro, "Tutta la storia",
   se vuoi che lo storico sia completo.
+
+Lo storico mensile e annuale viene mostrato solo se MT4 conferma che tutte le
+righe dell'intervallo sono state restituite. Se MT4 non ha caricato tutto il
+periodo o il limite di 6.000 righe viene superato, quei totali restano vuoti.
 
 La configurazione e il token del PC vengono salvati in
 %LOCALAPPDATA%\VectorAI\MT4Bridge (token cifrato da Windows per il tuo utente).

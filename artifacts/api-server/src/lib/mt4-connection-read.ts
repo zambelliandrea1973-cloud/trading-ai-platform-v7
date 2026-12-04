@@ -4,7 +4,7 @@ import { readBertoMt4Report, unavailableMt4Report, type Mt4NativeStrategy } from
 import { verifyMt4ReadSource, type Mt4Mapping } from "./mt4-read-diagnostics";
 
 type Reader = Pick<Mt4BridgeAdapter, "getStatus" | "getAccountSnapshot" | "getPositions" |
-  "getHistory" | "getNativeCandles" | "getVerifiedQuote">;
+  "getHistoryWithCoverage" | "getNativeCandles" | "getVerifiedQuote">;
 
 /**
  * Read the ledger before qualifying the current feed, so history latency cannot

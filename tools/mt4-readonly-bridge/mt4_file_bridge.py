@@ -352,7 +352,7 @@ class Mt4ReadService:
                 "timeframe": timeframe, "candles": candles,
                 "provenance": {"source": "mt4-terminal", "dataType": "native-rates"}}
 
-    def _orders(self, history: bool, query, deadline) -> list[dict[str, Any]]:
+    def _orders(self, history: bool, query, deadline) -> tuple[list[dict[str, Any]], bool, int | None]:
         params: dict[str, str] = {}
         if history:
             for key in ("from", "to"):
@@ -362,8 +362,20 @@ class Mt4ReadService:
         self._verified_account(reply)
         if not isinstance(reply.get("orders"), list):
             raise ReadError(409, "Posizioni MT4 lette da un conto diverso da quello abbinato.")
+        orders = reply["orders"]
+        if not isinstance(orders, list):
+            raise ReadError(502, "Storico MT4 non valido.")
+        total = reply.get("total")
+        complete = (
+            history
+            and reply.get("complete") is True
+            and isinstance(total, int)
+            and not isinstance(total, bool)
+            and total >= 0
+            and total == len(orders)
+        )
         rows = []
-        for order in reply["orders"]:
+        for order in orders:
             if not isinstance(order, dict):
                 raise ReadError(502, "Ordine MT4 non valido.")
             row = {
@@ -387,13 +399,15 @@ class Mt4ReadService:
                             "closedAt": _server_iso(order.get("closeServerTime")),
                             "currency": reply.get("currency")})
             rows.append(row)
-        return rows
+        return rows, complete, total if isinstance(total, int) and not isinstance(total, bool) else None
 
     def _positions(self, _query, deadline) -> dict[str, Any]:
-        return {"positions": self._orders(False, {}, deadline)}
+        rows, _complete, _total = self._orders(False, {}, deadline)
+        return {"positions": rows}
 
     def _history(self, query, deadline) -> dict[str, Any]:
-        return {"history": self._orders(True, query, deadline)}
+        rows, complete, total = self._orders(True, query, deadline)
+        return {"history": rows, "complete": complete, "total": total}
 
     def _paper_context(self, query, deadline) -> dict[str, Any]:
         """Account-bound contract data for internal PAPER sizing. Never places an order."""

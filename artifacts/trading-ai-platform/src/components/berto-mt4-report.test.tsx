@@ -14,6 +14,9 @@ const NOW = Date.parse("2026-11-16T12:00:00Z");
 const report: BertoMt4Execution = {
   status: "READY", reason: "VERIFIED", observedAt: new Date(NOW).toISOString(),
   currency: "EUR", netProfit: 987.65, openPositions: 1, closedTrades: 1,
+  historyComplete: true,
+  monthly: { complete: true, closedTrades: 1, netProfit: 987.65 },
+  yearly: { complete: true, closedTrades: 1, netProfit: 987.65 },
   trades: [{ ticket: "known-ticket", symbol: "US500", side: "buy", volume: 1,
     openPrice: 7400, closePrice: 7410, openedAt: new Date(NOW - 60000).toISOString(),
     closedAt: new Date(NOW).toISOString(), netProfit: 987.65 }],

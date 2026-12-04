@@ -222,7 +222,7 @@ export function BotPerformanceSummary({ rows }: Props) {
           ? <div className="mt-4"><BertoPnlTimeline history={selected.curve} active={false} f={f} tx={tx}
               title={t("dashboard.botClosedPnlChart")} currency={selected.currency} gapThresholdMs={Number.MAX_SAFE_INTEGER} /></div>
           : <p className="mt-4 rounded-md border border-border bg-secondary/20 p-3 text-xs text-muted-foreground" role="status" data-testid="status-dashboard-bot-chart-history">
-              {selected.historyNote === "mt4Limited" ? t("dashboard.botMt4HistoryLimited")
+              {selected.historyNote === "mt4Limited" || selected.historyNote === "mt4Aggregates" ? t("dashboard.botMt4HistoryLimited")
                 : selected.historyNote === "incomplete" ? t("dashboard.botHistoryIncomplete")
                   : selected.historyComplete ? t("dashboard.botNoClosedTrades") : t("dashboard.botHistoryUnavailable")}
             </p>}

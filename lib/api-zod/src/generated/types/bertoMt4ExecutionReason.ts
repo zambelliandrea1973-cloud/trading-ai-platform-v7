@@ -11,6 +11,7 @@ export type BertoMt4ExecutionReason = typeof BertoMt4ExecutionReason[keyof typeo
 
 export const BertoMt4ExecutionReason = {
   VERIFIED: 'VERIFIED',
+  HISTORY_INCOMPLETE: 'HISTORY_INCOMPLETE',
   ACCOUNT_NOT_LINKED: 'ACCOUNT_NOT_LINKED',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
   BRIDGE_UNAVAILABLE: 'BRIDGE_UNAVAILABLE',

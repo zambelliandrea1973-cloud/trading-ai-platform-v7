@@ -291,11 +291,20 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
   }
 
   async getHistory(from?: string, to?: string): Promise<NormalizedHistoryEntry[]> {
+    return (await this.getHistoryWithCoverage(from, to)).entries;
+  }
+
+  async getHistoryWithCoverage(from?: string, to?: string): Promise<{
+    entries: NormalizedHistoryEntry[];
+    complete: boolean;
+    total: number | null;
+  }> {
     const params = new URLSearchParams();
     if (from) params.set("from", from);
     if (to) params.set("to", to);
     const suffix = params.size ? `?${params}` : "";
-    return readArray(await this.get(`history${suffix}`), "history").map((value) => {
+    const payload = requireRecord(await this.get(`history${suffix}`), "history response");
+    const entries = readArray(payload, "history").map((value) => {
       const row = requireRecord(value, "history entry");
       const status = String(row.status ?? "closed").toLowerCase();
       if (!["open", "closed", "cancelled"].includes(status)) {
@@ -319,6 +328,13 @@ export class Mt4BridgeAdapter implements BrokerAdapter {
         swap: optionalNumber(row.swap),
       };
     });
+    const total = payload.total;
+    const validTotal = Number.isSafeInteger(total) && (total as number) >= 0 ? total as number : null;
+    return {
+      entries,
+      total: validTotal,
+      complete: payload.complete === true && validTotal !== null && validTotal === entries.length,
+    };
   }
 
   async resolveBrokerSymbol(

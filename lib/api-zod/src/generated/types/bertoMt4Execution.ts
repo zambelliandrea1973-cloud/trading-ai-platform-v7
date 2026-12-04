@@ -7,6 +7,7 @@
  */
 import type { BertoMt4ExecutionReason } from './bertoMt4ExecutionReason';
 import type { BertoMt4ExecutionStatus } from './bertoMt4ExecutionStatus';
+import type { BertoMt4PeriodSummary } from './bertoMt4PeriodSummary';
 import type { BertoMt4Trade } from './bertoMt4Trade';
 import type { Mt4ReadDiagnostics } from './mt4ReadDiagnostics';
 
@@ -23,9 +24,13 @@ export interface BertoMt4Execution {
   /** @nullable */
   closedTrades: number | null;
   /**
-     * Net profit of attributed closed trades returned by the bridge, including signed commission and swap. Not account profit or a guaranteed full-history total.
+     * Net profit for attributed closed trades only when complete account history is proven, including signed commission and swap.
      * @nullable
      */
   netProfit: number | null;
+  /** Whether the terminal proved that the full account history was returned without truncation. */
+  historyComplete: boolean;
+  monthly: BertoMt4PeriodSummary;
+  yearly: BertoMt4PeriodSummary;
   trades: BertoMt4Trade[];
 }

@@ -92,6 +92,9 @@ test("MT4 read check is independent, owner-scoped, and refresh bypasses cached s
   const report = {
     status: "UNAVAILABLE" as const, reason: "BRIDGE_UNAVAILABLE" as const, observedAt: null,
     currency: null, openPositions: null, closedTrades: null, netProfit: null, trades: [],
+    historyComplete: false,
+    monthly: { complete: false, closedTrades: null, netProfit: null },
+    yearly: { complete: false, closedTrades: null, netProfit: null },
   };
   await withApi({
     resolveUser: () => "authenticated-owner",

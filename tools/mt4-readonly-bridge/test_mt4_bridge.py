@@ -59,6 +59,9 @@ class ReadOnlyContractTest(unittest.TestCase):
             source = (HERE / name).read_text(encoding="utf-8")
             self.assertNotIn("op=order", source)
             self.assertNotIn("berto/execute", source)
+        ea = (HERE / "VectorAI_MT4_Bridge.mq4").read_text(encoding="utf-8")
+        self.assertIn('\\"complete\\":', ea)
+        self.assertIn('\\"total\\":', ea)
 
     def test_command_paths_are_read_only(self):
         self.assertEqual(safe_command_path("health"), ("health", {}))
@@ -206,6 +209,52 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(body["provenance"], {"source": "mt4-terminal", "dataType": "native-rates"})
         operation, params = svc.exchange.calls[-1]
         self.assertEqual((operation, params["period"], params["from"]), ("rates", "1", str(server_epoch(2026, 12, 3, 15, 59))))
+
+    def test_history_exposes_terminal_proof_and_preserves_period_bounds(self):
+        order = {
+            "ticket": 44, "symbol": "US500", "side": "buy", "volume": 0.1,
+            "openPrice": 6000, "closePrice": 6001, "openServerTime": server_epoch(2026, 12, 3, 15),
+            "closeServerTime": server_epoch(2026, 12, 3, 16), "profit": 10,
+            "swap": -1, "commission": -2, "magic": 260947, "comment": "RS 6000",
+        }
+        reply = {"ok": True, "login": "12345", "server": "Axi-US50-Demo", "company": "Axi",
+                 "currency": "EUR", "connected": True, "demo": True,
+                 "orders": [order], "complete": True, "total": 1}
+        svc = service({"history": reply})
+        body = svc.handle("history", {
+            "from": ["2026-12-03T13:00:00.000Z"],
+            "to": ["2026-12-03T14:00:00.000Z"],
+        })
+        self.assertEqual((body["complete"], body["total"], len(body["history"])), (True, 1, 1))
+        operation, params = svc.exchange.calls[-1]
+        self.assertEqual(operation, "history")
+        self.assertEqual(params["from"], str(server_epoch(2026, 12, 3, 15)))
+        self.assertEqual(params["to"], str(server_epoch(2026, 12, 3, 16)))
+
+    def test_capped_history_never_claims_complete_coverage(self):
+        order = {
+            "ticket": 44, "symbol": "US500", "side": "buy", "volume": 0.1,
+            "openPrice": 6000, "closePrice": 6001, "openServerTime": server_epoch(2026, 12, 3, 15),
+            "closeServerTime": server_epoch(2026, 12, 3, 16), "profit": 10,
+            "swap": -1, "commission": -2, "magic": 260947, "comment": "RS 6000",
+        }
+        reply = {"ok": True, "login": "12345", "server": "Axi-US50-Demo", "company": "Axi",
+                 "currency": "EUR", "connected": True, "demo": True,
+                 "orders": [order], "complete": False, "total": 6001}
+        body = service({"history": reply}).handle("history", {})
+        self.assertEqual((body["complete"], body["total"], len(body["history"])), (False, 6001, 1))
+
+    def test_older_terminal_without_coverage_metadata_fails_closed(self):
+        order = {
+            "ticket": 44, "symbol": "US500", "side": "buy", "volume": 0.1,
+            "openPrice": 6000, "closePrice": 6001, "openServerTime": server_epoch(2026, 12, 3, 15),
+            "closeServerTime": server_epoch(2026, 12, 3, 16), "profit": 10,
+            "swap": -1, "commission": -2, "magic": 260947, "comment": "RS 6000",
+        }
+        reply = {"ok": True, "login": "12345", "server": "Axi-US50-Demo", "company": "Axi",
+                 "currency": "EUR", "connected": True, "demo": True, "orders": [order]}
+        body = service({"history": reply}).handle("history", {})
+        self.assertEqual((body["complete"], body["total"]), (False, None))
 
     def test_wrong_account_and_unmapped_symbol_are_refused(self):
         svc = service({})

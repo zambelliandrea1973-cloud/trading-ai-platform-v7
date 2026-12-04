@@ -87,6 +87,7 @@ export * from './bertoMeasurementAuditStrategyId';
 export * from './bertoMt4Execution';
 export * from './bertoMt4ExecutionReason';
 export * from './bertoMt4ExecutionStatus';
+export * from './bertoMt4PeriodSummary';
 export * from './bertoMt4Trade';
 export * from './bertoMt4TradeSide';
 export * from './bertoNativeAccountMetrics';
