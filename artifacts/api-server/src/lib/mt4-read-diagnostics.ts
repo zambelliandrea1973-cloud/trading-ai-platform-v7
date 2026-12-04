@@ -19,8 +19,26 @@ export async function verifyMt4ReadSource(
     market: "NOT_CHECKED", quoteAt: null, latestCandleAt: null,
     brokerSymbol: null, source: "mt4-terminal",
   };
+  // A completed check has its own clock; it must not renew the source evidence.
+  const finish = () => {
+    const completedAt = now();
+    report.checkedAt = new Date(completedAt).toISOString();
+    if (report.bridge === "CONNECTED" && !fresh(report.heartbeatAt ?? undefined, completedAt, 30_000)) {
+      report.bridge = "UNKNOWN";
+    }
+    if (report.account === "VERIFIED" && !fresh(report.accountObservedAt ?? undefined, completedAt, 30_000)) {
+      report.account = "UNVERIFIED";
+    }
+    if (report.market === "VERIFIED" &&
+      (report.account !== "VERIFIED" || report.bridge !== "CONNECTED" ||
+        !fresh(report.quoteAt ?? undefined, completedAt, 10_000) ||
+        !fresh(report.latestCandleAt ?? undefined, completedAt, 120_000))) {
+      report.market = "UNAVAILABLE";
+    }
+    return report;
+  };
   let mappings;
-  try { mappings = await loadMappings(); } catch { return report; }
+  try { mappings = await loadMappings(); } catch { return finish(); }
   report.mapping = mappings.length > 1 ? "AMBIGUOUS"
     : mappings.length === 1 && mappings[0].externalAccountId?.trim() ? "LINKED" : "MISSING";
   // Only transport metadata is read without a mapping. Never expose another account.
@@ -29,7 +47,7 @@ export async function verifyMt4ReadSource(
     report.bridge = status.connected ? "CONNECTED" : status.status === "blocked" ? "BLOCKED" : "UNAVAILABLE";
     report.heartbeatAt = status.lastHeartbeatAt ?? null;
   } catch { report.bridge = "UNAVAILABLE"; }
-  if (report.mapping !== "LINKED" || report.bridge !== "CONNECTED") return report;
+  if (report.mapping !== "LINKED" || report.bridge !== "CONNECTED") return finish();
   const expected = mappings[0].externalAccountId!.trim();
   report.account = "UNVERIFIED";
   try {
@@ -38,20 +56,21 @@ export async function verifyMt4ReadSource(
       a.accountEnvironment === "DEMO" && a.terminalType === "MT4" &&
       fresh(a.observedAt, now(), 30_000);
     const before = await reader.getAccountSnapshot();
-    if (!matches(before)) return report;
+    if (!matches(before)) return finish();
     report.account = "VERIFIED";
     report.accountObservedAt = before.observedAt!;
     report.market = "UNAVAILABLE";
     // A historical candle alone never establishes a usable current quote.
-    const quote = await reader.getVerifiedQuote(expected, "US500");
     const bars = await reader.getNativeCandles({
       accountId: expected, symbol: "US500", timeframe: "M1", count: 20,
     });
+    // Historical reads may be slow. Fetch the short-lived quote after them.
+    const quote = await reader.getVerifiedQuote(expected, "US500");
     const after = await reader.getAccountSnapshot();
     if (!matches(after) || after.currency !== before.currency) {
       report.account = "UNVERIFIED";
       report.accountObservedAt = null;
-      return report;
+      return finish();
     }
     // Terminals may also return the current forming M1 bar. It is not read proof.
     const latest = bars.filter(b => Date.parse(b.timestamp) + 60_000 <= now()).at(-1);
@@ -64,7 +83,7 @@ export async function verifyMt4ReadSource(
         b.timeframe !== "M1" || b.brokerSymbol !== quote.brokerSymbol ||
         b.provenance.source !== "mt4-terminal" ||
         !Number.isFinite(Date.parse(b.timestamp)) || Date.parse(b.timestamp) > now() + 1000)) {
-      return report;
+      return finish();
     }
     report.accountObservedAt = after.observedAt!;
     report.quoteAt = quote.timestamp;
@@ -74,6 +93,5 @@ export async function verifyMt4ReadSource(
   } catch {
     // Never return provider errors, URLs, account IDs or credentials.
   }
-  report.checkedAt = new Date(now()).toISOString();
-  return report;
+  return finish();
 }

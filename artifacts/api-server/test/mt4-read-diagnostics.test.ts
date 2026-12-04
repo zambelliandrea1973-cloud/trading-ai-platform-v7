@@ -3,6 +3,7 @@ import test from "node:test";
 import { GetBertoMt4ConnectionResponse } from "@workspace/api-zod";
 import { verifyMt4ReadSource } from "../src/lib/mt4-read-diagnostics";
 import type { Mt4BridgeAdapter } from "../src/lib/broker/mt4-bridge-adapter";
+import { readMt4Connection } from "../src/lib/mt4-connection-read";
 
 const NOW = Date.parse("2026-12-03T10:00:00Z");
 const at = (delta = 0) => new Date(NOW + delta).toISOString();
@@ -119,4 +120,125 @@ test("a forming M1 bar is ignored when a valid recently closed bar exists", asyn
   }), () => NOW);
   assert.equal(d.market, "VERIFIED");
   assert.equal(d.latestCandleAt, at(-60_000));
+});
+
+test("a slow failed market read records completion without renewing expired source evidence", async () => {
+  let clock = NOW;
+  const d = await verifyMt4ReadSource(mapping, reader({
+    getNativeCandles: async () => {
+      clock += 36_000;
+      throw new Error("private bridge failure");
+    },
+  }), () => clock);
+  assert.equal(d.checkedAt, at(36_000));
+  assert.equal(d.accountObservedAt, at());
+  assert.equal(d.account, "UNVERIFIED");
+  assert.equal(d.bridge, "UNKNOWN");
+  assert.equal(d.market, "UNAVAILABLE");
+  assert.equal(d.quoteAt, null);
+  assert.equal(JSON.stringify(d).includes("private bridge failure"), false);
+});
+
+test("a failed market guard and an early identity failure both use completion time", async () => {
+  let clock = NOW;
+  const base = reader();
+  const d = await verifyMt4ReadSource(mapping, reader({
+    getVerifiedQuote: async () => {
+      clock += 12_000;
+      return { ...await base.getVerifiedQuote("private-account", "US500"), timestamp: at(-20_000) };
+    },
+    getAccountSnapshot: async () => ({ ...await base.getAccountSnapshot(), observedAt: new Date(clock).toISOString() }),
+  }), () => clock);
+  assert.equal(d.checkedAt, at(12_000));
+  assert.equal(d.market, "UNAVAILABLE");
+  assert.equal(d.account, "VERIFIED");
+
+  clock = NOW;
+  const wrong = await verifyMt4ReadSource(mapping, reader({
+    getAccountSnapshot: async () => {
+      clock += 5_000;
+      return { ...await base.getAccountSnapshot(), externalAccountId: "other" };
+    },
+  }), () => clock);
+  assert.equal(wrong.checkedAt, at(5_000));
+  assert.equal(wrong.account, "UNVERIFIED");
+});
+
+test("slow candles are fetched before a fresh quote without increasing the quote age limit", async () => {
+  let clock = NOW;
+  const order: string[] = [];
+  const base = reader();
+  const d = await verifyMt4ReadSource(mapping, reader({
+    getAccountSnapshot: async () => ({ ...await base.getAccountSnapshot(), observedAt: new Date(clock).toISOString() }),
+    getNativeCandles: async () => {
+      order.push("candles");
+      clock += 15_000;
+      return base.getNativeCandles({ accountId: "private-account", symbol: "US500", timeframe: "M1", count: 20 });
+    },
+    getVerifiedQuote: async () => {
+      order.push("quote");
+      return { ...await base.getVerifiedQuote("private-account", "US500"), timestamp: new Date(clock).toISOString() };
+    },
+  }), () => clock);
+  assert.deepEqual(order, ["candles", "quote"]);
+  assert.equal(d.checkedAt, at(15_000));
+  assert.equal(d.market, "VERIFIED");
+});
+
+test("ledger latency precedes the final feed check and cannot age its quote afterward", async () => {
+  let clock = NOW;
+  const order: string[] = [];
+  const base = reader();
+  const report = await readMt4Connection(mapping, {
+    ...base,
+    getStatus: async () => ({ connected: true, status: "connected", lastHeartbeatAt: new Date(clock).toISOString() } as Awaited<ReturnType<Reader["getStatus"]>>),
+    getAccountSnapshot: async () => ({ ...await base.getAccountSnapshot(), observedAt: new Date(clock).toISOString() }),
+    getPositions: async () => { order.push("positions"); return []; },
+    getHistory: async () => { order.push("history"); clock += 25_000; return []; },
+    getNativeCandles: async () => {
+      order.push("candles");
+      return base.getNativeCandles({ accountId: "private-account", symbol: "US500", timeframe: "M1", count: 20 });
+    },
+    getVerifiedQuote: async () => {
+      order.push("quote");
+      return { ...await base.getVerifiedQuote("private-account", "US500"), timestamp: new Date(clock).toISOString() };
+    },
+  }, () => clock);
+  assert.deepEqual(order, ["positions", "history", "candles", "quote"]);
+  assert.equal(report.diagnostics?.market, "VERIFIED");
+  assert.equal(report.diagnostics?.quoteAt, at(25_000));
+  assert.equal(report.diagnostics?.checkedAt, at(25_000));
+  assert.equal(report.status, "READY");
+});
+
+test("missing ownership or blocked transport never triggers ledger reads", async () => {
+  for (const rows of [[], [{ externalAccountId: "a" }, { externalAccountId: "b" }], [{ externalAccountId: "private-account" }]]) {
+    const report = await readMt4Connection(async () => rows, {
+      ...reader({
+        getStatus: async () => ({ connected: false, status: "blocked" } as Awaited<ReturnType<Reader["getStatus"]>>),
+        getAccountSnapshot: async () => { assert.fail("Unqualified account read"); },
+      }),
+      getPositions: async () => { assert.fail("Unqualified positions read"); },
+      getHistory: async () => { assert.fail("Unqualified history read"); },
+    }, () => NOW);
+    assert.equal(report.status, "UNAVAILABLE");
+  }
+});
+
+test("a later source identity failure cannot expose an earlier successful ledger", async () => {
+  const base = reader();
+  let accounts = 0;
+  const report = await readMt4Connection(mapping, {
+    ...base,
+    getAccountSnapshot: async () => ({
+      ...await base.getAccountSnapshot(),
+      externalAccountId: ++accounts > 2 ? "different-account" : "private-account",
+    }),
+    getPositions: async () => [],
+    getHistory: async () => [],
+  }, () => NOW);
+  assert.equal(report.status, "UNAVAILABLE");
+  assert.equal(report.reason, "IDENTITY_UNVERIFIED");
+  assert.equal(report.diagnostics?.account, "UNVERIFIED");
+  assert.equal(report.openPositions, null);
 });

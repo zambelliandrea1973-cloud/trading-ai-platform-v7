@@ -9,6 +9,12 @@ Validate an incoming heartbeat against the local clock when the response arrives
 
 **How to apply:** Cover both a delayed response with synchronized clocks and an actual future-dated heartbeat. Preserve the clock-skew and quote-freshness limits; do not increase them to compensate for network or queue latency. Keep request duration separate from the time used to validate the returned timestamp.
 
+Finalize a verification's completion clock on every outcome, including early failures. Perform slow ledger/history/candle reads before the final short-lived feed proof.
+
+**Why:** An MT4 check took longer than its diagnostic freshness window. Request-start timestamps made it appear expired immediately, while later history reads could age an otherwise valid quote before delivery.
+
+**How to apply:** Keep completion time separate from heartbeat, account and quote observation times. Revalidate original evidence at completion; do not renew its timestamps or relax freshness limits to conceal latency.
+
 Do not replace a failed outbound health check with a generic clock error while discarding its cause. Preserve timeout causes through the BERTO recovery path so only the existing bounded quick retries apply; a genuinely future-dated heartbeat remains a hard block.
 
 **Why:** A timeout was being mislabeled as an unverifiable clock and bypassed the existing short recovery path, while the same generic message also obscured real clock-protocol failures.

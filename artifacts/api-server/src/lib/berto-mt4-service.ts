@@ -2,30 +2,21 @@ import { and, eq } from "drizzle-orm";
 import { db, brokerConnectionsTable } from "@workspace/db";
 import type { BertoMt4Execution } from "@workspace/api-zod";
 import { getOwnerMt4Adapter } from "./broker/mt4-device";
-import { readBertoMt4Report, unavailableMt4Report } from "./berto-mt4-report";
-import { verifyMt4ReadSource } from "./mt4-read-diagnostics";
+import { unavailableMt4Report } from "./berto-mt4-report";
+import { readMt4Connection } from "./mt4-connection-read";
 import type { Mt4NativeStrategy } from "./berto-mt4-report";
 
 async function readOwnedReport(userId: string, strategy: Mt4NativeStrategy): Promise<BertoMt4Execution> {
-  let connections: Array<{ externalAccountId: string | null }> = [];
   const mt4BridgeAdapter = await getOwnerMt4Adapter(userId);
-  const diagnostics = await verifyMt4ReadSource(async () => {
-    connections = await db.select({ externalAccountId: brokerConnectionsTable.externalAccountId })
+  return readMt4Connection(async () => {
+    return db.select({ externalAccountId: brokerConnectionsTable.externalAccountId })
     .from(brokerConnectionsTable).where(and(
       eq(brokerConnectionsTable.clerkUserId, userId),
       eq(brokerConnectionsTable.provider, "axi"),
       eq(brokerConnectionsTable.venue, "mt4"),
       eq(brokerConnectionsTable.mode, "paper"),
     ));
-    return connections;
-  }, mt4BridgeAdapter);
-  if (diagnostics.mapping !== "LINKED") {
-    return { ...unavailableMt4Report(diagnostics.mapping === "UNAVAILABLE"
-      ? "SERVICE_UNAVAILABLE" : "ACCOUNT_NOT_LINKED"), diagnostics };
-  }
-  if (diagnostics.bridge !== "CONNECTED") return { ...unavailableMt4Report("BRIDGE_UNAVAILABLE"), diagnostics };
-  const report = await readBertoMt4Report(connections[0].externalAccountId!.trim(), mt4BridgeAdapter, Date.now, strategy);
-  return { ...report, diagnostics };
+  }, mt4BridgeAdapter, Date.now, strategy);
 }
 
 /** Explicit owner-triggered check that bypasses the dashboard polling cache. */
