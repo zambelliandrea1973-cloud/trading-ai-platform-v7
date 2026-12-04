@@ -386,7 +386,7 @@ export function BertoSimulationsPanel() {
             {msg && <p role="status" className={`text-xs ${msg.ok ? "text-positive" : "text-destructive"}`} data-testid="text-sim-message">{msg.text}</p>}
             <BertoComparisonGrid ownerId={user?.id ?? null} readFailed={q.isError} receivedAt={q.dataUpdatedAt} s={s} sims={sims} mainPaper={mainPaper} fiveBrains={fiveBrains} tx={tx} f={f} selected={selectedBotId}
               pending={ctl.isPending || nativeCtl.isPending} now={now} startable={startable}
-              extraCards={<><Berto3DemoCard demo={s.berto3Demo} now={now} readFailed={q.isError} /><Andrea10ComparisonCard marketSessions={s.marketSessions} selected={selectedBotId === "ANDREA10_PAPER"}
+              extraCards={<><Berto3DemoCard demo={s.berto3Demo} now={now} readFailed={q.isError} marketSessions={s.marketSessions} /><Andrea10ComparisonCard marketSessions={s.marketSessions} selected={selectedBotId === "ANDREA10_PAPER"}
                   onSelect={() => selectBot("ANDREA10_PAPER")} />
                 <Andrea9Panel selected={selectedBotId === "STATISTICAL_MEAN_REVERSION_V1"}
                   capitalUsage={s.capitalUsage?.find(u => u.strategyId === "STATISTICAL_MEAN_REVERSION_V1")}

@@ -13,3 +13,11 @@ export function currentBotOperation(channel: BotOperationChannel, now: number): 
 export function botToggleIsDisabled(action: "start" | "pause", enabled: boolean | null | undefined): boolean {
   return action === "start" ? enabled === true : enabled === false;
 }
+
+/** Explain only explicit source failures, never infer connectivity from an old phase. */
+export function botOperationSourceIssue(reason: string | null | undefined): "mt4Data" | "mapping" | "data" | null {
+  if (!reason) return null;
+  if (/WAIT_MAPPING\b/.test(reason)) return "mapping";
+  if (/WAIT_DATA\b/.test(reason)) return /\bMT4\b/i.test(reason) ? "mt4Data" : "data";
+  return null;
+}

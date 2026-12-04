@@ -6,8 +6,9 @@ import {
   useControlBertoVariant,
   useGetBertoVariants,
 } from "@workspace/api-client-react";
-import type { Berto3DemoSummary, BertoVariantsStatus, controlBertoVariant } from "@workspace/api-client-react";
-import { Badge, Notice } from "@/components/common";
+import type { Berto3DemoSummary, BertoMarketSession, BertoVariantsStatus, controlBertoVariant } from "@workspace/api-client-react";
+import { Badge } from "@/components/common";
+import { ComparisonMarketLine } from "./comparison-market-line";
 import { useI18n } from "@/lib/i18n";
 import { bertoOutcomeKey, bertoOutcomeTone, isBertoReadRecovering } from "./berto-outcome";
 import { InfoButton } from "./info-button";
@@ -41,7 +42,7 @@ export function Berto3DemoMetrics({ demo, now, readFailed, tx, f }: {
   const unavailable = tx("cmp.unavailable");
 
   return <div data-testid="metrics-berto3-demo">
-    <dl className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5 border-t border-border/60 pt-3">
+    <dl className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1.5">
       <Cell k={tx("botDetail.openPositions")}
         v={positionsFresh && position?.openPositions != null ? String(position.openPositions) : unavailable}
         testId="text-compare-berto-3-demo-open-positions" />
@@ -65,10 +66,11 @@ export function Berto3DemoMetrics({ demo, now, readFailed, tx, f }: {
   </div>;
 }
 
-export function Berto3DemoCard({ demo, now, readFailed }: {
+export function Berto3DemoCard({ demo, now, readFailed, marketSessions = [] }: {
   demo?: Berto3DemoSummary | null;
   now: number;
   readFailed: boolean;
+  marketSessions?: BertoMarketSession[];
 }) {
   const { user } = useUser();
   const { locale, t } = useI18n();
@@ -135,106 +137,117 @@ export function Berto3DemoCard({ demo, now, readFailed }: {
   const tone = !report ? "neutral" : isBertoReadRecovering(report) ? "amber" :
     report.error ? "negative" : report.enabled ? "positive" : "neutral";
 
+  const dot = tone === "positive" ? "bg-accent" : tone === "amber" ? "bg-primary" : tone === "negative" ? "bg-destructive" : "bg-muted-foreground/40";
+  const stateText = tone === "positive" ? "text-positive" : tone === "amber" ? "text-amber" : tone === "negative" ? "text-destructive" : "text-foreground";
+  const stateLabel = report ? copy(`phase.${report.phase}`) || report.phase
+    : query.isError ? copy("loadFailed") : copy("loading");
+  const dax = marketSessions.find(market => market.marketId === "DAX_XETRA");
+  const btn = "min-h-8 flex-1 rounded-md px-2 py-1 text-[11px] font-semibold disabled:border-border disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100";
+
   return (
     <li className="comparison-card flex min-w-0 flex-col rounded-lg border border-border p-2.5 sm:p-3"
-      data-testid="card-compare-berto-3-demo">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="mono text-sm font-bold uppercase text-foreground">BERTO 3</p>
-          <p className="truncate text-[10px] text-muted-foreground">DAX · Axi DEMO · MT5</p>
-        </div>
-        <Badge tone="amber">DEMO</Badge>
+      data-testid="card-compare-berto-3-demo" data-card-layout="standard">
+      <div className="comparison-card-head flex items-start justify-between gap-1">
+        <span className="min-w-0">
+          <span className="mono block text-sm font-bold text-foreground">BERTO 3</span>
+          <span className="block truncate text-[10px] text-muted-foreground">DAX · Axi DEMO · MT5</span>
+        </span>
+        <Badge tone="teal">{tx("cmp.native")}</Badge>
       </div>
-      {query.isLoading && !variant && !report && <p className="mt-2 text-[11px] text-muted-foreground">{copy("loading")}</p>}
-      {query.isError && <p role="alert" className="mt-2 break-words text-[11px] text-destructive">{copy("loadFailed")}</p>}
-      {report && (
-        <>
-          <p className="mt-2 flex items-start gap-1.5 text-[11px] font-semibold text-foreground" data-testid="status-berto-3-demo">
-            <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${tone === "positive" ? "bg-positive" : tone === "amber" ? "bg-primary" : tone === "negative" ? "bg-destructive" : "bg-muted-foreground/40"}`} />
-            <span>{copy(`phase.${report.phase}`) || report.phase}</span>
-          </p>
-          {report.message && <p className="mt-1 text-[10px] text-muted-foreground">{report.message}</p>}
-          {report.error && <p className="mt-1 break-words text-[10px] text-destructive">{report.error}</p>}
-          <dl className="mt-2 space-y-1 text-[10px]">
+      <p className={`comparison-card-state mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${query.isError && !report ? "text-destructive" : stateText}`}
+        title={stateLabel} data-testid="status-berto-3-demo" role={query.isError && !report ? "alert" : undefined}>
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
+        <span>{stateLabel}{report?.error ? ` · ${report.error}` : report?.message ? ` · ${report.message}` : ""}</span>
+      </p>
+      <div className="comparison-card-rules">
+        <InfoButton title={copy("metricsTitle")} label={tx("info.label")} testId="button-info-berto-3-demo-metrics">
+          <p>{copy("metricsScope")}</p>
+          {report?.message && <p className="mt-2">{report.message}</p>}
+          {report?.error && <p className="mt-2 text-destructive">{report.error}</p>}
+        </InfoButton>
+      </div>
+      <div className="comparison-card-markets" data-testid="markets-berto-3-demo">
+        <ComparisonMarketLine symbol="DAX" status={dax?.status ?? "UNKNOWN"} checkedAt={dax?.checkedAt}
+          tx={tx} f={f} testId="status-market-berto-3-demo" />
+      </div>
+      <div className="comparison-card-body" data-testid="body-compare-berto-3-demo">
+        <section className="comparison-channel rounded-md border border-border/70 bg-secondary/15 p-2" data-testid="panel-berto3-demo">
+          <div className="comparison-channel-heading flex items-center justify-between gap-2">
+            <p className="comparison-channel-title mono text-[11px] font-bold text-foreground">BERTO 3 · {tx("cmp.native")} Axi · MT5</p>
+            <Badge tone={report?.enabled ? "amber" : "neutral"}>DEMO</Badge>
+          </div>
+          <dl className="mt-1 space-y-1 text-[10px]">
             <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{copy("account")}</dt><dd className="mono text-right text-foreground">{variant?.accountId ?? copy("notBound")}</dd></div>
             <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{copy("verified")}</dt><dd className="mono text-right text-foreground">{date(variant?.connectionVerifiedAt)}</dd></div>
           </dl>
-          {report.orders.slice(0, 1).map(order => (
-            <div key={order.id} className="mt-2 rounded border border-border/70 bg-secondary/20 p-2 text-[10px]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="mono">{copy("lastOrder")} · {order.brokerOrderId ?? order.id.slice(0, 8)}</span>
-                <Badge tone={bertoOutcomeTone(order)}>{t(bertoOutcomeKey(order))}</Badge>
-              </div>
+          <Berto3DemoMetrics demo={demo ?? (variant ? { report: variant.report, metrics: variant.metrics } : null)}
+            now={now} readFailed={readFailed} tx={tx} f={f} />
+          {report?.orders.slice(0, 1).map(order => (
+            <div key={order.id} className="mt-1 flex items-center justify-between gap-2 text-[10px]">
+              <span className="mono truncate">{copy("lastOrder")} · {order.brokerOrderId ?? order.id.slice(0, 8)}</span>
+              <Badge tone={bertoOutcomeTone(order)}>{t(bertoOutcomeKey(order))}</Badge>
             </div>
           ))}
           {variant && !variant.connectionVerifiedAt && (
-            <div className="mt-3 space-y-2">
-              <label htmlFor="b3-demo-device" className="text-[10px] text-muted-foreground">{copy("selectDevice")}</label>
-              <select id="b3-demo-device" value={deviceId} onChange={event => setDeviceId(event.target.value)}
-                disabled={control.isPending || variant.report.enabled}
-                className="w-full rounded border border-input bg-background px-2 py-1.5 text-xs text-foreground"
-                data-testid="select-berto-3-device">
-                <option value="">{copy("chooseDevice")}</option>
-                {(query.data?.devices ?? []).map(device => (
-                  <option key={device.deviceId} value={device.deviceId}>
-                    {device.displayName}{device.online ? "" : ` · ${copy("offline")}`}
-                  </option>
-                ))}
-              </select>
-              <button type="button" onClick={verify} disabled={!deviceId || control.isPending}
-                className="w-full rounded border border-border px-2 py-1.5 text-[11px] font-semibold text-foreground disabled:opacity-40"
-                data-testid="button-berto-3-verify">{control.isPending ? copy("working") : copy("verify")}</button>
-            </div>
+            <details className="mt-1 text-[10px]" data-testid="details-berto-3-verify">
+              <summary className="cursor-pointer text-muted-foreground">{copy("selectDevice")}</summary>
+              <div className="mt-1 flex gap-1.5">
+                <select id="b3-demo-device" aria-label={copy("selectDevice")} value={deviceId} onChange={event => setDeviceId(event.target.value)}
+                  disabled={control.isPending || variant.report.enabled}
+                  className="min-w-0 flex-1 rounded border border-input bg-background px-2 py-1 text-[11px] text-foreground"
+                  data-testid="select-berto-3-device">
+                  <option value="">{copy("chooseDevice")}</option>
+                  {(query.data?.devices ?? []).map(device => (
+                    <option key={device.deviceId} value={device.deviceId}>
+                      {device.displayName}{device.online ? "" : ` · ${copy("offline")}`}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" onClick={verify} disabled={!deviceId || control.isPending}
+                  className="rounded border border-border px-2 py-1 text-[11px] font-semibold text-foreground disabled:opacity-40"
+                  data-testid="button-berto-3-verify">{control.isPending ? copy("working") : copy("verify")}</button>
+              </div>
+            </details>
           )}
-          {variant?.connectionVerifiedAt && !report.enabled && (
-            <p className="mt-2 text-[10px] text-muted-foreground">{copy("ready")}</p>
+          {variant?.connectionVerifiedAt && report && !report.enabled && (
+            <p className="mt-1 text-[10px] text-muted-foreground">{copy("ready")}</p>
           )}
-          {variant && <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
-            {!variant.report.enabled ? (
-              <button type="button" disabled={!canStart || control.isPending}
-                onClick={() => setConfirming("start")}
-                className="rounded bg-primary px-2.5 py-1.5 text-[11px] font-bold text-primary-foreground disabled:opacity-40"
-                data-testid="button-berto-3-start">{copy("start")}</button>
-            ) : (
-              <button type="button" disabled={control.isPending}
-                onClick={() => setConfirming("stop")}
-                className="rounded border border-destructive/50 px-2.5 py-1.5 text-[11px] font-semibold text-destructive disabled:opacity-40"
-                data-testid="button-berto-3-stop">{copy("stop")}</button>
-            )}
-          </div>}
-        </>
-      )}
-      <Berto3DemoMetrics demo={demo ?? (variant ? { report: variant.report, metrics: variant.metrics } : null)}
-        now={now} readFailed={readFailed} tx={tx} f={f} />
-      <div className="mt-2">
-        <InfoButton title={copy("metricsTitle")} testId="button-info-berto-3-demo-metrics">
-          <p>{copy("metricsScope")}</p>
-        </InfoButton>
+          {notice && <p role="status" className={`mt-1 text-[10px] ${notice.ok ? "text-positive" : "text-destructive"}`}>{notice.text}</p>}
+          <p className="mt-1 text-[10px] text-muted-foreground">{copy("lastUpdate")}: {date(report?.lastBrokerReadAt ?? report?.lastCycleAt)}</p>
+        </section>
       </div>
-      {report && <p className="mt-auto pt-3 text-[10px] text-muted-foreground">
-        {copy("lastUpdate")}: {date(report.lastBrokerReadAt ?? report.lastCycleAt)}
-      </p>}
+      <div className="comparison-card-actions mt-auto flex gap-1.5 pt-2">
+        <button type="button" disabled={!canStart || control.isPending || !!variant?.report.enabled}
+          onClick={() => setConfirming("start")}
+          className={`${btn} bg-primary text-primary-foreground`}
+          data-testid="button-berto-3-start">{copy("start")}</button>
+        <button type="button" disabled={!variant?.report.enabled || control.isPending}
+          onClick={() => setConfirming("stop")}
+          className={`${btn} border border-destructive/50 text-destructive`}
+          data-testid="button-berto-3-stop">{copy("stop")}</button>
+      </div>
       {confirming && variant && (
-        <div role="alertdialog" aria-labelledby="b3-demo-confirm-title" className="mt-3 rounded border border-primary/50 bg-background p-2.5">
-          <p id="b3-demo-confirm-title" className="text-[11px] font-bold text-foreground">
-            {confirming === "start" ? copy("confirmStartTitle") : copy("confirmStopTitle")}
-          </p>
-          <p className="mt-1 text-[10px] text-muted-foreground">
-            {confirming === "start" ? copy("confirmStartBody") : copy("confirmStopBody")}
-          </p>
-          {confirming === "start" && <p className="mt-1 text-[10px] text-primary">{copy("startRisk")}</p>}
-          <div className="mt-2 flex gap-2">
-            <button type="button" disabled={control.isPending}
-              onClick={() => run({ action: confirming === "start" ? "start" : "stop" })}
-              className="rounded bg-primary px-2.5 py-1.5 text-[10px] font-bold text-primary-foreground disabled:opacity-40"
-              data-testid="button-berto-3-confirm">{control.isPending ? copy("working") : copy("confirm")}</button>
-            <button type="button" onClick={() => setConfirming(null)}
-              className="rounded border border-border px-2.5 py-1.5 text-[10px] font-semibold text-foreground"
-              data-testid="button-berto-3-cancel">{copy("cancel")}</button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="b3-demo-confirm-title" className="panel w-full max-w-md p-5 fade-up">
+            <p id="b3-demo-confirm-title" className="display text-lg font-bold text-foreground">
+              {confirming === "start" ? copy("confirmStartTitle") : copy("confirmStopTitle")}
+            </p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              {confirming === "start" ? copy("confirmStartBody") : copy("confirmStopBody")}
+            </p>
+            {confirming === "start" && <p className="mt-2 text-xs text-primary">{copy("startRisk")}</p>}
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setConfirming(null)}
+                className="rounded border border-border px-3 py-1.5 text-xs font-semibold text-foreground"
+                data-testid="button-berto-3-cancel">{copy("cancel")}</button>
+              <button type="button" disabled={control.isPending}
+                onClick={() => run({ action: confirming === "start" ? "start" : "stop" })}
+                className="rounded bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-40"
+                data-testid="button-berto-3-confirm">{control.isPending ? copy("working") : copy("confirm")}</button>
+            </div>
           </div>
         </div>
       )}
-      {notice && <div className="mt-2"><Notice tone={notice.ok ? "teal" : "negative"}><span>{notice.text}</span></Notice></div>}
     </li>
   );
 }

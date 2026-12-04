@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import { useUser } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetBotOperationsQueryKey, useControlBotOperation, useGetBotOperations } from "@workspace/api-client-react";
@@ -7,7 +8,7 @@ import { Badge, Notice } from "@/components/common";
 import { InfoButton } from "@/components/info-button";
 import { useObservationClock } from "@/hooks/use-observation-clock";
 import { useI18n } from "@/lib/i18n";
-import { botToggleIsDisabled, currentBotOperation } from "@/lib/bot-operation-evidence";
+import { botOperationSourceIssue, botToggleIsDisabled, currentBotOperation } from "@/lib/bot-operation-evidence";
 
 type Channel = "DEMO" | "PAPER";
 type Tone = "positive" | "amber" | "negative" | "neutral" | "teal";
@@ -110,11 +111,14 @@ function BotOperationsInner({ channel, ownerId, deviceId, deviceLabel }: { chann
         const slug = bot.id.toLowerCase();
         const capabilityOnly = channel === "DEMO" && (bot.nativeIntegration === "EXTERNAL" || bot.nativeIntegration === "NONE");
         const mismatch = c?.sourceStatus === "MIGRATION_REQUIRED";
-        const actions = (c?.actions ?? []).filter((a) => !(a === "verify" && bot.terminal === "MT5" && !deviceId));
+        const actions = (["start", "pause", "close", "verify"] as const).filter((a) =>
+          c?.actions.includes(a) && !(a === "verify" && bot.terminal === "MT5" && !deviceId));
         const blindVerifyHidden = (c?.actions ?? []).includes("verify") && bot.terminal === "MT5" && !deviceId;
         const lastCycle = c?.lastCycleAt; const ageS = lastCycle ? Math.max(0, Math.round((now - Date.parse(lastCycle)) / 1000)) : null;
-        return <li key={bot.id} className={`min-w-0 rounded-md border p-3 ${mismatch ? "border-destructive/50 bg-destructive/5" : "border-border bg-background/40"}`} data-testid={`card-ops-${slug}`}>
-          <div className="flex flex-wrap items-center gap-2">
+        const sourceIssue = botOperationSourceIssue(c?.reason);
+        const messageIssue = msg?.botId === bot.id && !msg.ok ? botOperationSourceIssue(msg.text) : null;
+        return <li key={bot.id} className={`flex min-w-0 flex-col rounded-md border p-3 ${mismatch ? "border-destructive/50 bg-destructive/5" : "border-border bg-background/40"}`} data-testid={`card-ops-${slug}`}>
+          <div className="flex min-h-12 flex-wrap items-start gap-2">
             <span className="mono text-sm font-bold text-foreground">{bot.name}</span>
             <Badge tone="neutral">{bot.terminal}</Badge>
             <Badge tone={channel === "DEMO" ? "teal" : "neutral"}>{channel}</Badge>
@@ -124,13 +128,16 @@ function BotOperationsInner({ channel, ownerId, deviceId, deviceLabel }: { chann
                 : <Badge tone={phaseTone(c, fresh)}>{tx(`ops.phase.${c.phase}`, c.phase)}{!fresh ? ` · ${tx("ops.notCurrent")}` : ""}</Badge>}
             </span>
           </div>
-          {c && <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+          {c && <dl className="mt-2 grid grid-cols-2 auto-rows-[minmax(3rem,auto)] gap-x-3 gap-y-1 text-[11px]">
             <div><dt className="text-muted-foreground">{tx("ops.strategyPhase")}</dt><dd className="mono break-words text-foreground">{c.strategyPhase ?? tx("ops.na")}</dd></div>
             <div><dt className="text-muted-foreground">{tx("ops.source")}</dt><dd className="mono text-foreground">{tx(`ops.sourceStatus.${c.sourceStatus}`, c.sourceStatus)}</dd></div>
             <div><dt className="text-muted-foreground">{tx("ops.lastCycle")}</dt><dd className="mono text-foreground">{fmt(lastCycle)}{ageS != null ? ` (${ageS}s)` : ""}</dd></div>
             <div><dt className="text-muted-foreground">{tx("ops.lastVerified")}</dt><dd className="mono text-foreground">{fmt(c.lastVerifiedAt)}</dd></div>
           </dl>}
-          {c?.reason && <p className="mono mt-2 break-words text-[10px] text-muted-foreground">{c.reason}</p>}
+          {c?.reason && <div className="mt-2 flex min-h-8 items-start justify-between gap-2 text-[11px]">
+            <p className={sourceIssue ? "text-amber" : "text-muted-foreground"}>{sourceIssue ? tx(`ops.issue.${sourceIssue}`) : tx("ops.reasonAvailable")}</p>
+            <InfoButton title={tx("ops.reasonTitle")} testId={`button-ops-reason-${slug}`}><p className="mono break-words">{c.reason}</p></InfoButton>
+          </div>}
           {c && c.pauseBehavior !== "NONE" && <p className="mt-2 text-[11px] text-muted-foreground">{tx(`ops.pause.${c.pauseBehavior}`)}</p>}
           {capabilityOnly && <p className="mt-2 text-[11px] text-muted-foreground">{tx(`ops.integrationHelp.${bot.nativeIntegration}`)}</p>}
           {mismatch && c && <div className="mt-2" data-testid={`status-ops-mismatch-${slug}`}><Notice tone="negative"><span>
@@ -139,7 +146,9 @@ function BotOperationsInner({ channel, ownerId, deviceId, deviceLabel }: { chann
           {c?.sourceStatus === "UNVERIFIED" && <p className="mt-2 text-[11px] text-amber">{tx("ops.sourceUnverified")}</p>}
           {blindVerifyHidden && <p className="mt-2 text-[11px] text-muted-foreground">{tx("ops.verifyNeedsDevice")}</p>}
 
-          {actions.length > 0 && <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-auto pt-3">
+          {sourceIssue && <Link href="/system" className="mb-2 inline-flex min-h-10 items-center text-xs font-semibold text-primary underline underline-offset-4" data-testid={`link-ops-source-${slug}`}>{tx("ops.openConnections")}</Link>}
+          {actions.length > 0 && <div className="grid grid-cols-2 gap-2">
             {actions.map((a) => <button key={a} type="button" disabled={ctl.isPending || pending?.bot.id === bot.id ||
               (a === "start" || a === "pause" ? botToggleIsDisabled(a, c?.enabled) : false) ||
               (!fresh && !["pause", "close"].includes(a))} onClick={() => click(bot, a)}
@@ -147,6 +156,7 @@ function BotOperationsInner({ channel, ownerId, deviceId, deviceLabel }: { chann
               data-testid={`button-ops-${a}-${slug}`}>{tx(`ops.action.${a}`)}{a === "verify" && bot.terminal === "MT5" && deviceLabel ? ` · ${deviceLabel}` : ""}</button>)}
           </div>}
           {actions.length > 0 && !fresh && <p className="mt-1 text-[10px] text-muted-foreground">{tx("ops.disabledStale")}</p>}
+          </div>
 
           {pending?.bot.id === bot.id && <div role="alertdialog" aria-labelledby={`ops-confirm-${slug}`} className="mt-3 rounded-md border border-primary/50 bg-background p-3" data-testid={`dialog-ops-confirm-${slug}`}>
             <p id={`ops-confirm-${slug}`} className="text-xs font-bold text-foreground">{tx(`ops.confirm.${pending.action}`)}</p>
@@ -163,7 +173,11 @@ function BotOperationsInner({ channel, ownerId, deviceId, deviceLabel }: { chann
           </div>}
 
           {msg?.botId === bot.id && <div role="status" className="mt-2 space-y-1 text-[11px]" data-testid={`text-ops-message-${slug}`}>
-            <p className={msg.ok ? "text-foreground" : "text-destructive"}>{msg.text}</p>
+            <p className={msg.ok ? "text-foreground" : "text-destructive"}>{messageIssue ? tx(`ops.issue.${messageIssue}`) : msg.text}</p>
+            {messageIssue && <div className="flex items-center justify-between gap-2">
+              <Link href="/system" className="inline-flex min-h-10 items-center font-semibold text-primary underline underline-offset-4">{tx("ops.openConnections")}</Link>
+              <InfoButton title={tx("ops.reasonTitle")} testId={`button-ops-error-${slug}`}><p className="break-words">{msg.text}</p></InfoButton>
+            </div>}
             {msg.ok && <p className="text-muted-foreground">{tx("ops.receiptNotProof")}</p>}
             {msg.report && <div className="rounded-md border border-border bg-secondary/25 p-2" data-testid={`report-ops-mt4-${slug}`}>
               <p className="font-semibold text-foreground">{tx("ops.mt4Report")}: <span className="mono">{msg.report.status} · {msg.report.reason}</span></p>

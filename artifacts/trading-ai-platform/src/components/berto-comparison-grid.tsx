@@ -415,7 +415,7 @@ export function BertoComparisonGrid({ s, sims, mainPaper, fiveBrains, tx, f, sel
       <li className="comparison-card flex min-w-0 flex-col rounded-lg border border-border p-2.5 sm:p-3"
         data-testid="card-compare-berto-10-mt4">
         <BertoMt4Report report={s.mt4Execution} now={now}
-          readFailed={readFailed} tx={tx} f={f} />
+          readFailed={readFailed} tx={tx} f={f} markets={marketLine(1, "berto-10-mt4")} />
       </li>
       {extraCards}
       <li className={`comparison-card flex min-w-0 flex-col rounded-lg border p-2.5 sm:p-3 ${fbLook.className} ${fiveBrainsSelected ? "ring-1 ring-foreground/40" : ""}`}
