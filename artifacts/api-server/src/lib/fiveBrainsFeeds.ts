@@ -590,7 +590,12 @@ export async function collectFiveBrainsFeeds(
   const compatibleIndexMetrics = fundamentalProvider.providerId === "factset-public-sp500-report"
     && supportsPublicIndexFundamentals(symbol) && indexContext?.underlying === "S&P 500"
     && indexContext.basis === "PUBLIC_INDEX_AGGREGATE_FORECAST"
-    && validPrice(indexContext.reportedForwardPe)
+    && Number.isInteger(indexContext.forecastYear)
+    && (indexContext.reportedForwardPe == null || validPrice(indexContext.reportedForwardPe))
+    && (["ANNUAL", "QUARTERLY"].includes(indexContext.revenueForecastPeriod ?? ""))
+    && ["expectedEpsGrowthPct", "revenueGrowthPct"].some(key =>
+      typeof (metrics as Record<string, unknown>)?.[key] === "number"
+      && Number.isFinite((metrics as Record<string, number>)[key]))
     && ["epsTtm", "epsForward", "operatingMarginPct", "roePct", "debtToEquity"].every(key =>
       (metrics as Record<string, unknown>)[key] == null);
   const validMetrics = (!indexLikeInstrument || compatibleIndexMetrics) && metrics && typeof metrics === "object" && !Array.isArray(metrics) &&

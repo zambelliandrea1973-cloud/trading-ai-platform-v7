@@ -159,15 +159,26 @@ export function evaluateMasterDecision(input: MasterDecisionInput, paper?: {
   mode: "PAPER"; profile: PaperBrainProfile;
   buyAdjustment?: number; sellAdjustment?: number;
   allowMissingNews?: boolean;
+  allowMissingMacroCalendar?: boolean;
+  allowMissingFundamental?: boolean;
 }): MasterDecisionResult {
+  const paperMode = paper?.mode === "PAPER";
   const newsPending = paper?.mode === "PAPER" && paper.allowMissingNews === true &&
     input.feedEvidence?.news?.health === "UNAVAILABLE";
+  const macroCalendarPending = paperMode && paper.allowMissingMacroCalendar === true
+    && input.feedEvidence?.macroCalendar?.health !== "OK";
+  const fundamentalPending = paperMode && paper.allowMissingFundamental === true
+    && input.feedEvidence?.fundamentals?.health !== "OK";
+  const optionalFeedsPending = newsPending || macroCalendarPending || fundamentalPending;
   // Owner-approved PAPER bootstrap: no placeholder news score and no claim
-  // that a missing brain supplied evidence. Other feed gates remain mandatory.
-  if (newsPending) input = { ...input, macroNews: {} };
+  // that a missing brain supplied evidence. Quote, market, and core feed gates remain mandatory.
+  if (newsPending || macroCalendarPending) input = { ...input, macroNews: {} };
   if (input.feedEvidence) {
     const required = ["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"] as const;
-    const missing = required.filter((name) => !(newsPending && name === "news") &&
+    const missing = required.filter((name) =>
+      !(newsPending && name === "news") &&
+      !(macroCalendarPending && name === "macroCalendar") &&
+      !(fundamentalPending && name === "fundamentals") &&
       input.feedEvidence?.[name]?.health !== "OK")
       .map((name) => [name, input.feedEvidence?.[name]?.health ?? "UNAVAILABLE"] as const);
     if (missing.length) {
@@ -232,7 +243,8 @@ export function evaluateMasterDecision(input: MasterDecisionInput, paper?: {
   }
 
   const safety = evaluateSafety(input.safety);
-  if (newsPending) safety.softGuards.push("PAPER autorizzato senza notizie: cervello macro/notizie in attesa, size ulteriormente dimezzata.");
+  if (optionalFeedsPending) safety.softGuards.push(
+    "PAPER sperimentale: feed macro/calendario, fondamentali o notizie mancanti sono esclusi; size dimezzata.");
   const scoreAfterRisk = clamp(weightedScore - safety.scorePenalty);
   const confidence = Math.round(clamp(weightedConfidence - safety.softGuards.length * 2));
 
@@ -280,7 +292,7 @@ export function evaluateMasterDecision(input: MasterDecisionInput, paper?: {
   if (valid(input.safety?.unavailableRiskControls) && input.safety.unavailableRiskControls > 0) {
     sizeMultiplier = Math.min(sizeMultiplier, 0.5);
   }
-  if (newsPending) sizeMultiplier *= 0.5;
+  if (optionalFeedsPending) sizeMultiplier *= 0.5;
   sizeMultiplier = Math.min(1, Math.max(0, Number(sizeMultiplier.toFixed(2))));
 
   return {

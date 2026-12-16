@@ -51,6 +51,26 @@ test("index reports preserve publication, forecasts and ratio basis without gene
     "A CFD/ETF quote must not silently change the publisher's index P/E basis.");
 });
 
+test("current FactSet CY report is parsed without inventing a missing P/E or quarterly revenue forecast", () => {
+  const currentNow = Date.parse("2026-12-16T20:00:00.000Z");
+  const currentPublication = "2026-12-14T17:00:00.000Z";
+  const currentUrl = "https://insight.factset.com/sp-500-cy-2026-earnings-preview-analysts-expect-earnings-growth-of-34.4";
+  const currentReport = `<p>S&amp;P 500 Earnings Insight.</p>
+    <p>The estimated (year-over-year) earnings growth rate for CY 2026 is 34.4%.</p>
+    <p>In terms of revenues, the estimated (year-over-year) revenue growth rate for CY 2026 is 13.7%.</p>`;
+  const parsed = parseIndexReport(currentReport, currentPublication, currentUrl, currentNow);
+  assert.equal(parsed.metrics.expectedEpsGrowthPct, 34.4);
+  assert.equal(parsed.metrics.revenueGrowthPct, 13.7);
+  assert.equal(parsed.metrics.indexContext?.forecastYear, 2026);
+  assert.equal(parsed.metrics.indexContext?.revenueForecastPeriod, "ANNUAL");
+  assert.equal(parsed.metrics.indexContext?.reportedForwardPe, undefined);
+  const result = evaluateFundamentals({ price: 7000, ...parsed.metrics });
+  assert.equal(result.score, 77.6);
+  assert.equal(result.metrics.forwardPe.value, null);
+  assert.equal(result.metrics.pe.value, null);
+  assert.ok(result.warnings.some(warning => /Forward P\/E was not reported/.test(warning)));
+});
+
 test("stale, future, incomplete, ambiguous-period and invalid numerical reports fail closed", () => {
   for (const timestamp of ["invalid", "2026-09-20T00:00:00Z", "2026-10-07T00:00:00Z"]) {
     assert.throws(() => parseIndexReport(report, timestamp, url, now));

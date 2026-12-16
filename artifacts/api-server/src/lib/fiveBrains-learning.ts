@@ -13,6 +13,10 @@ export type FiveBrainsLearning = {
   source?: RuleOutcome[];
 };
 export type BrainCandidates = Record<LearningState["profile"], MasterDecisionResult>;
+export type FiveBrainsOptionalInputs = {
+  allowMissingMacroCalendar?: boolean;
+  allowMissingFundamental?: boolean;
+};
 
 const clippedR = (r: number) => Math.max(-3, Math.min(3, r));
 const sourceBot = (rule: string) => rule.startsWith("BERTO_VARIANT_10:") ? "BERTO_VARIANT_10"
@@ -54,7 +58,8 @@ function weightedSourceAdjustment(rows: RuleOutcome[]) {
 }
 
 export function fiveBrainsCandidates(input: MasterDecisionInput, source: RuleOutcome[] = [],
-  at = new Date().toISOString(), allowMissingNews = false, symbol = "US500"): BrainCandidates {
+  at = new Date().toISOString(), allowMissingNews = false, symbol = "US500",
+  optionalInputs: FiveBrainsOptionalInputs = {}): BrainCandidates {
   const targetSymbol = fiveBrainsMarket(symbol);
   const rows = [...new Map(source.filter(o => (o.symbol === targetSymbol ||
     targetSymbol === "NASDAQ" && ["USTECH", "NAS100"].includes(o.symbol)) &&
@@ -70,6 +75,8 @@ export function fiveBrainsCandidates(input: MasterDecisionInput, source: RuleOut
   return Object.fromEntries(LEARNING_PROFILES.map(profile =>
     [profile, evaluateMasterDecision(input, { mode: "PAPER", profile,
       allowMissingNews,
+      allowMissingMacroCalendar: optionalInputs.allowMissingMacroCalendar,
+      allowMissingFundamental: optionalInputs.allowMissingFundamental,
       buyAdjustment: adjustment("buy"), sellAdjustment: adjustment("sell") })])) as BrainCandidates;
 }
 

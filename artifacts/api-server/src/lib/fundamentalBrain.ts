@@ -2,9 +2,10 @@ export type FundamentalInput = {
   price: number;
   indexContext?: {
     underlying: "S&P 500";
-    reportedForwardPe: number;
+    reportedForwardPe?: number;
     forwardPeFiveYearAverage?: number;
     forecastYear: number;
+    revenueForecastPeriod?: "ANNUAL" | "QUARTERLY";
     basis: "PUBLIC_INDEX_AGGREGATE_FORECAST";
   };
   epsTtm?: number | null;
@@ -149,7 +150,12 @@ export function evaluateFundamentals(input: FundamentalInput): FundamentalBrainR
     ? validPositive(index.reportedForwardPe) ? index.reportedForwardPe : null
     : validPositive(input.epsForward) ? price / input.epsForward : null;
   const peg = !index && pe !== null && validPositive(input.expectedEpsGrowthPct) ? pe / input.expectedEpsGrowthPct : null;
-  if (index) warnings.push(`S&P 500 aggregate forecasts for ${index.forecastYear}; quarterly revenue growth. Reported forward P/E is not a live valuation or company EPS. Missing company metrics are not synthesized.`);
+  if (index) warnings.push(`S&P 500 aggregate forecasts for ${index.forecastYear}; ${
+    index.revenueForecastPeriod === "ANNUAL" ? "annual" : "quarterly"
+  } revenue growth. ${validPositive(index.reportedForwardPe)
+    ? "Reported forward P/E is not a live valuation or company EPS."
+    : "Forward P/E was not reported and remains unavailable."
+  } Missing company metrics are not synthesized.`);
 
   if (input.epsTtm !== undefined && input.epsTtm !== null && input.epsTtm <= 0) warnings.push("EPS TTM non positivo: P/E non significativo.");
   if (input.epsForward !== undefined && input.epsForward !== null && input.epsForward <= 0) warnings.push("EPS forward non positivo: Forward P/E non significativo.");
@@ -202,7 +208,8 @@ export function evaluateFundamentals(input: FundamentalInput): FundamentalBrainR
       ? "Valutazione e crescita sono miste: serve conferma dagli altri cervelli e dal contesto settoriale."
       : "La valutazione appare tirata o la qualità/crescita non compensa il prezzo sui dati disponibili.";
 
-  if (!validPositive(input.sectorPeMedian)) warnings.push("P/E valutato senza mediana settoriale: confronto meno robusto.");
+  if (!validPositive(input.sectorPeMedian) && (pe !== null || forwardPe !== null))
+    warnings.push("P/E valutato senza mediana settoriale: confronto meno robusto.");
   if (confidence < 70) warnings.push("Copertura dati fondamentali incompleta: ridurre il peso del segnale nel Master Decision Engine.");
 
   return { score: normalizedScore, confidence, direction, metrics, rationale, warnings };

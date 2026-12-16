@@ -133,7 +133,7 @@ export async function fetchFixedPublicDocument(
     response = await fetch(url, {
       signal: AbortSignal.timeout(PUBLIC_REQUEST_TIMEOUT_MS),
       redirect: "error",
-      headers: { accept },
+      headers: { accept, "user-agent": "TradingAI-PublicResearch/1.0" },
     });
   } catch {
     throw new ProviderFetchError("Official public calendar could not be fetched over HTTPS.");

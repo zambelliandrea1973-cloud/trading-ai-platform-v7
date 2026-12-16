@@ -1,11 +1,27 @@
 import type { FeedSnapshot } from "./fiveBrainsFeeds";
 
-/** PAPER-only permission to start without news, never without price, calendar,
- * fundamental/statistical inputs or verified account. Invalid news still blocks. */
+/** PAPER may omit macro-calendar and fundamental sources while they recover.
+ * Quotes, technical/statistical history, account binding and invalid news stay required. */
 export function fiveBrainsPaperReadiness(feeds: FeedSnapshot) {
   const coreReady = !!feeds.market &&
-    (["technical", "macroCalendar", "fundamentals", "statistical", "account"] as const)
+    (["technical", "statistical", "account"] as const)
       .every(name => feeds.evidence[name]?.health === "OK");
   const newsPending = feeds.evidence.news?.health === "UNAVAILABLE";
-  return { ready: coreReady && (feeds.evidence.news?.health === "OK" || newsPending), newsPending };
+  const macroCalendarPending = feeds.evidence.macroCalendar?.health !== "OK";
+  const fundamentalPending = feeds.evidence.fundamentals?.health !== "OK";
+  const macroNewsPending = macroCalendarPending || newsPending;
+  const excludedBrains = [
+    ...(macroNewsPending ? ["macroNews"] : []),
+    ...(fundamentalPending ? ["fundamental"] : []),
+  ];
+  const invalidNews = feeds.evidence.news?.health !== "OK" && !newsPending;
+  return {
+    ready: coreReady && !invalidNews,
+    newsPending,
+    macroCalendarPending,
+    macroNewsPending,
+    fundamentalPending,
+    optionalFeedsPending: macroCalendarPending || fundamentalPending || newsPending,
+    excludedBrains,
+  };
 }

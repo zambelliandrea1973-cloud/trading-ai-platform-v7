@@ -16,6 +16,8 @@ export function FiveBrainsLearningInfo({ runtime, children, buttonLabel }: {
   const learning = record(runtime?.adaptiveLearning), readiness = record(runtime?.brainReadiness);
   const proposal = record(runtime?.entryProposal ?? runtime?.proposal);
   const scores = record(proposal.brainScores), weights = record(proposal.weightsUsed);
+  const excludedBrains = Array.isArray(runtime?.excludedBrains)
+    ? runtime.excludedBrains.filter((brain): brain is string => typeof brain === "string") : [];
   const rows = Array.isArray(learning.scores) ? learning.scores.map(record) : [];
   const rules = Array.isArray(learning.bertoReport) ? learning.bertoReport.map(record) : [];
   const time = typeof runtime?.evaluatedAt === "string" ? new Date(runtime.evaluatedAt) : null;
@@ -23,10 +25,13 @@ export function FiveBrainsLearningInfo({ runtime, children, buttonLabel }: {
     <div className="space-y-3" data-testid="five-brains-learning-report">
       <p>{t("fb.learning.explanation")}</p>
       {typeof runtime?.symbol === "string" && <p>{t("cmp.market")}: {marketDisplayName(runtime.symbol)}</p>}
-      {runtime?.newsOptionalInPaper === true && <section>
+      {runtime?.paperOptionalFeedsActive === true && <section>
         <p className="font-semibold text-teal"><span>{t("fb.learning.authorized")}</span></p>
-        <p className="text-amber"><span>{t(runtime.newsPending === true
-          ? "fb.learning.newsPending" : "fb.learning.newsJoined")}</span></p>
+        <p className={excludedBrains.length ? "text-amber" : "text-muted-foreground"}>
+          <span>{t(excludedBrains.length ? "fb.learning.optionalPending" : "fb.learning.optionalRestored")}</span>
+        </p>
+        {excludedBrains.length > 0 && <p>{excludedBrains.map(brain =>
+          t(`fb.learning.brain.${brain}` as Parameters<typeof t>[0])).join(", ")}</p>}
       </section>}
       <p className="text-amber"><span>{t(learning.phase === "VALIDATED" ? "a9.learning.validated" :
         learning.phase === "EXPLORING" ? "a9.learning.exploring" : "fb.learning.pending")}</span></p>
@@ -65,7 +70,8 @@ export function FiveBrainsLearningInfo({ runtime, children, buttonLabel }: {
           const status = record(readiness[brain]);
           return <div className="rounded border border-border p-2" key={brain}>
             <p><strong>{t(`fb.learning.brain.${brain}` as Parameters<typeof t>[0])}</strong>
-              {" · "}<span>{t(status.ready === true ? "fb.learning.available" : "fb.learning.waiting")}</span></p>
+              {" · "}<span>{t(status.excluded === true ? "fb.learning.excluded"
+                : status.ready === true ? "fb.learning.available" : "fb.learning.waiting")}</span></p>
             {brain !== "safety" && <p><span>{t("fb.learning.score")}</span>: <span>{number(scores[brain])}</span>
               {" · "}<span>{t("fb.learning.weight")}</span>: <span>{number(weights[brain])}</span></p>}
             {brain === "safety" && <p>{t("fb.learning.safety")}</p>}

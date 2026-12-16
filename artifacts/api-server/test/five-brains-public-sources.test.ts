@@ -77,6 +77,7 @@ test("complete official coverage retains category citations, individual publishe
   const original = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     assert.equal(init?.redirect, "error");
+    assert.equal(new Headers(init?.headers).get("user-agent"), "TradingAI-PublicResearch/1.0");
     return publicResponse(String(input));
   };
   try {

@@ -16,7 +16,10 @@ test("owner-approved PAPER bootstrap ignores missing news honestly, then incorpo
   const evidence = Object.fromEntries(["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"]
     .map(name => [name, { health: name === "news" ? "UNAVAILABLE" : "OK" }])) as MasterDecisionInput["feedEvidence"];
   const feeds = { market: { bid: 100, ask: 101 }, evidence } as FeedSnapshot;
-  assert.deepEqual(fiveBrainsPaperReadiness(feeds), { ready: true, newsPending: true });
+  assert.deepEqual(fiveBrainsPaperReadiness(feeds), {
+    ready: true, newsPending: true, macroCalendarPending: false, macroNewsPending: true,
+    fundamentalPending: false, optionalFeedsPending: true, excludedBrains: ["macroNews"],
+  });
   const pending = { ...input, macroNews: { score: 0, confidence: 100 }, feedEvidence: evidence };
   const strict = fiveBrainsCandidates(pending);
   assert.ok(Object.values(strict).every(p => p.hardVeto));
@@ -35,8 +38,47 @@ test("owner-approved PAPER bootstrap ignores missing news honestly, then incorpo
   for (const name of ["technical", "macroCalendar", "fundamentals", "statistical", "account"] as const) {
     const bad = { ...pending, feedEvidence: { ...evidence!, [name]: { health: "UNAVAILABLE" } } } as MasterDecisionInput;
     assert.equal(fiveBrainsCandidates(bad, [], new Date().toISOString(), true).responsive.hardVeto, true);
-    assert.equal(fiveBrainsPaperReadiness({ ...feeds, evidence: bad.feedEvidence } as FeedSnapshot).ready, false);
+    const readiness = fiveBrainsPaperReadiness({ ...feeds, evidence: bad.feedEvidence } as FeedSnapshot);
+    assert.equal(readiness.ready, name === "macroCalendar" || name === "fundamentals");
+    if (name === "macroCalendar") assert.ok(readiness.excludedBrains.includes("macroNews"));
+    if (name === "fundamentals") assert.ok(readiness.excludedBrains.includes("fundamental"));
   }
+});
+
+test("PAPER excludes unavailable macro and fundamentals, halves size, and restores them when verified", () => {
+  const at = new Date().toISOString();
+  const unavailable = Object.fromEntries(["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"]
+    .map(name => [name, { health: name === "macroCalendar" || name === "fundamentals" ? "DEGRADED" : "OK" }]))
+    as MasterDecisionInput["feedEvidence"];
+  const candidateInput = { ...input, feedEvidence: unavailable };
+  const feeds = { market: { symbol: "US500", bid: 100, ask: 100.2 }, evidence: unavailable } as FeedSnapshot;
+  const permission = fiveBrainsPaperReadiness(feeds);
+  assert.equal(permission.ready, true);
+  assert.deepEqual(permission.excludedBrains, ["macroNews", "fundamental"]);
+  assert.equal(permission.macroCalendarPending, true);
+  assert.equal(permission.fundamentalPending, true);
+
+  const strict = fiveBrainsCandidates(candidateInput, [], at, true).responsive;
+  assert.equal(strict.hardVeto, true, "The optional exclusions must be explicit, not global");
+  const experimental = fiveBrainsCandidates(candidateInput, [], at, true, "US500", {
+    allowMissingMacroCalendar: permission.macroCalendarPending,
+    allowMissingFundamental: permission.fundamentalPending,
+  }).responsive;
+  assert.equal(experimental.hardVeto, false);
+  assert.equal(experimental.brainScores.macroNews, null);
+  assert.equal(experimental.brainScores.fundamental, null);
+  assert.deepEqual(Object.keys(experimental.weightsUsed).sort(), ["statistical", "technical"]);
+  assert.ok(experimental.sizeMultiplier > 0 && experimental.sizeMultiplier <= .25);
+  assert.ok(experimental.softGuards.some(guard => /size dimezzata/.test(guard)));
+
+  const recoveredEvidence = Object.fromEntries(Object.keys(unavailable!).map(name =>
+    [name, { health: "OK" }])) as MasterDecisionInput["feedEvidence"];
+  const recovered = fiveBrainsPaperReadiness({ ...feeds, evidence: recoveredEvidence } as FeedSnapshot);
+  assert.deepEqual(recovered.excludedBrains, []);
+  const joined = fiveBrainsCandidates({ ...candidateInput, feedEvidence: recoveredEvidence }, [], at, true,
+    "US500", { allowMissingMacroCalendar: true, allowMissingFundamental: true }).responsive;
+  assert.equal(joined.brainScores.macroNews, input.macroNews.score);
+  assert.ok(joined.brainScores.fundamental !== null);
 });
 
 const input: MasterDecisionInput = {

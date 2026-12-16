@@ -159,29 +159,40 @@ export async function runSharedFiveBrains(row: Portfolio, lease: string, readMar
       }
       const permission = fiveBrainsPaperReadiness(feeds);
       const baseline = permission.ready ? evaluateMasterDecision({ ...feeds.input, feedEvidence: feeds.evidence },
-        { mode: "PAPER", profile: "baseline", allowMissingNews: true }) : null;
-      // Available brains contribute now. News joins automatically when present;
-      // its missing score is excluded, never invented or treated as neutral evidence.
+        { mode: "PAPER", profile: "baseline", allowMissingNews: true,
+          allowMissingMacroCalendar: permission.macroCalendarPending,
+          allowMissingFundamental: permission.fundamentalPending }) : null;
+      // PAPER may experiment without unavailable macro-calendar/fundamental
+      // inputs; their scores stay absent and those feeds are retried automatically.
       learningCandidates = permission.ready ? fiveBrainsCandidates({
         ...feeds.input, feedEvidence: feeds.evidence,
-      }, learningEvidence ?? [], new Date().toISOString(), true, symbol) : undefined;
+      }, learningEvidence ?? [], new Date().toISOString(), true, symbol, {
+        allowMissingMacroCalendar: permission.macroCalendarPending,
+        allowMissingFundamental: permission.fundamentalPending,
+      }) : undefined;
+      const excluded = new Set(permission.excludedBrains);
       runtime = { symbol, attemptedAt, evaluatedAt: new Date().toISOString(),
         newsPolicy: "PAPER_LATEST_AVAILABLE",
-        newsOptionalInPaper: true, newsPending: permission.newsPending,
+        newsOptionalInPaper: true, paperOptionalFeedsActive: true,
+        newsPending: permission.newsPending, macroCalendarPending: permission.macroCalendarPending,
+        fundamentalPending: permission.fundamentalPending, excludedBrains: permission.excludedBrains,
         ready: permission.ready && !!baseline, evidence: feeds.evidence,
         riskChecks: feeds.riskChecks,
         brainReadiness: Object.fromEntries([
           ["technical", ["technical"]], ["macroNews", ["macroCalendar", "news"]],
           ["fundamental", ["fundamentals"]], ["statistical", ["statistical"]], ["safety", ["account"]],
         ].map(([brain, names]) => [brain, {
-          ready: (names as string[]).every(name => feeds.evidence[name as keyof typeof feeds.evidence].health === "OK"),
+          ready: brain === "macroNews" ? !permission.macroNewsPending
+            : brain === "fundamental" ? !permission.fundamentalPending
+            : (names as string[]).every(name => feeds.evidence[name as keyof typeof feeds.evidence].health === "OK"),
+          excluded: excluded.has(brain as string),
           inputs: (names as string[]).map(name => ({ name, ...feeds.evidence[name as keyof typeof feeds.evidence] })),
           authorization: "PAPER_READ_ONLY",
         }])),
         learningCandidates, learningIssue,
         proposal: baseline,
-        reason: baseline ? permission.newsPending
-          ? "PAPER autorizzato: ingressi consentiti sui cervelli disponibili con size ridotta. Notizie in attesa; integrazione automatica quando disponibili."
+        reason: baseline ? permission.optionalFeedsPending
+          ? "PAPER sperimentale: i cervelli con fonti mancanti sono esclusi e la size è dimezzata. Le fonti vengono ricontrollate e reintegrate automaticamente quando verificate."
           : "PAPER autorizzato: tutti i cinque cervelli contribuiscono alla valutazione."
           : Object.entries(feeds.evidence).filter(([, v]) => v.health !== "OK")
           .map(([name, v]) => `${name}: ${v.detail ?? v.health}`).join(" | ") };
