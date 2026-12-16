@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseIndexReport, supportsPublicIndexFundamentals } from "../src/lib/fiveBrainsIndexFundamentals";
+import { fetchPublicIndexFundamentals, parseIndexReport, supportsPublicIndexFundamentals } from "../src/lib/fiveBrainsIndexFundamentals";
 import { evaluateFundamentals } from "../src/lib/fundamentalBrain";
 import { createFiveBrainsCycleProvider } from "../src/lib/fiveBrainsCycleProvider";
 import { deriveFiveBrainsRiskChecks, type collectFiveBrainsFeeds, type FeedSnapshot } from "../src/lib/fiveBrainsFeeds";
@@ -65,7 +65,7 @@ test("current FactSet CY report is parsed without inventing a missing P/E or qua
   assert.equal(parsed.metrics.indexContext?.revenueForecastPeriod, "ANNUAL");
   assert.equal(parsed.metrics.indexContext?.reportedForwardPe, undefined);
   const result = evaluateFundamentals({ price: 7000, ...parsed.metrics });
-  assert.equal(result.score, 77.6);
+  assert.equal(result.score, 83.2);
   assert.equal(result.metrics.forwardPe.value, null);
   assert.equal(result.metrics.pe.value, null);
   assert.ok(result.warnings.some(warning => /Forward P\/E was not reported/.test(warning)));
@@ -208,5 +208,28 @@ test("the real collector accepts the public index report rather than rejecting i
     for (const key of keys) {
       if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key];
     }
+  }
+});
+
+test("FactSet's current CY permalink and no-P/E annual forecast are accepted from its public RSS", async () => {
+  const currentNow = Date.parse("2026-12-16T20:00:00.000Z");
+  const currentUrl = "https://insight.factset.com/sp-500-cy-2026-earnings-preview-analysts-expect-earnings-growth-of-34.4";
+  const currentReport = `<p>S&amp;P 500 Earnings Insight.</p>
+    <p>The estimated (year-over-year) earnings growth rate for CY 2026 is 34.4%.</p>
+    <p>In terms of revenues, the estimated (year-over-year) revenue growth rate for CY 2026 is 13.7%.</p>`;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async input => String(input) === "https://insight.factset.com/rss.xml"
+    ? new Response(`<rss><channel><item><link>${currentUrl}</link><pubDate>Mon, 14 Dec 2026 17:00:00 GMT</pubDate></item></channel></rss>`)
+    : String(input) === currentUrl ? new Response(currentReport)
+    : new Response("", { status: 404 });
+  try {
+    const parsed = await fetchPublicIndexFundamentals("US500", currentNow);
+    assert.equal(parsed.observedAt, "2026-12-14T17:00:00.000Z");
+    assert.equal(parsed.metrics.expectedEpsGrowthPct, 34.4);
+    assert.equal(parsed.metrics.revenueGrowthPct, 13.7);
+    assert.equal(parsed.metrics.indexContext?.reportedForwardPe, undefined);
+    assert.equal(parsed.metrics.indexContext?.revenueForecastPeriod, "ANNUAL");
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

@@ -69,7 +69,7 @@ export function parseIndexReport(body: string, publicationAt: string, sourceUrl:
     expectedEpsGrowthPct: annualGrowth, revenueGrowthPct: revenueGrowth,
   };
   const revenueDescription = blendedRevenue
-    ? `${blendedRevenue[1]}-quarter blended revenue growth`
+    ? `${blendedRevenue[1]}-quarter blended revenue growth (reported actuals and estimates, not a final result)`
     : revenue?.[1] ? "quarterly revenue forecast" : `CY ${revenueYear} annual revenue forecast`;
   return {
     observedAt: new Date(time).toISOString(), sourceUrl, metrics,

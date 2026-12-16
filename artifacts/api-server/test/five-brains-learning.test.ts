@@ -28,7 +28,7 @@ test("owner-approved PAPER bootstrap ignores missing news honestly, then incorpo
   assert.equal(bootstrap.brainScores.macroNews, null, "Missing news cannot inject a fake score");
   assert.equal(bootstrap.weightsUsed.macroNews, undefined);
   assert.ok(bootstrap.sizeMultiplier > 0 && bootstrap.sizeMultiplier <= .25);
-  assert.ok(bootstrap.softGuards.some(s => s.includes("senza notizie")));
+  assert.ok(bootstrap.softGuards.some(s => s.includes("size dimezzata")));
   const joined = fiveBrainsCandidates({ ...pending,
     feedEvidence: { ...evidence!, news: { health: "OK" } } as MasterDecisionInput["feedEvidence"],
   }, [], new Date().toISOString(), true).responsive;
@@ -48,8 +48,7 @@ test("owner-approved PAPER bootstrap ignores missing news honestly, then incorpo
 test("PAPER excludes unavailable macro and fundamentals, halves size, and restores them when verified", () => {
   const at = new Date().toISOString();
   const unavailable = Object.fromEntries(["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"]
-    .map(name => [name, { health: name === "macroCalendar" || name === "fundamentals" ? "DEGRADED" : "OK" }]))
-    as MasterDecisionInput["feedEvidence"];
+    .map(name => [name, { health: name === "macroCalendar" || name === "fundamentals" ? "DEGRADED" : "OK" }])) as MasterDecisionInput["feedEvidence"];
   const candidateInput = { ...input, feedEvidence: unavailable };
   const feeds = { market: { symbol: "US500", bid: 100, ask: 100.2 }, evidence: unavailable } as FeedSnapshot;
   const permission = fiveBrainsPaperReadiness(feeds);

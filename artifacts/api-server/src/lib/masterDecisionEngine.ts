@@ -173,6 +173,7 @@ export function evaluateMasterDecision(input: MasterDecisionInput, paper?: {
   // Owner-approved PAPER bootstrap: no placeholder news score and no claim
   // that a missing brain supplied evidence. Quote, market, and core feed gates remain mandatory.
   if (newsPending || macroCalendarPending) input = { ...input, macroNews: {} };
+  if (fundamentalPending) input = { ...input, fundamentals: null };
   if (input.feedEvidence) {
     const required = ["technical", "macroCalendar", "news", "fundamentals", "statistical", "account"] as const;
     const missing = required.filter((name) =>

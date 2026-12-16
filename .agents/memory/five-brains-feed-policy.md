@@ -15,6 +15,12 @@ For Five Brains PAPER, the owner approved one identified publisher, then extende
 
 **How to apply:** Keep this exception PAPER-only and preserve its identity and original publication time (or absence) in entries/history. Missing news permits bounded bootstrap entries with further reduced size, never a fabricated neutral news score. Recheck automatically and restore news contribution when useful information is available. Show actual age; older context must not be described as fresh news. Never extend MT5 quote or signal validity, fabricate timestamps, revive superseded content or claim independent corroboration. The verified DEMO path retains its stricter policy; green authorization is not proof all inputs are available or an instruction to force a trade.
 
+The owner also authorizes PAPER to continue when the official macro-calendar/news brain or index-fundamental source is unavailable: exclude the missing score, apply one additional 0.5 size multiplier for any optional feed gap, and restore the brain automatically only after a valid source check. Keep verified quotes, technical and statistical history, account identity, safety checks, and strict DEMO gates required.
+
+**Why:** The user said, “Se puoi correggerli esegui...se non è possibile escludili momentaneamente in modo che inizi a sperimentare con le regole a disposizione.”
+
+**How to apply:** Use actual verified values only; do not insert neutral scores or imply excluded brains contributed. Re-evaluate feed health every cycle so recovery rejoins the analysis without a manual reset. Keep all broker-execution permissions unchanged.
+
 Official macro schedules use the owner-authorized schedule-revalidation policy: verify the current official document, future dates, explicit times, timezone and citations. Retain old or unknown publisher update metadata honestly, separately from verification time.
 
 **Why:** The owner selected “Accetta date e orari ufficiali verificati” on October 6, 2026, because official reachable calendars can omit update metadata. This is a calendar-specific exception, not permission to fabricate publisher timestamps or relax current news verification.
