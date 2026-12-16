@@ -1,4 +1,5 @@
-import { LEARNING_PROFILES, newLearningState, selectLearning, type LearningState, type RuleOutcome } from "./adaptive-paper-learning";
+import { LEARNING_PROFILES, newLearningState, selectLearning, PAPER_ADOPTION_THRESHOLD,
+  type LearningState, type RuleOutcome } from "./adaptive-paper-learning";
 import { explorePaper } from "./progressive-paper-exploration";
 import { fiveBrainsMarket } from "./fiveBrains-markets";
 import { evaluateMasterDecision, type MasterDecisionInput, type MasterDecisionResult } from "./masterDecisionEngine";
@@ -117,7 +118,7 @@ export function advanceFiveBrainsLearning(input: {
     }
   }
   state.outcomes = state.outcomes.filter(o => Date.parse(o.closedAt) >= timestamp - 90 * 86400000).slice(-2000);
-  selectLearning(state, source, input.at);
+  selectLearning(state, source, input.at, PAPER_ADOPTION_THRESHOLD);
   explorePaper(state, source, input.at);
   const next = `${state.profile}; risk ×${state.riskMultiplier}`;
   if (old !== next) state.audit.push({ at: input.at, from: old, to: next,

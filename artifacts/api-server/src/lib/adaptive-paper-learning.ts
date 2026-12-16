@@ -40,6 +40,20 @@ type Shadow = {
 };
 export type ShadowBar = { timestamp: string; open: number; high: number; low: number; close: number };
 export const LEARNING_PROFILES = ["baseline", "responsive", "selective", "strict"] as const;
+export type RuleEvaluationThreshold = {
+  minTrain: number;
+  minTest: number;
+  minUtcDates: number;
+};
+/** Andrea9 and Five Brains may adopt a candidate after 15 closed outcomes,
+ * split chronologically into 10 training and 5 untouched test outcomes. */
+export const PAPER_ADOPTION_THRESHOLD: RuleEvaluationThreshold = {
+  minTrain: 10, minTest: 5, minUtcDates: 5,
+};
+/** Keep the stricter default for consumers outside the two adaptive PAPER bots. */
+const DEFAULT_RULE_EVALUATION_THRESHOLD: RuleEvaluationThreshold = {
+  minTrain: 20, minTest: 10, minUtcDates: 5,
+};
 export const newLearningState = (now: string): LearningState => ({
   version: 1, enabled: true, activatedAt: now, updatedAt: null, phase: "COLLECTING",
   profile: "baseline", riskMultiplier: 1, outcomes: [], shadows: [], seen: {},
@@ -53,10 +67,11 @@ const valid = (o: RuleOutcome, asOf: number) => finite(o.r) &&
   Number.isFinite(time(o.openedAt)) && time(o.closedAt) > time(o.openedAt) && time(o.closedAt) <= asOf;
 
 /** Purged chronological split: no training position can overlap a test entry.
- * 20 training + 10 test observations across at least five UTC dates are required.
+ * Thresholds are caller-specific; default is 20 training + 10 test observations.
  * Whole-trade outcomes cannot establish the causal effect of an isolated filter.
  */
-export function evaluateRules(input: RuleOutcome[], asOf: string): RuleStats[] {
+export function evaluateRules(input: RuleOutcome[], asOf: string,
+  threshold: RuleEvaluationThreshold = DEFAULT_RULE_EVALUATION_THRESHOLD): RuleStats[] {
   const rows = [...new Map(input.filter(o => valid(o, time(asOf))).map(o => [o.id, o])).values()];
   const chronological = [...rows].sort((a, b) => time(a.openedAt) - time(b.openedAt));
   const cutoff = chronological[Math.floor(chronological.length * .7)]?.openedAt;
@@ -79,18 +94,19 @@ export function evaluateRules(input: RuleOutcome[], asOf: string): RuleStats[] {
       meanR: train.length ? rounded(mean(train.map(o => o.r))) : null,
       testMeanR: avg === null ? null : rounded(avg), drawdownR: values.length ? rounded(dd) : null,
       lowerBoundR: lower === null ? null : rounded(lower),
-      eligible: train.length >= 20 && test.length >= 10 &&
-        new Set(all.map(o => o.openedAt.slice(0, 10))).size >= 5,
+      eligible: train.length >= threshold.minTrain && test.length >= threshold.minTest &&
+        new Set(all.map(o => o.openedAt.slice(0, 10))).size >= threshold.minUtcDates,
     };
   });
 }
 
 /** Profile selection uses training only; the untouched chronological test can
  * approve or reject that one candidate, never choose a different winner. */
-export function selectLearning(state: LearningState, berto: RuleOutcome[], now: string): LearningState {
+export function selectLearning(state: LearningState, berto: RuleOutcome[], now: string,
+  threshold: RuleEvaluationThreshold = DEFAULT_RULE_EVALUATION_THRESHOLD): LearningState {
   state.updatedAt = now;
-  state.bertoReport = evaluateRules(berto, now);
-  state.report = evaluateRules(state.outcomes, now);
+  state.bertoReport = evaluateRules(berto, now, threshold);
+  state.report = evaluateRules(state.outcomes, now, threshold);
   if (!state.enabled) { state.phase = "DISABLED"; return state; }
   const signature = [...state.outcomes, ...berto].filter(o => valid(o, time(now)))
     .map(o => `${o.id}:${o.rule}:${o.closedAt}:${o.r}`).sort().join("|");

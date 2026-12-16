@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newLearningState, selectLearning, evaluateRules, type RuleOutcome } from "../src/lib/adaptive-paper-learning";
+import { newLearningState, selectLearning, evaluateRules, PAPER_ADOPTION_THRESHOLD, type RuleOutcome } from "../src/lib/adaptive-paper-learning";
 import { initialLearning, profileParams, updateSourceLearning, observeAlternatives, learnedAssessment,
   sourceCombination } from "../src/lib/andrea9-learning";
 import { paperEvidence } from "../src/lib/andrea9-learning-evidence";
@@ -110,6 +110,21 @@ test("holdout losses cannot be hidden by selecting another profitable-looking so
   }));
   assert.deepEqual(evaluateRules([...profitable, ...future], now), evaluateRules(profitable, now));
   assert.deepEqual(evaluateRules([...profitable, ...profitable], now), evaluateRules(profitable, now));
+});
+
+test("Andrea9 adopts source rules at 15 outcomes while the shared default remains 30", () => {
+  const enough = outcomes("BERTO_VARIANT_2", 1, 15);
+  const below = outcomes("BERTO_VARIANT_2", 1, 14);
+  assert.equal(evaluateRules(enough, now, PAPER_ADOPTION_THRESHOLD)[0]?.eligible, true);
+  assert.equal(evaluateRules(below, now, PAPER_ADOPTION_THRESHOLD)[0]?.eligible, false);
+  assert.equal(evaluateRules(enough, now)[0]?.eligible, false,
+    "Consumers outside Andrea9 and Five Brains keep the existing 30-outcome threshold");
+  assert.equal(sourceCombination(enough, now).length, 1);
+  assert.equal(sourceCombination(below, now).length, 0);
+
+  const learning = profitableLab();
+  updateSourceLearning(learning, evidence(enough), now, now);
+  assert.equal(learning.symbols.US500?.phase, "VALIDATED");
 });
 
 test("loss-only own trials stop entries; insufficient samples and a profitable headline do not invent validation", () => {

@@ -5,7 +5,7 @@ import { advanceFiveBrainsLearning, fiveBrainsCandidates, learnedFiveBrainsSigna
 import { advanceFiveBrainsPaper, initialFiveBrainsPaperBook } from "../src/lib/fiveBrains-paper-engine";
 import { paperDailyLoss } from "../src/lib/fiveBrains-paper-risk";
 import { evaluateMasterDecision, type MasterDecisionInput } from "../src/lib/masterDecisionEngine";
-import type { RuleOutcome } from "../src/lib/adaptive-paper-learning";
+import { newLearningState, type RuleOutcome } from "../src/lib/adaptive-paper-learning";
 import { fiveBrainsPaperReadiness } from "../src/lib/fiveBrains-paper-readiness";
 import type { FeedSnapshot } from "../src/lib/fiveBrainsFeeds";
 
@@ -106,6 +106,32 @@ test("BERTO wins and losses affect bounded risk and same-side thresholds, never 
   const future = evidence(now, 3).map(o => ({ ...o, closedAt: new Date(now + 10000).toISOString() }));
   assert.deepEqual(fiveBrainsCandidates(input, future, at), fiveBrainsCandidates(input, [], at));
   assert.equal(up.selection.phase, "EXPLORING", "Early profits are not certification");
+});
+
+test("Five Brains requires 15 closed outcomes per rule before source adoption", () => {
+  const now = Date.now(), at = new Date(now).toISOString();
+  const daily = (rule: string, r: number, count: number): RuleOutcome[] =>
+    Array.from({ length: count }, (_, i) => {
+      const opened = now - (count - i) * 86400000 - 2 * 3600000;
+      return { id: `${rule}-${i}`, rule, symbol: "US500", side: "buy",
+        openedAt: new Date(opened).toISOString(), closedAt: new Date(opened + 3600000).toISOString(),
+        r, kind: "RECORDED_PAPER" };
+    });
+  const previous = () => ({
+    version: 1 as const,
+    selection: { ...newLearningState(new Date(now - 40 * 86400000).toISOString()),
+      outcomes: [...daily("baseline", .2, 15), ...daily("responsive", 1, 15)] },
+    trials: {},
+  });
+
+  const adopted = advanceFiveBrainsLearning({ previous: previous(), market: market(now), at,
+    source: daily("BERTO_VARIANT_2", .8, 15), ready: false });
+  assert.equal(adopted.selection.phase, "VALIDATED");
+  assert.equal(adopted.selection.profile, "responsive");
+
+  const notYetAdopted = advanceFiveBrainsLearning({ previous: previous(), market: market(now), at,
+    source: daily("BERTO_VARIANT_2", .8, 14), ready: false });
+  assert.notEqual(notYetAdopted.selection.phase, "VALIDATED");
 });
 
 test("many positive outcomes from a consistently winning bot outweigh a thin losing source", () => {

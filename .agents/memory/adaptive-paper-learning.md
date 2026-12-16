@@ -63,8 +63,8 @@ Non mostrare BERTO 10 come statistica separata nel confronto Five Brains: attrib
 
 **How to apply:** Non trasformare P&L non realizzato o percorsi mancanti in profitti; distinguere MFE, MAE e giveback osservati dagli scenari su candele storiche. Dichiarare periodo, numerosità, costi e limiti, non promettere precisione futura e non cambiare stop o ordini di una posizione già aperta.
 
-Prima di adottare le strategie migliori dei bot BERTO, Andrea9 e Five Brains devono raggiungere una soglia di osservazione ancora da definire. La scelta deve confrontare i risultati registrati con il potenziale di regole alternative che potrebbero aumentare il profitto.
+Prima di adottare le strategie migliori dei bot BERTO, Andrea9 e Five Brains devono raggiungere 15 trade chiusi per strategia, valutati separatamente per mercato. La scelta deve confrontare i risultati registrati con il potenziale di regole alternative che potrebbero aumentare il profitto. Dopo l'adozione, il confronto si ripete ogni 15 nuovi dati e include le performance PAPER ottenute nel frattempo.
 
-**Why:** L'utente ha chiesto «un limite di trader osservati per iniziare ad adottare» le strategie migliori dei vari BERTO e di confrontare ciò che i bot hanno ottenuto con il potenziale di regole diverse.
+**Why:** L'utente ha chiesto «un limite di trader osservati per iniziare ad adottare» le strategie migliori dei vari BERTO, ha scelto di contare i trade chiusi per strategia e ha fissato la soglia a 15; ha poi richiesto nuovi cicli di 15 dati, includendo le performance proprie.
 
-**How to apply:** La soglia conta i trade chiusi per strategia; il valore numerico deve ancora essere confermato. Tenere separati gli esiti registrati e i controfattuali, e rispettare la valutazione per mercato.
+**How to apply:** Tenere separati gli esiti registrati e i controfattuali; confrontare regole alternative senza trasferire risultati tra mercati. La composizione esatta dei 15 dati successivi va chiarita prima di implementare il conteggio a blocchi.

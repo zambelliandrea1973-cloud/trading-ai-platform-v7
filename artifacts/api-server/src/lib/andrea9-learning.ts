@@ -1,5 +1,6 @@
 import { assessAndrea9, Andrea9Parameters, digest, type Params, type Bar, type Assessment } from "./andrea9-engine";
 import { advanceShadows, evaluateRules, LEARNING_PROFILES, newLearningState, openShadow, selectLearning,
+  PAPER_ADOPTION_THRESHOLD,
   type LearningState, type RuleOutcome } from "./adaptive-paper-learning";
 import { explorePaper } from "./progressive-paper-exploration";
 
@@ -36,7 +37,7 @@ export function profileParams(base: Params, profile: LearningState["profile"], r
  * These are combinations of whole strategy/submethod outcomes, not causal claims about isolated filters.
  */
 export function sourceCombination(outcomes: RuleOutcome[], now: string): SourceCombination[] {
-  const stats = evaluateRules(outcomes, now);
+  const stats = evaluateRules(outcomes, now, PAPER_ADOPTION_THRESHOLD);
   const candidates = stats.filter(s => s.eligible && s.meanR! > 0);
   const total = candidates.reduce((sum, s) => sum + s.meanR!, 0);
   if (!total || candidates.some(s => s.lowerBoundR === null || s.lowerBoundR <= 0 || s.drawdownR! > 4)) return [];
@@ -61,7 +62,7 @@ export function updateSourceLearning(learning: Andrea9Learning, evidence: {
     const combination = sourceCombination(rows, now);
     learning.combinations[symbol] = combination;
     // The laboratory must demonstrate the benefit on Andrea9's own alternative entries as well.
-    selectLearning(state, rows, now);
+    selectLearning(state, rows, now, PAPER_ADOPTION_THRESHOLD);
     if (!combination.length && state.phase === "VALIDATED") {
       state.profile = "baseline"; state.phase = "COLLECTING";
       state.riskMultiplier = .25;
