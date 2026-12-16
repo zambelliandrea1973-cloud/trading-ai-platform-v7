@@ -62,3 +62,9 @@ Non mostrare BERTO 10 come statistica separata nel confronto Five Brains: attrib
 **Why:** L'utente ha chiarito che ogni bot può fornire elementi vincenti o perdenti, che il risultato del bot più efficace deve influire maggiormente senza una statistica BERTO 10 separata, e che Andrea9 deve simulare i possibili andamenti delle posizioni aperte.
 
 **How to apply:** Non trasformare P&L non realizzato o percorsi mancanti in profitti; distinguere MFE, MAE e giveback osservati dagli scenari su candele storiche. Dichiarare periodo, numerosità, costi e limiti, non promettere precisione futura e non cambiare stop o ordini di una posizione già aperta.
+
+Prima di adottare le strategie migliori dei bot BERTO, Andrea9 e Five Brains devono raggiungere una soglia di osservazione ancora da definire. La scelta deve confrontare i risultati registrati con il potenziale di regole alternative che potrebbero aumentare il profitto.
+
+**Why:** L'utente ha chiesto «un limite di trader osservati per iniziare ad adottare» le strategie migliori dei vari BERTO e di confrontare ciò che i bot hanno ottenuto con il potenziale di regole diverse.
+
+**How to apply:** Non inventare il numero o se la soglia riguarda bot, strategie o operazioni; chiarire prima. Tenere separati gli esiti registrati e i controfattuali, e rispettare la valutazione per mercato.
