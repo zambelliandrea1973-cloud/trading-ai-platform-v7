@@ -1,4 +1,4 @@
-import { LEARNING_PROFILES, newLearningState, selectLearning, PAPER_ADOPTION_THRESHOLD,
+import { LEARNING_PROFILES, newLearningState, selectLearning, PAPER_ADOPTION_BATCH_SIZE, PAPER_ADOPTION_THRESHOLD,
   type LearningState, type RuleOutcome } from "./adaptive-paper-learning";
 import { explorePaper } from "./progressive-paper-exploration";
 import { fiveBrainsMarket } from "./fiveBrains-markets";
@@ -158,6 +158,13 @@ export function fiveBrainsLearningSummary(learning?: FiveBrainsLearning) {
   const meanMovement = (key: "maxFavorableR" | "maxAdverseR" | "maxGivebackR") =>
     movement.length ? Number((movement.reduce((sum, item) => sum + item[key], 0) / movement.length).toFixed(4)) : null;
   return { phase: s.phase, profile: s.profile, riskMultiplier: s.riskMultiplier,
+    minimumSample: PAPER_ADOPTION_THRESHOLD.minTrain + PAPER_ADOPTION_THRESHOLD.minTest,
+    minimumTraining: PAPER_ADOPTION_THRESHOLD.minTrain,
+    minimumTest: PAPER_ADOPTION_THRESHOLD.minTest,
+    minimumDays: PAPER_ADOPTION_THRESHOLD.minUtcDates,
+    reviewBatchSize: PAPER_ADOPTION_BATCH_SIZE,
+    lastBatchReviewAt: s.lastBatchReviewAt,
+    reviewBatchCount: s.reviewBatchCount ?? 0,
     entryBlocked: s.entryBlocked === true, updatedAt: s.updatedAt,
     sourceObservations: learning.source?.length ?? 0,
     sourceDemo: learning.source?.filter(o => o.kind === "RECORDED_DEMO").length ?? 0,

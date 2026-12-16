@@ -4,10 +4,12 @@ import { useI18n } from "@/lib/i18n";
 type Stats = { rule: string; train: number; test: number; testMeanR: number | null; eligible: boolean };
 type SymbolReport = { phase: string; profile: string; riskMultiplier: number; entryBlocked: boolean;
   alternativesClosed: number; alternativesOpen: number;
+  lastBatchReviewAt: string | null; reviewBatchCount: number;
   exploration?: { selectedAt: string; sourceObservations: number; sourceMeanR: number | null;
     scores: { profile: string; observations: number; meanR: number | null; score: number }[] } | null;
   rules: Stats[]; profiles: Stats[]; combination: { rule: string; weight: number }[] };
-type Report = { lastCheckedAt: string | null; minimumTraining: number; minimumTest: number; minimumDays: number;
+type Report = { lastCheckedAt: string | null; minimumSample: number; minimumTraining: number; minimumTest: number;
+  minimumDays: number; batchSize: number;
   excluded: number; truncated: boolean;
   sources: { strategyId: string; symbol: string; observations: number }[];
   symbols: Record<string, SymbolReport>;
@@ -33,7 +35,8 @@ export function Andrea9LearningInfo({ diagnostics }: { diagnostics?: Record<stri
       <p>{t("a9.learning.explanation")}</p>
       {!report ? <p className="text-amber">{t("a9.learning.unavailable")}</p> : <>
         <p><strong>{t("a9.learning.checked")}:</strong> <span>{date(report.lastCheckedAt)}</span></p>
-        <p>{t("a9.learning.minimum")} <span>{report.minimumTraining}</span> / <span>{report.minimumTest}</span>
+        <p>{t("a9.learning.minimum")}: <span>{report.minimumSample}</span> {t("a9.learning.closedPerStrategy")}
+          {" · "}{t("a9.learning.validationSplit")} <span>{report.minimumTraining}</span> / <span>{report.minimumTest}</span>
           {" · "}<span>{report.minimumDays}</span> {t("a9.learning.days")}</p>
         {report.truncated && <p className="text-amber">{t("a9.learning.truncated")}</p>}
         <div><strong>{t("a9.learning.sources")}:</strong>
@@ -46,6 +49,10 @@ export function Andrea9LearningInfo({ diagnostics }: { diagnostics?: Record<stri
               : s.phase === "EXPLORING" ? "a9.learning.exploring" : "a9.learning.collecting")}</span></p>
           {s.entryBlocked && <p className="text-amber">{t("a9.learning.lossExplanation")}</p>}
           {s.phase === "EXPLORING" && <p className="text-amber">{t("a9.learning.exploringInfo")}</p>}
+          {s.lastBatchReviewAt && <>
+            <p>{t("a9.learning.lastReview")}: <span>{date(s.lastBatchReviewAt)}</span></p>
+            <p>{t("a9.learning.batchProgress")}: <span>{s.reviewBatchCount}</span> / <span>{report.batchSize}</span></p>
+          </>}
           <p><strong>{t("a9.learning.profile")}:</strong> <span>{t(`a9.learning.profile.${s.profile}` as Parameters<typeof t>[0])}</span>
             {" · "}{t("a9.learning.risk")} <span>×{num(s.riskMultiplier)}</span></p>
           <p><strong>{t("a9.learning.effective")}:</strong>{" Z ≥ "}

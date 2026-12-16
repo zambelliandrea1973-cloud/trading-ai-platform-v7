@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /**
  * Causal PAPER-only rule laboratory. No broker/execution dependency.
  * Monetary outcomes are never pooled: comparisons use initial-risk multiples.
@@ -20,6 +22,9 @@ export type RuleStats = {
 };
 export type LearningState = {
   version: 1; enabled: boolean; activatedAt: string; updatedAt: string | null;
+  lastBatchReviewAt: string | null;
+  lastBatchReviewEvidenceHash: string | null;
+  reviewBatchCount: number;
   phase: "COLLECTING" | "EXPLORING" | "VALIDATED" | "DISABLED";
   profile: "baseline" | "responsive" | "selective" | "strict"; riskMultiplier: number;
   entryBlocked?: boolean;
@@ -50,12 +55,15 @@ export type RuleEvaluationThreshold = {
 export const PAPER_ADOPTION_THRESHOLD: RuleEvaluationThreshold = {
   minTrain: 10, minTest: 5, minUtcDates: 5,
 };
+export const PAPER_ADOPTION_BATCH_SIZE = 15;
 /** Keep the stricter default for consumers outside the two adaptive PAPER bots. */
 const DEFAULT_RULE_EVALUATION_THRESHOLD: RuleEvaluationThreshold = {
   minTrain: 20, minTest: 10, minUtcDates: 5,
 };
 export const newLearningState = (now: string): LearningState => ({
-  version: 1, enabled: true, activatedAt: now, updatedAt: null, phase: "COLLECTING",
+  version: 1, enabled: true, activatedAt: now, updatedAt: null,
+  lastBatchReviewAt: null, lastBatchReviewEvidenceHash: null, reviewBatchCount: 0,
+  phase: "COLLECTING",
   profile: "baseline", riskMultiplier: 1, outcomes: [], shadows: [], seen: {},
   report: [], bertoReport: [], audit: [], excluded: 0, lastEvaluatedEvidence: null,
 });
@@ -63,6 +71,10 @@ const finite = (x: unknown): x is number => typeof x === "number" && Number.isFi
 const time = (s: string) => Date.parse(s);
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const rounded = (x: number) => Number(x.toFixed(4));
+const evidenceHash = (rows: RuleOutcome[]) => createHash("sha256")
+  .update(JSON.stringify(rows.map(o => [o.id, o.rule, o.kind, o.closedAt, o.r])
+    .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))))
+  .digest("hex");
 const valid = (o: RuleOutcome, asOf: number) => finite(o.r) &&
   Number.isFinite(time(o.openedAt)) && time(o.closedAt) > time(o.openedAt) && time(o.closedAt) <= asOf;
 
@@ -112,6 +124,26 @@ export function selectLearning(state: LearningState, berto: RuleOutcome[], now: 
     .map(o => `${o.id}:${o.rule}:${o.closedAt}:${o.r}`).sort().join("|");
   if (state.lastEvaluatedEvidence === signature) return state;
   state.lastEvaluatedEvidence = signature;
+  const sourceReady = state.bertoReport.some(row => row.eligible);
+  const observed = [...new Map([...state.outcomes, ...berto]
+    .filter(o => (o.kind === "RECORDED_PAPER" || o.kind === "RECORDED_DEMO") && valid(o, time(now)))
+    .map(o => [o.id, o])).values()];
+  const reviewedAt = state.lastBatchReviewAt ? time(state.lastBatchReviewAt) : NaN;
+  const newClosedOutcomes = Number.isFinite(reviewedAt)
+    ? observed.filter(o => time(o.closedAt) > reviewedAt).length
+    : 0;
+  const reviewedEvidenceHash = Number.isFinite(reviewedAt)
+    ? evidenceHash(observed.filter(o => time(o.closedAt) <= reviewedAt)) : null;
+  const correctedPriorEvidence = !!state.lastBatchReviewEvidenceHash &&
+    reviewedEvidenceHash !== state.lastBatchReviewEvidenceHash;
+  state.reviewBatchCount = Number.isFinite(reviewedAt) ? newClosedOutcomes : 0;
+  // First adoption waits for a source rule to meet its sample threshold.
+  // Later reviews wait for 15 new recorded outcomes across own PAPER and BERTO,
+  // while counterfactual paths remain comparisons, never sample-count substitutes.
+  const sourceExpired = state.phase === "VALIDATED" && !sourceReady;
+  if (Number.isFinite(reviewedAt) && newClosedOutcomes < PAPER_ADOPTION_BATCH_SIZE &&
+    !sourceExpired && !correctedPriorEvidence) return state;
+  if (!Number.isFinite(reviewedAt) && !sourceReady && state.phase !== "VALIDATED") return state;
   const trainingChoice = state.report.filter(r => r.eligible && r.meanR !== null)
     .sort((a, b) => b.meanR! - a.meanR! || a.rule.localeCompare(b.rule))[0];
   const baseline = state.report.find(r => r.rule === "baseline");
@@ -146,6 +178,10 @@ export function selectLearning(state: LearningState, berto: RuleOutcome[], now: 
     state.phase = "COLLECTING";
   }
   const next = `${state.profile}; risk ×${state.riskMultiplier}`;
+  const latest = observed.reduce((value, outcome) => Math.max(value, time(outcome.closedAt)), -Infinity);
+  state.lastBatchReviewAt = Number.isFinite(latest) ? new Date(latest).toISOString() : null;
+  state.lastBatchReviewEvidenceHash = evidenceHash(observed);
+  state.reviewBatchCount = 0;
   if (old !== next) state.audit.push({ at: now, from: old, to: next,
     reason: validated && !state.entryBlocked ? "Training choice passed purged chronological validation; BERTO risk guard applied."
       : "Insufficient or adverse validation: baseline restored; adverse evidence reduces risk." });

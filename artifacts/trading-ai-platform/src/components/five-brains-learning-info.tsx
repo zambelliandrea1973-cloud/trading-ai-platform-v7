@@ -37,6 +37,18 @@ export function FiveBrainsLearningInfo({ runtime, children, buttonLabel }: {
       <p><span>{t("fb.learning.observations")}</span>: <span>{number(learning.sourceObservations)}</span>
         {" · "}<span>{t("fb.learning.real")}</span>: <span>{number(learning.recorded)}</span>
         {" · "}<span>{t("fb.learning.hypothetical")}</span>: <span>{number(learning.counterfactual)}</span></p>
+      {typeof learning.minimumSample === "number" && <p>
+        <span>{t("fb.learning.minimum")}</span>: <span>{number(learning.minimumSample)}</span>
+        {" · "}<span>{t("fb.learning.validationSplit")}</span> <span>{number(learning.minimumTraining)}</span>
+        / <span>{number(learning.minimumTest)}</span>
+        {" · "}<span>{number(learning.minimumDays)}</span> {t("a9.learning.days")}
+      </p>}
+      {typeof learning.lastBatchReviewAt === "string" && <p>
+        <span>{t("fb.learning.lastReview")}</span>: <span>{new Date(learning.lastBatchReviewAt)
+          .toLocaleString(locale === "it" ? "it-IT" : "en-GB", { timeZone: "Europe/Rome" })}</span>
+        {" · "}<span>{t("fb.learning.batchProgress")}</span>: <span>{number(learning.reviewBatchCount)}</span>
+        / <span>{number(learning.reviewBatchSize)}</span>
+      </p>}
       <p><span>{t("fb.learning.movement")}</span>: <span>{number(learning.sourceMovementObservations)}</span>
         {" · "}<span>{t("fb.learning.mfe")}</span>: <span>{number(learning.sourceMeanMfeR)}R</span>
         {" · "}<span>{t("fb.learning.mae")}</span>: <span>{number(learning.sourceMeanMaeR)}R</span>

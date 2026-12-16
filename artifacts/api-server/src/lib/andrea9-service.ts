@@ -7,6 +7,7 @@ import { db, bertoSimulationsTable as portfolios, andrea9EventsTable as journal,
 import { source, sharedFeed } from "./berto-simulation-service";
 import { loadBertoLearningContext } from "./berto-learning";
 import { initialLearning, observeAlternatives, learnedAssessment, profileParams, updateSourceLearning } from "./andrea9-learning";
+import { PAPER_ADOPTION_BATCH_SIZE, PAPER_ADOPTION_THRESHOLD } from "./adaptive-paper-learning";
 import { loadAndrea9Evidence } from "./andrea9-learning-evidence";
 import { resolveSharedSymbol } from "./berto-shared-feed";
 import { sharedMarketFeed } from "./shared-market-feed-service";
@@ -284,13 +285,19 @@ export async function getAndrea9(user: string) {
         truncated: book?.learning?.truncated ?? false,
         sources: book?.learning?.sources ?? [],
         changes: book?.learning?.changes.slice(-10) ?? [],
-        minimumTraining: 20, minimumTest: 10, minimumDays: 5,
+        minimumSample: PAPER_ADOPTION_THRESHOLD.minTrain + PAPER_ADOPTION_THRESHOLD.minTest,
+        minimumTraining: PAPER_ADOPTION_THRESHOLD.minTrain,
+        minimumTest: PAPER_ADOPTION_THRESHOLD.minTest,
+        minimumDays: PAPER_ADOPTION_THRESHOLD.minUtcDates,
+        batchSize: PAPER_ADOPTION_BATCH_SIZE,
         symbols: Object.fromEntries(["US500", "NASDAQ"].map(symbol => {
           const s = book?.learning?.symbols[symbol];
           return [symbol, {
             phase: s?.phase ?? "COLLECTING", profile: s?.profile ?? "baseline",
             entryBlocked: s?.entryBlocked ?? false,
             riskMultiplier: s?.riskMultiplier ?? 1,
+            lastBatchReviewAt: s?.lastBatchReviewAt ?? null,
+            reviewBatchCount: s?.reviewBatchCount ?? 0,
             alternativesClosed: s?.outcomes.length ?? 0, alternativesOpen: s?.shadows.length ?? 0,
             excludedAlternatives: s?.excluded ?? 0, profiles: s?.report ?? [], rules: s?.bertoReport ?? [],
             combination: book?.learning?.combinations[symbol] ?? [],

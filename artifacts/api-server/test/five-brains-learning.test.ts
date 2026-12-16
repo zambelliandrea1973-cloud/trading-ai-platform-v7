@@ -134,6 +134,43 @@ test("Five Brains requires 15 closed outcomes per rule before source adoption", 
   assert.notEqual(notYetAdopted.selection.phase, "VALIDATED");
 });
 
+test("Five Brains rechecks after 15 new BERTO and own PAPER closes, not counterfactuals", () => {
+  const now = Date.now(), at = new Date(now).toISOString();
+  const daily = (rule: string, r: number, count: number, latestDaysAgo: number): RuleOutcome[] =>
+    Array.from({ length: count }, (_, i) => {
+      const daysAgo = latestDaysAgo + count - 1 - i;
+      const closed = now - daysAgo * 86400000;
+      const opened = closed - 3600000;
+      return { id: `${rule}-${latestDaysAgo}-${i}`, rule, symbol: "US500", side: "buy",
+        openedAt: new Date(opened).toISOString(), closedAt: new Date(closed).toISOString(),
+        r, kind: "RECORDED_PAPER" };
+    });
+  const previous = {
+    version: 1 as const,
+    selection: { ...newLearningState(new Date(now - 60 * 86400000).toISOString()),
+      outcomes: [...daily("baseline", .2, 15, 16), ...daily("responsive", 1, 15, 16)] },
+    trials: {},
+  };
+  const initialSource = daily("BERTO_VARIANT_2", .8, 15, 31);
+  const adopted = advanceFiveBrainsLearning({ previous, market: market(now), at,
+    source: initialSource, ready: false });
+  assert.equal(adopted.selection.phase, "VALIDATED");
+  const firstReviewAt = adopted.selection.lastBatchReviewAt;
+
+  const nextSource = daily("BERTO_VARIANT_2", -1, 14, 2);
+  const waiting = advanceFiveBrainsLearning({ previous: adopted, market: market(now), at,
+    source: [...initialSource, ...nextSource], ready: false });
+  assert.equal(waiting.selection.lastBatchReviewAt, firstReviewAt);
+  assert.equal(waiting.selection.phase, "VALIDATED");
+
+  waiting.selection.outcomes.push({ id: "own-paper-close", rule: "responsive", symbol: "US500",
+    side: "buy", openedAt: new Date(now - 2 * 3600000).toISOString(),
+    closedAt: new Date(now - 3600000).toISOString(), r: -.5, kind: "RECORDED_PAPER" });
+  const reviewed = advanceFiveBrainsLearning({ previous: waiting, market: market(now), at,
+    source: [...initialSource, ...nextSource], ready: false });
+  assert.equal(reviewed.selection.lastBatchReviewAt, new Date(now - 3600000).toISOString());
+});
+
 test("many positive outcomes from a consistently winning bot outweigh a thin losing source", () => {
   const now = Date.now(), at = new Date(now).toISOString();
   const borderline: MasterDecisionInput = { ...input, technical: { score: 62, confidence: 90 },

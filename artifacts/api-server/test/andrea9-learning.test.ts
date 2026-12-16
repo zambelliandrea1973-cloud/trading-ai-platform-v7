@@ -127,6 +127,37 @@ test("Andrea9 adopts source rules at 15 outcomes while the shared default remain
   assert.equal(learning.symbols.US500?.phase, "VALIDATED");
 });
 
+test("adoption reviews wait for 15 new recorded outcomes, including own PAPER trades", () => {
+  const learning = profitableLab();
+  const state = learning.symbols.US500!;
+  const firstSourceBatch = outcomes("BERTO_VARIANT_2", .8, 15);
+  selectLearning(state, firstSourceBatch, now, PAPER_ADOPTION_THRESHOLD);
+  assert.equal(state.phase, "VALIDATED");
+  const firstReviewAt = state.lastBatchReviewAt;
+  assert.ok(firstReviewAt);
+
+  const nextSourceOutcomes = Array.from({ length: 14 }, (_, i) => {
+    const opened = Date.parse(`2026-10-${String(i + 11).padStart(2, "0")}T08:00:00.000Z`);
+    return { id: `next-source-${i}`, rule: "BERTO_VARIANT_2", symbol: "US500",
+      side: "buy" as const, openedAt: new Date(opened).toISOString(),
+      closedAt: new Date(opened + 60 * 60_000).toISOString(), r: -1, kind: "RECORDED_PAPER" as const };
+  });
+  state.outcomes.push({ id: "counterfactual-only", rule: "strict", symbol: "US500", side: "buy",
+    openedAt: "2026-10-25T08:00:00.000Z", closedAt: "2026-10-25T09:00:00.000Z",
+    r: 5, kind: "COUNTERFACTUAL" });
+  selectLearning(state, [...firstSourceBatch, ...nextSourceOutcomes], now, PAPER_ADOPTION_THRESHOLD);
+  assert.equal(state.lastBatchReviewAt, firstReviewAt,
+    "Counterfactuals do not count toward the next 15 observed outcomes");
+  assert.equal(state.phase, "VALIDATED", "The adopted rule stays in place while its next batch fills");
+
+  state.outcomes.push({ id: "own-paper-15", rule: "responsive", symbol: "US500", side: "buy",
+    openedAt: "2026-10-25T10:00:00.000Z", closedAt: "2026-10-25T11:00:00.000Z",
+    r: -.5, kind: "RECORDED_PAPER" });
+  selectLearning(state, [...firstSourceBatch, ...nextSourceOutcomes], now, PAPER_ADOPTION_THRESHOLD);
+  assert.equal(state.lastBatchReviewAt, "2026-10-25T11:00:00.000Z",
+    "The bot's own PAPER close completes the mixed 15-outcome batch");
+});
+
 test("loss-only own trials stop entries; insufficient samples and a profitable headline do not invent validation", () => {
   const state = newLearningState(now);
   state.outcomes = outcomes("baseline", -1);

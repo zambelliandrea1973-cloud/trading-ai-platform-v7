@@ -63,8 +63,8 @@ Non mostrare BERTO 10 come statistica separata nel confronto Five Brains: attrib
 
 **How to apply:** Non trasformare P&L non realizzato o percorsi mancanti in profitti; distinguere MFE, MAE e giveback osservati dagli scenari su candele storiche. Dichiarare periodo, numerosità, costi e limiti, non promettere precisione futura e non cambiare stop o ordini di una posizione già aperta.
 
-Prima di adottare le strategie migliori dei bot BERTO, Andrea9 e Five Brains devono raggiungere 15 trade chiusi per strategia, valutati separatamente per mercato. La scelta deve confrontare i risultati registrati con il potenziale di regole alternative che potrebbero aumentare il profitto. Dopo l'adozione, il confronto si ripete ogni 15 nuovi dati e include le performance PAPER ottenute nel frattempo.
+Prima di adottare le strategie migliori dei bot BERTO, Andrea9 e Five Brains devono raggiungere 15 trade chiusi per strategia, valutati separatamente per mercato. La scelta deve confrontare i risultati registrati con il potenziale di regole alternative che potrebbero aumentare il profitto. Dopo l'adozione, il confronto si ripete ogni 15 nuove chiusure, sommando esiti PAPER propri e nuovi esiti BERTO pertinenti allo stesso mercato.
 
-**Why:** L'utente ha chiesto «un limite di trader osservati per iniziare ad adottare» le strategie migliori dei vari BERTO, ha scelto di contare i trade chiusi per strategia e ha fissato la soglia a 15; ha poi richiesto nuovi cicli di 15 dati, includendo le performance proprie.
+**Why:** L'utente ha chiesto «un limite di trader osservati per iniziare ad adottare» le strategie migliori dei vari BERTO, ha scelto di contare i trade chiusi per strategia e ha fissato la soglia a 15; ha poi richiesto nuovi cicli combinando chiusure PAPER proprie e nuovi esiti BERTO pertinenti.
 
-**How to apply:** Tenere separati gli esiti registrati e i controfattuali; confrontare regole alternative senza trasferire risultati tra mercati. La composizione esatta dei 15 dati successivi va chiarita prima di implementare il conteggio a blocchi.
+**How to apply:** Tenere separati gli esiti registrati e i controfattuali; contare solo chiusure registrate nei blocchi da 15 e confrontare regole alternative senza trasferire risultati tra mercati.
