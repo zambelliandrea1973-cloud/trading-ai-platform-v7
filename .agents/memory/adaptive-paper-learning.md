@@ -67,4 +67,4 @@ Prima di adottare le strategie migliori dei bot BERTO, Andrea9 e Five Brains dev
 
 **Why:** L'utente ha chiesto «un limite di trader osservati per iniziare ad adottare» le strategie migliori dei vari BERTO e di confrontare ciò che i bot hanno ottenuto con il potenziale di regole diverse.
 
-**How to apply:** Non inventare il numero o se la soglia riguarda bot, strategie o operazioni; chiarire prima. Tenere separati gli esiti registrati e i controfattuali, e rispettare la valutazione per mercato.
+**How to apply:** La soglia conta i trade chiusi per strategia; il valore numerico deve ancora essere confermato. Tenere separati gli esiti registrati e i controfattuali, e rispettare la valutazione per mercato.
