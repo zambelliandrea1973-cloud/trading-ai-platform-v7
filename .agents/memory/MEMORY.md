@@ -49,7 +49,7 @@
 - [Dependency override safety](dependency-override-safety.md) — scope vulnerability overrides to patched versions within dependents’ supported majors; audit fix may select newer majors.
 - [BERTO 10 PAPER scope](berto10-paper-policy.md) — independent v1.20 simulation; outcomes are evidence for Five Brains and Andrea9, never broker orders or pooled P&L.
 - [Adaptive PAPER learning](adaptive-paper-learning.md) — user wants both Five Brains and Andrea9 to adapt their own entry parameters from BERTO outcomes, beyond evidence-only reporting.
-- [Bot operational evidence](bot-operational-evidence.md) — exposure and verified operating phases stay separate from quote freshness; failure detection never proves uninterrupted outage.
+- [Bot operational evidence](bot-operational-evidence.md) — separate exposure, PC contact, terminal assignment and quote freshness; use the approved ten-minute recovery grace without trading stale data.
 - [ANDREA10 integration](andrea10-integration-policy.md) — independent bot, shared Axi feed, default OFF; DEMO activation, main merge and publishing each require approval; LIVE disabled.
 - [Bot channel labels](bot-channel-labels.md) — keep BERTO 10 on MT4 and BERTO 1 on MT5; show verified DEMO activity distinctly from PAPER.
 - [PAPER start controls](paper-start-controls.md) — start a PAPER simulation directly; reserve explicit confirmations for broker DEMO and position closure.

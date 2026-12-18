@@ -1693,7 +1693,7 @@ components:
         netProfit: { type: [number, "null"] }
     BertoSimulationComparison:
       type: object
-      required: [executionMode, liveEnabled, native, nativeMetrics, berto3Demo, simulations, marketSessions, sourceDevice, sourceOnline, capitalDefault, currency, warnings]
+      required: [executionMode, liveEnabled, native, nativeMetrics, berto3Demo, simulations, marketSessions, sourceDevice, sourceLastSeenAt, sourceOnline, capitalDefault, currency, warnings]
       properties:
         mt4Execution: { $ref: "#/components/schemas/BertoMt4Execution" }
         capitalUsage:
@@ -1713,6 +1713,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/BertoMarketSession" }
         sourceDevice: { type: [string, "null"] }
+        sourceLastSeenAt: { type: [string, "null"], format: date-time, description: Latest actual contact from the selected PC bridge; not proof of a fresh market quote. }
         sourceOnline: { type: boolean }
         capitalDefault: { type: number }
         currency: { type: [string, "null"] }

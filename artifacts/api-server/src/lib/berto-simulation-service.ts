@@ -265,6 +265,7 @@ export async function getSimulations(userId: string): Promise<BertoSimulationCom
       nativePositions: selectedNativePositions }),
     marketSessions: getBertoMarketSessions(new Date()),
     sourceDevice: device?.displayName ?? null,
+    sourceLastSeenAt: device?.lastSeenAt ?? null,
     sourceOnline,
     capitalDefault: state?.initialBalance && state.initialBalance > 0 ? state.initialBalance : 10000,
     currency: state?.currency ?? null,

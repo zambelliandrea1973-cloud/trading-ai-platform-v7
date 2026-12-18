@@ -36,7 +36,7 @@ test("owner HTTP responses retain strategy-only open profit, timestamp and fresh
     executionMode: "INTERNAL_SIMULATION" as const, liveEnabled: false as const,
     native: report(), nativeMetrics: bertoVariantMetrics(report(), 1000),
     berto3Demo: { report: daxReport(), metrics: bertoVariantMetrics(daxReport(), 1000) },
-    simulations: [], marketSessions: [], sourceDevice: "pc", sourceOnline: true,
+     simulations: [], marketSessions: [], sourceDevice: "pc", sourceLastSeenAt: new Date(at), sourceOnline: true,
     capitalDefault: 1000, currency: "EUR", warnings: [],
     nativeAccount: { status: "READY" as const, reason: null, currency: "EUR",
       observedAt: new Date(at).toISOString(), balance: 5000, equity: 5200,
@@ -73,6 +73,7 @@ test("owner HTTP responses retain strategy-only open profit, timestamp and fresh
       const response = await fetch(`${base}/berto-simulations`);
       assert.equal(response.status, 200);
       const body = GetBertoSimulationsResponse.parse(await response.json());
+      assert.equal(body.sourceLastSeenAt?.toISOString(), new Date(at).toISOString());
       assert.equal(body.native.positionMetrics?.status, state);
       assert.equal(body.native.positionMetrics?.openPnl, state === "READY" ? 7 : null);
       assert.equal(body.native.positionMetrics?.observedAt, state === "UNAVAILABLE" ? null : evidence!.observedAt);

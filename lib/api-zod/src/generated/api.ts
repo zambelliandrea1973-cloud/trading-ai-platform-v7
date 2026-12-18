@@ -2530,6 +2530,7 @@ export const GetBertoSimulationsResponse = zod.object({
   "checkedAt": zod.string()
 })),
   "sourceDevice": zod.string().nullable(),
+  "sourceLastSeenAt": zod.coerce.date().nullable().describe('Latest actual contact from the selected PC bridge; not proof of a fresh market quote.'),
   "sourceOnline": zod.boolean(),
   "capitalDefault": zod.number(),
   "currency": zod.string().nullable(),
@@ -3259,6 +3260,7 @@ export const ControlBertoSimulationResponse = zod.object({
   "checkedAt": zod.string()
 })),
   "sourceDevice": zod.string().nullable(),
+  "sourceLastSeenAt": zod.coerce.date().nullable().describe('Latest actual contact from the selected PC bridge; not proof of a fresh market quote.'),
   "sourceOnline": zod.boolean(),
   "capitalDefault": zod.number(),
   "currency": zod.string().nullable(),

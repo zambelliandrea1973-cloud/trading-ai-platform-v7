@@ -38,6 +38,7 @@ import {
 } from "@/components/bot-detail-model";
 import { SimulationDetail, needsSymbol, type ConfigInput, type Fmt, type Tx } from "@/components/berto-simulation-detail";
 import { BERTO_STATUS_STALE_MS, bertoCardLabelKey, bertoCardStatus, unavailableBotReport } from "@/components/berto-card-status";
+import { bridgeContactState } from "@/lib/bridge-contact-recovery";
 
 type FiveBrainsGridData = {
   state: string;
@@ -223,6 +224,11 @@ export function BertoSimulationsPanel() {
     marketStatus: s?.marketSessions.find((session) => session.number === x.number)?.status,
   });
   const now = useObservationClock();
+  const sourceContact = s ? bridgeContactState(s.sourceLastSeenAt, now) : null;
+  const recoveryElapsed = sourceContact?.recoveryElapsedMs ?? 0;
+  const recoveryMinutes = Math.floor(recoveryElapsed / 60_000);
+  const recoverySeconds = Math.floor(recoveryElapsed % 60_000 / 1000);
+  const recoveryTime = `${String(recoveryMinutes).padStart(2, "0")}:${String(recoverySeconds).padStart(2, "0")}`;
   const detailModel = !selectedBotId || !s ? null
     : selectedBotId === "ANDREA10_PAPER"
       ? andrea10SimulationQuery.data ? buildAndrea10Detail(andrea10SimulationQuery.data, tx, f) : null
@@ -288,7 +294,15 @@ export function BertoSimulationsPanel() {
           <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-secondary/25 p-3 text-xs" data-testid="status-sim-source">
             <span className="text-muted-foreground">{tx("bsp.source")}:</span>
             <span className="mono min-w-0 break-all text-foreground">{s.sourceDevice ?? tx("bsp.noSource")}</span>
-            <Badge tone={s.sourceOnline ? "positive" : "negative"}>{s.sourceOnline ? tx("bsp.sourceOnline") : tx("bsp.sourceOffline")}</Badge>
+            <Badge tone={sourceContact?.state === "CONNECTED" ? "positive" : sourceContact?.state === "RECOVERING" || sourceContact?.state === "UNKNOWN" ? "amber" : "negative"}>
+              {sourceContact?.state === "CONNECTED" ? tx("bsp.sourceOnline")
+                : sourceContact?.state === "RECOVERING" ? `${tx("bsp.sourceRecovering")} · ${recoveryTime} / 10:00`
+                  : sourceContact?.state === "UNKNOWN" ? tx("bsp.sourceUnknown") : tx("bsp.sourceOffline")}
+            </Badge>
+            <span className="text-[10px] text-muted-foreground" data-testid="text-sim-source-last-contact">
+              {tx("bsp.sourceLastContact")}: {f.date(s.sourceLastSeenAt)}
+            </span>
+            <p className="basis-full text-[10px] text-muted-foreground">{tx("bsp.sourceContactInfo")}</p>
             <InfoButton title={tx("bsp.sharedAccess")} testId="button-info-shared-market-access">
               <p>{tx("bsp.sharedAccessInfo")}</p>
             </InfoButton>

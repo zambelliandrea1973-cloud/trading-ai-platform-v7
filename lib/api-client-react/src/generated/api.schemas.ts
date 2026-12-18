@@ -1708,6 +1708,11 @@ export interface BertoSimulationComparison {
   marketSessions: BertoMarketSession[];
   /** @nullable */
   sourceDevice: string | null;
+  /**
+     * Latest actual contact from the selected PC bridge; not proof of a fresh market quote.
+     * @nullable
+     */
+  sourceLastSeenAt: string | null;
   sourceOnline: boolean;
   capitalDefault: number;
   /** @nullable */
