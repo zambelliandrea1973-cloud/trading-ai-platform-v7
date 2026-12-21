@@ -1,9 +1,9 @@
-import { useState, type FormEvent, useMemo } from 'react';
+import { useState } from 'react';
 import { useUser } from "@clerk/react";
-import { BarChart3, Brain, CheckCircle2, Clock3, ExternalLink, Info, LockKeyhole, Play, Plus, Radio, RefreshCw, ShieldAlert, SlidersHorizontal, Wifi } from 'lucide-react';
-import { Link, useLocation, useParams } from 'wouter';
-import { useGetAssetAnalysis, getGetAssetAnalysisQueryKey, useGetBrokerStatus, getGetBrokerStatusQueryKey, getGetMarketsQueryKey, getGetOpportunitiesQueryKey, useGetMarkets, useGetOpportunities, useHealthCheck, useGetNews, getGetNewsQueryKey, type AssetAnalysis, type Market, type GetNewsParams } from '@workspace/api-client-react';
-import { Badge, MarketRow, Metric, Notice, OpportunityCard, PageButton, PageHeader, SectionLabel, StateMessage } from '@/components/common';
+import { BarChart3, Brain, CheckCircle2, Clock3, ExternalLink, LockKeyhole, Radio, RefreshCw, ShieldAlert, Wifi } from 'lucide-react';
+import { Link, useParams } from 'wouter';
+import { useGetAssetAnalysis, getGetAssetAnalysisQueryKey, useGetBrokerStatus, getGetBrokerStatusQueryKey, getGetMarketsQueryKey, useGetMarkets, useHealthCheck, useGetNews, getGetNewsQueryKey, type GetNewsParams } from '@workspace/api-client-react';
+import { Badge, FilterPill, MarketRow, Notice, PageButton, PageHeader, SectionLabel, StateMessage } from '@/components/common';
 import { useI18n } from '@/lib/i18n';
 import { Mt5OutboundPanel } from '@/components/mt5-outbound-panel';
 import { BertoMt4ConnectionPanel } from '@/components/berto-mt4-connection-panel';
@@ -37,7 +37,7 @@ export function MarketsPage() {
   const filtered = filter === t('markets.all') ? markets : markets.filter((m) => m.assetClass === filter);
   return <div className="content-wrap"><PageHeader eyebrow={t('markets.eyebrow')} title={t('markets.title')} subtitle={t('markets.botScope')} action={<Badge tone="neutral"><Radio size={11} />{markets.length} {t('common.instrument')}</Badge>} />
     {valid && <p className="mb-4 text-xs text-muted-foreground">Axi MT5 · DEMO · {query.data?.sourceDevice ?? "—"} · {t("markets.refreshPolicy")}</p>}
-    {markets.length > 0 && <div className="mb-5 flex flex-wrap gap-2">{classes.map((item) => <button key={item} onClick={() => setFilter(item)} className={`rounded-md px-3 py-2 text-xs font-semibold transition ${filter === item ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground'}`} data-testid={`button-filter-${item.toLowerCase()}`}>{item}</button>)}</div>}
+    {markets.length > 0 && <div className="mb-5 flex flex-wrap gap-2">{classes.map((item) => <FilterPill key={item} active={filter === item} onClick={() => setFilter(item)} testId={`button-filter-${item.toLowerCase()}`}>{item}</FilterPill>)}</div>}
     {query.isLoading ? <StateMessage kind="loading" title={t('markets.loading')} body="" />
       : query.isError ? <StateMessage kind="error" title={t('markets.unavailable')} body={t('markets.unavailableBody')} onRetry={() => query.refetch()} />
       : filtered.length === 0 ? <StateMessage kind="empty" title={t('markets.noVerifiedData')} body={t('markets.noVerifiedDataBody')} />
@@ -45,12 +45,6 @@ export function MarketsPage() {
     <p className="mt-4 mono text-[10px] text-muted-foreground">{t('markets.quotes')}</p></div>;
 }
 
-export function OpportunitiesPage() {
-  const { t } = useI18n();
-  const query = useGetOpportunities({ query: { queryKey: [...getGetOpportunitiesQueryKey(), 'verified-data-only-v1'] } }); const opportunities = query.data ?? []; const [mode, setMode] = useState(t('opps.all'));
-  const filters = [t('opps.all'), 'LONG BIAS', 'WATCH', 'AVOID']; const filtered = mode === t('opps.all') ? opportunities : opportunities.filter((o) => o.signal === mode);
-  return <div className="content-wrap"><PageHeader eyebrow={t('opps.eyebrow')} title={t('opps.title')} subtitle={t('opps.subtitle')} />{opportunities.length > 0 && <div className="mb-5 flex flex-wrap gap-2">{filters.map((item) => <button key={item} onClick={() => setMode(item)} className={`rounded-md px-3 py-2 text-xs font-semibold ${mode === item ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground'}`} data-testid={`button-opportunity-filter-${item.toLowerCase().replaceAll(' ', '-')}`}>{item}</button>)}</div>}{query.isLoading ? <StateMessage kind="loading" title={t('opps.title')} body="" /> : query.isError && !query.data ? <StateMessage kind="error" title={t('opps.title')} body={t('opps.unavailableBody')} onRetry={() => query.refetch()} /> : filtered.length === 0 ? <StateMessage kind="empty" title={t('opps.noVerifiedData')} body={t('opps.noVerifiedDataBody')} /> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{filtered.map((item, index) => <OpportunityCard opportunity={item} index={index} key={item.symbol} />)}</div>}</div>;
-}
 
 export function AssetPage() {
   const { t, locale } = useI18n();
@@ -125,25 +119,7 @@ export function AssetPage() {
   </div>;
 }
 
-export function PortfolioPage() {
-  const { t } = useI18n();
-  const [notice, setNotice] = useState(false);
-  return <div className="content-wrap"><PageHeader eyebrow={t('portfolio.eyebrow')} title={t('portfolio.title')} subtitle={t('portfolio.subtitle')} action={<Badge tone="teal"><LockKeyhole size={11} />{t('portfolio.simulatedOnly')}</Badge>} /><Notice tone="amber"><span><strong>{t('portfolio.apiUnavailable')}</strong> {t('portfolio.mockNotice')}</span></Notice><div className="mt-5 grid gap-3 md:grid-cols-4"><Metric label={t('portfolio.paperEquity')} value="$103,842" detail={t('portfolio.mockSnapshot')} tone="amber" /><Metric label={t('portfolio.unrealizedPnl')} value="+$3,842" detail={`+3.84% ${t('portfolio.sinceInception')}`} tone="positive" /><Metric label={t('portfolio.invested')} value="$43,567" detail={`42.0% ${t('portfolio.ofEquity')}`} /><Metric label={t('portfolio.cashAvailable')} value="$60,275" detail={t('portfolio.readyForProposals')} tone="positive" /></div><div className="mt-6 panel overflow-hidden"><div className="flex items-center justify-between border-b border-border p-5"><h2 className="text-sm font-bold">{t('portfolio.openPositions')}</h2><button onClick={() => setNotice(true)} className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:border-primary/50 hover:text-primary" data-testid="button-add-position"><Plus size={14} />{t('portfolio.addPosition')}</button></div>{notice && <div className="border-b border-primary/20 bg-primary/5 px-5 py-3 text-xs text-primary">{t('portfolio.creationUnavailable')}</div>}<div className="divide-y divide-border">{[['QQQ', 'Invesco QQQ Trust', '$443.81', '+$1,280.40', '+4.72%'], ['GLD', 'SPDR Gold Shares', '$214.66', '+$428.20', '+2.19%'], ['SPY', 'SPDR S&P 500 ETF', '$518.42', '+$2,133.40', '+4.34%']].map(([symbol, name, price, pnl, pct]) => <div className="grid grid-cols-[1.3fr_.7fr_.7fr] gap-3 p-4 md:grid-cols-[1.5fr_1fr_1fr_1fr] md:px-5" key={symbol}><div><span className="mono text-sm text-foreground">{symbol}</span><p className="mt-1 text-xs text-muted-foreground">{name}</p></div><div className="hidden md:block"><p className="eyebrow">{t('portfolio.mark')}</p><p className="mono mt-1 text-sm text-foreground">{price}</p></div><div><p className="eyebrow">{t('portfolio.pnl')}</p><p className="mono mt-1 text-sm text-accent">{pnl}</p></div><div className="text-right"><Badge tone="positive">{pct}</Badge></div></div>)}</div></div></div>;
-}
 
-export function SimulatorPage() {
-  const { t } = useI18n();
-  const mockMarkets: Market[] = useMemo(() => [
-    { symbol: 'SPY', name: 'SPDR S&P 500 ETF', assetClass: t('news.catEquities'), price: 518.42, change: 2.18, changePercent: 0.42, sparkline: [4, 3.2, 3.4, 5, 4.2, 6, 6.4], status: t('common.open') },
-    { symbol: 'QQQ', name: 'Invesco QQQ Trust', assetClass: t('news.catEquities'), price: 443.81, change: 3.72, changePercent: 0.85, sparkline: [2, 2.8, 2.2, 3.5, 4.5, 4.2, 5.8], status: t('common.open') },
-    { symbol: 'BTC-USD', name: 'Bitcoin / Dollaro USA', assetClass: t('news.catCrypto'), price: 67240.15, change: -412.2, changePercent: -0.61, sparkline: [7, 6, 6.7, 5.6, 5.8, 4.8, 4.3], status: t('common.open') },
-    { symbol: 'GLD', name: 'SPDR Gold Shares', assetClass: 'Materie Prime', price: 214.66, change: 0.84, changePercent: 0.39, sparkline: [3, 3.4, 3.1, 3.9, 4, 4.4, 4.8], status: t('common.open') },
-    { symbol: 'TLT', name: 'iShares 20+ Year Treasury', assetClass: t('news.catMacroRates'), price: 91.27, change: -0.3, changePercent: -0.33, sparkline: [5, 5.4, 4, 4.3, 3.8, 3.1, 2.7], status: t('common.open') },
-  ], [t]);
-  const [symbol, setSymbol] = useState('QQQ'); const [side, setSide] = useState('Buy'); const [size, setSize] = useState('5000'); const [submitted, setSubmitted] = useState(false);
-  const submit = (event: FormEvent) => { event.preventDefault(); setSubmitted(true); };
-  return <div className="content-wrap"><PageHeader eyebrow={t('simulator.eyebrow')} title={t('simulator.title')} subtitle={t('simulator.subtitle')} action={<Badge tone="amber"><SlidersHorizontal size={11} />{t('simulator.builder')}</Badge>} /><div className="grid gap-5 lg:grid-cols-[.9fr_1.1fr]"><form className="panel p-5 md:p-6" onSubmit={submit}><SectionLabel>{t('simulator.inputs')}</SectionLabel><div className="space-y-5"><label className="block"><span className="eyebrow">{t('simulator.instrument')}</span><select value={symbol} onChange={(e) => setSymbol(e.target.value)} className="mt-2 w-full rounded-md border border-input bg-background px-3 py-3 text-sm text-foreground" data-testid="select-simulator-symbol">{mockMarkets.map((m) => <option value={m.symbol} key={m.symbol}>{m.symbol} — {m.name}</option>)}</select></label><div><span className="eyebrow">{t('simulator.direction')}</span><div className="mt-2 grid grid-cols-2 gap-2">{['Buy', 'Sell'].map((item) => <button type="button" onClick={() => setSide(item)} className={`rounded-md border py-3 text-sm font-semibold ${side === item ? item === 'Buy' ? 'border-accent bg-accent/10 text-accent' : 'border-destructive bg-destructive/10 text-destructive' : 'border-border text-muted-foreground'}`} key={item} data-testid={`button-side-${item.toLowerCase()}`}>{item === 'Buy' ? t('simulator.buy') : t('simulator.sell')}</button>)}</div></div><label className="block"><span className="eyebrow">{t('simulator.notional')}</span><div className="mt-2 flex items-center rounded-md border border-input bg-background px-3"><span className="mono text-muted-foreground">$</span><input value={size} onChange={(e) => setSize(e.target.value)} type="number" min="100" step="100" className="w-full bg-transparent px-2 py-3 mono text-sm text-foreground outline-none" data-testid="input-paper-notional" /></div></label><label className="block"><span className="eyebrow">{t('simulator.why')}</span><textarea placeholder={t('simulator.whyPlaceholder')} className="mt-2 min-h-[92px] w-full resize-none rounded-md border border-input bg-background px-3 py-3 text-sm text-foreground outline-none placeholder:text-muted-foreground" data-testid="input-trade-rationale" /></label><button type="submit" className="w-full rounded-md bg-primary py-3 text-sm font-bold text-primary-foreground transition hover:brightness-110" data-testid="button-generate-proposal"><Play size={15} className="mr-2 inline" />{t('simulator.generate')}</button></div></form><div className="space-y-4"><div className="panel p-5 md:p-6"><SectionLabel aside={<Badge tone="neutral">{t('common.mock')}</Badge>}>{t('simulator.preview')}</SectionLabel><div className="flex items-center justify-between border-b border-border py-4"><div><span className="mono text-2xl text-foreground">{symbol}</span><p className="mt-1 text-xs text-muted-foreground">{t('simulator.currentProposal')}</p></div><Badge tone={side === 'Buy' ? 'positive' : 'negative'}>{side === 'Buy' ? t('simulator.buy') : t('simulator.sell')}</Badge></div><div className="grid grid-cols-2 gap-4 py-5"><div><p className="eyebrow">{t('history.notional')}</p><p className="mono mt-2 text-xl text-foreground">${Number(size || 0).toLocaleString()}</p></div><div><p className="eyebrow">{t('simulator.maxLoss')}</p><p className="mono mt-2 text-xl text-primary">${Math.round(Number(size || 0) * .02).toLocaleString()}</p></div></div><Notice tone="teal"><span>{t('simulator.boundedNotice')}</span></Notice>{submitted && <div className="mt-4 flex items-center gap-2 rounded-md border border-accent/25 bg-accent/5 p-3 text-xs text-accent" data-testid="status-proposal-created"><CheckCircle2 size={15} />{t('simulator.createdLocally')}</div>}</div><div className="panel p-5"><SectionLabel>{t('simulator.before')}</SectionLabel><ul className="space-y-3 text-xs text-muted-foreground"><li className="flex gap-2"><CheckCircle2 size={14} className="shrink-0 text-accent" />{t('simulator.check1')}</li><li className="flex gap-2"><CheckCircle2 size={14} className="shrink-0 text-accent" />{t('simulator.check2')}</li><li className="flex gap-2"><CheckCircle2 size={14} className="shrink-0 text-accent" />{t('simulator.check3')}</li></ul></div></div></div></div>;
-}
 
 export function NewsPage() {
   const { t, locale } = useI18n();
@@ -211,16 +187,14 @@ export function NewsPage() {
         <span className="eyebrow block mb-2">{t('news.theme')}</span>
         <div className="flex flex-wrap gap-2">
           {themes.map((item) => (
-            <button
+            <FilterPill
               key={item.value || 'all'}
+              active={theme === item.value}
               onClick={() => setTheme(item.value)}
-              className={`rounded-md px-3 py-2 text-xs font-semibold ${
-                theme === item.value ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground transition'
-              }`}
-              data-testid={`button-news-theme-${item.value.toLowerCase().replaceAll(/[^a-z]+/g, '-') || 'all'}`}
+              testId={`button-news-theme-${item.value.toLowerCase().replaceAll(/[^a-z]+/g, '-') || 'all'}`}
             >
               {item.label}
-            </button>
+            </FilterPill>
           ))}
         </div>
       </div>
@@ -228,16 +202,14 @@ export function NewsPage() {
         <span className="eyebrow block mb-2">{t('news.horizon')}</span>
         <div className="flex flex-wrap gap-2">
           {horizons.map((item) => (
-            <button
+            <FilterPill
               key={item.label}
+              active={horizon === item.value}
               onClick={() => setHorizon(item.value)}
-              className={`rounded-md px-3 py-2 text-xs font-semibold ${
-                horizon === item.value ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:text-foreground transition'
-              }`}
-              data-testid={`button-news-horizon-${item.value || 'all'}`}
+              testId={`button-news-horizon-${item.value || 'all'}`}
             >
               {item.label}
-            </button>
+            </FilterPill>
           ))}
         </div>
       </div>
@@ -301,23 +273,12 @@ export function NewsPage() {
   </div>;
 }
 
-export function RiskPage() {
-  const { t } = useI18n();
-  const [guardrails, setGuardrails] = useState({ exposure: true, concentration: true, drawdown: true });
-  return <div className="content-wrap"><PageHeader eyebrow={t('risk.eyebrow')} title={t('risk.title')} subtitle={t('risk.subtitle')} action={<Badge tone="positive"><ShieldAlert size={11} />{t('risk.passing')}</Badge>} /><div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]"><section className="panel p-5 md:p-6"><SectionLabel aside={<Badge tone="teal">{t('risk.monitor')}</Badge>}>{t('risk.status')}</SectionLabel><div className="space-y-2">{[['exposure', t('risk.exposure'), t('risk.exposureUsed')], ['concentration', t('risk.concentration'), t('risk.concentrationUsed')], ['drawdown', t('risk.drawdown'), t('risk.drawdownUsed')]].map(([key, label, value]) => <div className="flex items-center justify-between border-b border-border py-4 last:border-0" key={key}><div className="flex items-center gap-3"><div className="flex h-8 w-8 items-center justify-center rounded-md bg-accent/10 text-accent"><CheckCircle2 size={16} /></div><div><p className="text-sm font-semibold text-foreground">{label}</p><p className="mono mt-1 text-[10px] text-muted-foreground">{value}</p></div></div><span className="relative h-5 w-9 rounded-full bg-accent/30"><button onClick={() => setGuardrails((old) => ({ ...old, [key]: !old[key as keyof typeof old] }))} className={`absolute top-0.5 h-4 w-4 rounded-full bg-accent transition-transform ${guardrails[key as keyof typeof guardrails] ? 'translate-x-4' : 'translate-x-0.5'}`} data-testid={`button-toggle-${key}`} aria-label={`Attiva/Disattiva ${label}`} /></span></div>)}</div></section><div className="space-y-4"><div className="panel p-5"><SectionLabel>{t('risk.history')}</SectionLabel><div className="mt-4 h-28"><svg viewBox="0 0 500 100" preserveAspectRatio="none" className="h-full w-full text-accent"><path d="M0,57 C50,62 80,32 125,46 S190,70 230,52 S290,35 330,50 S400,68 500,40" fill="none" stroke="currentColor" strokeWidth="3" /></svg></div><div className="flex justify-between mono text-[9px] text-muted-foreground"><span>{t('risk.daysAgo')}</span><span>{t('risk.now')} · 32</span></div></div><Notice tone="teal"><span>{t('risk.noBlock')}</span></Notice></div></div></div>;
-}
 
 export function BacktestPage() {
   const { t } = useI18n();
-  return <div className="content-wrap"><PageHeader eyebrow={t('backtest.eyebrow')} title={t('backtest.title')} subtitle={t('backtest.subtitle')} /><div className="panel flex min-h-[420px] flex-col items-center justify-center p-8 text-center"><div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10 text-primary"><BarChart3 size={25} /></div><Badge tone="amber">{t('backtest.unavailable')}</Badge><h2 className="display mt-5 text-2xl font-bold text-foreground">{t('backtest.notConnected')}</h2><p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">{t('backtest.desc')}</p><button className="mt-6 inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-semibold text-muted-foreground" onClick={() => undefined} data-testid="button-backtest-notify"><Info size={14} />{t('backtest.notify')}</button></div></div>;
+  return <div className="content-wrap"><PageHeader eyebrow={t('backtest.eyebrow')} title={t('backtest.title')} subtitle={t('backtest.subtitle')} /><div className="panel flex min-h-[420px] flex-col items-center justify-center p-8 text-center"><div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10 text-primary"><BarChart3 size={25} /></div><Badge tone="amber">{t('backtest.unavailable')}</Badge><h2 className="display mt-5 text-2xl font-bold text-foreground">{t('backtest.notConnected')}</h2><p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">{t('backtest.desc')}</p></div></div>;
 }
 
-export function HistoryPage() {
-  const { t } = useI18n();
-  const rows = [[`12 ${t('history.jun')}`, 'QQQ', t('history.buy'), '$5,000', '+$184.20', t('history.closed')], [`10 ${t('history.jun')}`, 'GLD', t('history.buy'), '$3,200', '+$76.80', t('history.closed')], [`08 ${t('history.jun')}`, 'BTC-USD', t('history.sell'), '$2,500', '-$112.50', t('history.closed')], [`04 ${t('history.jun')}`, 'SPY', t('history.buy'), '$7,500', '+$241.20', t('history.closed')]];
-  return <div className="content-wrap"><PageHeader eyebrow={t('history.eyebrow')} title={t('history.title')} subtitle={t('history.subtitle')} action={<Badge tone="neutral"><HistoryIcon />{t('history.proposals')}</Badge>} /><Notice><span><strong>{t('history.mockHistory')}</strong> {t('history.notPersisted')}</span></Notice><div className="mt-5 panel overflow-hidden"><div className="grid grid-cols-[.8fr_1fr_.8fr_.8fr_1fr_.8fr] gap-3 border-b border-border bg-secondary/40 px-5 py-3 eyebrow"><span>{t('history.date')}</span><span>{t('history.instrument')}</span><span>{t('history.side')}</span><span>{t('history.notional')}</span><span>{t('history.result')}</span><span>{t('history.status')}</span></div>{rows.map((row) => <div className="grid grid-cols-[.8fr_1fr_.8fr_.8fr_1fr_.8fr] items-center gap-3 border-b border-border px-5 py-4 last:border-0" key={row[0]}>{row.map((cell, i) => <span className={`mono text-xs ${i === 4 ? cell.startsWith('+') ? 'text-accent' : 'text-destructive' : i === 5 ? 'text-muted-foreground' : 'text-foreground'}`} key={cell}>{cell}</span>)}</div>)}</div></div>;
-}
-function HistoryIcon() { return <Clock3 size={12} />; }
 
 export function SystemPage() {
   const { t } = useI18n();
