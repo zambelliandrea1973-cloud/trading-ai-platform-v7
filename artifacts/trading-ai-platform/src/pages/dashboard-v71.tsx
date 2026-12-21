@@ -11,7 +11,7 @@ export function DashboardV71Page() {
 
   return <div className="content-wrap">
     <PageHeader
-      eyebrow="PANORAMICA OPERATIVA / V7.1"
+      eyebrow={t('dashboard.eyebrow')}
       title={`${t('dashboard.greeting')} ${displayName}.`}
       subtitle={t('dashboard.subtitle')}
     />

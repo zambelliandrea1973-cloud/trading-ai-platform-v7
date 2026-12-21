@@ -1,4 +1,4 @@
-import { BarChart3, FlaskConical, Landmark, Cpu, Bot, History, LayoutDashboard, LineChart, LogOut, Menu, Newspaper, Radar, Settings, ShieldCheck, SlidersHorizontal, ToggleLeft, WalletCards, X } from 'lucide-react';
+import { BarChart3, FlaskConical, Landmark, Cpu, Bot, History, LayoutDashboard, LineChart, LogOut, Menu, Newspaper, Radar, Settings, ShieldCheck, SlidersHorizontal, ToggleLeft, WalletCards } from 'lucide-react';
 import { useClerk, useUser } from '@clerk/react';
 import { Link, useLocation } from 'wouter';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -9,7 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 
 const navGroups = [
   { key: 'observe', items: [
-    { href: '/', key: 'overview', icon: LayoutDashboard },
+    { href: '/dashboard', key: 'overview', icon: LayoutDashboard },
     { href: '/markets', key: 'markets', icon: LineChart },
     { href: '/opportunities', key: 'opportunities', icon: Radar },
     { href: '/news', key: 'news', icon: Newspaper },
@@ -30,7 +30,7 @@ const navGroups = [
   ]},
   { key: 'control', items: [
     { href: '/risk', key: 'risk', icon: ShieldCheck },
-    { href: '/strategy-control', key: 'strategyControl', label: 'Modalità operative', icon: ToggleLeft },
+    { href: '/strategy-control', key: 'strategyControl', icon: ToggleLeft },
     { href: '/system', key: 'system', icon: Cpu },
     { href: '/settings', key: 'settings', icon: Settings },
   ]},
@@ -39,7 +39,7 @@ const navGroups = [
 type Section = 'axi' | 'lab' | 'neutral';
 function sectionOf(location: string): Section {
   if (location.startsWith('/axi-demo')) return 'axi';
-  if (['/laboratory', '/simulator', '/backtest', '/strategy-control'].some((p) => location.startsWith(p))) return 'lab';
+  if (['/laboratory', '/simulator', '/backtest'].some((p) => location.startsWith(p))) return 'lab';
   return 'neutral';
 }
 
@@ -61,7 +61,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { signOut } = useClerk();
   const displayName = user?.firstName || user?.username || user?.primaryEmailAddress?.emailAddress?.split('@')[0] || t('shell.analyst');
   const initials = displayName.slice(0, 2).toUpperCase();
-  const navLabel = (item: { key: string; label?: string }) => item.label ?? t(`nav.${item.key}` as Parameters<typeof t>[0]);
+  const navLabel = (item: { key: string }) => t(`nav.${item.key}` as Parameters<typeof t>[0]);
   return <div className="app-shell">
     <aside className="app-sidebar">
       <div className="mb-9 flex items-center justify-between"><Logo /><span className="hidden rounded border border-primary/30 px-1.5 py-1 mono text-[9px] text-primary md:block">V7</span></div>
@@ -73,8 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
             const active = item.href === '/' ? location === '/' : location.startsWith(item.href);
             const label = navLabel(item);
             return <Link key={item.href} href={item.href} className={`group flex items-center gap-3 rounded-md px-3 py-2.5 text-[13px] font-semibold no-underline transition ${active ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}`} data-testid={`link-nav-${item.key}`}>
-              <Icon size={16} strokeWidth={active ? 2.5 : 1.8} /><span>{label}</span>{item.key === 'opportunities' && <span className={`ml-auto rounded-full px-1.5 py-0.5 mono text-[9px] ${active ? 'bg-background/20' : 'bg-accent/15 text-accent'}`}>04</span>}
-            </Link>;
+              <Icon size={16} strokeWidth={active ? 2.5 : 1.8} /><span>{label}</span></Link>;
           })}</div>
         </div>)}
       </nav>
@@ -83,7 +82,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <main className="main-canvas">
       <header className="flex h-[68px] items-center justify-between border-b border-border px-5 md:px-9">
         <div className="flex min-w-0 items-center gap-2"><AppLogo className="mr-1 h-9 w-9 rounded-lg md:hidden" />{section !== 'neutral' && <><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" /><span className="truncate mono text-[10px] uppercase tracking-[.12em] text-foreground" data-testid="text-shell-section">{t(section === 'lab' ? 'shell.labBadge' : 'shell.axiBadge')}</span><InfoButton title={t(section === 'lab' ? 'shell.labInfoTitle' : 'shell.axiInfoTitle')} testId="button-info-shell"><p>{t(section === 'lab' ? 'shell.labInfo' : 'shell.axiInfo')}</p></InfoButton></>}</div>
-        <div className="flex items-center gap-3"><div className="flex rounded-md border border-border p-0.5" role="group" aria-label={t('language.label')}><button onClick={() => setLocale('it')} className={`px-2 py-1 mono text-[10px] ${locale === 'it' ? 'rounded bg-primary text-primary-foreground' : 'text-muted-foreground'}`} aria-pressed={locale === 'it'}>IT</button><button onClick={() => setLocale('en')} className={`px-2 py-1 mono text-[10px] ${locale === 'en' ? 'rounded bg-primary text-primary-foreground' : 'text-muted-foreground'}`} aria-pressed={locale === 'en'}>EN</button></div><button className="rounded-md p-2 text-muted-foreground hover:bg-secondary hover:text-foreground" data-testid="button-dismiss-alert" onClick={() => undefined} aria-label={t('shell.dismiss')}><X size={16} /></button></div>
+        <div className="flex items-center gap-3"><div className="flex rounded-md border border-border p-0.5" role="group" aria-label={t('language.label')}><button onClick={() => setLocale('it')} className={`px-2 py-1 mono text-[10px] ${locale === 'it' ? 'rounded bg-primary text-primary-foreground' : 'text-muted-foreground'}`} aria-pressed={locale === 'it'}>IT</button><button onClick={() => setLocale('en')} className={`px-2 py-1 mono text-[10px] ${locale === 'en' ? 'rounded bg-primary text-primary-foreground' : 'text-muted-foreground'}`} aria-pressed={locale === 'en'}>EN</button></div></div>
       </header>
       {children}
     </main>
